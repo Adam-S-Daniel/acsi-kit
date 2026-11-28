@@ -40,7 +40,7 @@ name: Publish explorer data
 #   window start and the fetch time come from the runner's clock, never from
 #   `${{ }}` context. `publish` keeps `contents: write` alone.
 # * #562 (2026-11-02): the registry checkout's full history also feeds
-#   each skill's `copies` and the report-only `loaded-copy` alert: main's
+#   each skill's `copies` and the `loaded-copy` alert: main's
 #   digest at every first-parent commit in the last 2 weeks, read with
 #   `git archive`. A shallow one makes the alert unknown (null), never clean.
 # * The fixture queue (the owner, 2026-11-03: requesting harder fixtures, building
@@ -56,7 +56,13 @@ name: Publish explorer data
 #   listing or report makes the field unknown (null), never empty. The
 #   report's own `generated_at` is the runner's clock, so publish ignores it
 #   beside the document's.
-# * `queue-alerts` is the only job with `issues: write`. It downloads the
+# * `queue-alerts` and `copy-alerts` are the only jobs with `issues: write`.
+#   `copy-alerts` (2026-11-28) downloads the explorer document `build` made
+#   and runs scripts/copy_alert_issues.py, which files, reopens or closes one
+#   `half-built-or-broken` issue per `loaded-copy` alert (skill and surface),
+#   and one `agent-ready` one per fixture a `not-schedulable` alert holds;
+#   an unknown surface never closes one. It checks out main only for the
+#   script. `queue-alerts` downloads the
 #   report `build` made and runs `fixture_queue.py alerts`, which files,
 #   reopens or closes one `half-built-or-broken` issue per finding (a stale
 #   request, a stuck pull request, a fixture that never ran), in the fleet
@@ -796,3 +802,40 @@ jobs:
           set -euo pipefail
           python3 scripts/fixture_queue.py alerts \
             --report "$RUNNER_TEMP/fixture-queue/fixture-queue.json" --run-url "$RUN_URL"
+
+  copy-alerts:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the pins copy_alert_issues.py's imports need
+        run: python3 -m pip install pyyaml==6.0.3 markdown-it-py==4.3.0
+
+      - name: Download the explorer data
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: explorer-data
+          path: ${{ runner.temp }}/explorer/
+
+      - name: File, keep or close the loaded-copy and held-fixture issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/copy_alert_issues.py \
+            --doc "$RUNNER_TEMP/explorer/latest.json" --run-url "$RUN_URL"

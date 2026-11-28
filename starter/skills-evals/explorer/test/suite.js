@@ -264,18 +264,31 @@ await test('a regression alert on a subject the loop decided to keep is not tren
   eq(chips['open-section'], 'worse', 'an undecided section with a regression still trends toward removal');
   eq(skillItems(d)[0].chip, 'helps', 'a kept skill keeps its verdict chip');
   eq(trendingRows(d, 'all').map((r) => r.name).join(','), 'open-section', 'only the undecided subject is in the trending table');
-  const rows = attentionRows(fakeDash({}), d);
-  eq(rows.length, 2, 'both kept subjects are ordinary alerts');
-  ok(rows.every((r) => r.kind.includes(STRINGS.alertRegressionDecided)), JSON.stringify(rows));
-  // Alerts are listed on the private dashboard's summary only.
+  // A fall on a decided subject decides nothing, so it never needs attention:
+  // it is a table of its own, information only.
+  eq(trendingRows(d, 'all', true).map((r) => r.name).join(','), 'kept-section,kept-skill', 'the decided subjects are in the verdict-stands table');
+  eq(attentionRows(fakeDash({}), d).length, 0, 'no regression is a Needs attention row');
   const t = textOf(renderRoute(d, { name: 'summary', id: null }, { ext: {} })).replace(/\s+/g, ' ');
-  ok(t.includes(STRINGS.alertRegressionDecided + ': kept-section'), t);
+  ok(t.includes(STRINGS.alertRegressionDecided + ' (2)'), 'the private summary folds the decided subjects: ' + t);
+  ok(t.includes(STRINGS.settledNote.slice(0, 40)), 'with the note that nothing is needed');
+  ok(!t.includes(STRINGS.alertRegressionDecided + ': kept-section'), 'not as an alert line');
   ok(!textOf(renderRoute(d, { name: 'summary', id: null }, {})).includes(STRINGS.alertRegressionDecided), 'the public summary lists no alerts');
   const priv = renderRoute(d, { name: 'summary', id: null }, { ext: {} });
   const alertTile = findAll(priv, (n) => n.attrs && /\btile\b/.test(n.attrs.class || '') && textOf(n).startsWith(STRINGS.tileAlerts))[0];
   ok(alertTile, 'the dashboard has an alerts tile');
   eq(textOf(findAll(alertTile, (n) => n.attrs && /tile-num/.test(n.attrs.class || ''))[0]).trim().split(' ').pop(), String(attentionRows(fakeDash({}), d).length), 'the tile counts the rows Needs you lists');
   eq(findAll(alertTile, (n) => n.tag === 'a')[0].attrs.href, hashFor('needs'), 'it opens Needs you');
+});
+await test('an alert filed as a half-built issue is listed once, as the issue', () => {
+  const copy = { kind: 'loaded-copy', subject: 'skill', name: 'some-skill', surface: 'cloud', loaded: 'aaaaaaaaaaaa', main: 'bbbbbbbbbbbb',
+    finding_id: 'skills-evals/loaded-copy-some-skill-cloud' };
+  const d = doc({ alerts: [copy] });
+  eq(attentionRows(fakeDash({}), d).length, 1, 'with no issue yet the alert is the row');
+  const dash = fakeDash({ half_built_issues: okData([{ key: 'k1', state: 'open', kind: 'broken', severity: 'medium', title: 'Loaded copy: cloud sessions load an old copy of some-skill',
+    url: 'https://github.com/example-owner/r/issues/9', repo: 'example-owner/r', finding_id: 'skills-evals/loaded-copy-some-skill-cloud' }]) });
+  const rows = attentionRows(dash, d);
+  eq(rows.length, 1, 'one row, not two');
+  eq(rows[0].family, 'half-built', 'the issue is the row');
 });
 await test('the allowance and routine health come from their datasets', () => {
   const cap = capUse([{ points: 40.5, account_week_used: 70, pace_room_points: 3, account_reading_at: '2026-11-04T03:30:10Z', week_resets_at: '2026-11-09T17:00:00Z' }],
@@ -1059,7 +1072,7 @@ await test('R3 recommendation 4: 29 context-drift rows are one row that says who
   const g = groups.find((r) => r.children);
   eq(g.children.length, 29);
   eq(g.what, 'Re-pin 29 evals across 14 skills');
-  ok(/Nothing re-pins them on its own/.test(g.note) && g.note.includes('Nov 2'), g.note);
+  ok(/fixture supply routine re-pins them/.test(g.note) && g.note.includes('Nov 2'), g.note);
   const node = needsPage(dash, d);
   const fold = findAll(node, (n) => n.tag === 'details' && textOf(n).includes('Show all 29'))[0];
   ok(fold, 'a fold labeled with the count');

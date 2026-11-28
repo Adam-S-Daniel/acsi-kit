@@ -498,7 +498,9 @@ jobs:
   # the regression lasts and closes it on the next measurement that is none.
   # It runs on the schedule and on dispatch, where it only prints its plan
   # unless `dry_run` is false. The job token reaches this repository alone,
-  # which is why a guidance section's issue is filed here too.
+  # which is why a guidance section's issue is filed here too. A subject the
+  # explorer document on the results branch says the loop has decided keeps
+  # no issue (`--verdicts`): its fall cannot reverse the verdict.
   regression:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -565,6 +567,7 @@ jobs:
             --registry "acsi-agentskills=$GITHUB_WORKSPACE/registry-agentskills" \
             --guidance "$GITHUB_WORKSPACE/agent-guidance" \
             --out "$RUNNER_TEMP/regressions/latest.json" \
+            --verdicts "$GITHUB_WORKSPACE/eval-results/explorer/latest.json" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             "${dry[@]}"
 

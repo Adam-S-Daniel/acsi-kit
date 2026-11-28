@@ -696,7 +696,8 @@ class ExplorerCopiesTests(unittest.TestCase):
         doc, skill = self.build(self.weekly([(self.p["ancient"], 5), (self.p["inwindow"], 2)]))
         self.assertEqual(skill["copies"]["alert"]["local"], True)
         self.assertIn({"kind": "loaded-copy", "subject": "skill", "name": SKILL, "surface": "local",
-                       "loaded": self.p["ancient"], "main": self.p["inwindow"]}, doc["alerts"])
+                       "loaded": self.p["ancient"], "main": self.p["inwindow"],
+                       "finding_id": f"skills-evals/loaded-copy-{SKILL}-local"}, doc["alerts"])
         self.assertIn('"loaded-copy"', explorer_data.finish(doc))
 
     def test_a_tie_with_a_main_copy_is_quiet(self):

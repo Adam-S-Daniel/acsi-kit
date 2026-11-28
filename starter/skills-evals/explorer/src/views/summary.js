@@ -11,7 +11,7 @@ import { tile, srcTip, panel, sourceTimes, TIME_KEYS } from './bits.js';
 import { alertsView, firesFigures } from './alerts.js';
 import { trendingView } from './trending.js';
 import { utilityView, fleetGroups, hasUtility } from './utility.js';
-import { isTrending } from '../core/stats.js';
+import { isTrending, isSettled } from '../core/stats.js';
 
 /* A fold (shut by default) listing every dated source grouped by its display-zone
    day, newest day first. What the build itself read (removal PRs, the lesson
@@ -123,7 +123,7 @@ export function summaryView(doc, ctx) {
   // Alerts are the owner's to act on, so only the private dashboard has the
   // tile, and it opens Needs you, where each one is listed.
   if (priv) {
-    const alerts = Array.isArray(doc.alerts) ? doc.alerts.filter((a) => a && !isTrending(doc, a)) : [];
+    const alerts = Array.isArray(doc.alerts) ? doc.alerts.filter((a) => a && !isTrending(doc, a) && !isSettled(doc, a)) : [];
     // The same rows Needs you lists for them (attentionRows), so the counts match.
     tiles.push(tile({ label: STRINGS.tileAlerts, href: hashFor('needs'), tip,
       value: fmtCount(alerts.length + (firesFigures(doc) ? 1 : 0)), note: STRINGS.tileAlertsNote }));

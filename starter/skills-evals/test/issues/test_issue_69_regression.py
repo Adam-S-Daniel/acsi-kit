@@ -681,6 +681,47 @@ class IssueTests(unittest.TestCase):
         self.assertEqual(plan["actions"][0]["would_run"][0][:3], ["gh", "issue", "create"])
         self.assertTrue(self.out.is_file())
 
+    def verdicts(self, skills=(), sections=()) -> str:
+        path = self.dir / "explorer-latest.json"
+        path.write_text(json.dumps({
+            "skills": [{"name": n, "verdict": v} for n, v in skills],
+            "guidance": {"sections": [{"id": n, "verdict": v} for n, v in sections]}}))
+        return str(path)
+
+    def test_a_decided_subject_closes_its_issue_as_not_planned(self):
+        gh = FakeGh([record(7, "<!-- skills-evals:regression:alpha -->\nold\n"),
+                     record(8, "<!-- skills-evals:regression:guidance:alpha -->\nold\n")])
+        path = self.verdicts(skills=[("alpha", "keep")], sections=[("alpha", "insufficient")])
+        code, _out, err = self.main(gh, "--verdicts", path)
+        self.assertEqual((code, err), (0, ""))
+        skill = [(a, s) for a, s in gh.writes if a[2] == "7"]
+        self.assertEqual([a[:2] for a, _ in skill], [["issue", "comment"], ["issue", "close"]])
+        self.assertIn("verdict `keep`", skill[0][1])
+        self.assertIn(regression_issue.RULES_URL, skill[0][1])
+        self.assertEqual(skill[1][0][-2:], ["--reason", "not planned"])
+        # The undecided section's issue is still followed, here updated.
+        self.assertEqual([a[:2] for a, _ in gh.writes if a[2] == "8"], [["issue", "edit"]])
+
+    def test_a_decided_subject_gets_no_new_issue(self):
+        gh = FakeGh()
+        path = self.verdicts(skills=[("alpha", "retire")], sections=[("alpha", "keep")])
+        code, out, _err = self.main(gh, "--verdicts", path, "--dry-run")
+        self.assertEqual((code, gh.writes), (0, []))
+        actions = {(a["subject"], a["id"]): a for a in json.loads(out)["actions"]}
+        self.assertEqual(actions[("skill", "alpha")]["action"], "none")
+        self.assertEqual(actions[("skill", "alpha")]["reason"], "the loop decided it (retire)")
+        self.assertEqual(actions[("guidance", "alpha")]["action"], "none")
+
+    def test_an_unreadable_or_undecided_document_changes_nothing(self):
+        bad = self.dir / "bad.json"
+        bad.write_text("{not json")
+        undecided = self.verdicts(skills=[("alpha", "insufficient"), ("alpha2", "keep")])
+        for path in (str(bad), str(self.dir / "missing.json"), undecided):
+            gh = FakeGh()
+            code, _out, _err = self.main(gh, "--verdicts", path)
+            self.assertEqual(code, 0)
+            self.assertEqual(self.kinds(gh).count(("issue", "create")), 2, path)
+
     def test_markers_never_collide_across_subjects(self):
         both = [record(1, "<!-- skills-evals:regression:alpha -->\n"),
                 record(2, "<!-- skills-evals:regression:guidance:alpha -->\n")]
