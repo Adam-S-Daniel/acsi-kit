@@ -416,6 +416,9 @@ class WorkflowTests(unittest.TestCase):
                                    "Commit to persistent/eval-results and push",
                                    "List the fixture requests and their pull requests",
                                    "File, keep or close the fixture queue issues",
+                                   # copy-alerts (2026-11-28) files loaded-copy and
+                                   # held-fixture issues.
+                                   "File, keep or close the loaded-copy and held-fixture issues",
                                    # The lessons (2026-11-03): public listings.
                                    "List the skill draft pull requests",
                                    "List the memory promotion and skill proposal issues",

@@ -23,7 +23,7 @@ export const P = {
   hsDataRead: (t) => 'data read ' + t,
   hsChanged: 'What it changed', hsCost: 'What it cost',
   driftTitle: (n, skills) => 'Re-pin ' + n + ' evals across ' + skills + ' skills',
-  driftNote: (since) => 'These evals run beside an out-of-date set of skills (since ' + since + '). Nothing re-pins them on its own: each eval\'s pinned context needs a new revision.',
+  driftNote: (since) => 'These evals run beside an out-of-date set of skills (since ' + since + '). The daily fixture supply routine re-pins them; one over its budget gets an issue.',
   driftHelpUrl: 'https://github.com/' + DATA_REPO + '/blob/main/scripts/explorer_data.py',
   driftHelpLink: 'The context-drift-report command in this script lists them.',
   groupTitle: (n, kind) => n + ' targets: ' + kind,

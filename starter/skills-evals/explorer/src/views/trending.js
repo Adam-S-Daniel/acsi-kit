@@ -2,20 +2,22 @@
    the runs before them. It is the system working as designed, so it is a
    table of its own, one row per subject, not an alert that needs action. */
 import { STRINGS } from '../core/strings.js';
-import { clean, friendlyModel, fmt2, fmtCount, roundDecimals } from '../core/format.js';
+import { clean, friendlyModel, fmt2, fmtCount, roundDecimals, parseTime, fmtDay } from '../core/format.js';
 import { h, link } from '../core/h.js';
 import { skillTerm, sectionTerm, fixtureTerm, defn } from '../core/terms.js';
 import { table } from './bits.js';
-import { isTrending } from '../core/stats.js';
+import { isTrending, isSettled, subjectOf } from '../core/stats.js';
 
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 
 /* One row per subject (kind + name), folding every model and fixture of its
-   regression alerts into it. */
-export function trendingRows(doc, mode) {
+   regression alerts into it. `settled` lists the subjects the loop has
+   already decided (isSettled) instead of the undecided ones. */
+export function trendingRows(doc, mode, settled) {
   const by = new Map();
+  const want = settled ? isSettled : isTrending;
   for (const a of Array.isArray(doc.alerts) ? doc.alerts : []) {
-    if (!isTrending(doc, a) || (mode !== 'all' && a.subject !== (mode === 'guidance' ? 'guidance' : 'skill'))) continue;
+    if (!want(doc, a) || (mode !== 'all' && a.subject !== (mode === 'guidance' ? 'guidance' : 'skill'))) continue;
     const key = a.subject + ':' + a.name;
     if (!by.has(key)) by.set(key, { subject: a.subject, name: String(a.name), models: [], changes: [], urls: [] });
     const row = by.get(key);
@@ -31,19 +33,6 @@ const cap = (nodes) => {
   const first = nodes[0];
   return typeof first === 'string' ? [first.charAt(0).toUpperCase() + first.slice(1)].concat(nodes.slice(1)) : nodes;
 };
-
-/* An older document words the change itself ("X lost-delta on F: with minus
-   without went from 0.17 to 0.0." or "X regressed: the judge mean fell by
-   1.5 (threshold 1.0, noise 0.47)."): read its figures back into fields. */
-export function legacyFields(a) {
-  const t = String(a.text || '');
-  const fixture = /^\S+ (?:lost-delta|regressed) on (\S+?):/.exec(t);
-  const adv = /with minus without went from (-?[\d.]+?)\.? to (-?[\d.]+?)\.?$/.exec(t);
-  if (adv) return { fixture: fixture ? fixture[1] : null, measure: 'advantage', previous: Number(adv[1]), current: Number(adv[2]) };
-  const fell = /the (judge|objective) mean fell by (-?[\d.]+) \(threshold (-?[\d.]+), noise (-?[\d.]+)\)/.exec(t);
-  if (fell) return { fixture: fixture ? fixture[1] : null, measure: fell[1], drop: Number(fell[2]), threshold: Number(fell[3]), noise: Number(fell[4]) };
-  return {};
-}
 
 /* Whole percent, and whole percentage points, for display only. */
 const pct = (x) => Math.round(x * 100) + '%';
@@ -98,8 +87,7 @@ function sentence(a, noun, up) {
 }
 
 /* The change as plain English, from the alert's fields when it has them. */
-export function changeNodes(alert) {
-  const a = alert.measure ? alert : Object.assign({}, alert, legacyFields(alert));
+export function changeNodes(a) {
   const noun = STRINGS.trendKindNoun[a.subject] || 'subject';
   const fixture = typeof a.fixture === 'string' && a.fixture ? fixtureTerm(a.fixture) : null;
   let rest;
@@ -108,7 +96,7 @@ export function changeNodes(alert) {
   } else if ((a.measure === 'judge' || a.measure === 'objective') && isNum(a.drop) && isNum(a.threshold) && isNum(a.noise)) {
     rest = sentence(a, noun, !fixture);
   } else {
-    // An older document words the change itself; its numbers are still rounded.
+    // An alert without the figures words the change itself; its numbers are still rounded.
     return [clean(roundDecimals(a.text || ''))];
   }
   return fixture ? [STRINGS.trendOnFixture, fixture, ', '].concat(rest) : rest;
@@ -124,19 +112,32 @@ function issueNumber(url) {
   return m ? m[1] : null;
 }
 
-export function trendingView(doc, mode, folded) {
-  const rows = trendingRows(doc, mode);
+/* When the loop next re-tests a decided subject (its `next_test.due`), as a day. */
+function recheckOf(doc, r) {
+  const t = (subjectOf(doc, r.subject, r.name) || {}).next_test;
+  const due = parseTime(t && t.due);
+  return isFinite(due) ? fmtDay(due) : STRINGS.noValue;
+}
+
+/* The "Trending toward removal" table, or with `settled` the "Score fell,
+   verdict stands" one, which shows each subject's next re-check in place of
+   its issue. */
+export function trendingView(doc, mode, folded, settled) {
+  const rows = trendingRows(doc, mode, settled);
   if (!rows.length) return null;
   const C = STRINGS.trendingCols;
+  const heading = settled ? STRINGS.alertRegressionDecided : STRINGS.trendingHeading;
   // On the Skills and Guidance lists the table sits under a closed fold.
-  const body = [h('p', { class: 'note' }, STRINGS.trendingNote),
+  const body = [h('p', { class: 'note' }, settled ? STRINGS.settledNote : STRINGS.trendingNote),
     table([
       { label: C.subject, sort: (r) => r.name, cell: subjectCell },
       { label: C.models, sort: (r) => r.models.join(', '), cell: (r) => r.models.join(', ') || STRINGS.noValue },
       { label: C.what, cell: (r) => h('ul', { class: 'plain' }, r.changes.map((c) => h('li', null, cap(changeNodes(c.alert)),
         r.models.length > 1 && c.model ? STRINGS.trendModelSuffix(c.model) : null))) },
-      { label: C.details, cell: (r) => r.urls.map((u, i) => [i ? ', ' : null, link(u, STRINGS.trendingIssue(issueNumber(u)))]) }
+      // A decided subject's issue is closed (scripts/regression_issue.py): its re-check is what comes next.
+      settled ? { label: C.recheck, cell: (r) => recheckOf(doc, r) }
+        : { label: C.details, cell: (r) => r.urls.map((u, i) => [i ? ', ' : null, link(u, STRINGS.trendingIssue(issueNumber(u)))]) }
     ], rows, { cls: 'trending-table' })];
-  return folded ? h('details', { class: 'block history trending' }, h('summary', null, STRINGS.trendingHeading + ' (' + rows.length + ')'), body)
-    : h('section', { class: 'block trending' }, h('h2', null, STRINGS.trendingHeading), body);
+  return folded ? h('details', { class: 'block history trending' }, h('summary', null, heading + ' (' + rows.length + ')'), body)
+    : h('section', { class: 'block trending' }, h('h2', null, heading), body);
 }

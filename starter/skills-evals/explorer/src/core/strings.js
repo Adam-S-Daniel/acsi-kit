@@ -300,7 +300,7 @@ function buildStrings(you) {
     'loaded-copy': 'Sessions load an old copy' },
   // A regression alert on a target the loop has already decided: the scores
   // fell, but the decision is still the loop's verdict, not a trend to removal.
-  alertRegressionDecided: 'Score fell, decision stands',
+  alertRegressionDecided: 'Score fell, verdict stands',
   // #562: worded from the alert's fields; the prefixes are the first 12 characters of each copy's digest.
   alertCopy: (surface, loaded, main) => 'Most ' + (surface === 'cloud' ? 'cloud' : 'local') + ' uses in the last 2 weeks loaded copy ' + loaded + ', which main did not have at any point in that time. Main is ' + main + '.',
   // #545: this alert carries fields, not text, so the page words it.
@@ -315,7 +315,9 @@ function buildStrings(you) {
   // "Trending toward removal": the system working as designed, not an alert that needs action.
   trendingHeading: 'Trending toward removal',
   trendingNote: 'Expected: the loop saw these targets score worse in recent eval runs and acts on it by itself. If the trend continues, it removes the target automatically; nothing is needed from ' + W.obj + '.',
-  trendingCols: { subject: 'Target', models: 'Models', what: 'What changed', details: 'Details' },
+  trendingCols: { subject: 'Target', models: 'Models', what: 'What changed', details: 'Details', recheck: 'Next re-check' },
+  // A regression on a target the loop has already decided (isSettled): information, not an alert.
+  settledNote: 'Already decided: a fall against a target\'s own earlier eval runs cannot reverse a verdict; its re-check retests it. Nothing is needed from ' + W.obj + '.',
   trendingKinds: { skill: 'skill', guidance: 'guidance section' },
   trendingIssue: (n) => n ? 'Issue #' + n : 'Details',
   // Numbers are rounded to 2 decimals by the caller, never here.

@@ -95,13 +95,18 @@ export const VERDICT_CHIPS = {
 
 export const isDecided = (v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(VERDICT_CHIPS, v);
 
-/* The loop's verdict for an alert's subject ('skill' or 'guidance'), or null. */
-export function verdictOf(doc, subjectKind, name) {
+/* An alert's subject ('skill' or 'guidance') in the document, or undefined. */
+export function subjectOf(doc, subjectKind, name) {
   const list = subjectKind === 'guidance'
     ? (doc && doc.guidance && Array.isArray(doc.guidance.sections) ? doc.guidance.sections : [])
     : (doc && Array.isArray(doc.skills) ? doc.skills : []);
   const key = subjectKind === 'guidance' ? 'id' : 'name';
-  const hit = list.find((x) => x && String(x[key]) === String(name));
+  return list.find((x) => x && String(x[key]) === String(name));
+}
+
+/* The loop's verdict for an alert's subject, or null. */
+export function verdictOf(doc, subjectKind, name) {
+  const hit = subjectOf(doc, subjectKind, name);
   return hit && typeof hit.verdict === 'string' ? hit.verdict : null;
 }
 
@@ -112,9 +117,19 @@ export function isTrending(doc, a) {
   return !!a && a.kind === 'regression' && !isDecided(verdictOf(doc, a.subject, a.name));
 }
 
-/* The label an alert is listed under. */
+/* Is this alert a "Score fell, verdict stands" row? A regression alert on a
+   subject the loop has decided. The drop is measured against the subject's
+   own earlier runs on one cell and decides nothing; only the keep-or-remove
+   test, rerun at the subject's re-check, can reverse a decision. So it is
+   information, a table of its own beside the trending one, never an alert
+   that needs attention, and scripts/regression_issue.py closes its issue. */
+export function isSettled(doc, a) {
+  return !!a && a.kind === 'regression' && !isTrending(doc, a);
+}
+
+/* The label an alert is listed under. A regression is listed only in its
+   own tables (isTrending, isSettled), under their headings. */
 export function alertKindLabel(doc, a) {
-  if (a.kind === 'regression' && !isTrending(doc, a)) return STRINGS.alertRegressionDecided;
   return Object.prototype.hasOwnProperty.call(STRINGS.alertKinds, a.kind) ? STRINGS.alertKinds[a.kind] : String(a.kind);
 }
 

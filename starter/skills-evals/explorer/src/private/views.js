@@ -13,7 +13,7 @@ import { problemsToggle, PROBLEMS_PANEL, runName } from '../views/ops.js';
 import { rowsOf, some } from './datasets.js';
 import { P } from './strings.js';
 import { conversionView } from './conversion.js';
-import { isTrending, alertKindLabel } from '../core/stats.js';
+import { isTrending, isSettled, alertKindLabel } from '../core/stats.js';
 import { LIST_CAP, repoNumber } from '../views/loop.js';
 
 const at = (s) => (s ? fmtDateTime(parseTime(s)) : STRINGS.noValue);
@@ -165,9 +165,13 @@ export function attentionRows(dash, doc) {
   }
   for (const a of Array.isArray(doc.alerts) ? doc.alerts : []) {
     if (!a) continue;
-    // A regression on an undecided subject is trending toward removal, not an
-    // item that needs attention: its own table. On a decided one it is listed.
-    if (isTrending(doc, a)) continue;
+    // A regression never needs attention: on an undecided subject it is
+    // trending toward removal, on a decided one the verdict stands
+    // (isSettled). Each is a table of its own on the alert lists.
+    if (isTrending(doc, a) || isSettled(doc, a)) continue;
+    // An alert scripts/copy_alert_issues.py has filed as a half-built issue
+    // with its Finding-ID: list it once, as the issue.
+    if (filed.has(a.finding_id)) continue;
     const k = alertKindLabel(doc, a);
     rows.push({ kind: P.kindAlert(k), severity: 'medium', what: alertWhat(a), url: alertHref(a), where: a.subject, age: null, name: a.name, alertKind: a.kind, since: a.drift_since, acts: P.actsAlert, family: 'alert', subject: a.subject });
   }

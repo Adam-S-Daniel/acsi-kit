@@ -4,7 +4,7 @@
   regression_issue.py --results-tree DIR --roster evals/roster.yml
                       --policy evals/regression-policy.yml --as-of TIME --out FILE
                       [--evals-dir DIR] [--registry NAME=PATH ...] [--guidance PATH]
-                      [--dry-run] [--run-url URL]
+                      [--verdicts FILE] [--dry-run] [--run-url URL]
 
 The document is harness/regression.py's, over the index
 scripts/compute_gates.py builds from the results tree (the same roster arms,
@@ -25,12 +25,29 @@ equals a guidance one. Only issues github-actions[bot] opened count
 
 LIFECYCLE, per (subject, id), acting on the lowest-numbered open issue:
 
+  regressed or lost-delta, decided, open    close-issue (a comment, then close
+    issue                                   as not planned): DECIDED SUBJECTS
+  regressed or lost-delta, decided, none    none
   regressed or lost-delta, no open issue    create-issue
   regressed or lost-delta, open issue       update-issue (none when the body is
                                             unchanged, apart from the run URL)
   stable or improved, open issue            close-issue (a comment, then close)
   insufficient, open issue                  none: no evidence either way
   anything else                             none
+
+DECIDED SUBJECTS (2026-11-28). `--verdicts` is the explorer document
+(`explorer/latest.json` on the results branch, scripts/explorer_data.py),
+read for each subject's verdict. A regression compares one cell's newest
+runs with its own earlier ones and decides nothing: on an undecided subject
+it is the trend toward removal this issue follows, but once the loop has
+decided the subject (`DECIDED`), only the keep-or-remove test can reverse
+the verdict, and the loop reruns it at the subject's re-check
+(docs/rules.md, "Re-checks and stakes"). The issue then had no one to act
+and nothing to close it: on 2026-11-28 every such issue was on a cell the
+verdict did not rest on, which the planner no longer runs. So a decided
+subject keeps no regression issue; the explorer lists its fall as "Score
+fell, verdict stands". A missing or unreadable document decides nothing,
+and the lifecycle above runs as if it were absent.
 
 A failed `gh` call for one subject is recorded and the others still run; the
 exit code is then 1. Exit 2 is bad input (policy, roster, `--as-of`). `gh`
@@ -68,7 +85,14 @@ MARKERS = {"skill": "<!-- skills-evals:regression:{id} -->",
            "guidance": "<!-- skills-evals:regression:guidance:{id} -->"}
 RUN_PREFIX = "Workflow run: "
 CLOSING = ("This issue is closed by the next measurement that is no longer a regression "
-           "(the daily `regression` job in skill-coverage.yml), never by editing it.")
+           "(the daily `regression` job in skill-coverage.yml), or once the loop decides "
+           "the subject, never by editing it.")
+#: The verdicts that mean the loop has decided a subject, as the explorer's
+#: `isDecided` reads them (explorer/src/core/stats.js, VERDICT_CHIPS).
+DECIDED = frozenset({"keep", "retain", "shorten-or-merge", "helps-only-alone", "retire",
+                     "retire-pending", "retired", "ceiling", "cannot-discriminate"})
+RULES_URL = ("https://github.com/example-adopter/skills-evals/blob/main/docs/rules.md"
+             "#re-checks-and-stakes")
 TIMESTAMP_RE = re.compile(r"^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$")
 
 
@@ -236,8 +260,46 @@ def _comparable(body: str) -> str:
                      if not line.startswith(RUN_PREFIX)).rstrip()
 
 
-def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url) -> list:
-    """One action per (subject, id) in the document, in order."""
+def decided_subjects(path) -> dict:
+    """{(subject, id): verdict} of the subjects the explorer document at
+    `path` says the loop has decided (DECIDED SUBJECTS); {} when `path` is
+    None or the document cannot be read, so nothing is taken as decided."""
+    if path is None:
+        return {}
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        return {}
+    if not isinstance(doc, dict):
+        return {}
+    guidance = doc.get("guidance")
+    lists = (("skill", "name", doc.get("skills")),
+             ("guidance", "id", guidance.get("sections") if isinstance(guidance, dict) else None))
+    out = {}
+    for subject, key, rows in lists:
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and isinstance(row.get(key), str) \
+                    and row.get("verdict") in DECIDED:
+                out[(subject, row[key])] = row["verdict"]
+    return out
+
+
+def decided_comment(subject: str, ident: str, verdict: str, as_of: str) -> str:
+    """The comment that closes a decided subject's regression issue."""
+    noun = "skill" if subject == "skill" else "guidance section"
+    return (f"As of {as_of} the loop has decided the {noun} `{ident}` (verdict "
+            f"`{verdict}`). A regression compares one cell's newest runs with its own "
+            "earlier ones and cannot reverse a verdict: only the keep-or-remove test can, "
+            f"and the loop reruns it at the subject's re-check ([rules]({RULES_URL})). "
+            "Nothing here needs anyone, so this issue closes. The explorer lists the fall "
+            "under \"Score fell, verdict stands\" with the next re-check.")
+
+
+def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url,
+         decided: dict | None = None) -> list:
+    """One action per (subject, id) in the document, in order. `decided` is
+    decided_subjects' map (DECIDED SUBJECTS)."""
+    decided = decided or {}
     actions = []
     for subject in regression.SUBJECTS:
         for ident, verdict in sorted(doc["subjects"][subject].items()):
@@ -246,7 +308,16 @@ def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url) 
             found = open_issue(issues, subject, ident)
             if found:
                 action["issue"] = found["number"]
-            if verdict in regression.BAD:
+            settled = decided.get((subject, ident))
+            if verdict in regression.BAD and settled:
+                if found:
+                    action.update(action="close-issue",
+                                  reason=f"the loop decided it ({settled})",
+                                  close_reason="not planned",
+                                  comment=decided_comment(subject, ident, settled, doc["as_of"]))
+                else:
+                    action["reason"] = f"the loop decided it ({settled})"
+            elif verdict in regression.BAD:
                 rows = [r for r in doc["rows"] if r["subject"] == subject
                         and r["id"] == ident and r["verdict"] in regression.BAD]
                 action["title"] = title_of(subject, ident, rows)
@@ -282,7 +353,8 @@ def commands(action: dict) -> list:
                  action["title"], "--body-file", "-"]]
     if kind == "close-issue":
         return [["gh", "issue", "comment", issue, "-R", EVALS_REPO, "--body-file", "-"],
-                ["gh", "issue", "close", issue, "-R", EVALS_REPO, "--reason", "completed"]]
+                ["gh", "issue", "close", issue, "-R", EVALS_REPO, "--reason",
+                 action.get("close_reason", "completed")]]
     return []
 
 
@@ -307,6 +379,8 @@ def main(argv: list | None = None, *, gh=retire_skill.default_gh, git=default_gi
     parser.add_argument("--guidance", type=Path, metavar="PATH",
                         help="an _agent-guidance checkout: the guidance commit range")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--verdicts", type=Path, metavar="FILE",
+                        help="the explorer document: a decided subject keeps no issue")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--run-url", default=None)
     args = parser.parse_args(argv)
@@ -329,7 +403,8 @@ def main(argv: list | None = None, *, gh=retire_skill.default_gh, git=default_gi
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(text, encoding="utf-8")
     try:
-        actions = plan(doc, fetch_issues(gh), registries, args.guidance, git, args.run_url)
+        actions = plan(doc, fetch_issues(gh), registries, args.guidance, git, args.run_url,
+                       decided_subjects(args.verdicts))
     except retire_skill.RetireError as exc:
         print(f"regression_issue: {exc}", file=sys.stderr)
         return 1

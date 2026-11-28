@@ -880,6 +880,11 @@
     "main": {
      "type": "string"
     },
+    "finding_id": {
+     "type": "string",
+     "pattern": "^skills-evals/[A-Za-z0-9._-]{1,250}$",
+     "description": "The Finding-ID of the half-built-or-broken issue scripts/copy_alert_issues.py files for this alert, so the dashboard lists the two once."
+    },
     "verdict": {
      "enum": [
       "regressed",

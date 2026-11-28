@@ -1396,17 +1396,19 @@ class WorkflowTests(unittest.TestCase):
         build, publish = self.doc["jobs"]["build"], self.doc["jobs"]["publish"]
         # #555: `actions: read` lists the fire runs for `fires_without_results`.
         # The fixture queue (2026-11-03): `pull-requests: read` lists the pull
-        # requests, and `queue-alerts` alone writes issues.
+        # requests; `queue-alerts` and `copy-alerts` (2026-11-28) alone write issues.
         self.assertEqual(build["permissions"], {"actions": "read", "contents": "read",
                                                 "issues": "read", "pull-requests": "read"})
         self.assertEqual(publish["permissions"], {"contents": "write"})
-        self.assertEqual(sorted(self.doc["jobs"]), ["build", "check-site", "publish", "queue-alerts"])
+        self.assertEqual(sorted(self.doc["jobs"]), ["build", "check-site", "copy-alerts", "publish",
+                                                    "queue-alerts"])
         # The site freshness check's cron rarely fires, so this workflow
         # dispatches it; that job holds `actions: write` and nothing else.
         self.assertEqual(self.doc["jobs"]["check-site"]["permissions"], {"actions": "write"})
         self.assertEqual(self.doc["jobs"]["check-site"]["needs"], "publish")
-        self.assertEqual(self.doc["jobs"]["queue-alerts"]["permissions"],
-                         {"contents": "read", "issues": "write"})
+        for name in ("queue-alerts", "copy-alerts"):
+            self.assertEqual(self.doc["jobs"][name]["permissions"],
+                             {"contents": "read", "issues": "write"})
         self.assertEqual(publish["needs"], "build")
 
     def test_nothing_from_the_event_is_interpolated_into_a_run_block(self):

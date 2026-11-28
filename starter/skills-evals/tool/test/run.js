@@ -1068,7 +1068,9 @@ test('an older regression alert that words itself still has its decimals rounded
   const d = Object.assign({}, fixture, { alerts: [{ kind: 'regression', subject: 'skill', name: 'example-skill-gamma',
     text: 'example-skill-gamma regressed: the judge mean fell by 1.5000000000000009 (threshold 1.0, noise 0.472189541352795).' }] });
   const t = pagesText(d, 'skills');
-  ok(sp(t).includes('Judge score (0 to 10) fell by 1.50. An alert needs a drop of at least 1.00 on the 0 to 10 judge score scale that is also bigger than the usual variation from one eval run to the next (0.47).'), 'legacy text is read back into the same plain sentence');
+  // Every alert has carried its figures since the regression document gained
+  // them, so its own text is only a fallback, shown as written with its numbers rounded.
+  ok(sp(t).includes('fell by 1.50 (threshold 1.0, noise 0.47)') && !sp(t).includes('0.472189541352795'), 'legacy text has its decimals rounded: ' + sp(t));
 });
 const win = (passed, total, judge, runs) => ({ runs: runs || 4, trials: 12, checks_passed: passed, checks_total: total, judge_mean: judge === undefined ? null : judge });
 const countsDoc = (alert) => Object.assign({}, fixture, { alerts: [Object.assign({ kind: 'regression', subject: 'skill', name: 'example-skill-gamma', model: 'example-large-2-0', verdict: 'regressed', text: 'x', url: null }, alert)] });
