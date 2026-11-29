@@ -39,6 +39,7 @@ PIP_PINS=(
   pytest==9.2.0
   pytest-xdist==3.8.0
   jsonschema==4.26.0
+  playwright==1.65.1
 )
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -121,6 +122,11 @@ fi
 if ! python3 -m pip install "${PIP_PINS[@]}"; then
   python3 -m pip install --break-system-packages "${PIP_PINS[@]}"
 fi
+
+# Chromium for test/issues/test_issue_defbox_opaque.py. ci.yml adds
+# --with-deps (apt, needs sudo); this script never uses sudo, so a host missing
+# Chromium's system libraries gets the named prerequisite skip instead.
+python3 -m playwright install chromium
 
 npm_dirs="$(real_work_dirs npm)"
 for dir in evals/browser-testing/seed explorer $npm_dirs; do

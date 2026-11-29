@@ -3464,3 +3464,20 @@ The re-sync after #143 closed round 26's pull request (#140) as stale, because `
 | others | unchanged | unchanged |
 
 Reverse: revert this round's commit and round 26's, and re-run the export.
+
+## Re-pin round 28 (2026-11-29): `_agent-guidance` and `skills-evals` to their heads
+
+The daily re-sync held back `_agent-guidance` and `skills-evals`. This round moves both to their current heads and re-exports.
+
+- `skills-evals`: the source added `test/issues/test_issue_defbox_opaque.py`, which opens the Explorer's definition boxes in a real Chromium, so its `ci.yml` now pins `playwright==1.65.1` and installs Chromium, and `scripts/dev_setup.sh` does the same. The Explorer page, dashboard and tool pages and `explorer/template/base.css` also changed. Ships as exported; no edit or patch needed to follow.
+- `_agent-guidance`: no shipped starter file changed at the new pin. Only the manifest pin moves.
+- `doc_regions.py --write` reported every region current. `doc_review.py` listed `docs/routines.md` and `docs/skills.md`; they name the changed pages and workflow only generally, so no statement became wrong.
+- No shipped `.ps1` changed. No new skill or guidance section.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `9f92a6d8c3d4` | `825fe6299adf` |
+| skills-evals | `811d32a6c316` | `80eb53c71c23` |
+| others | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.

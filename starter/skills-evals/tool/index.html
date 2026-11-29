@@ -126,6 +126,11 @@
 .ex .tile-link:focus-visible { outline: none; }
 .ex .tile-link:focus-visible::after { outline: 3px solid var(--s2); outline-offset: -3px; }
 .ex .tile .term, .ex .tile-note { position: relative; z-index: 1; }
+/* z-index: 1 makes each note a stacking context, which traps an open
+   definition box's own z-index inside it: the next tile's note, later in the
+   page, then paints over the box. Lift the note holding the open box above
+   every other note. */
+.ex .tile-note:has(.defbox) { z-index: 21; }
 .ex .tile-label { font-family: var(--ex-mono); font-size: 0.68rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
 .ex .tile-num { font-family: var(--ex-serif, var(--ex-serif-stack)); font-weight: 900; font-size: 4rem; line-height: 0.9; font-variant-numeric: tabular-nums; margin: 8px 0 6px; }
 .ex .tile-num[data-tip] { cursor: help; }
@@ -188,7 +193,9 @@
 .ex .st.bad { border-color: var(--critical); color: var(--critical); }
 .ex .st.warn { border-color: var(--warning); color: var(--warning); }
 .ex .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.86rem; color: var(--ink-2); margin: 6px 0 0; }
-.ex .legend span { display: inline-flex; align-items: center; gap: 6px; }
+/* Direct children only: a definition box opened in a legend is a span too,
+   and must keep its own block layout. */
+.ex .legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .ex .sw { width: 12px; height: 12px; display: inline-block; }
 .ex svg { display: block; width: 100%; height: auto; overflow: visible; }
 .ex svg text { font-family: var(--ex-font-family, var(--ex-sans-stack)); font-variant-numeric: tabular-nums; }
