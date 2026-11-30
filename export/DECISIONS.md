@@ -3481,3 +3481,23 @@ The daily re-sync held back `_agent-guidance` and `skills-evals`. This round mov
 | others | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 29 (2026-11-30): five public sources to their heads
+
+The daily re-sync held back one or more sources; this round, run by the fix routine, moves every public source to its head and re-exports. The export needed no new edit or patch, and the export, the kit's tests, the bootstrap tests and `export.py --check` pass.
+
+- `skills-evals`: `explorer-data.yml` gains a "List the skills.lock bump runs" step and a `--bump-runs` argument to `explorer_data.py` (a loaded-copy alert now raises only once the auto-heal has failed); `explorer/schema.json`, `copy_alert_issues.py`, `fixture_queue.py` and their issue tests changed with it. Ships as exported; the existing owner renames cover the new `repos/<owner>/_agent-guidance/...` URL.
+- `_agent-guidance`, `agentskills`, `repo-settings`, `wsl-automation`: the only shipped change is a comment in `privacy-denylist.py`, which no longer names the `acsi-agentskills` script that defines the denylist format. It ships to every starter that carries the hook.
+- `doc_regions.py --write` reported every region current. `doc_review.py` listed `docs/routines.md` (the explorer-data workflow) and `docs/skills.md` (the hook); they name those files only generally, so no statement became wrong.
+- No shipped `.ps1` changed, so there is nothing for Pester. No new skill or guidance section.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `825fe6299adf` | `00ad5bc709ea` |
+| adam-agentskills | `2355d472dee5` | `56549f2e094e` |
+| repo-settings | `82c810d5e674` | `336e2b2e74dd` |
+| skills-evals | `80eb53c71c23` | `b4b1381d7886` |
+| wsl-automation | `d823bb25c596` | `84aa03e3eaf6` |
+| others | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.
