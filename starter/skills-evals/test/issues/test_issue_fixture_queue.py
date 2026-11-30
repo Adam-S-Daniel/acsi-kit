@@ -234,6 +234,15 @@ class ReportTests(unittest.TestCase):
                               now=datetime(2026, 11, 9, 12, tzinfo=timezone.utc))
         self.assertIn("skills-evals/fixture-queue-stale-request-3",
                       [f["finding_id"] for f in exact["findings"]])
+        # The fixture added on day 3 is 9 days old on day 12 (no finding) and
+        # exactly 10 days old on day 13, which counts (the owner, 2026-11-29:
+        # three days was too soon; it now waits ten).
+        unused = "skills-evals/fixture-queue-unused-fixture-writing-adrs-never-ran"
+        day = lambda d: [f["finding_id"] for f in self.w.report(
+            self.issues, self.pulls,
+            now=datetime(2026, 11, d, 12, tzinfo=timezone.utc))["findings"]]
+        self.assertNotIn(unused, day(12))
+        self.assertIn(unused, day(13))
 
     def test_a_scheduled_fixture_waits_while_the_pace_hold_refuses(self):
         # 2026-11-23: eleven scheduled guidance fixtures read "broken, high"
@@ -434,7 +443,7 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(len(creates), 3)
         titles = sorted(a[a.index("--title") + 1] for a, _ in creates)
         self.assertEqual(titles, [
-            "Fixture queue: fixture evals/writing-adrs/never-ran has no runs 3 days after it "
+            "Fixture queue: fixture evals/writing-adrs/never-ran has no runs 10 days after it "
             "landed",
             "Fixture queue: pull request #102 open 2+ days without auto-merge",
             "Fixture queue: request #3 has no PR after 7 days"])

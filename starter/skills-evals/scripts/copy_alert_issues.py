@@ -18,7 +18,8 @@ One issue per skill and surface, found again by its marker line
 `half-built-or-broken` (created when missing, never edited). No issue
 creates one; a closed one is reopened with a comment; an open one stands.
 An open issue whose alert is gone is closed only when the document says the
-surface is clean (`copies.alert[surface]` is false), no use on that surface is
+surface is clean (`copies.alert[surface]` is false) or healed
+(`copies.healed[surface]`: the auto-heal, below), no use on that surface is
 left in the window, or the skill is no longer listed; any other unknown (null)
 reading, such as a stale usage source, leaves it open, since unknown is never
 clean. An issue labeled `on-hold` is never closed. Every alert is validated
@@ -26,6 +27,18 @@ again before it reaches a title or body, since the document crossed a job
 boundary as an artifact. A failed `gh` call for one alert is recorded and the
 others still run; the exit code is then 1. Exit 2 is bad input: an
 unreadable document files nothing and closes nothing.
+
+AUTO-HEAL (the owner, 2026-11-29: "Ensure auto healing for the loaded copy
+warning and consider only displaying if auto healing fails"). The cloud
+surface's copies come from consumer `skills.lock` pins, which
+_agent-guidance's skills-lock-bump re-pins every six hours and on each
+registry change (skills-lock-bump-dispatch.yml); a held re-pin fails that
+run after three days (_agent-guidance#663) so the fleet health audit files
+it. The alert lags the fix by up to its two-week window, so the explorer
+raises it only while healing has failed: the newest week's uses still lead
+with a stale copy, and (cloud) the bump's newest run did not succeed in the
+last day and a half or a stale copy was loaded this week. A healed alert
+files nothing and closes its issue.
 
 NOT-SCHEDULABLE (2026-11-28): a scheduled skill fixture the planner holds
 for good, with no `context:` ("no context") or a null `guidance_revision`
@@ -61,6 +74,8 @@ EVALS_REPO = work_item_issues.EVALS_REPO
 ALERT_LABEL = "half-built-or-broken"
 ALERT_LABELS = {ALERT_LABEL: ("b60205", "A half-built or broken feature (fleet health audit)")}
 HOLD_LABEL = "on-hold"
+#: explorer_data.skill_copies' `healed` readings that clear an alert.
+HEALED = ("usage", "delivery")
 SURFACES = ("local", "cloud")
 _SKILL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _PREFIX = re.compile(r"[0-9a-f]{12}")
@@ -144,8 +159,8 @@ def issue_text(alert: dict, generated_at: str, run_url: str | None) -> tuple:
 
 
 def clean_surfaces(doc: dict) -> dict:
-    """{skill: {surface: True when the document reads it clean}}; a skill the
-    document no longer lists is clean on every surface (`None` key)."""
+    """{skill: {surface: True when the document reads it clean or healed}};
+    a skill the document no longer lists is clean on every surface."""
     out = {}
     for skill in doc.get("skills") or []:
         if not isinstance(skill, dict) or not isinstance(skill.get("name"), str):
@@ -156,8 +171,12 @@ def clean_surfaces(doc: dict) -> dict:
         # loaded, though the reading itself is null (no known copy).
         used = {e.get("surface") for e in (copies.get("loaded") or [])
                 if isinstance(e, dict)} if isinstance(copies, dict) else None
+        # A healed surface (explorer_data.skill_copies' `healed`) is clean
+        # too: the fix is in and the stale copy is only aging out.
+        healed = copies.get("healed") if isinstance(copies, dict) else None
         out[skill["name"]] = {s: (isinstance(alert, dict) and alert.get(s) is False)
                               or (used is not None and s not in used)
+                              or (isinstance(healed, dict) and healed.get(s) in HEALED)
                               for s in SURFACES}
     return out
 
@@ -219,7 +238,8 @@ def plan(doc, issues: list, run_url: str | None) -> list:
             actions.append({"alert": fid, "issue": found["number"], "action": "none",
                             "reason": "the surface reads unknown, not clean"})
             continue
-        why = ("reads this surface clean or shows no use on it in the window" if listed
+        why = ("reads this surface clean, healed (the fix is delivered and the old "
+               "copy is aging out of the window) or unused in the window" if listed
                else "no longer lists the skill")
         actions.append({"alert": fid, "issue": found["number"], "action": "close-issue",
                         "reason": "the alert cleared",

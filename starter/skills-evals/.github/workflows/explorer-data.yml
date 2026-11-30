@@ -62,7 +62,10 @@ name: Publish explorer data
 #   `half-built-or-broken` issue per `loaded-copy` alert (skill and surface),
 #   and one `agent-ready` one per fixture a `not-schedulable` alert holds;
 #   an unknown surface never closes one. It checks out main only for the
-#   script. `queue-alerts` downloads the
+#   script. A loaded-copy alert reaches it (and the dashboard) only once the
+#   auto-heal has failed: `build` lists _agent-guidance's skills-lock-bump
+#   runs (public, job token) for explorer_data.py's `--bump-runs`, and a
+#   healed surface closes its issue. `queue-alerts` downloads the
 #   report `build` made and runs `fixture_queue.py alerts`, which files,
 #   reopens or closes one `half-built-or-broken` issue per finding (a stale
 #   request, a stuck pull request, a fixture that never ran), in the fleet
@@ -235,6 +238,35 @@ jobs:
           if [ "$rc" -ne 0 ]; then
             rm -f "$out" "$out.tmp"
             echo "fire runs unavailable (exit $rc)"
+          fi
+          exit 0
+
+      - name: List the skills.lock bump runs
+        # The loaded-copy auto-heal (the owner, 2026-11-29): explorer_data.py
+        # raises a cloud loaded-copy alert only while _agent-guidance's
+        # skills-lock-bump, which re-pins the consumers' skills.lock, has not
+        # succeeded recently. A public repository: the job token reads it.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/bump-runs.json"
+          raw="$RUNNER_TEMP/bump-runs.raw"
+          fetched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          rc=0
+          { gh api --method GET -f per_page=30 \
+              "repos/example-adopter/_agent-guidance/actions/workflows/skills-lock-bump.yml/runs" \
+              > "$raw" 2>/dev/null \
+            && python3 -I -c 'import json, sys
+          page = json.load(open(sys.argv[2], encoding="utf-8"))
+          json.dump({"fetched_at": sys.argv[1], "pages": [page]}, open(sys.argv[3], "w", encoding="utf-8"))' \
+              "$fetched_at" "$raw" "$out.tmp" 2>/dev/null \
+            && mv "$out.tmp" "$out"; } || rc=$?
+          rm -f "$raw"
+          if [ "$rc" -ne 0 ]; then
+            rm -f "$out" "$out.tmp"
+            echo "bump runs unavailable (exit $rc)"
           fi
           exit 0
 
@@ -636,6 +668,7 @@ jobs:
             --context-repo "example-adopter/repo-settings=$GITHUB_WORKSPACE/context-repo-settings" \
             --context-repo "example-adopter/wsl-automation=$GITHUB_WORKSPACE/context-wsl-automation" \
             --fire-runs "$RUNNER_TEMP/fire-runs.json" \
+            --bump-runs "$RUNNER_TEMP/bump-runs.json" \
             --fixture-queue "$RUNNER_TEMP/fixture-queue/fixture-queue.json" \
             "${lessons[@]}" \
             --agent-checks "$GITHUB_WORKSPACE/agent-guidance/templates/agent-checks" \

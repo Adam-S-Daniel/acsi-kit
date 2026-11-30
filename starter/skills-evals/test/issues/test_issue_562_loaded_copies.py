@@ -635,7 +635,8 @@ def explorer_census(skills):
                                         "reason": None, "fixtures": 1} for s in skills]}]}
 
 
-def explorer_tree(test, weekly, registries, as_of=ex72.AS_OF, names=(SKILL, OTHER_SKILL)):
+def explorer_tree(test, weekly, registries, as_of=ex72.AS_OF, names=(SKILL, OTHER_SKILL),
+                  **kw):
     """explorer_data.build over a minimal results tree holding `weekly`."""
     tree = ex72.Tree(test)
     tree.write_json("coverage/latest.json", explorer_census(list(names)))
@@ -643,7 +644,8 @@ def explorer_tree(test, weekly, registries, as_of=ex72.AS_OF, names=(SKILL, OTHE
         tree.write_json("usage/weekly-local.json", weekly)
     return explorer_data.build(tree.tree, tree.roster, tree.policy, tree.evals, as_of,
                                ex72.SHA_A, ex72.SHA_B,
-                               registries={k: {"path": Path(v)} for k, v in registries.items()})
+                               registries={k: {"path": Path(v)} for k, v in registries.items()},
+                               **kw)
 
 
 class ExplorerCopiesTests(unittest.TestCase):
@@ -675,8 +677,9 @@ class ExplorerCopiesTests(unittest.TestCase):
                 datetime.fromisoformat(to.replace("Z", "+00:00")), sum(n for _, n in counts)))
         return doc
 
-    def build(self, weekly, checkout=None):
-        doc = explorer_tree(self, weekly, {"acsi-agentskills": checkout or self.tmp / "work"})
+    def build(self, weekly, checkout=None, **kw):
+        doc = explorer_tree(self, weekly, {"acsi-agentskills": checkout or self.tmp / "work"},
+                            **kw)
         return doc, next(s for s in doc["skills"] if s["name"] == SKILL)
 
     def test_main_and_the_window_start_and_an_in_window_update(self):
@@ -699,6 +702,74 @@ class ExplorerCopiesTests(unittest.TestCase):
                        "loaded": self.p["ancient"], "main": self.p["inwindow"],
                        "finding_id": f"skills-evals/loaded-copy-{SKILL}-local"}, doc["alerts"])
         self.assertIn('"loaded-copy"', explorer_data.finish(doc))
+
+    def cloud(self, weeks, local=()):
+        """A weekly document with cloud rows {week: [(digest, n)]} (and local
+        rows for the newest week), both sources fresh."""
+        to = "2026-10-31T16:00:00Z"
+        doc = self.weekly(list(local)) if local else self.weekly([], source=False)
+        for week, counts in weeks.items():
+            doc["rows"] += [skill_usage.digest_row(week, SKILL, PUBLIC, d, n, n, "cloud")
+                            for d, n in counts]
+        doc["sources"].append(skill_usage.digest_source(
+            datetime(2026, 9, 7, tzinfo=timezone.utc),
+            datetime.fromisoformat(to.replace("Z", "+00:00")), 1, "cloud"))
+        return doc
+
+    @staticmethod
+    def bump(*runs):
+        """load_fire_runs' shape over skills-lock-bump runs (start, conclusion,
+        event, status)."""
+        return {"fetched_at": "2026-10-31T21:00:00Z", "runs": [
+            {"run_started_at": start, "conclusion": conclusion, "event": event,
+             "status": status} for start, conclusion, event, status in runs]}
+
+    def test_an_alert_healed_by_newer_uses_raises_nothing(self):
+        # The old copy leads the window (5 to 2) but the newest week loaded
+        # main's: the fix is in and the old uses are aging out.
+        weekly = self.weekly([(self.p["inwindow"], 2)])
+        weekly["rows"].append(skill_usage.digest_row("2026-10-19", SKILL, PUBLIC,
+                                                     self.p["ancient"], 5, 5))
+        doc, skill = self.build(weekly)
+        self.assertIs(skill["copies"]["alert"]["local"], True)
+        self.assertEqual(skill["copies"]["healed"], {"local": "usage", "cloud": None})
+        self.assertNotIn("loaded-copy", [a["kind"] for a in doc["alerts"]])
+        explorer_data.finish(doc)
+        explorer_data.validate(doc)
+
+    def test_a_cloud_alert_heals_once_the_bump_succeeds_and_shows_while_it_fails(self):
+        stale_last_week = self.cloud({"2026-10-19": [(self.p["ancient"], 3)]})
+        ok = self.bump(("2026-10-31T07:41:00Z", "success", "schedule", "completed"),
+                       ("2026-10-31T13:00:00Z", None, "repository_dispatch", "in_progress"),
+                       ("2026-10-31T14:00:00Z", "failure", "workflow_dispatch", "completed"))
+        doc, skill = self.build(stale_last_week, bump_runs=ok)
+        self.assertEqual(skill["copies"]["healed"]["cloud"], "delivery")
+        self.assertNotIn("loaded-copy", [a["kind"] for a in doc["alerts"]])
+        explorer_data.validate(doc)
+        failed = self.bump(("2026-10-30T07:41:00Z", "success", "schedule", "completed"),
+                           ("2026-10-31T07:41:00Z", "failure", "schedule", "completed"))
+        old = self.bump(("2026-10-29T07:41:00Z", "success", "schedule", "completed"))
+        stale_this_week = self.cloud({"2026-10-26": [(self.p["ancient"], 3)]})
+        for label, weekly, runs in (("failed", stale_last_week, failed),
+                                    ("too old", stale_last_week, old),
+                                    ("no runs", stale_last_week, self.bump()),
+                                    ("unknown", stale_last_week, None),
+                                    ("stale this week", stale_this_week, ok)):
+            with self.subTest(label):
+                doc, skill = self.build(weekly, bump_runs=runs)
+                self.assertIsNone(skill["copies"]["healed"]["cloud"])
+                self.assertIn(("loaded-copy", "cloud"),
+                              [(a["kind"], a.get("surface")) for a in doc["alerts"]])
+
+    def test_the_bump_heals_only_the_cloud_surface(self):
+        weekly = self.weekly([], source=True)
+        weekly["rows"].append(skill_usage.digest_row("2026-10-19", SKILL, PUBLIC,
+                                                     self.p["ancient"], 5, 5))
+        ok = self.bump(("2026-10-31T07:41:00Z", "success", "schedule", "completed"))
+        doc, skill = self.build(weekly, bump_runs=ok)
+        self.assertEqual(skill["copies"]["healed"], {"local": None, "cloud": None})
+        self.assertIn(("loaded-copy", "local"),
+                      [(a["kind"], a.get("surface")) for a in doc["alerts"]])
 
     def test_a_tie_with_a_main_copy_is_quiet(self):
         _, skill = self.build(self.weekly([(self.p["ancient"], 3), (self.p["inwindow"], 3)]))

@@ -1312,10 +1312,27 @@
        }
       ]
      }
+    },
+    "healed": {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "enum": [
+         "usage",
+         "delivery"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
     }
    },
    "required": [
     "alert",
+    "healed",
     "loaded",
     "main",
     "window"

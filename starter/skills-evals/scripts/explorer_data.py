@@ -93,7 +93,13 @@ clean). `copies` is null without a readable usage file or any
 `skill-records` source (unknown, not zero). A true one becomes a
 `loaded-copy` alert (scripts/copy_alert_issues.py files an issue for each) naming the skill, the surface and the two prefixes. It
 lags a main change by up to the window, since a copy main had inside the
-window stays quiet.
+window stays quiet. AUTO-HEAL (the owner, 2026-11-29): a true `alert` raises the
+alert only while healing has failed; `healed` names why it did not:
+`usage` (the newest week with known uses is led by one of main's in-window
+copies) or `delivery` (cloud only: _agent-guidance's skills-lock-bump,
+which re-pins the consumers' `skills.lock`, last succeeded within
+BUMP_FRESH_HOURS per `--bump-runs`, and no stale copy was loaded this ISO
+week). Unknown bump runs never heal.
 
 One report-only alert watches the scheduled in-place skill fixtures (#545).
 It sees a fixture only after the HEALTH FILTER (`health_fixtures`): an exact
@@ -299,7 +305,7 @@ DEFAULT_SOURCE_REPOSITORY = "example-adopter/skills-evals"
 #: Inputs only the public document reads; private mode refuses each.
 PUBLIC_ONLY_FLAGS = ("context_repo", "fire_runs", "fixture_queue", "lessons", "lesson_records",
                      "lesson_issues", "draft_prs", "public_repos", "activity", "agent_checks",
-                     "lesson_funnel", "removal_state")
+                     "lesson_funnel", "removal_state", "bump_runs")
 SCHEMA_PATH = REPO_ROOT / "explorer" / "schema.json"
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 #: A guidance pair's role in the gate -> the mode the page names it by.
@@ -315,6 +321,13 @@ _DIGEST_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
 COPY_WEEKS = 2
 #: A `skill-records` source read longer ago than this decides no alert.
 COPY_SOURCE_DAYS = 14
+#: Auto-heal (the owner, 2026-11-29: show the alert only when healing fails):
+#: the newest completed _agent-guidance skills-lock-bump run must have
+#: succeeded and started this recently for cloud delivery to count as
+#: re-pinned. Its cron starts about once a day (_agent-guidance#413).
+BUMP_FRESH_HOURS = 36
+#: The bump runs that re-pin for real; a manual dispatch may be a dry run.
+BUMP_EVENTS = frozenset({"schedule", "repository_dispatch"})
 _PREFIX_RE = re.compile(r"[0-9a-f]{12}")
 _COPY_VALUE_RE = re.compile(r"[0-9a-f]{12}|unknown:(?:%s)"
                             % "|".join(map(re.escape, skill_usage.UNKNOWN_REASONS)))
@@ -2033,13 +2046,43 @@ def main_history(checkout, layout: str, name: str, start: datetime) -> tuple | N
         return None
 
 
+def bump_delivery_current(bump_runs: dict | None, now: datetime) -> bool | None:
+    """Whether _agent-guidance's skills-lock-bump, the job that re-pins every
+    consumer's `skills.lock` (the cloud surface's delivery path), last did its
+    job: its newest completed scheduled or dispatched run concluded `success`
+    and started within BUMP_FRESH_HOURS. A held bump draft open three days
+    fails that run (_agent-guidance#663), so success means no re-pin is stuck.
+    None when the runs are unknown (`load_fire_runs`' None: never healed);
+    False when the newest such run failed or none ran recently."""
+    if bump_runs is None:
+        return None
+    newest = None
+    for run in bump_runs["runs"]:
+        if (not isinstance(run, dict) or run.get("event") not in BUMP_EVENTS
+                or run.get("status") != "completed"):
+            continue
+        started = skill_usage.parse_ts(run.get("run_started_at") or run.get("created_at"))
+        if started is not None and started <= now and (newest is None or started > newest[0]):
+            newest = (started, run.get("conclusion"))
+    if newest is None:
+        return False
+    return newest[1] == "success" and now - newest[0] <= timedelta(hours=BUMP_FRESH_HOURS)
+
+
 def skill_copies(name: str, repo: str, digests: dict, history: tuple | None,
-                 now: datetime) -> tuple[dict, list]:
-    """(`copies` for one public skill, its `loaded-copy` alerts)."""
+                 now: datetime, bump: bool | None = None) -> tuple[dict, list]:
+    """(`copies` for one public skill, its `loaded-copy` alerts). `bump` is
+    `bump_delivery_current`'s answer. A surface whose alert has healed
+    (`healed`: "usage" when the newest week with known uses is led by one of
+    main's in-window copies, so the stale copy is only aging out of the
+    window; "delivery", cloud only, when the bump last succeeded and no
+    stale copy was loaded this ISO week) keeps `alert` true but raises no
+    `loaded-copy` alert, so the dashboard shows it only once healing fails."""
     mondays = sorted(skill_usage.week_monday(label)
                      for label in timeweeks.window_weeks(now, COPY_WEEKS))
     main, in_window = history if history is not None else (None, set())
     totals: dict = {}
+    weekly: dict = {}
     for row in digests["rows"]:
         if (row.get("name") == name and row.get("repo") == repo and row["week"] in mondays
                 and isinstance(row.get("digest"), str)
@@ -2047,6 +2090,8 @@ def skill_copies(name: str, repo: str, digests: dict, history: tuple | None,
                 and isinstance(row.get("invocations"), int)):
             key = (row["digest"], row.get("surface"))
             totals[key] = totals.get(key, 0) + row["invocations"]
+            week = weekly.setdefault((row.get("surface"), row["week"]), {})
+            week[row["digest"]] = week.get(row["digest"], 0) + row["invocations"]
     loaded = []
     for (digest, surface), invocations in sorted(totals.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         if not _PREFIX_RE.fullmatch(digest) or history is None:
@@ -2057,9 +2102,9 @@ def skill_copies(name: str, repo: str, digests: dict, history: tuple | None,
             vs_main = "in-window" if digest in in_window else "older"
         loaded.append({"digest": digest, "surface": surface, "invocations": invocations,
                        "vs_main": vs_main})
-    alert, alerts = {}, []
+    alert, healed, alerts = {}, {}, []
     for surface in (skill_usage.SURFACE_LOCAL, skill_usage.SURFACE_CLOUD):
-        alert[surface] = None
+        alert[surface] = healed[surface] = None
         source = digests["sources"].get(surface)
         read = skill_usage.parse_ts(source.get("to")) if source else None
         known = [e for e in loaded if e["surface"] == surface and _PREFIX_RE.fullmatch(e["digest"])]
@@ -2071,12 +2116,31 @@ def skill_copies(name: str, repo: str, digests: dict, history: tuple | None,
         # A tie that includes any of main's in-window copies stays quiet.
         alert[surface] = not any(digest in in_window for digest in leading)
         if alert[surface]:
+            healed[surface] = _copy_healed(surface, weekly, in_window, mondays[-1], bump)
+        if alert[surface] and healed[surface] is None:
             found = {"kind": "loaded-copy", "subject": "skill", "name": name,
                      "surface": surface, "loaded": leading[0], "main": main}
             # The issue copy_alert_issues.py files for it carries this Finding-ID.
             alerts.append({**found, "finding_id": copy_alert_issues.finding_id(found)})
     return {"main": main, "window": {"from": mondays[0], "to": now.date().isoformat()},
-            "loaded": loaded, "alert": alert}, alerts
+            "loaded": loaded, "alert": alert, "healed": healed}, alerts
+
+
+def _copy_healed(surface: str, weekly: dict, in_window: set, this_week: str,
+                 bump: bool | None) -> str | None:
+    """`skill_copies`' `healed` for one alerting surface, or None."""
+    weeks = {week: counts for (where, week), counts in weekly.items() if where == surface
+             and any(_PREFIX_RE.fullmatch(d) for d in counts)}
+    newest = weeks[max(weeks)]
+    known = {d: n for d, n in newest.items() if _PREFIX_RE.fullmatch(d)}
+    top = max(known.values())
+    if any(d in in_window for d, n in known.items() if n == top):
+        return "usage"
+    stale_this_week = any(_PREFIX_RE.fullmatch(d) and d not in in_window
+                          for d in weeks.get(this_week, {}))
+    if surface == skill_usage.SURFACE_CLOUD and bump is True and not stale_this_week:
+        return "delivery"
+    return None
 
 
 def discarded_runs(verdict: dict) -> dict | None:
@@ -2224,7 +2288,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
           lesson_funnel: Path | None = None, lesson_issues_path: Path | None = None,
           private_subjects: tuple | None = None,
           source_repository: str = DEFAULT_SOURCE_REPOSITORY,
-          removal_state: dict | None = None) -> dict:
+          removal_state: dict | None = None, bump_runs: dict | None = None) -> dict:
     """The public document. `fire_runs` is `load_fire_runs`' result (None:
     `fires_without_results` is unknown) and `wall_clock` the build's clock,
     used only to bound the fire file's `fetched_at` (#555). `fixture_queue`
@@ -2290,7 +2354,8 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
                 timeweeks.window_weeks(now, COPY_WEEKS))).replace(tzinfo=timezone.utc)
             history = (main_history(checkout, public["layout"], name, start)
                        if checkout is not None else None)
-            copies, found = skill_copies(name, public["repo"], digests, history, now)
+            copies, found = skill_copies(name, public["repo"], digests, history, now,
+                                         bump_delivery_current(bump_runs, now))
             copy_alerts += found
         verdict = gates_doc["skills"].get(name) or {}
         skills.append({"name": name, "registry": row["registry"], "bundle": row.get("bundle"),
@@ -2652,6 +2717,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fire-runs", type=Path, metavar="FILE",
                         help="{fetched_at, pages}: the slurped runs-API pages of "
                              "routine-eval-fire.yml (#555); absent or unreadable is unknown")
+    parser.add_argument("--bump-runs", type=Path, metavar="FILE",
+                        help="{fetched_at, pages}: the slurped runs-API pages of "
+                             "_agent-guidance's skills-lock-bump.yml, for the loaded-copy "
+                             "auto-heal; absent or unreadable is unknown")
     parser.add_argument("--fixture-queue", type=Path, metavar="FILE",
                         help="scripts/fixture_queue.py's report; absent or unreadable "
                              "is unknown")
@@ -2730,7 +2799,8 @@ def main(argv: list[str] | None = None) -> int:
                     explorer_public.include_spend(args.export_policy),
                     args.lesson_funnel, args.lesson_issues, private_subjects,
                     args.source_repository,
-                    load_removal_state(args.removal_state, args.source_repository))
+                    load_removal_state(args.removal_state, args.source_repository),
+                    bump_runs=load_fire_runs(args.bump_runs))
         # The agent-made checks, skills and sections (_agent-guidance#451);
         # public mode only, since it dates subjects from public history.
         doc["agent_made"] = (
