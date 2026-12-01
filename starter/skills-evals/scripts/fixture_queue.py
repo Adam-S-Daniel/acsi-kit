@@ -132,7 +132,7 @@ STALE_REQUEST_DAYS = 7
 #: A lane pull request open this long with auto-merge off is stuck.
 STUCK_PR_DAYS = 2
 #: A fixture with an origin committed this long ago with no run is unused.
-UNUSED_FIXTURE_DAYS = 3
+UNUSED_FIXTURE_DAYS = 10
 #: The fleet health audit's label; created when missing, never edited.
 ALERT_LABEL = "half-built-or-broken"
 ALERT_LABELS = {ALERT_LABEL: ("b60205", "A half-built or broken feature (fleet health audit)")}

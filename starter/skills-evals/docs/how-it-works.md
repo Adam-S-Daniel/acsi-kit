@@ -1365,7 +1365,7 @@ fleet health audit's format, closed once it clears):
 - `skills-evals/fixture-queue-stuck-pr-<pr>` (broken, high): a fleet worker
   pull request open 2 days with auto-merge off;
 - `skills-evals/fixture-queue-unused-fixture-<path>` (broken, high): a
-  fixture with an origin committed 3 days ago with no ingested run.
+  fixture with an origin committed 10 days ago with no ingested run.
 
 ### Fixture supply (#65)
 

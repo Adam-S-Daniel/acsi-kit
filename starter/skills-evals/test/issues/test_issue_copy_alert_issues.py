@@ -128,6 +128,24 @@ class CopyAlertIssueTests(unittest.TestCase):
         # The owner's hold keeps it open.
         self.assertEqual(self.run_it(doc([]), [issue(5, labels=["on-hold"])])[1], [])
 
+    def test_a_healed_surface_closes_its_issue(self):
+        # The auto-heal (the owner, 2026-11-29): the fix is delivered and the old
+        # copy is only aging out, so the alert left the document and the
+        # issue closes; an unhealed true alert with no alert row stays open.
+        for reason in ("usage", "delivery"):
+            with self.subTest(reason):
+                healed = doc([], [{"name": "example-skill", "copies": {
+                    "alert": {"cloud": True}, "healed": {"cloud": reason},
+                    "loaded": [{"surface": "cloud", "digest": "a" * 12}]}}])
+                code, writes, calls = self.run_it(healed, [issue(5)])
+                self.assertEqual(writes, [["issue", "comment", "5"], ["issue", "close", "5"]])
+                comment = next(body for a, body in calls if a[:2] == ["issue", "comment"])
+                self.assertIn("healed", comment)
+        unhealed = doc([], [{"name": "example-skill", "copies": {
+            "alert": {"cloud": True}, "healed": {"cloud": None},
+            "loaded": [{"surface": "cloud", "digest": "a" * 12}]}}])
+        self.assertEqual(self.run_it(unhealed, [issue(5)])[1], [])
+
     def test_another_markers_issue_is_not_this_scripts(self):
         other = {"number": 9, "state": "open", "labels": [],
                  "body": "<!-- skills-evals:fixture-queue:x -->\n"}
