@@ -28,7 +28,7 @@ import credit_lane  # noqa: E402
 OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
 # A Saturday, well outside the Monday guidance merge window.
 NOW = datetime(2026, 12, 12, 10, 0, tzinfo=timezone.utc)
-POLICY = {"grant_day": 7, "window_days": 20, "soft_cap_usd": 170, "models": [OPUS, SONNET],
+POLICY = {"enabled": True, "grant_day": 7, "window_days": 20, "soft_cap_usd": 170, "models": [OPUS, SONNET],
           "trials": 1, "group_max": 20,
           "est_usd_per_fixture": {OPUS: 0.95, SONNET: 0.40}}
 WINDOW = "timezone: America/New_York\nweekday: 1\nstart: \"12:00\"\nend: \"14:00\"\n"
@@ -99,6 +99,24 @@ class WindowRules(Lane):
         decision = self.plan()
         self.assertFalse(decision["dispatch"])
         self.assertIn("no eval may start", decision["reason"])
+
+
+class Switch(Lane):
+    def test_off_plans_nothing_even_inside_the_window(self):
+        self.assertTrue(self.plan()["dispatch"])
+        self.policy["enabled"] = False
+        decision = self.plan()
+        self.assertFalse(decision["dispatch"])
+        self.assertEqual(decision["fixtures"], [])
+        self.assertIn("enabled: false", decision["reason"])
+
+    def test_a_non_boolean_switch_is_refused(self):
+        for value in ("false", 0, None):
+            with self.subTest(value=value):
+                path = self.tmp / "credit-policy.yml"
+                path.write_text(yaml.safe_dump({**POLICY, "enabled": value}))
+                with self.assertRaisesRegex(credit_lane.PolicyError, "enabled"):
+                    credit_lane.load_policy(path)
 
 
 class RunRules(Lane):
