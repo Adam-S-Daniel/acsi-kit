@@ -5,6 +5,13 @@
 # mistyped one and has no defaults of its own. A change here is a spending
 # decision: it is the owner's.
 
+# The lane's switch. false since 2026-12-01 (the owner: for the time being, use no
+# API credit where the work can fall back to the weekly subscription
+# allowance). The waiting guidance subjects the lane would run are planned by
+# the routine fires, inside evals/budget.yml's weekly cap and the guard's
+# stop rules, so nothing is lost but the speed. Set true to turn it back on.
+enabled: false
+
 # UTC day of the month the lane may start dispatching: the day the grant is
 # dated (the owner's Console, 2026-11-15: the November grant is dated the 4th and
 # expires about 33 days later, 2026-12-07 00:00 UTC). Starting on or after

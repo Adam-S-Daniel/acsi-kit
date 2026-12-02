@@ -14,6 +14,7 @@ instead of by hand. This script decides, and never dispatches:
 It prints one JSON object: {dispatch, reason, model, fixtures, spent_usd,
 est_usd}. The rules, first match wins:
 
+  0. `enabled: false` in the policy: no, whatever the window says.
   1. Outside [grant_day, grant_day + window_days) of the current UTC month:
      no.
   2. The eval pause (scripts/guidance_merge_window.py eval-pause): paused,
@@ -52,8 +53,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guidance_merge_window  # noqa: E402
 import run_costs  # noqa: E402
 
-POLICY_KEYS = ("grant_day", "window_days", "soft_cap_usd", "models", "trials",
-               "group_max", "est_usd_per_fixture")
+POLICY_KEYS = ("enabled", "grant_day", "window_days", "soft_cap_usd", "models",
+               "trials", "group_max", "est_usd_per_fixture")
 ACTIVE = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
 FAILED = frozenset({"failure", "cancelled", "timed_out"})
 
@@ -82,6 +83,8 @@ def load_policy(path: Path) -> dict:
     missing = [key for key in POLICY_KEYS if key not in doc]
     if missing:
         raise PolicyError(f"{path}: missing key(s) {', '.join(missing)}")
+    if not isinstance(doc["enabled"], bool):
+        raise PolicyError(f"enabled must be true or false, got {doc['enabled']!r}")
     _positive_int(doc, "grant_day", 1, 28)
     _positive_int(doc, "window_days", 1, 31)
     _positive_int(doc, "trials", 1, 3)
@@ -191,6 +194,9 @@ def plan(policy: dict, *, results_tree: Path, runs: list[dict], guidance_tree: P
         decision["reason"] = reason
         return decision
 
+    if not policy["enabled"]:
+        return no("the API-credit lane is off (enabled: false in evals/credit-policy.yml); "
+                  "waiting subjects run on the subscription through the routine planner")
     start, end = window(policy, now)
     if not start <= now < end:
         return no(f"outside the credit window {start:%Y-%m-%d} to {end:%Y-%m-%d} (UTC)")

@@ -192,6 +192,17 @@ is specific to this repo:
   `.\scripts\register-tasks.ps1` —
   re-running it updates the existing tasks in place.
 
+### A large `/tmp` stalls WSL boot
+
+New shells warning `XDG_RUNTIME_DIR ... is not a directory` right after a
+restart, with `systemctl` unable to reach the bus, is not the dead user manager
+above: boot is still running. Check `systemctl list-jobs`, or
+`systemd-analyze blame` once it finishes. Ubuntu's `D /tmp` makes
+`systemd-tmpfiles-setup.service` delete all of `/tmp` before D-Bus and logind
+start; it once took over 8 minutes. Waiting fixes that boot;
+`config/wsl/tmpfiles.d/tmp.conf` (installed by hand, see README) prevents it.
+Do not restart WSL to cure it: that restarts the deletion.
+
 ### Linux and macOS: one runner, three schedulers
 
 `scripts/unix/install-schedule.sh` writes systemd user units, launchd agents or

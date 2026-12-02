@@ -3481,3 +3481,21 @@ The daily re-sync held back `_agent-guidance` and `skills-evals`. This round mov
 | others | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 29 (2026-12-02): all four moved sources to their heads, one new routine excluded
+
+The daily re-sync held back `_agent-guidance`. This round moves it and the other three moved sources to their current heads and re-exports.
+
+- `_agent-guidance`: the source added `docs/routines/lockfile-weekly-check.md`, the owner's weekly check of their own fleet's lockfile repos. Its scope lists 20 repos, most not in the kit, so `test_routine_prompts_name_only_kit_repos` (C11) fired. Nothing links to it, so the manifest now excludes it, as it does `docs/routines/fleet-health-audit.md`. The guard is unchanged.
+- `agentskills`, `skills-evals`, `wsl-automation`: ship as exported; no edit or patch needed to follow. `wsl-automation` added `config/wsl/tmpfiles.d/tmp.conf` and `tests/TmpfilesConfig.Tests.ps1`.
+- A shipped `.ps1` test changed (`TmpfilesConfig.Tests.ps1`); Pester cannot run in a cloud session, so the owner should run it on Windows.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `825fe6299adf` | `f48c0a42e72a` |
+| agentskills | `56549f2e094e` | `e4f7058824f1` |
+| skills-evals | `b4b1381d7886` | `b7be53e528df` |
+| wsl-automation | `84aa03e3eaf6` | `50a36fdd9db4` |
+| others | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.
