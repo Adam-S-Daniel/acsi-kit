@@ -130,8 +130,11 @@ and preferring the fixtures run least this window, and sizes each dispatch
 so the window's eval.yml spend (from `results/`, through
 `scripts/run_costs.py`) plus the estimate stays under a soft cap that leaves
 room for the credit's other users. Every value is in
-`evals/credit-policy.yml`, which the script requires key by key. A manual
-dispatch with `dry_run` plans and reports without dispatching.
+`evals/credit-policy.yml`, which the script requires key by key, including the
+switch: `enabled: false` there (the owner, 2026-12-01) plans no dispatch, and the
+waiting subjects run on the subscription through the routine fires, inside the
+weekly cap. A manual dispatch with `dry_run` plans and reports without
+dispatching.
 
 Running the arms or the judge on the account's Claude subscription instead —
 the weekly allowance, not dollars — was evaluated on 2026-09-23 and not
