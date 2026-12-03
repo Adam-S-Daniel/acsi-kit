@@ -9,7 +9,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.1.0'
         - 'actions/setup-python@v7.1.0'
-        - 'adam-s-daniel/verify-actions-lock@v1.2.0'
+        - 'adam-s-daniel/verify-actions-lock@v1.3.0'
     '.github/workflows/credit-lane.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
@@ -166,8 +166,8 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'adam-s-daniel/verify-actions-lock@v1.2.0':
-        ref: 'v1.2.0'
-        commit: 'sha1-c19e5c280ff1df59d0a5143dba27682f2d04cc9c'
+    'adam-s-daniel/verify-actions-lock@v1.3.0':
+        ref: 'v1.3.0'
+        commit: 'sha1-86d5a753a5f008dbf9e1244ea97007e3e12727c7'
         owner_id: 4205216
         repo_id: 1427158560
