@@ -144,7 +144,7 @@ export function agentMadeRows(doc) {
       .map((v) => verdictLabel(k, v) + ' ' + s.agent_verdicts[v]).join(', ');
     const use = k === 'check' ? STRINGS.agentMadeImpact.check(fmtCount(s.agent_runs || 0), fmtCount(s.agent_blocked || 0))
       : k === 'skill' ? STRINGS.agentMadeImpact.skill(fmtCount(s.agent_invocations || 0)) : '';
-    return { kind: k, total: s.total, agent: s.by_origin.agent, loop: s.by_origin.loop, person: s.by_origin.person, unknown: s.by_origin.unknown || 0,
+    return { kind: k, total: s.total, agent: s.by_origin.agent, loop: s.by_origin.loop, person: s.by_origin.person, unknown: s.by_origin.unknown || 0, loopEdits: s.loop_edits || 0,
       afterRule: s.agent_under_rule, impact: [use, STRINGS.agentMadeVerdicts(verdicts)].filter(Boolean).join('; ') };
   });
   const items = a.items.filter((i) => i && i.origin === 'agent')
@@ -191,6 +191,7 @@ function agentMadeView(doc, refMs) {
       { label: STRINGS.colByAgents, num: true, sort: (k) => k.agent, cell: (k) => fmtCount(k.agent) },
       { label: STRINGS.colAfterRule, num: true, sort: (k) => k.afterRule, cell: (k) => fmtCount(k.afterRule) },
       { label: STRINGS.colByLoop, num: true, sort: (k) => k.loop, cell: (k) => fmtCount(k.loop) },
+      { label: STRINGS.colLoopEdits, num: true, sort: (k) => k.loopEdits, cell: (k) => fmtCount(k.loopEdits) },
       { label: STRINGS.colByPeople, num: true, sort: (k) => k.person, cell: (k) => fmtCount(k.person) },
       r.kinds.some((k) => k.unknown) ? { label: STRINGS.colUnknown, num: true, sort: (k) => k.unknown, cell: (k) => fmtCount(k.unknown) } : null,
       { label: STRINGS.colAgentImpact, sort: (k) => k.impact, cell: (k) => k.impact }
