@@ -22,9 +22,24 @@ A section that was renamed dates from its rename; a skill carried over when
 the registry restarted (ADR 0013) dates from the restart. Both are noted as
 the method's known floor, never guessed past.
 
-The commit's `origin` is `agent` (author Claude, Claude Code or Codex, or an
-`Agent:` / `Co-Authored-By: Claude|Codex` trailer), `loop` (a `[bot]` author:
-the eval loops' Apps), or `person`. `under_rule` is true when the commit is no
+The commit's `origin` is `loop`, `agent` or `person`, tested in that order
+(skills-evals#1214), because the loop's own work also carries agent marks:
+
+  * `loop`: a loop commit identity (the draft and improve gates'
+    `_LOOP_AUTHORS`, or any `[bot]` author), or a commit that reached the
+    default branch through a pull request whose head branch starts with one of
+    evals/loop-activity.json's `pull_branch_prefixes` (the Fleet worker's
+    lesson-check branches commit as Claude). The branch is read from the
+    first-parent merge's "Merge pull request #N from <owner>/<branch>" subject;
+    a squash merge names no branch and is judged by its author alone;
+  * `agent`: author Claude, Claude Code or Codex, or an `Agent:` /
+    `Co-Authored-By: Claude|Codex` trailer;
+  * `person`: anything else.
+
+Each item's `loop_edits` counts the loop's later changes to it: distinct loop
+pull requests (or direct loop commits) that touched a skill's directory, a
+line naming a check under templates/agent-checks/, or a section's current
+line range, the creating one excluded. The summary sums it per kind. `under_rule` is true when the commit is no
 older than the rule: the older of the first commit carrying the section
 heading above and the first carrying its predecessor, the routing sentence
 "becomes a check first" in "Finding your unknowns" (2026-10-26).
@@ -42,8 +57,11 @@ from __future__ import annotations
 
 import re
 import subprocess
+from functools import lru_cache
 from datetime import datetime, timezone
 from pathlib import Path
+
+import loop_activity
 
 RULE_HEADING = "## Turn lessons into checks, skills and guidance"
 RULE_FALLBACK = "becomes a check first"
@@ -51,6 +69,9 @@ BASE_MD = "agents-md/base.md"
 CHECKS_DIR = "templates/agent-checks"
 KINDS = ("check", "skill", "section")
 
+# Keep in step with the gates' `user.name` (test_loop_identities_match_the_gates).
+_LOOP_AUTHORS = frozenset({"skills-evals draft-gate bot", "skills-evals improve-gate bot"})
+_MERGE_SUBJECT = re.compile(r"^Merge pull request #\d+ from [^/\s]+/(\S+)")
 _AGENT_AUTHORS = frozenset({"claude", "claude code", "codex"})
 _AGENT_EMAILS = frozenset({"noreply@anthropic.com"})
 _AGENT_TRAILER = re.compile(r"^(agent:\s*\S|co-authored-by:\s*(claude|codex)\b)", re.I | re.M)
@@ -91,14 +112,70 @@ def _utc(iso: str) -> str:
 
 
 def origin(commit: dict) -> str:
-    """`agent`, `loop` or `person` for one commit record."""
+    """`loop`, `agent` or `person` for one commit record; `commit["branch"]`,
+    when present, is the head branch of the pull request that merged it."""
     name = commit["name"].strip().lower()
+    if name in _LOOP_AUTHORS or name.endswith("[bot]") or loop_branch(commit.get("branch")):
+        return "loop"
     if name in _AGENT_AUTHORS or commit["email"].strip().lower() in _AGENT_EMAILS \
             or _AGENT_TRAILER.search(commit["body"]):
         return "agent"
-    if name.endswith("[bot]"):
-        return "loop"
     return "person"
+
+
+def loop_branch(branch: str | None) -> bool:
+    """A loop pull request's head branch (evals/loop-activity.json)."""
+    return bool(branch) and loop_activity.pull_in_loop(branch)
+
+
+@lru_cache(maxsize=None)
+def _mainline(repo: Path) -> tuple[frozenset, tuple]:
+    """HEAD's first-parent chain: every commit on it (not merged from a
+    branch), and its merges oldest first as (sha, subject)."""
+    chain = frozenset((_git(repo, "rev-list", "--first-parent", "HEAD") or "").split())
+    merges = []
+    for line in (_git(repo, "log", "--first-parent", "--merges", "--reverse",
+                      f"--format=%H{_SEP_FIELD}%s", "HEAD") or "").splitlines():
+        sha, _, subject = line.partition(_SEP_FIELD)
+        merges.append((sha, subject))
+    return chain, tuple(merges)
+
+
+def merged_from(repo: Path, sha: str) -> str | None:
+    """The head branch of the pull request whose merge brought `sha` onto
+    HEAD's first-parent chain, or None (a direct or squashed commit).
+
+    `--first-parent --ancestry-path` together select nothing on current Git,
+    so the merge is the oldest first-parent merge among `sha`'s descendants."""
+    chain, merges = _mainline(repo)
+    if sha in chain:
+        return None
+    below = set((_git(repo, "rev-list", "--ancestry-path", "--merges", f"{sha}..HEAD")
+                 or "").split())
+    subject = next((subj for m, subj in merges if m in below), "")
+    found = _MERGE_SUBJECT.match(subject)
+    return found.group(1) if found else None
+
+
+def _with_branch(repo: Path, commit: dict | None) -> dict | None:
+    if commit is not None and "branch" not in commit:
+        commit["branch"] = merged_from(repo, commit["sha"])
+    return commit
+
+
+def loop_edits(repo: Path, creator: dict | None, *log_args: str) -> int:
+    """Distinct loop pull requests (or direct loop commits) among the commits
+    `git log <log_args>` selects, not counting the one that created the subject."""
+    units = set()
+    skip = None
+    if creator is not None:
+        skip = creator.get("branch") or creator["sha"]
+    for c in _commits(_git(repo, "log", "--no-merges", f"--format={_FORMAT}", *log_args)):
+        _with_branch(repo, c)
+        unit = c["branch"] or c["sha"]
+        if unit != skip and origin(c) == "loop":
+            units.add(unit)
+    return len(units)
 
 
 def usable(repo: Path | None) -> bool:
@@ -132,14 +209,32 @@ def rule_since(guidance: Path) -> str | None:
 
 
 def _record(kind: str, ident: str, commit: dict | None, method: str, rule: str | None,
-            impact: dict) -> dict:
+            impact: dict, edits: int | None = None) -> dict:
     if commit is None:
         return {"kind": kind, "id": ident, "origin": None, "created": None, "commit": None,
-                "method": None, "under_rule": None, "impact": impact}
+                "method": None, "under_rule": None, "loop_edits": edits, "impact": impact}
     return {"kind": kind, "id": ident, "origin": origin(commit), "created": commit["date"],
             "commit": commit["sha"][:12], "method": method,
             "under_rule": commit["date"] >= rule if rule else None,
-            "impact": impact}
+            "loop_edits": edits, "impact": impact}
+
+
+def _section_range(repo: Path, heading: str, path: str) -> str | None:
+    """`a,b` lines of `## heading` through the line before the next `## ` in
+    HEAD's copy of `path`, for `git log -L`."""
+    text = _git(repo, "show", f"HEAD:{path}")
+    if text is None:
+        return None
+    lines = text.split("\n")
+    if text.endswith("\n"):
+        lines.pop()
+    try:
+        start = lines.index(f"## {heading}") + 1
+    except ValueError:
+        return None
+    end = next((n for n in range(start + 1, len(lines) + 1) if lines[n - 1].startswith("## ")),
+               len(lines) + 1) - 1
+    return f"{start},{end}"
 
 
 def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | None) -> dict:
@@ -166,7 +261,11 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
         commit, method = g_caps.get(("check", ident)), "trailer"
         if commit is None and g_ok:
             commit, method = first(guidance, "-S", ident, "--", CHECKS_DIR), "first-appearance"
-        items.append(_record("check", ident, commit, method, rule, impact))
+        edits = None
+        if g_ok:
+            _with_branch(guidance, commit)
+            edits = loop_edits(guidance, commit, "-G", ident.replace(".", r"\."), "--", CHECKS_DIR)
+        items.append(_record("check", ident, commit, method, rule, impact, edits))
 
     for sk in doc.get("skills") or []:
         ident, reg = sk["name"], sk.get("registry")
@@ -178,7 +277,12 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
             commit, method = first(reg_ok[reg], "--diff-filter=A", "--",
                                    f"plugins/*/skills/{ident}/SKILL.md",
                                    f"skills/{ident}/SKILL.md"), "first-add"
-        items.append(_record("skill", ident, commit, method, rule, impact))
+        edits = None
+        if reg in reg_ok:
+            _with_branch(reg_ok[reg], commit)
+            edits = loop_edits(reg_ok[reg], commit, "--",
+                               f":(glob)plugins/*/skills/{ident}/**", f"skills/{ident}/")
+        items.append(_record("skill", ident, commit, method, rule, impact, edits))
 
     files = {r["id"]: r.get("file", BASE_MD) for r in (manifest or [])
              if isinstance(r, dict) and "id" in r}
@@ -189,7 +293,13 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
         if commit is None and g_ok and sec.get("heading"):
             commit, method = first(guidance, "-S", f"## {sec['heading']}", "--",
                                    files.get(ident, BASE_MD)), "first-appearance"
-        items.append(_record("section", ident, commit, method, rule, impact))
+        edits = None
+        if g_ok:
+            _with_branch(guidance, commit)
+            path = files.get(ident, BASE_MD)
+            span = _section_range(guidance, sec.get("heading") or "", path)
+            edits = loop_edits(guidance, commit, "-s", "-L", f"{span}:{path}") if span else 0
+        items.append(_record("section", ident, commit, method, rule, impact, edits))
 
     items.sort(key=lambda i: (KINDS.index(i["kind"]), i["id"]))
     return {"rule_since": rule, "items": items, "summary": summarize(items)}
@@ -208,6 +318,7 @@ def summarize(items: list[dict]) -> dict:
             v = i["impact"].get("verdict") or "none"
             verdicts[v] = verdicts.get(v, 0) + 1
         row = {"total": len(mine), "by_origin": counts,
+               "loop_edits": sum(i.get("loop_edits") or 0 for i in mine),
                "agent_under_rule": sum(1 for i in agent if i["under_rule"]),
                "agent_verdicts": dict(sorted(verdicts.items()))}
         if kind == "check":

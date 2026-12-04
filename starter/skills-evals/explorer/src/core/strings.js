@@ -605,10 +605,10 @@ function buildStrings(you) {
 
   impactUseWeeks: 'Git hook runs and blocks by week',
   agentMade: 'Made by agents',
-  agentMadeNote: (since) => 'Git hook checks, skills and guidance sections, by who made them: an agent, an automated loop or a person. "After the rule" counts agent-made targets from ' + since + ' on, when the guidance began telling agents to capture lessons this way. Impact is from this page\'s other data.',
+  agentMadeNote: (since) => 'Targets by who made them: an agent, the loop or a person. "After the rule" counts agent-made ones from ' + since + ' on, when the guidance began asking agents for them.',
   agentMadeKinds: { check: 'Git hook checks', skill: 'Skills', section: 'Guidance sections' },
   agentMadeKind: { check: 'Check', skill: 'Skill', section: 'Section' },
-  colTotal: 'Total', colByAgents: 'By agents', colByLoop: 'By the loop', colByPeople: 'By people', colAfterRule: 'After the rule', colAgentImpact: 'Impact of agent-made', colMade: 'Made', colImpact: 'Impact',
+  colTotal: 'Total', colByAgents: 'By agents', colByLoop: 'By the loop', colLoopEdits: 'Loop edits', colByPeople: 'By people', colAfterRule: 'After the rule', colAgentImpact: 'Impact of agent-made', colMade: 'Made', colImpact: 'Impact',
   agentMadeImpact: { check: (runs, blocked) => runs + (runs === '1' ? ' run, ' : ' runs, ') + blocked + ' blocked', skill: (uses) => uses + (uses === '1' ? ' use' : ' uses'), section: () => '' },
   agentVerdicts: { retire: 'Decided: remove', 'retire-pending': 'Removal pending', retired: 'Removed' },
   colUnknown: 'Unknown', agentMadeOlder: (n) => 'Older targets (' + n + ')',

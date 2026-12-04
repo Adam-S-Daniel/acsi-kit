@@ -82,7 +82,8 @@ none). A trial with a FAILED check whose detail starts with the scorer's
 own marker (`INFRASTRUCTURE_DETAIL_PREFIX`), or whose error type is one
 (`INFRASTRUCTURE_ERRORS`), is an infrastructure error and is left out;
 run_eval still scores it as it does today, the reclassification is made
-here. Any other errored trial (an agent failure, a timeout, a budget stop)
+here. A trial the run's budget stop kept from starting (`budget_stop`) is
+one too: no agent ran. Any other errored trial (an agent failure, a timeout)
 is the agent's: it scores 0 on every check of the cell and has no judge
 figure, since dropping it, or its run, would compare only the trials that
 went well. A SKILL cell with any such trial can never be `no-benefit` or
@@ -569,7 +570,13 @@ INFRASTRUCTURE_ERRORS = ("scorer_unavailable", "scorer_sandbox_unavailable",
                          "delivery_failed", "guard_error", "guard_miss",
                          "guard_contaminated",
                          # Its own session's receipt disagreed (#139).
-                         "delivery_unproven", "receipt_contaminated")
+                         "delivery_unproven", "receipt_contaminated",
+                         # The run reached its budget stop before this
+                         # trial began (harness/run_eval.py
+                         # BUDGET_STOP_ERROR): no agent ran, so scoring it 0
+                         # handed the arm that did run a free win and kept
+                         # its cell from ever retiring.
+                         "budget_stop")
 #: The start of a FAILED check's detail that names a scorer failure rather
 #: than anything the agent did: harness/scorers/commands.py's
 #: `ScorerSandboxUnavailable` message, `scorer_sandbox_unavailable exit=<n>`,
@@ -1056,7 +1063,7 @@ def trial_record(summary: dict) -> dict:
     if infra:
         return {**out, "scored": False, "infrastructure": True, "errored": False}
     if error:
-        # The agent's failure (a timeout, a budget stop): it scores 0 on
+        # The agent's failure (a timeout, a crash): it scores 0 on
         # every check and has no judge figure (`run_numbers`).
         return {**out, "scored": False, "infrastructure": False, "errored": True,
                 "checks": {}, "judge": None, "pairwise": False}

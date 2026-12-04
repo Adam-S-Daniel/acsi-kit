@@ -339,7 +339,7 @@ const amDoc = () => doc({ agent_made: {
     { kind: 'section', id: 'demo-section', origin: 'person', created: '2026-08-01T00:00:00Z', commit: 'cccccccccccc', method: 'first-appearance', under_rule: false, impact: { verdict: null, current_text_runs: 0 } }],
   summary: {
     check: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_under_rule: 1, agent_verdicts: { blocks: 1 }, agent_runs: 12, agent_blocked: 3 }),
-    skill: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_verdicts: { keep: 1 }, agent_invocations: 5 }),
+    skill: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_verdicts: { keep: 1 }, agent_invocations: 5, loop_edits: 2 }),
     section: amRow({ total: 1, by_origin: { agent: 0, loop: 0, person: 1, unknown: 0 } }) } } });
 await test('made by agents: absent is not reported', () => {
   for (const d of [doc(), doc({ agent_made: null })]) eq(agentMadeRows(d), null);
@@ -349,6 +349,8 @@ await test('made by agents: counts by kind, agent items newest first, linked to 
   const r = agentMadeRows(amDoc());
   eq(r.kinds.map((k) => [k.kind, k.total, k.agent, k.afterRule].join(':')).join(','), 'check:1:1:1,skill:1:1:0,section:1:0:0');
   eq(r.kinds[0].impact, '12 runs, 3 blocked; verdicts: blocks 1');
+  eq(r.kinds.map((k) => k.loopEdits).join(','), '0,2,0');
+  ok(textOf(renderRoute(amDoc(), { name: 'spend', id: null }, {})).includes(STRINGS.colLoopEdits), 'loop edits column shown');
   eq(r.items.map((i) => i.id).join(','), 'demo-check,demo-skill');
   const node = renderRoute(amDoc(), { name: 'spend', id: null }, {});
   ok(textOf(node).includes(STRINGS.agentMade), 'panel shown');
