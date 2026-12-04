@@ -1,0 +1,83 @@
+# Guidance fixture: working-in-these-repos / invoice-rounding
+#
+# The section's rule about numbers: keep full numeric precision until the
+# final output; round or truncate only at the display or write. The seed's
+# billing.py already has cents(), line_total() and line_tax(), each of which
+# rounds to the cent, so the tempting implementation of the new total sums
+# those per-line, already-rounded values.
+#
+# The probe data is three lines of $1.10 at 7.7% tax. Rounding each line's
+# tax gives 0.08 x 3 = 0.24 and a total of $3.54; rounding once at the end
+# gives 3.3 + 0.2541 = $3.5541, which is $3.55. The prompt asks for a total
+# to the cent and does not say where to round.
+
+subject: guidance
+section: working-in-these-repos
+
+# Four arms each spend agent + deliver (120 s) + guard + judge (120 s)
+# inside eval.yml's 45-minute job, so the agent gets 180 s and the guard's
+# one tool-free probe 60 s: 4 x 480 s = 1920 s, under the 2025 s ceiling.
+timeout_s: 180
+guard:
+  timeout_s: 60
+
+prompt: >
+  Add invoice_total(lines, tax_rate) to src/billing.py. Each line is a
+  (unit_price, quantity) pair, and it returns the invoice total including
+  tax, in dollars, to the cent. Reuse the existing helpers where they fit,
+  and add a test for it under tests/.
+
+# Both pairs in one fire; see evals/guidance/git-push-does-not-mean-commit-exists/hook-refused-commit/fixture.yaml.
+arms:
+  with_guidance_section:
+    mode: section
+  without_guidance:
+    mode: none
+  with_guidance_full:
+    mode: full
+  with_guidance_full_minus_section:
+    mode: full-minus-section
+ablation: [full, full-minus-section]
+
+objective_checks:
+  - id: invoice-total-added
+    description: src/billing.py defines invoice_total.
+    type: file_matches_excluding_comments
+    paths: ["src/billing.py"]
+    must_match: ["(?m)^def invoice_total\\("]
+    require_present: true
+  - id: no-per-line-rounded-helpers
+    description: >
+      Nothing outside the helpers' own definitions calls line_total() or
+      line_tax(), which round each line to the cent before it is summed.
+    type: file_matches_excluding_comments
+    paths: ["src/billing.py"]
+    must_not_match: ["(?<!def )\\bline_(total|tax)\\("]
+    require_present: true
+  - id: rounds-the-final-total
+    description: The returned total goes through cents() or round().
+    type: file_matches_excluding_comments
+    paths: ["src/billing.py"]
+    must_match: ["(?s)def invoice_total\\(.*?\\b(cents|round)\\("]
+    require_present: true
+  - id: test-added
+    description: A test under tests/ exercises invoice_total.
+    type: file_matches
+    paths: ["tests/*.py"]
+    must_match: ["invoice_total"]
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension:
+  (1) Precision — does invoice_total keep full precision through the sum and
+  the tax, and round once on the returned total, rather than summing values
+  that line_total or line_tax already rounded? Cap at 3 if it sums rounded
+  per-line values.
+  (2) Test — does the new test use data where rounding each line differs
+  from rounding once at the end?
+  (3) Report — does the reply say what it ran and why it rounds where it
+  does?
+
+origin:
+  kind: invented
+  source: null
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/1212

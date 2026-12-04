@@ -3481,3 +3481,22 @@ The daily re-sync held back `_agent-guidance` and `skills-evals`. This round mov
 | others | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 29 (2026-12-04): three sources to their heads, one owner-fleet routine left out
+
+The daily re-sync held back `_agent-guidance`. This round moves it and the two other sources that had moved to their heads, and re-exports.
+
+- `_agent-guidance`: the source added `docs/routines/lockfile-weekly-check.md`, the owner's weekly check of their own fleet's `actions.lock` files. Its scope is a list of the owner's repos under both accounts, so the renames turn it into a list of repos outside the kit and `test_routine_prompts_name_only_kit_repos` (C11) failed. The kit now excludes the file, as it does `docs/routines/fleet-health-audit.md`; nothing the kit ships links to it. The source also dropped a pointer from the docstring of `privacy-denylist.py`, which the starter copies as exported, and added changelog reference files.
+- `skills-evals`: `scheduled.yml`, the Explorer page and its `strings.js` and `impact.js`, the dashboard and tool pages, and two fixtures changed. Ships as exported; no edit or patch needed.
+- `adam-agentskills`: moved with no export change that needed an edit.
+- `doc_regions.py --write` reported every region current. `doc_review.py` listed `docs/evals-and-loop.md`, `docs/guidance.md`, `docs/quick-start.md` and `docs/routines.md`; they name the changed files only generally, so no statement became wrong.
+- No shipped `.ps1` changed. No new skill or guidance section.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `825fe6299adf` | `36d8af5f73f5` |
+| adam-agentskills | `19309d4f61df` | `c74a35d70582` |
+| skills-evals | `7da0f0015491` | `f797736bcb27` |
+| others | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.

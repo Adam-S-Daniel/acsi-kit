@@ -6,7 +6,7 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: 825fe6299adff6a54708aea3c9a9c3a9400a3d40
+source_sha: 36d8af5f73f534704c838b92426bd905902d3ebb
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md
@@ -19,6 +19,12 @@ exclude:
       fleet: its first run seeds from the owner's hand audit, and it reads the
       task health snapshot that the kit's wsl-automation does not publish.
       Nothing links to it.
+  - path: docs/routines/lockfile-weekly-check.md
+    why: >-
+      DECISIONS "Re-pin round 2026-12-04". The owner's weekly check of their own
+      fleet's actions.lock files and the verify-actions-lock repo, which the kit
+      does not ship: its scope is a list of the owner's repos under both of
+      their accounts. Nothing the kit ships links to it.
   - path: .github/health-audit-platform-ref
     why: C4. The platform release the source fetches the audit scripts at; the kit copies the script into this repo instead.
   - path: .github/workflows/health-reusable-parity.yml

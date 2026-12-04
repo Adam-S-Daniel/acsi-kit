@@ -43,3 +43,6 @@ claude-code/2026-11-18/1 example-adopter/skills-evals#1091
 claude-code/2026-11-18/1 example-adopter/wsl-automation#123
 claude-code/2026-11-18/2 example-adopter/_agent-guidance#596
 claude-code/2026-11-24/1 example-adopter/_agent-guidance#631
+claude-code/2026-11-25/1 example-adopter/_agent-guidance#639
+claude-code/2026-12-01/1 example-adopter/_agent-guidance#668
+claude-code/2026-12-04/1 example-adopter/acsi-agentskills#207
