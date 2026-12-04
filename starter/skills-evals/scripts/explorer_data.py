@@ -145,9 +145,11 @@ alert waits for #570.
 `agent_made` (the owner, 2026-11-04) is scripts/agent_made.py's block: for each
 fleet check, skill and guidance section this document lists, the commit that
 created it (a `Captures:` trailer, else its first appearance in the
-`--guidance` or `--registry` checkout's full history), whether an agent, a
-loop App or a person made it, whether that was after the guidance told
-agents to capture lessons, and its impact copied from this document. Null in
+`--guidance` or `--registry` checkout's full history), whether the loop (its
+gate bots or a loop pull request branch), an agent or a person made it, how
+many loop pull requests changed it since, whether that was after the
+guidance told agents to capture lessons, and its impact copied from this
+document. Null in
 private mode or without `--guidance`; a subject whose checkout is missing or
 shallow has origin null.
 

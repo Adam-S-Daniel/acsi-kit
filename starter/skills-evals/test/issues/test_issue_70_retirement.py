@@ -398,6 +398,22 @@ class CellTests(unittest.TestCase):
         runs[0]["trials"][0] = gates.trial_record(trial(infra=True))
         self.assertEqual(cell(runs[:5], runs[5:])["with"]["runs"], 5)
 
+    def test_a_trial_the_budget_stop_never_started_is_not_the_agents(self):
+        # post-failure-comment, 2026-12-02: the account meter crossed its stop
+        # after the with arm ran, so the without trial never started
+        # (harness/run_eval.py BUDGET_STOP_ERROR). Scored as the agent's 0 it
+        # gave the with arm a free pair and, as an errored trial, held the
+        # cell at `insufficient` for good once it reached its cap.
+        self.assertTrue(gates.trial_record(trial(error="budget_stop"))["infrastructure"])
+        n = FLAT_DECIDES + 1
+        with_runs = series("with", FLAT[:n], FLAT_JUDGE)
+        without_runs = series("without", FLAT[:n], FLAT_JUDGE)
+        without_runs[-1]["trials"] = [gates.trial_record(trial(error="budget_stop"))]
+        result = cell(with_runs, without_runs)
+        self.assertEqual((result["class"], result["errored_trials"]), ("no-benefit", 0))
+        self.assertEqual((result["without"]["runs"], result["unpaired"]), (n - 1, 1))
+        self.assertEqual(result["skipped"], {"fewer than 1 scored or errored trials": 1})
+
     def test_errored_trials_are_never_scored_around(self):
         # Round 2's reproducer: the without arm errors in 2 of 5 trials per
         # run. Scored around, only the trials that went well would compare.

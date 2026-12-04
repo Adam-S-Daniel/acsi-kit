@@ -4,7 +4,7 @@
 repo: agentskills
 kit_name: agent-skills
 source: adam-agentskills
-source_sha: 19309d4f61df64075e3c9bdb52a4626e52b43f83
+source_sha: c74a35d705820e69131dadf291dbe62ce49f17d5
 after: [_agent-guidance]
 
 exclude:
