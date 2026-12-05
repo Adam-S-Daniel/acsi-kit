@@ -3481,3 +3481,21 @@ The daily re-sync held back `_agent-guidance` and `skills-evals`. This round mov
 | others | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 29 (2026-12-05): `_agent-guidance` and `skills-evals` to their heads
+
+The daily re-sync held back `_agent-guidance`. This round moves it and `skills-evals` to their current heads and re-exports.
+
+- `_agent-guidance`: the source added `docs/routines/lockfile-weekly-check.md`, the owner's weekly routine over their own lockfile repos. Its prompt names many repos outside the kit, so `test_routine_prompts_name_only_kit_repos` (C11) failed. The kit now excludes the file in `export/manifests/_agent-guidance.yml`, as it does the Fleet health audit; nothing links to it. The source also reworded the docstring of `privacy-denylist.py` (both the `.githooks` and `templates/agent-checks` copies); that ships as exported.
+- `skills-evals`: workflows, the Explorer, dashboard and tool pages and `explorer/src` changed. Ships as exported; no edit or patch needed.
+- `doc_regions.py --write` reported every region current. `doc_review.py` listed `docs/evals-and-loop.md`, `docs/generated-files.md`, `docs/guidance.md`, `docs/quick-start.md`, `docs/routines.md` and `docs/week-to-week.md`; they name the changed files and workflows only generally, so no statement became wrong.
+- No shipped `.ps1` changed. No new skill or guidance section.
+- `starter/agent-guidance/test/test_agent_check_lane.py` has two failures in a cloud session (`test_missing_warning_is_reported`, `test_the_lanes_own_github_event_never_reaches_a_case`). They fail the same way at the old pin, so they are not from this round.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `825fe6299adf` | `5e9ac05f114f` |
+| skills-evals | `f797736bcb27` | `af6a76e94709` |
+| others | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.
