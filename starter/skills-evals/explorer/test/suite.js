@@ -334,12 +334,12 @@ const amRow = (o) => ({ total: 0, by_origin: { agent: 0, loop: 0, person: 0, unk
 const amDoc = () => doc({ agent_made: {
   rule_since: '2026-10-26T14:40:02Z',
   items: [
-    { kind: 'check', id: 'demo-check', origin: 'agent', created: '2026-10-30T00:00:00Z', commit: 'aaaaaaaaaaaa', method: 'trailer', under_rule: true, impact: { runs: 12, blocked: 3, verdict: 'blocks' } },
-    { kind: 'skill', id: 'demo-skill', origin: 'agent', created: '2026-09-24T00:00:00Z', commit: 'bbbbbbbbbbbb', method: 'first-add', under_rule: false, impact: { invocations: 5, verdict: 'keep' } },
+    { kind: 'check', id: 'demo-check', origin: 'agent', created: '2026-10-30T00:00:00Z', commit: 'aaaaaaaaaaaa', method: 'trailer', under_rule: true, trigger: 'approved', source: 'session', impact: { runs: 12, blocked: 3, verdict: 'blocks' } },
+    { kind: 'skill', id: 'demo-skill', origin: 'agent', created: '2026-09-24T00:00:00Z', commit: 'bbbbbbbbbbbb', method: 'first-add', under_rule: false, trigger: null, source: null, impact: { invocations: 5, verdict: 'keep' } },
     { kind: 'section', id: 'demo-section', origin: 'person', created: '2026-08-01T00:00:00Z', commit: 'cccccccccccc', method: 'first-appearance', under_rule: false, impact: { verdict: null, current_text_runs: 0 } }],
   summary: {
-    check: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_under_rule: 1, agent_verdicts: { blocks: 1 }, agent_runs: 12, agent_blocked: 3 }),
-    skill: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_verdicts: { keep: 1 }, agent_invocations: 5, loop_edits: 2 }),
+    check: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_under_rule: 1, agent_verdicts: { blocks: 1 }, agent_triggers: { asked: 0, approved: 1, unasked: 0, unknown: 0 }, agent_from_memory: 1, agent_runs: 12, agent_blocked: 3 }),
+    skill: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_verdicts: { keep: 1 }, agent_triggers: { asked: 0, approved: 0, unasked: 0, unknown: 1 }, agent_invocations: 5, loop_edits: 2 }),
     section: amRow({ total: 1, by_origin: { agent: 0, loop: 0, person: 1, unknown: 0 } }) } } });
 await test('made by agents: absent is not reported', () => {
   for (const d of [doc(), doc({ agent_made: null })]) eq(agentMadeRows(d), null);
@@ -357,6 +357,15 @@ await test('made by agents: counts by kind, agent items newest first, linked to 
   const hrefs = findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href);
   ok(hrefSet(hrefs).has('#/hooks/demo-check') && hrefSet(hrefs).has('#/skills/demo-skill'), hrefs.join(' '));
   ok(!hrefSet(hrefs).has('#/guidance/demo-section'), 'person-made items are counted, not listed');
+});
+
+await test('made by agents: the split by cause renders as columns, with a cause per item', () => {
+  const r = agentMadeRows(amDoc());
+  eq(r.kinds.map((k) => [k.asked, k.approved, k.unasked, k.unclassified, k.fromMemory].join('')).join(','), '01001,00010,00000');
+  const text = textOf(renderRoute(amDoc(), { name: 'spend', id: null }, {}));
+  for (const label of [STRINGS.colAsked, STRINGS.colApproved, STRINGS.colUnasked, STRINGS.colUnclassified, STRINGS.colFromMemory, STRINGS.colCause]) ok(text.includes(label), label);
+  ok(text.includes('Approved \u00b7 session'), 'a classified item reads its cause');
+  ok(!text.includes('By agents'), 'the single column is gone');
 });
 
 // --- fixture requests (ported from dashboard/build.py's fixture_queue) ----------------------

@@ -44,6 +44,14 @@ older than the rule: the older of the first commit carrying the section
 heading above and the first carrying its predecessor, the routing sentence
 "becomes a check first" in "Finding your unknowns" (2026-10-26).
 
+An agent-made item also says WHO chose to make it (`trigger`: `asked` the owner
+asked, `approved` the agent proposed it and the owner agreed, `unasked` the
+agent's own call) and WHERE its lesson came from (`source`: `session`, or
+`memory` for a Claude memory note moved into the repo). Both come from the
+commit's trailer, `Captures: <kind> <id> [asked|approved|unasked] [memory]`,
+else from evals/agent-made-causes.yml; neither is null ("not yet
+classified"), and a non-agent item never has them.
+
 Impact is copied from the same document, never recomputed: a check's 8-week
 `window_totals` (runs, blocks) and verdict, a skill's `usage.invocations` and `usage.reads` and
 verdict, a section's verdict and runs on its current text.
@@ -75,7 +83,10 @@ _MERGE_SUBJECT = re.compile(r"^Merge pull request #\d+ from [^/\s]+/(\S+)")
 _AGENT_AUTHORS = frozenset({"claude", "claude code", "codex"})
 _AGENT_EMAILS = frozenset({"noreply@anthropic.com"})
 _AGENT_TRAILER = re.compile(r"^(agent:\s*\S|co-authored-by:\s*(claude|codex)\b)", re.I | re.M)
-_CAPTURES = re.compile(r"^Captures:\s*(check|skill|section)\s+([A-Za-z0-9][A-Za-z0-9._-]*)\s*$", re.M)
+_CAPTURES = re.compile(r"^Captures:\s*(check|skill|section)\s+([A-Za-z0-9][A-Za-z0-9._-]*)"
+                       r"(?:[ \t]+(asked|approved|unasked))?(?:[ \t]+(memory))?[ \t\r]*$", re.M)
+TRIGGERS = ("asked", "approved", "unasked")
+SOURCES = ("session", "memory")
 _SEP_FIELD, _SEP_REC = "\x1f", "\x1e"
 _FORMAT = f"%H{_SEP_FIELD}%an{_SEP_FIELD}%ae{_SEP_FIELD}%cI{_SEP_FIELD}%B{_SEP_REC}"
 
@@ -189,8 +200,8 @@ def captures(repo: Path) -> dict:
     """{(kind, id): oldest commit record} for every `Captures:` trailer in the repo."""
     found: dict = {}
     for c in _commits(_git(repo, "log", "--no-merges", f"--format={_FORMAT}")):
-        for kind, ident in _CAPTURES.findall(c["body"]):
-            found[(kind, ident)] = c  # git lists newest first: the last write is the oldest
+        for kind, ident, trigger, memory in _CAPTURES.findall(c["body"]):
+            found[(kind, ident)] = {**c, "trigger": trigger or None, "memory": bool(memory)}  # git lists newest first: the last write is the oldest
     return found
 
 
@@ -208,15 +219,38 @@ def rule_since(guidance: Path) -> str | None:
     return min(dates) if dates else None
 
 
+def _cause_rows(rows: list | None) -> dict:
+    """{(kind, id): (trigger, source)} from the causes file's rows; a row with
+    an unknown kind, trigger or source is skipped, never an error."""
+    out: dict = {}
+    for r in rows or []:
+        if isinstance(r, dict) and r.get("kind") in KINDS and isinstance(r.get("id"), str) \
+                and r.get("trigger") in TRIGGERS and r.get("source") in SOURCES:
+            out[(r["kind"], r["id"])] = (r["trigger"], r["source"])
+    return out
+
+
+def _cause(kind: str, ident: str, commit: dict, method: str, causes: dict) -> tuple:
+    """(trigger, source) for an agent-made item: the trailer's trigger word
+    (with `memory`, source memory) beats the causes file's row."""
+    if method == "trailer" and commit.get("trigger"):
+        return commit["trigger"], "memory" if commit.get("memory") else "session"
+    return causes.get((kind, ident), (None, None))
+
+
 def _record(kind: str, ident: str, commit: dict | None, method: str, rule: str | None,
-            impact: dict, edits: int | None = None) -> dict:
+            impact: dict, causes: dict | None = None, edits: int | None = None) -> dict:
     if commit is None:
         return {"kind": kind, "id": ident, "origin": None, "created": None, "commit": None,
-                "method": None, "under_rule": None, "loop_edits": edits, "impact": impact}
-    return {"kind": kind, "id": ident, "origin": origin(commit), "created": commit["date"],
+                "method": None, "under_rule": None, "trigger": None, "source": None,
+                "loop_edits": edits, "impact": impact}
+    who = origin(commit)
+    trigger, source = _cause(kind, ident, commit, method, causes or {}) if who == "agent" \
+        else (None, None)
+    return {"kind": kind, "id": ident, "origin": who, "created": commit["date"],
             "commit": commit["sha"][:12], "method": method,
             "under_rule": commit["date"] >= rule if rule else None,
-            "loop_edits": edits, "impact": impact}
+            "trigger": trigger, "source": source, "loop_edits": edits, "impact": impact}
 
 
 def _section_range(repo: Path, heading: str, path: str) -> str | None:
@@ -237,13 +271,16 @@ def _section_range(repo: Path, heading: str, path: str) -> str | None:
     return f"{start},{end}"
 
 
-def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | None) -> dict:
+def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | None,
+          causes: list | None = None) -> dict:
     """The `agent_made` block for an explorer document `doc`.
 
     `guidance` is the _agent-guidance checkout; `registries` maps a registry
     name to its checkout path; `manifest` is agents-md/eval-coverage.yml's rows.
     Any of them missing or shallow leaves those subjects' origin unknown.
+    `causes` is evals/agent-made-causes.yml's rows (kind, id, trigger, source).
     """
+    cause = _cause_rows(causes)
     g_ok = usable(guidance)
     rule = rule_since(guidance) if g_ok else None
     g_caps = captures(guidance) if g_ok else {}
@@ -265,7 +302,7 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
         if g_ok:
             _with_branch(guidance, commit)
             edits = loop_edits(guidance, commit, "-G", ident.replace(".", r"\."), "--", CHECKS_DIR)
-        items.append(_record("check", ident, commit, method, rule, impact, edits))
+        items.append(_record("check", ident, commit, method, rule, impact, cause, edits))
 
     for sk in doc.get("skills") or []:
         ident, reg = sk["name"], sk.get("registry")
@@ -282,7 +319,7 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
             _with_branch(reg_ok[reg], commit)
             edits = loop_edits(reg_ok[reg], commit, "--",
                                f":(glob)plugins/*/skills/{ident}/**", f"skills/{ident}/")
-        items.append(_record("skill", ident, commit, method, rule, impact, edits))
+        items.append(_record("skill", ident, commit, method, rule, impact, cause, edits))
 
     files = {r["id"]: r.get("file", BASE_MD) for r in (manifest or [])
              if isinstance(r, dict) and "id" in r}
@@ -299,7 +336,7 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
             path = files.get(ident, BASE_MD)
             span = _section_range(guidance, sec.get("heading") or "", path)
             edits = loop_edits(guidance, commit, "-s", "-L", f"{span}:{path}") if span else 0
-        items.append(_record("section", ident, commit, method, rule, impact, edits))
+        items.append(_record("section", ident, commit, method, rule, impact, cause, edits))
 
     items.sort(key=lambda i: (KINDS.index(i["kind"]), i["id"]))
     return {"rule_since": rule, "items": items, "summary": summarize(items)}
@@ -317,7 +354,11 @@ def summarize(items: list[dict]) -> dict:
         for i in agent:
             v = i["impact"].get("verdict") or "none"
             verdicts[v] = verdicts.get(v, 0) + 1
+        triggers = {t: sum(1 for i in agent if i["trigger"] == t) for t in TRIGGERS}
+        triggers["unknown"] = sum(1 for i in agent if i["trigger"] is None)
         row = {"total": len(mine), "by_origin": counts,
+               "agent_triggers": triggers,
+               "agent_from_memory": sum(1 for i in agent if i["source"] == "memory"),
                "loop_edits": sum(i.get("loop_edits") or 0 for i in mine),
                "agent_under_rule": sum(1 for i in agent if i["under_rule"]),
                "agent_verdicts": dict(sorted(verdicts.items()))}

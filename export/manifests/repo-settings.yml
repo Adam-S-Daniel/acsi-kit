@@ -8,7 +8,7 @@
 repo: repo-settings
 kit_name: repo-settings
 source: repo-settings
-source_sha: 8f16012288bfbbc5e0bd7d4df1b9c6c42d1c93f4
+source_sha: d926d73ab7087d0c2ffa6d0185413a87e7b7e133
 # Its sync-delivered files (AGENTS.md managed half, the fleet payload mirror)
 # are rebuilt from the exported _agent-guidance.
 after: [_agent-guidance]

@@ -108,8 +108,29 @@ class AgentMadeTests(unittest.TestCase):
         r.commit({"plugins/p/skills/alpha-skill/SKILL.md": "a\n"}, PERSON, "2026-09-02T00:00:00Z",
                  "Add alpha\n\nCo-Authored-By: Claude Example <noreply@anthropic.com>\n")
         r.commit({"plugins/p/skills/beta-skill/SKILL.md": "b\n"}, BOT, "2026-11-01T00:00:00Z")
+        c = self.cause_repo = Repo(base / "cause")
+        c.commit({"a": "1"}, AGENT, "2026-11-10T00:00:00Z",
+                 "Plain\n\nCaptures: check plain\n")
+        c.commit({"b": "1"}, AGENT, "2026-11-11T00:00:00Z",
+                 "Asked\n\nCaptures: check asked-one asked\n")
+        # the cause trailers are read from the guidance and registry repos, so mirror them there
+        g.commit({"c": "1"}, AGENT, "2026-11-10T00:00:00Z", "Plain\n\nCaptures: check plain\n")
+        g.commit({"d": "1"}, AGENT, "2026-11-11T00:00:00Z",
+                 "Asked\n\nCaptures: check asked-one asked\n")
+        r.commit({"plugins/p/skills/memo/SKILL.md": "m\n"}, AGENT, "2026-11-12T00:00:00Z",
+                 "Memo\n\nCaptures: skill memo unasked memory\n")
+        c.commit({"e": "1"}, AGENT, "2026-11-12T00:00:00Z",
+                 "Memo\n\nCaptures: skill memo unasked memory\n")
         self.manifest = [{"id": "first-rule", "file": "agents-md/base.md"},
                          {"id": "turn-lessons", "file": "agents-md/base.md"}]
+
+    def build_causes(self, rows):
+        d = doc()
+        d["hooks"]["checks"] += [{"name": n, "where": "fleet", "verdict": None, "window_totals": {}}
+                                 for n in ("plain", "asked-one")]
+        d["skills"].append({"name": "memo", "registry": "reg", "verdict": None, "usage": {}})
+        return agent_made.build(d, self.guidance.path, {"reg": self.registry.path},
+                                self.manifest, rows)
 
     def build(self, guidance=True):
         return agent_made.build(doc(), self.guidance.path if guidance else None,
@@ -155,6 +176,86 @@ class AgentMadeTests(unittest.TestCase):
         self.assertEqual(s["skill"]["agent_invocations"], 4)
         self.assertEqual(s["skill"]["agent_verdicts"], {"keep": 1})
         self.assertEqual(s["section"]["by_origin"]["agent"], 1)
+
+    def test_trailer_words_parse_and_old_trailers_still_do(self):
+        found = {k: v for k, v in agent_made.captures(self.cause_repo.path).items()}
+        self.assertEqual((found[("check", "plain")]["trigger"], found[("check", "plain")]["memory"]),
+                         (None, False))
+        self.assertEqual((found[("check", "asked-one")]["trigger"], found[("check", "asked-one")]["memory"]),
+                         ("asked", False))
+        self.assertEqual((found[("skill", "memo")]["trigger"], found[("skill", "memo")]["memory"]),
+                         ("unasked", True))
+
+    def test_trailer_with_a_carriage_return_still_parses(self):
+        self.assertEqual(agent_made._CAPTURES.findall("Captures: check foo\r\nCaptures: skill bar asked\r\n"),
+                         [("check", "foo", "", ""), ("skill", "bar", "asked", "")])
+
+    def test_trailer_trigger_and_source_on_agent_items(self):
+        out = self.build_causes([])
+        asked = self.item(out, "check", "asked-one")
+        self.assertEqual((asked["trigger"], asked["source"]), ("asked", "session"))
+        memo = self.item(out, "skill", "memo")
+        self.assertEqual((memo["trigger"], memo["source"]), ("unasked", "memory"))
+        plain = self.item(out, "check", "plain")
+        self.assertEqual((plain["trigger"], plain["source"]), (None, None))
+
+    def test_causes_row_applies_when_no_trailer_word(self):
+        out = self.build_causes([{"kind": "check", "id": "plain", "trigger": "approved",
+                                  "source": "memory"}])
+        row = self.item(out, "check", "plain")
+        self.assertEqual((row["trigger"], row["source"]), ("approved", "memory"))
+
+    def test_trailer_word_beats_the_row(self):
+        out = self.build_causes([{"kind": "check", "id": "asked-one", "trigger": "unasked",
+                                  "source": "memory"}])
+        row = self.item(out, "check", "asked-one")
+        self.assertEqual((row["trigger"], row["source"]), ("asked", "session"))
+
+    def test_non_agent_items_stay_null(self):
+        out = self.build_causes([{"kind": "check", "id": "old-check", "trigger": "asked",
+                                  "source": "session"},
+                                 {"kind": "skill", "id": "beta-skill", "trigger": "asked",
+                                  "source": "session"}])
+        for kind, ident in (("check", "old-check"), ("skill", "beta-skill")):
+            row = self.item(out, kind, ident)
+            self.assertEqual((row["trigger"], row["source"]), (None, None))
+        self.assertIsNone(self.item(out, "skill", "gamma-skill")["trigger"])  # unknown origin
+
+    def test_invalid_rows_are_skipped_without_error(self):
+        out = self.build_causes([
+            {"kind": "widget", "id": "plain", "trigger": "asked", "source": "session"},
+            {"kind": "check", "id": "plain", "trigger": "maybe", "source": "session"},
+            {"kind": "check", "id": "plain", "trigger": "asked", "source": "dream"},
+            "not a row", None])
+        self.assertEqual((self.item(out, "check", "plain")["trigger"],
+                          self.item(out, "check", "plain")["source"]), (None, None))
+
+    def test_summary_counts_triggers_and_memory(self):
+        s = self.build_causes([{"kind": "check", "id": "plain", "trigger": "approved",
+                                "source": "session"}])["summary"]
+        self.assertEqual(s["check"]["agent_triggers"],
+                         {"asked": 1, "approved": 1, "unasked": 0, "unknown": 1})
+        self.assertEqual(s["check"]["agent_from_memory"], 0)
+        self.assertEqual(s["skill"]["agent_triggers"],
+                         {"asked": 0, "approved": 0, "unasked": 1, "unknown": 1})
+        self.assertEqual(s["skill"]["agent_from_memory"], 1)
+        self.assertEqual(s["section"]["agent_triggers"],
+                         {"asked": 0, "approved": 0, "unasked": 0, "unknown": 1})
+
+    def test_the_causes_file_loads_and_a_missing_one_is_none(self):
+        import explorer_data
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "causes.yml"
+        self.assertIsNone(explorer_data.load_causes(path))
+        path.write_text("causes:\n  - {kind: check, id: x, trigger: asked, source: session}\n",
+                        encoding="utf-8")
+        self.assertEqual(explorer_data.load_causes(path),
+                         [{"kind": "check", "id": "x", "trigger": "asked", "source": "session"}])
+        rows = explorer_data.load_causes(ROOT / "evals" / "agent-made-causes.yml")
+        # Every checked-in row is valid: none is dropped by the reader.
+        self.assertTrue(rows)
+        self.assertEqual(len(agent_made._cause_rows(rows)), len(rows))
 
     def test_no_personal_data_in_output(self):
         text = json.dumps(self.build())
