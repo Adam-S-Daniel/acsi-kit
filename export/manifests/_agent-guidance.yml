@@ -6,13 +6,18 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: 825fe6299adff6a54708aea3c9a9c3a9400a3d40
+source_sha: 2bebeab87d609b35645ce478ee76dd26c6d8c9ba
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md
     why: A pointer to this kit's own repo (acsi-kit), where the kit moved; an adopter's copy has no use for it.
   - path: docs/evidence/2026-10-07-workstation-retirement-117.md
     why: DECISIONS X7 (a checkpoint on retiring the owner's own workstation; nothing links to it).
+  - path: docs/routines/lockfile-weekly-check.md
+    why: >-
+      DECISIONS "Re-pin round 29". The owner's weekly check of their own
+      fleet's lockfile repos: its scope lists repos the kit does not ship
+      (C11, test_routine_prompts_name_only_kit_repos). Nothing links to it.
   - path: docs/routines/fleet-health-audit.md
     why: >-
       DECISIONS "Re-pin (2026-11-03)". The owner's weekly audit of their own

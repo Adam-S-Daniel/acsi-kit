@@ -212,7 +212,8 @@ class BasisWindowTests(unittest.TestCase):
     def windowed(self, days, keep_up_usd):
         doc = json.loads(json.dumps(FORECAST))
         doc["keep_up_usd_per_week"] = keep_up_usd
-        doc["inputs"]["basis_window"] = {"days": days, "meter_days_covered": min(days, 24.0)}
+        doc["inputs"]["basis_window"] = {"days": days, "fade_days": min(days, 14),
+                                         "meter_days_covered": min(days, 24.0)}
         return doc
 
     def test_every_window_is_shown_and_the_default_is_named(self):
@@ -224,12 +225,16 @@ class BasisWindowTests(unittest.TestCase):
         self.assertEqual(list(got["by_window"]), ["14", "28", "56"])
         self.assertAlmostEqual(got["by_window"]["14"]["keep_up_points_per_week"], 11.0)
         self.assertEqual(got["by_window"]["56"]["basis_meter_days"], 24.0)
+        # The fade goes to the page with each window (the owner, 2026-12-05).
+        self.assertEqual(got["by_window"]["56"]["basis_fade_days"], 14)
+        self.assertEqual(got["basis_fade_days"], 14)
         self.assertNotIn("by_window", got["by_window"]["28"])
 
     def test_a_document_from_before_the_window_still_shows(self):
         got = loop_status.forecast_section(json.loads(json.dumps(FORECAST)))
         self.assertEqual(got["by_window"], {})
         self.assertIsNone(got["basis_window_days"])
+        self.assertIsNone(got["basis_fade_days"])
         self.assertIsNone(loop_status.forecast_section(None))
 
     def test_collect_runs_the_forecast_once_per_window(self):
