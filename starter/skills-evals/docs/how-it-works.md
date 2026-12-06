@@ -242,7 +242,14 @@ measures from past data (other use, the replayed weeks, dollars per point,
 arrivals) is averaged over one basis window, `basis_window_days` in
 [`evals/forecast.yml`](../evals/forecast.yml) (28 days; `--basis-days`
 overrides it): the current allowance week alone, extrapolated, moved the eval
-capacity from 4.8 to 20.3 to 1.3 points within a day (2026-11-26).
+capacity from 4.8 to 20.3 to 1.3 points within a day (2026-11-26). The
+window's old edge fades rather than cuts off (`basis_fade_share`, the whole
+window by default: a 28-day window weighs data in full to 14 days back, then
+less to none at 42), and each replayed week comes in over the week after it
+ends, so neither an old burst leaving nor a Monday reset moves the forecast
+at once; new data still counts in full the moment it arrives
+([ADR 0018](decisions/0018-fade-the-forecast-basis-windows-old-edge.md),
+2026-12-05).
 
 ### The weekly allowance guard
 

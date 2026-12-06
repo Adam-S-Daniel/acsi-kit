@@ -3481,3 +3481,24 @@ The daily re-sync held back `_agent-guidance` and `skills-evals`. This round mov
 | others | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 29 (2026-12-06): `_agent-guidance` follows its new `captures-cause` check; every public source to its head
+
+The daily re-sync held back `_agent-guidance`: the source's `agent-checks` runner added a `captures-cause` check, and the `blank_content` patch's pre-push anchor no longer matched. This round moves every public source to its head.
+
+- `_agent-guidance`: the runner now refuses a commit whose `Captures:` trailer does not say who chose the target (`asked`, `approved`, `unasked`), on pre-push and on a CI pull request. The kit ships it, as it already ships the `Captures:` trailer convention (round 1 machinery). `blank_content.py` keeps the new `check_captures_cause` calls in the pre-push loop it rewrites; `machinery_tests.py` adds `captures-cause` to the two pre-push logged-checks lists it expects. `docs/guidance.md` gains a `captures-cause` row in the checks table (`test_doc_regions.py`).
+- `_agent-guidance`: the new `docs/routines/lockfile-weekly-check.md` is the owner's weekly check of their own lockfile repos; its scope lists repos the kit does not ship (C11). Excluded, as `docs/routines/fleet-health-audit.md` is; nothing links to it.
+- `skills-evals`, `agentskills`, `repo-settings`, `wsl-automation`: ship as exported; no edit or patch needed. `skills-evals` also added ADR 0018 and changed workflows, the Explorer, dashboard and tool pages.
+- `doc_regions.py --write` reported every region current after the table row. `doc_review.py` listed pages for the `skills-evals` changes and `agent-checks`; the statements they make stay true.
+- No shipped `.ps1` changed.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `825fe6299adf` | `2bebeab87d60` |
+| agentskills | `c74a35d70582` | `0e0ecdbd2a09` |
+| repo-settings | `8f16012288bf` | `d926d73ab708` |
+| skills-evals | `f797736bcb27` | `2c7ed2fd6e77` |
+| wsl-automation | `7e7707dab7e4` | `1015f771fc24` |
+| others | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.

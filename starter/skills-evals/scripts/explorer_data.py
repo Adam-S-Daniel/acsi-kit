@@ -601,6 +601,16 @@ def load_manifest(path: Path | None) -> list:
     return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)]
 
 
+def load_causes(path: Path) -> list | None:
+    """evals/agent-made-causes.yml's `causes` rows; None when the file is missing."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    rows = data.get("causes") if isinstance(data, dict) else None
+    return rows if isinstance(rows, list) else None
+
+
 _MARKER_RE = re.compile(re.escape(REGRESSION_MARKER) + r"(?:guidance:)?[A-Za-z0-9._-]+")
 
 
@@ -2809,7 +2819,8 @@ def main(argv: list[str] | None = None) -> int:
             agent_made.build(doc, args.guidance,
                              {n: e["path"] for n, e in
                               compute_gates.flag_registries(args.registry).items()},
-                             load_manifest(args.guidance_manifest))
+                             load_manifest(args.guidance_manifest),
+                             load_causes(args.evals_dir / "agent-made-causes.yml"))
             if args.guidance is not None and private_subjects is None else None)
         text = finish(doc, public_repos)
         validate(doc)

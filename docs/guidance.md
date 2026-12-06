@@ -119,6 +119,7 @@ instead of text:
   | `secret-file` | a committed `.env` or key file |
   | `local-identity` | a changed file that holds this machine's account name in a home path, or its hostname (not run in CI) |
   | `privacy` | a push whose branch name, commit messages or commit identities hold this machine's account name or hostname, or a pattern from your privacy denylist (pre-push only) |
+  | `captures-cause` | a commit message with a `Captures:` trailer that does not say who chose the target (`asked`, `approved` or `unasked`), on pre-push and in CI for a pull request |
   | `agents-md-size` | a root `AGENTS.md` over the 32 KiB Codex reads |
   | `gha-template-injection` | a workflow expression that zizmor's template-injection audit flags |
   | `pr-tldr` | a pull request whose description does not open with `## TLDR` (CI only) |

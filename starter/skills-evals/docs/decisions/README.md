@@ -28,3 +28,4 @@ with, so the next session can tell a deliberate constraint from an accident.
 | [0015](0015-mine-real-sessions-only-on-the-owners-own-computer.md) | Real sessions are mined only on the owner's own computer, into redacted records and proposal files in the private registry | accepted (2026-10-26); built, not yet scheduled |
 | [0016](0016-the-arm-sandboxs-network-namespace-marks-where-fleet-hooks-run.md) | The arm sandbox's own network namespace marks where the fleet hooks run; probed live on WSL and in the cloud container, and no Actions runner hosts a hooked arm | accepted (2026-11-03) |
 | [0017](0017-guidance-loop-merges-wait-for-the-weekly-window.md) | The guidance loops merge only in _agent-guidance's weekly window: improvements are queued then armed, removals wait | accepted (2026-11-07) |
+| [0018](0018-fade-the-forecast-basis-windows-old-edge.md) | Fade the catch-up forecast's basis window at its old edge | accepted (2026-12-05) |
