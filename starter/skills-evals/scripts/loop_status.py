@@ -284,6 +284,9 @@ def forecast_block(doc) -> dict | None:
     return {
         "as_of": doc.get("as_of"),
         "basis_window_days": basis.get("days"),
+        # Days over which old data leaves the window (0: a hard edge; None
+        # in a document from before the fade).
+        "basis_fade_days": basis.get("fade_days"),
         "basis_meter_days": basis.get("meter_days_covered"),
         "open_subjects": len(doc.get("subjects") or []),
         "backlog_points": doc.get("backlog_points_central"),
