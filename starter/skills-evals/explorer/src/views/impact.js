@@ -144,7 +144,10 @@ export function agentMadeRows(doc) {
       .map((v) => verdictLabel(k, v) + ' ' + s.agent_verdicts[v]).join(', ');
     const use = k === 'check' ? STRINGS.agentMadeImpact.check(fmtCount(s.agent_runs || 0), fmtCount(s.agent_blocked || 0))
       : k === 'skill' ? STRINGS.agentMadeImpact.skill(fmtCount(s.agent_invocations || 0)) : '';
-    return { kind: k, total: s.total, agent: s.by_origin.agent, loop: s.by_origin.loop, person: s.by_origin.person, unknown: s.by_origin.unknown || 0, loopEdits: s.loop_edits || 0,
+    const t = s.agent_triggers || {};
+    const asked = t.asked || 0, approved = t.approved || 0, unasked = t.unasked || 0;
+    return { kind: k, total: s.total, agent: s.by_origin.agent, asked, approved, unasked,
+      unclassified: typeof t.unknown === 'number' ? t.unknown : s.by_origin.agent - asked - approved - unasked, fromMemory: s.agent_from_memory || 0, loop: s.by_origin.loop, loopEdits: s.loop_edits || 0, person: s.by_origin.person, unknown: s.by_origin.unknown || 0,
       afterRule: s.agent_under_rule, impact: [use, STRINGS.agentMadeVerdicts(verdicts)].filter(Boolean).join('; ') };
   });
   const items = a.items.filter((i) => i && i.origin === 'agent')
@@ -168,11 +171,16 @@ function itemImpact(i) {
   return [use, m.verdict ? verdictLabel(i.kind, m.verdict) : null].filter(Boolean).join('; ') || STRINGS.noValue;
 }
 
+const COUNTS = [['colAsked', 'asked'], ['colApproved', 'approved'], ['colUnasked', 'unasked'], ['colUnclassified', 'unclassified'], ['colFromMemory', 'fromMemory']];
+const countCol = ([label, key]) => ({ label: STRINGS[label], num: true, sort: (k) => k[key], cell: (k) => fmtCount(k[key]) });
+const itemCause = (i) => (i.trigger ? STRINGS.agentCause[i.trigger] + (i.source ? ' \u00b7 ' + STRINGS.agentCause[i.source] : '') : STRINGS.colUnclassified);
+
 const itemsTable = (rows, refMs) => table([
   { label: STRINGS.colKind, sort: (i) => i.kind, cell: (i) => STRINGS.agentMadeKind[i.kind] },
   { label: STRINGS.colName, sort: (i) => i.id, cell: (i) => navLink(hashFor(KIND_ROUTE[i.kind], i.id), clean(i.id)) },
   { label: STRINGS.colMade, sort: (i) => i.created, cell: (i) => fmtDay(parseTime(i.created), refMs) },
   { label: STRINGS.colAfterRule, sort: (i) => (i.under_rule ? 1 : 0), cell: (i) => (i.under_rule ? '✓' : '') },
+  { label: STRINGS.colCause, sort: (i) => itemCause(i), cell: (i) => itemCause(i) },
   { label: STRINGS.colImpact, sort: (i) => itemImpact(i), cell: (i) => itemImpact(i) }
 ], rows, { tall: true });
 
@@ -188,12 +196,13 @@ function agentMadeView(doc, refMs) {
     table([
       { label: STRINGS.colKind, sort: (k) => k.kind, cell: (k) => STRINGS.agentMadeKinds[k.kind] },
       { label: STRINGS.colTotal, num: true, sort: (k) => k.total, cell: (k) => fmtCount(k.total) },
-      { label: STRINGS.colByAgents, num: true, sort: (k) => k.agent, cell: (k) => fmtCount(k.agent) },
+      ...COUNTS.slice(0, 4).map(countCol),
       { label: STRINGS.colAfterRule, num: true, sort: (k) => k.afterRule, cell: (k) => fmtCount(k.afterRule) },
       { label: STRINGS.colByLoop, num: true, sort: (k) => k.loop, cell: (k) => fmtCount(k.loop) },
       { label: STRINGS.colLoopEdits, num: true, sort: (k) => k.loopEdits, cell: (k) => fmtCount(k.loopEdits) },
       { label: STRINGS.colByPeople, num: true, sort: (k) => k.person, cell: (k) => fmtCount(k.person) },
       r.kinds.some((k) => k.unknown) ? { label: STRINGS.colUnknown, num: true, sort: (k) => k.unknown, cell: (k) => fmtCount(k.unknown) } : null,
+      countCol(COUNTS[4]),
       { label: STRINGS.colAgentImpact, sort: (k) => k.impact, cell: (k) => k.impact }
     ].filter(Boolean), r.kinds),
     recent.length ? itemsTable(recent, refMs) : null, fold(STRINGS.agentMadeOlder(older.length), older.length ? itemsTable(older, refMs) : null)];

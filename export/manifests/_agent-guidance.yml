@@ -6,7 +6,7 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: 825fe6299adff6a54708aea3c9a9c3a9400a3d40
+source_sha: ce959e74e0fe4cdeaf87fc13cb96615faa213bbe
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md
@@ -19,6 +19,11 @@ exclude:
       fleet: its first run seeds from the owner's hand audit, and it reads the
       task health snapshot that the kit's wsl-automation does not publish.
       Nothing links to it.
+  - path: docs/routines/lockfile-weekly-check.md
+    why: >-
+      C11. The owner's weekly check of their own fleet's lockfile repos: it
+      names about twenty repos the kit does not ship and a scheduled task on
+      the owner's account. Nothing links to it.
   - path: .github/health-audit-platform-ref
     why: C4. The platform release the source fetches the audit scripts at; the kit copies the script into this repo instead.
   - path: .github/workflows/health-reusable-parity.yml

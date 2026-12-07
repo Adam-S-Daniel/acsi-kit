@@ -3481,3 +3481,23 @@ The daily re-sync held back `_agent-guidance` and `skills-evals`. This round mov
 | others | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 29 (2026-12-07): all five public sources to their heads
+
+The daily re-sync held back `_agent-guidance`: its pre-push runner gained a check, so a `blank_content.py` anchor stopped matching. This round moves every public source to its head and follows the change.
+
+- `_agent-guidance`: the agent-checks runner gained `captures-cause`, which refuses a commit whose `Captures:` trailer does not say who chose the target (`asked`, `approved` or `unasked`). It runs on pre-push and on CI for a pull request. The kit ships it whole, because its base.md already ships the Captures rule: `blank_content.py` keeps the pre-push anchor in step and keeps the new call after `privacy`, and `machinery_tests.py` lists `captures-cause` in the two pre-push log expectations it rewrites. `docs/guidance.md`'s checks table gains a row (`test_doc_regions.py` checks it against the runner).
+- `_agent-guidance`: the source added `docs/routines/lockfile-weekly-check.md`, the owner's check of their own fleet's lockfile repos. It names repos the kit does not ship (C11), so the manifest excludes it; nothing links to it.
+- `skills-evals`: the forecast basis window's old edge fades (ADR 0018, a new `docs/decisions/` file), with workflow, README, Explorer and dashboard changes. Ships as exported; `doc_review.py` listed pages that describe these only generally, so no statement became wrong.
+- `adam-agentskills`, `repo-settings`, `wsl-automation`: ship as exported. No shipped `.ps1` changed.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `825fe6299adf` | `ce959e74e0fe` |
+| adam-agentskills | `c74a35d70582` | `0e0ecdbd2a09` |
+| repo-settings | `8f16012288bf` | `d926d73ab708` |
+| skills-evals | `f797736bcb27` | `377605b59879` |
+| wsl-automation | `7e7707dab7e4` | `1015f771fc24` |
+| agentskills-private | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export; to keep the old runner, drop the two `captures-cause` lines this round added to `blank_content.py` and `machinery_tests.py`.

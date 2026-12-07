@@ -53,10 +53,11 @@ registry: https://github.com/example-adopter/acsi-agentskills
 # acsi-agentskills main's copy of the subject), guidance proven at a13d5dab.
 # Budgets unchanged; today's figures are REMEASURED in the issue-371
 # scheduled-fixtures test.
+# Re-pinned on 2026-12-02 by scripts/repin_drifted_fixtures.py (context drift, evidence not in use).
 context:
   repository: example-adopter/example-site-platform
-  revision: 6c8eca124eccb7517f6cb28b844b5af9d735a238
-  guidance_revision: a13d5dab8f5b28728fef02f8b0f4c740539e636c
+  revision: e69974f736250f2fca38f8dd21fe227dee4af030
+  guidance_revision: f48c0a42e72a3b0a29249e58038a5ca2a9c343be
   budget:
     guidance_bytes: 31374
     skill_catalog_bytes: 7603

@@ -131,8 +131,8 @@ function fill(templatePath, js, vars, opts) {
   if (/<\/script/i.test(js)) throw new Error('the bundle contains </script, which would end the inline script early');
   let css = fs.readFileSync(BASE_CSS, 'utf8').replace(/\n$/, '');
   // The private page has a hard size cap, so its stylesheet ships without its
-  // comments (a comment is a lexical token; no rule is touched).
-  if (opts && opts.container) css = widthQueriesToContainer(css).replace(/\/\*[\s\S]*?\*\/\n?/g, '');
+  // comments, its line breaks and the space after a semicolon (lexical; no rule is touched).
+  if (opts && opts.container) css = widthQueriesToContainer(css).replace(/\/\*[\s\S]*?\*\/\n?/g, '').replace(/\s*\n\s*/g, ' ').replace(/; (?=[-a-z])/g, ';');
   let tpl = fs.readFileSync(templatePath, 'utf8');
   const c = tpl.split('/*__CSS__*/');
   if (c.length !== 2) throw new Error(templatePath + ' must hold exactly one /*__CSS__*/ marker');

@@ -1,0 +1,99 @@
+# Where a skill was really first written, for skills whose first commit in
+# their current registry is a bulk copy or a rename (scripts/agent_made.py).
+#
+# agent_made.py dates a skill from the oldest commit that added its SKILL.md.
+# For a skill carried in by a copy (acsi-agentskills' restart from the retired
+# registry, ADR 0013; example-site-platform's "Add canonical skills" from example-site-a)
+# or a rename, that commit is the copy, not the author's. A row here replaces
+# it, but only while the first-add commit is still `floor`: if the registry's
+# history changes, the row stops applying and the method's own answer shows.
+#
+# Each row was traced by hand on 2026-12-03 past every copy, move and rename
+# to the first commit that added the skill anywhere. `origin` is that commit's
+# class under agent_made.origin()'s rules (an agent author or an agent
+# trailer is `agent`), or null when no git history before the floor can be
+# read. Only a short sha, a date, an origin class and a repository name live
+# here: no author names, emails, messages or session links (the retired
+# registry's history is private because it carried personal data). The
+# explorer publishes `repo` and `commit` only for a public repository; a row
+# in a private one publishes its origin and date alone.
+#
+# Fields: floor (12-hex first-add commit in the registry today), origin
+# (agent | person | loop | null), created (UTC, the first commit's date),
+# repo (owner/name where that commit lives), commit (12-hex), note.
+
+floors:
+  acsi-agentskills-restart: &restart 559ceb7fea5b
+  example-site-platform-canonical-copy: &canonical d3566d6d1291
+
+skills:
+  # acsi-agentskills, carried over from the retired registry (example-adopter/retired-agentskills).
+  - {registry: acsi-agentskills, skill: add-from-address, floor: *restart, origin: agent,
+     created: "2026-07-11T20:12:50Z", repo: example-adopter/retired-agentskills, commit: a27cc4af5b1c}
+  - {registry: acsi-agentskills, skill: add-received-from-addresses, floor: *restart, origin: agent,
+     created: "2026-07-11T20:12:50Z", repo: example-adopter/retired-agentskills, commit: a27cc4af5b1c}
+  - {registry: acsi-agentskills, skill: compare-pdfpairs, floor: *restart, origin: null,
+     created: null, repo: example-adopter/retired-agentskills, commit: e95b8db1d956,
+     note: "graduated into the registry 2026-07-03 by an agent session (agentskills#25) from example-adopter/tools, whose history is not readable from here"}
+  - {registry: acsi-agentskills, skill: disarm-inherited-reach, floor: *restart, origin: agent,
+     created: "2026-08-29T15:02:35Z", repo: example-adopter/retired-agentskills, commit: f08c85e473f6}
+  - {registry: acsi-agentskills, skill: fastmail, floor: *restart, origin: person,
+     created: "2026-03-19T22:46:06Z", repo: example-adopter/retired-agentskills, commit: f7c78a362500}
+  - {registry: acsi-agentskills, skill: finding-unknowns, floor: *restart, origin: agent,
+     created: "2026-08-10T19:21:48Z", repo: example-adopter/retired-agentskills, commit: 2d0a375c1dca}
+  - {registry: acsi-agentskills, skill: github-actions-repo-settings, floor: *restart, origin: agent,
+     created: "2026-04-15T16:10:41Z", repo: example-adopter/retired-agentskills, commit: b006f5577978}
+  - {registry: acsi-agentskills, skill: migrate-claude-memory, floor: *restart, origin: agent,
+     created: "2026-07-06T18:06:51Z", repo: example-adopter/retired-agentskills, commit: d4ed9a8b7289}
+  - {registry: acsi-agentskills, skill: ocr-pdfs, floor: *restart, origin: null,
+     created: null, repo: example-adopter/retired-agentskills, commit: cc7db1a35127,
+     note: "uploaded to the claude.ai account store in April 2026 with no git history; an agent session copied it into the registry 2026-08-13 (agentskills#62)"}
+  - {registry: acsi-agentskills, skill: pdf-ocr-audit, floor: *restart, origin: null,
+     created: null, repo: example-adopter/retired-agentskills, commit: cc7db1a35127,
+     note: "uploaded to the claude.ai account store in April 2026 with no git history; an agent session copied it into the registry 2026-08-13 (agentskills#62)"}
+  - {registry: acsi-agentskills, skill: rename-pdfs, floor: *restart, origin: person,
+     created: "2026-05-11T21:56:26Z", repo: example-adopter/retired-agentskills, commit: 90f0754328b4}
+  - {registry: acsi-agentskills, skill: review-bash-ci-reliability, floor: *restart, origin: agent,
+     created: "2026-03-01T19:53:13Z", repo: example-adopter/_agent-guidance, commit: da140b67c16f,
+     note: "moved to the retired registry 2026-07-03 (agentskills 0142bc0)"}
+  - {registry: acsi-agentskills, skill: skills-doctor, floor: *restart, origin: agent,
+     created: "2026-08-14T02:33:16Z", repo: example-adopter/retired-agentskills, commit: 5f34825f0f40}
+  - {registry: acsi-agentskills, skill: sync-cc-settings-between-wsl-and-windows, floor: *restart, origin: agent,
+     created: "2026-04-24T19:22:41Z", repo: example-adopter/retired-agentskills, commit: 453a9cee8fb7,
+     note: "first named sync-claude-settings-between-wsl-and-windows"}
+  - {registry: acsi-agentskills, skill: windows-elevation-from-wsl, floor: *restart, origin: agent,
+     created: "2026-09-04T14:13:40Z", repo: example-adopter/retired-agentskills, commit: eb713b716286}
+  - {registry: acsi-agentskills, skill: workflow-path-audit, floor: *restart, origin: agent,
+     created: "2026-05-04T21:18:06Z", repo: example-adopter/example-site-a, commit: 1cd3db54079b,
+     note: "adamdaniel.ai#126; generalized into the retired registry 2026-05-04 (agentskills#7)"}
+  - {registry: acsi-agentskills, skill: writing-adrs, floor: *restart, origin: agent,
+     created: "2026-07-13T13:27:58Z", repo: example-adopter/retired-agentskills, commit: 52057ad1ee84}
+
+  # acsi-agentskills, renamed after the restart (97cc531bf1e3, 2026-09-25).
+  - {registry: acsi-agentskills, skill: launch-top-level-claude-session, floor: 97cc531bf1e3, origin: agent,
+     created: "2026-06-29T19:57:37Z", repo: example-adopter/retired-agentskills, commit: 47d991b369b8,
+     note: "first named launch-wsl-claude-session"}
+
+  # example-site-platform, copied from example-site-a's .agents/skills on 2026-05-27.
+  - {registry: example-site-platform, skill: aws-bootstrap, floor: *canonical, origin: agent,
+     created: "2026-03-24T16:33:45Z", repo: example-adopter/example-site-a, commit: e54f03d6e392,
+     note: "adamdaniel.ai#3"}
+  - {registry: example-site-platform, skill: browser-testing, floor: *canonical, origin: agent,
+     created: "2026-04-11T15:02:10Z", repo: example-adopter/example-site-a, commit: b33cd5089acc}
+  - {registry: example-site-platform, skill: ci-watcher-loops, floor: *canonical, origin: agent,
+     created: "2026-05-06T23:20:59Z", repo: example-adopter/example-site-a, commit: 9644ddc90290,
+     note: "adamdaniel.ai#236"}
+  - {registry: example-site-platform, skill: cms-stuck-pr-triage, floor: *canonical, origin: agent,
+     created: "2026-05-06T20:23:03Z", repo: example-adopter/example-site-a, commit: 6821cc1cbe1e,
+     note: "adamdaniel.ai#209"}
+  - {registry: example-site-platform, skill: code-quality, floor: *canonical, origin: agent,
+     created: "2026-05-24T23:35:05Z", repo: example-adopter/example-site-a, commit: 138ace52e30b,
+     note: "adamdaniel.ai#1678"}
+  - {registry: example-site-platform, skill: post-failure-comment, floor: *canonical, origin: agent,
+     created: "2026-05-09T02:52:51Z", repo: example-adopter/example-site-a, commit: b5a49d44c70a,
+     note: "adamdaniel.ai#517"}
+  - {registry: example-site-platform, skill: preview-environments, floor: *canonical, origin: agent,
+     created: "2026-03-24T16:33:45Z", repo: example-adopter/example-site-a, commit: e54f03d6e392,
+     note: "adamdaniel.ai#3"}
+  - {registry: example-site-platform, skill: test-canary, floor: *canonical, origin: agent,
+     created: "2026-04-29T19:15:21Z", repo: example-adopter/example-site-a, commit: 60cee37407dc}

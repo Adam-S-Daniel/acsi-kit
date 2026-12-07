@@ -271,6 +271,11 @@ check_paths() {
         continue
       fi
       privacy_push_ref "$remote" "$remote_ref" "$local_oid" "$remote_oid"
+      if known_commit "$remote_oid"; then
+        check_captures_cause "$remote_oid..$local_oid"
+      else
+        check_captures_cause "$local_oid" --not --remotes="$remote"
+      fi
       # The consumer lock bumper (_agent-guidance scripts/bump-consumer-locks.sh)
       # owns this branch. Deleting it, above, is the way to free it.
       if [ "$remote_ref" = refs/heads/skills-lock-bump/update ]; then
@@ -286,6 +291,11 @@ check_paths() {
       # A delete pushes no content to check.
       is_zero "$local_oid" && continue
       privacy_push_ref "$remote" "$remote_ref" "$local_oid" "$remote_oid"
+      if known_commit "$remote_oid"; then
+        check_captures_cause "$remote_oid..$local_oid"
+      else
+        check_captures_cause "$local_oid" --not --remotes="$remote"
+      fi
 '''),
 ]
 
