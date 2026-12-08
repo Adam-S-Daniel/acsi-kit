@@ -121,7 +121,6 @@ done
 
 # ---- 3. the record pull request
 clone_repo "$HOST_FULL" "$BOOT_WORK/host"
-H=(git -C "$BOOT_WORK/host")
 DEFAULT=$(default_branch_of "$BOOT_WORK/host")
 start_branch "$BOOT_WORK/host" "$DEFAULT" "$RECORD_BRANCH"
 mkdir -p "$BOOT_WORK/host/$(dirname "$RECORD_FILE")"
