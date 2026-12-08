@@ -17,3 +17,8 @@ docs/quick-start.md: latest.json  # public document written to persistent/eval-r
 docs/routines.md: explorer/latest.json  # public document written to persistent/eval-results at run time
 docs/routines.md: latest.json  # public document written to persistent/eval-results at run time
 README.md: .claude/settings.local.json  # a file the kit deliberately does not carry, on the adopter's machine
+docs/kit-updates.md: .github/kit-version  # the file the adopter's _agent-guidance repo holds, written by the workflow
+docs/kit-updates.md: kit-update/record  # branch the workflow pushes in the adopter's repo
+docs/kit-updates.md: .github/workflows/kit-update.yml  # where the adopter puts the template, in their _agent-guidance
+bootstrap/README.md: .github/kit-version  # the file the adopter's _agent-guidance repo holds
+bootstrap/README.md: kit-update/record  # branch the workflow pushes in the adopter's repo

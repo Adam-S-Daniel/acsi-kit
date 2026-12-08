@@ -89,6 +89,9 @@ the `fleet.env` keys that are new (saying which are required) or gone. It
 exits 0 only when everything worked; then run what it prints last,
 `bash bootstrap/status.sh` (with your `--config`).
 
+To be told when a newer kit exists, and to have its starter pull requests opened
+for you, add the weekly workflow in [Getting kit updates by workflow](docs/kit-updates.md).
+
 If it stops, it says what changed and what to run next; once you have done
 that, paste the block again. Before it discards anything under `starter/` it
 saves all of it, your own edits and new files included, to a new folder
