@@ -386,6 +386,12 @@ jobs:
                 "${stale_sources[$i]// /, }" "$RUN_URL" "$OWNER")
               GH_TOKEN="$APP_TOKEN" gh pr close "${stale_numbers[$i]}" --repo "$GITHUB_REPOSITORY" --comment "$comment" > /dev/null
               echo "closed stale pull request #${stale_numbers[$i]}"
+              # A closed pull request must leave the owner's "Needs you" list,
+              # so the fleet worker's label comes off. A 404 means the label
+              # was never there; the error body is not shown.
+              GH_TOKEN="$APP_TOKEN" gh api -X DELETE \
+                "repos/$GITHUB_REPOSITORY/issues/${stale_numbers[$i]}/labels/needs-owner" > /dev/null 2>&1 \
+                || echo "::notice::pull request #${stale_numbers[$i]} had no needs-owner label to remove"
             done
           fi
           tails="$RUNNER_TEMP/holdback-tails.txt"

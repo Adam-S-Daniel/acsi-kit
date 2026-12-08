@@ -132,7 +132,8 @@ checks holds that source's re-sync back until the page follows.
 
 ## CI
 
-`test` (`.github/workflows/ci.yml`) and `agent-checks` are the required
+`test` (`.github/workflows/ci.yml`), `agent-checks` and `starter-suites`
+(the same workflow; it runs every starter's own suite) are the required
 checks. `test` needs the `PRIVACY_DENYLIST` repository secret, with one
 regular expression per line, and fails without it.
 

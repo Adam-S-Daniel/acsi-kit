@@ -424,6 +424,7 @@ for a in "$@"; do [ "$prev" = --jq ] && jq_expr=$a; prev=$a; done
 case "$1 $2" in
   "pr list") src="$STUB/pr-list.json" ;;
   "pr close"|"issue comment") exit 0 ;;
+  "api -X") [ -f "$STUB/no-label" ] && { echo '{"message":"SECRET-BODY"}'; exit 1; }; exit 0 ;;
   "api -H") sha=${4##*ref=}; name=${4%%\\?*}; name=${name##*/}
             [ -f "$STUB/head-$sha/$name" ] || { echo '{"message":"SECRET-BODY"}'; exit 1; }
             cat "$STUB/head-$sha/$name"; exit 0 ;;
@@ -508,6 +509,27 @@ def test_fire_step_closes_a_stale_fix_pull_request_with_the_app_token_then_fires
     marker = _calls(stub, "issue", "comment")
     assert len(marker) == 1 and "<!-- resync-fixer-fired 2026-11-25 -->" in marker[0]
     assert "SECRET-BODY" not in done.stdout + done.stderr
+
+
+def test_fire_step_takes_needs_owner_off_the_pull_request_it_closes(tmp_path):
+    env, cwd, stub = _fire_env(tmp_path, pull_requests=[_fix_pr()])
+    done = _run_fire(env, cwd)
+    assert done.returncode == 0, done.stderr
+    log = _log(stub)
+    removes = _calls(stub, "api", "-X", "DELETE")
+    assert len(removes) == 1
+    assert removes[0].startswith("gh token=app-token-value [api] [-X] [DELETE] [repos/example-owner/kit/issues/5/labels/needs-owner]")
+    assert log.index("[pr] [close]") < log.index("[DELETE]") < log.index("curl ")
+
+
+def test_fire_step_still_fires_when_the_closed_pull_request_had_no_needs_owner_label(tmp_path):
+    env, cwd, stub = _fire_env(tmp_path, pull_requests=[_fix_pr()])
+    (stub / "no-label").write_text("", encoding="utf-8")
+    done = _run_fire(env, cwd)
+    assert done.returncode == 0, done.stderr
+    assert "had no needs-owner label" in done.stdout
+    assert "SECRET-BODY" not in done.stdout + done.stderr
+    assert _log(stub).count("curl ") == 1
 
 
 def test_fire_step_with_no_open_fix_pull_request_just_fires(tmp_path):
