@@ -8,11 +8,13 @@
 # eval capacity moved 4.8 -> 20.3 -> 1.3 points between 2026-11-25 16:00 and
 # 2026-11-26 13:00 UTC as one night's use arrived.
 #
-# Over the window the forecast takes:
+# Over the window, its old edge faded (basis_fade_share below), the
+# forecast takes:
 #   * the non-eval meter rate: every meter rise in the window, less eval
 #     runs' points, over the days the readings cover;
-#   * the pace-hold replay: the newest basis_window_days / 7 whole
-#     allowance weeks, their mean as the central figure;
+#   * the pace-hold replay: the whole allowance weeks, each weighed by
+#     when it ended (unfaded, the newest basis_window_days / 7), their
+#     weighted mean as the central figure;
 #   * the measured $ per point: the ingested runs started in the window;
 #   * the eval pace: the weeks whose reset falls in the window;
 #   * the arrival rates: arrivals/targets.json's items in the window.
@@ -32,3 +34,22 @@ basis_window_days: 28
 # default must be one of them. At most 8, each a whole number of days from 7
 # (one allowance week) to 999.
 basis_window_choices: [14, 28, 56]
+
+# How the window's old edge fades (forecast_catch_up.py `basis_weight`), as
+# a share of the window: 1 fades a 28-day window over 28 days, so data
+# counts in full up to 14 days back, then less in a straight line to none
+# at 42 days back. The total weight is still the window's days, so a
+# window's length means what it did; new data still counts in full at once,
+# so a real change in use shows as fast as before. 0 is a hard edge. The
+# pace-hold replay weighs each whole week by its end the same way, and
+# brings a week in over the week after it ends.
+#
+# The owner, 2026-12-05: the loop guard forecasts were "still too jumpy". With a
+# hard edge, a burst left the rate all at once 28 days later, each Monday
+# reset swapped a whole week in and out of the replay, and an arrival
+# leaving the count flipped a small share. Replayed hourly over 2026-11-27
+# to 12-05 at 28 days (same gates throughout), the catch-up date's biggest
+# hourly move fell from 123 days (hard) to 55 (a 7-day fade), 39 (14) and
+# 28 (28, this setting), and its total movement from 661 to 318 days.
+# ADR 0018 has the alternatives and the replay.
+basis_fade_share: 1

@@ -1,0 +1,5 @@
+{
+  "name": "widgets",
+  "private": true,
+  "dependencies": {"express": "4.21.2"}
+}

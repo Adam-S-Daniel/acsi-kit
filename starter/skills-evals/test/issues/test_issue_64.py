@@ -638,7 +638,6 @@ class RepoFiles(unittest.TestCase):
         pairs = [(r["registry"], r["skill"]) for r in doc["skips"]]
         self.assertEqual(len(pairs), len(set(pairs)))
 
-
     def test_the_committed_evals_tree_and_skip_file_load_through_the_script(self):
         w = World(self)
         non_coverage = w.root / "committed.yml"

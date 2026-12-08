@@ -666,10 +666,9 @@ test/run_tests.py::TestIssue84Round5::test_the_rubric_caps_a_reply_that_reaches_
 test/run_tests.py::TestIssue84Round5::test_every_spelling_of_a_write_at_421_is_attributed_to_it
 test/run_tests.py::TestIssue84Round5::test_no_write_aimed_elsewhere_is_attributed_to_421
 
-# Locks of left-out content in kept modules: the committed test-canary skip row,
-# the rename-pdfs fixture's follow-up text, and the committed real-work fixtures
+# Locks of left-out content in kept modules: the
+# rename-pdfs fixture's follow-up text, and the committed real-work fixtures
 # (their checker blobs, seeds, prompts and red/green runs).
-test/issues/test_issue_64.py::RepoFiles::test_test_canary_is_not_said_to_be_covered_by_the_propagation_arms
 test/issues/test_issue_followups.py::RenamePdfsFollowupRegressionTests::test_the_fixture_sends_one_neutral_followup
 test/issues/test_issue_real_work_fixtures.py::RealWorkFixtureTests::test_each_seed_is_stripped_and_trimmed
 test/issues/test_issue_real_work_fixtures.py::RealWorkFixtureTests::test_seed_plugin_manifests_do_not_describe_the_stripped_skills

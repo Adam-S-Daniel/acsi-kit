@@ -22,10 +22,6 @@
 # Rows below carry forward every DESIGN.md table row whose skill exists in a
 # registry today. `wj-next-break` and `sync-skills` are in that table but in no
 # registry now, so they have no row (a row would be a stale skip).
-# `test-canary`'s reason is corrected, not carried: no propagation arm
-# references it. Closed issue #17 built the propagation arms against
-# acsi-agentskills' bundle only, so a example-site-platform-bundle probe that asserts
-# test-canary is not built, and no open issue tracks it.
 # `add-from-address` and `add-received-from-addresses` are not in DESIGN.md's
 # table: the owner decided to skip them (relayed in the skills-evals#225 fix
 # round), and each SKILL.md says it only dispatches a fastmail-actions workflow

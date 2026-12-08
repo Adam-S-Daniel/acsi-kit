@@ -1902,7 +1902,6 @@ yet" must stay distinguishable.)
 
 | Skill | Decision | Reason |
 |---|---|---|
-| `test-canary` | no A/B (rechecked 2026-12-02) | internal canary; no propagation arm loads it, so its delivery probe is not built and no open issue tracks it (closed [#17](https://github.com/Adam-S-Daniel/skills-evals/issues/17) built the acsi-agentskills arms only); proposed for removal in [#1210](https://github.com/Adam-S-Daniel/skills-evals/issues/1210) |
 | `wj-next-break` | skip | wall-clock/calendar-bound; low value to freeze |
 | `sync-skills` | defer | machine-bound (WSL/WPF/browser surfaces); faking the surface costs more than the churn justifies today |
 | `ocr-pdfs` | defer (rechecked 2026-11-25) | no recorded local use since 2026-09-14 (the 2026-11-25 local census, 3002 sessions from 2026-10-05, counts none); the machine-bound reason no longer fits (since acsi-agentskills [#26](https://github.com/Adam-S-Daniel/adam-agentskills/issues/26) the skill calls the OCRmyPDF CLI directly, which a container can run), so reopen it if it is used |

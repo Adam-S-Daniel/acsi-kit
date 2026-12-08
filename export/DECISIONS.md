@@ -3481,3 +3481,21 @@ The daily re-sync held back `_agent-guidance` and `skills-evals`. This round mov
 | others | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 29 (2026-12-08): `skills-evals`, `repo-settings` and `wsl-automation` to their heads; `_agent-guidance` and `adam-agentskills` stay held
+
+The daily re-sync held back `_agent-guidance`, `adam-agentskills` and `skills-evals` ([issue #150](https://github.com/Adam-S-Daniel/acsi-kit/issues/150)). This round follows `skills-evals` and moves `repo-settings` and `wsl-automation` with it. The other two stay at their pins because of one open decision, below.
+
+- `skills-evals`: the source deleted `test/issues/test_issue_64.py::RepoFiles::test_test_canary_is_not_said_to_be_covered_by_the_propagation_arms`, so the kit's `removed_tests.txt` line for it was stale and failed the export. The line is dropped, and the comment above it no longer mentions the canary skip row. Also at this head: workflow action pins, the forecast's faded old edge (ADR 0018, with `evals/forecast.yml`) and Explorer changes ship as exported.
+- `repo-settings`, `wsl-automation`: ship as exported; no edit or patch changed.
+- **Held, needs the owner.** The new `_agent-guidance` and `adam-agentskills` heads add the owner's trimmed-guidance experiment (2026-12-08 to 2026-12-28): `experiments/trimmed-guidance/` in `_agent-guidance` (a dated schedule with the owner's seed and `America/New_York`), and an experiment switch in the plugin hook `on-session-start.sh`, in `scripts/cloud-env-setup.sh` and in their two tests, which require `America/New_York` literally. `export/tests/test_time_zone_shipped.py` fails on six files. The fix is a choice, not a mechanical follow: leave the experiment out of the kit (exclude the folder, cut the switch from the hook and the setup script), or allowlist those files as machinery. The kit does not loosen the guard on its own. Separately, the `_agent-guidance` head also adds a pre-push `captures-cause` check, which moves the `blank_content.py` anchor for the pre-push block and the checks list in `machinery_tests.py`'s pre-push test; both edits are mechanical (keep `captures-cause`, which ships as machinery) and wait for the pin.
+- No shipped `.ps1` changed. No new skill or guidance section. `doc_regions.py --write` reported every region current; the pages `doc_review.py` listed name the changed workflows only generally.
+
+| Source | Before | After |
+|---|---|---|
+| skills-evals | `f797736bcb27` | `53f3a79d4e54` |
+| repo-settings | `8f16012288bf` | `c5aef7e8a11c` |
+| wsl-automation | `7e7707dab7e4` | `1015f771fc24` |
+| _agent-guidance, adam-agentskills | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.
