@@ -301,6 +301,29 @@ def api(args):
             if (body or {}).get("new_name"):
                 lab["name"] = body["new_name"]
         return out(lab)
+    # Issues, enough for kit-update.sh: list the open ones (a "labels" query
+    # is not filtered), create one, edit one, comment on one.
+    if rest.startswith("/issues"):
+        issues = r.setdefault("issues", [])
+        if rest == "/issues" and method == "GET":
+            return out([i for i in issues if i["state"] == "open"])
+        if rest == "/issues" and method == "POST":
+            n = len(issues) + 1
+            issues.append({"number": n, "state": "open", "title": body["title"], "body": body.get("body", ""),
+                           "labels": [{"name": x} for x in body.get("labels", [])],
+                           "html_url": f"https://github.com/{full}/issues/{n}"})
+            return out(issues[-1])
+        m2 = re.fullmatch(r"/issues/(\d+)(/comments)?", rest)
+        if m2:
+            i = next((x for x in issues if x["number"] == int(m2.group(1))), None)
+            if i is None:
+                return err(404, "Not Found")
+            if m2.group(2) and method == "POST":
+                i.setdefault("comments", []).append(body["body"])
+                return out({"id": new_id()})
+            if method == "PATCH":
+                i.update({k: v for k, v in body.items() if k in ("title", "body", "state")})
+                return out(i)
     if rest == "/labels":
         if method == "POST":
             r["labels"].append(body)

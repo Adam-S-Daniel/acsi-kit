@@ -1,0 +1,151 @@
+name: Kit update
+# Weekly: spots a newer adoption-kit release than the one this fleet recorded,
+# opens the starter pull requests the kit's own copy-starter.sh can make, and
+# files or refreshes ONE issue listing the steps only a person can do. Add it
+# to this repo (your _agent-guidance) as .github/workflows/kit-update.yml;
+# the kit's docs/kit-updates.md has the setup (variables, the lockfile entry)
+# and the design.
+#
+# Credential: your own guidance-sync App, the one create-apps.sh made
+# (repository variable APP_CLIENT_ID, repository secret APP_PRIVATE_KEY). A
+# pull request opened with GITHUB_TOKEN would start no CI, so the App's token
+# is used, down-scoped below to four of the permissions the App already has.
+# Nothing here widens the App.
+#
+# Triggers: schedule and workflow_dispatch only, so there is no pull_request
+# or push path to filter. It is not a required check.
+#
+# The record of the version taken up is .github/kit-version, changed only by
+# the pull request this workflow opens on kit-update/record.
+on:
+  schedule:
+    - cron: '17 9 * * 2'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report what would change; write nothing (true/false)'
+        type: string
+        default: 'false'
+
+permissions:
+  contents: read
+
+# A run that is writing pull requests is never cut off midway; a newer one waits.
+concurrency:
+  group: kit-update
+  cancel-in-progress: false
+
+jobs:
+  kit-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KIT_URL: ${{ vars.KIT_URL || 'https://github.com/Adam-S-Daniel/acsi-kit' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Which kit version to follow: the newest release tag of the kit, or, when
+      # the kit has published none, the commit pinned in the KIT_PINNED_COMMIT
+      # repository variable. Never the kit's main.
+      - name: Pick the kit version to follow
+        id: ref
+        env:
+          KIT_PINNED_COMMIT: ${{ vars.KIT_PINNED_COMMIT }}
+        run: |
+          set -euo pipefail
+          if [[ ! $KIT_URL =~ ^https://github\.com/([A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100})$ ]]; then
+            echo "::error::KIT_URL must look like https://github.com/<owner>/<repo>."
+            exit 1
+          fi
+          kit_repo=${BASH_REMATCH[1]}
+          # A failed read must fail the run: read as "no tags", it would fall back
+          # to KIT_PINNED_COMMIT, which may be older than the version recorded.
+          if ! tags=$(git ls-remote --tags --refs "$KIT_URL.git"); then
+            echo "::error::Could not list the kit's tags at $KIT_URL."
+            exit 1
+          fi
+          tag=$(sed -n 's#.*refs/tags/##p' <<<"$tags" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sort -V | tail -n 1 || true)
+          if [[ -n $tag ]]; then
+            ref=$tag
+          elif [[ $KIT_PINNED_COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            ref=$KIT_PINNED_COMMIT
+            echo "::notice::The kit has no release tag; following the commit pinned in KIT_PINNED_COMMIT."
+          else
+            echo "::notice::The kit has published no release tag and KIT_PINNED_COMMIT is not set to a full commit sha, so there is nothing to follow. See docs/kit-updates.md in the kit."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rec=""
+          if [[ -f .github/kit-version ]]; then
+            rec=$(head -n 1 .github/kit-version | tr -d '[:space:]')
+          fi
+          {
+            echo "run=true"
+            echo "kit_repo=$kit_repo"
+            echo "ref=$ref"
+            echo "recorded=$rec"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out the kit at that version
+        if: steps.ref.outputs.run == 'true'
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ steps.ref.outputs.kit_repo }}
+          ref: ${{ steps.ref.outputs.ref }}
+          path: kit
+          persist-credentials: false
+
+      # copy-starter.sh reads fleet.env; the same values live here as variables.
+      - name: Write fleet.env from repository variables
+        if: steps.ref.outputs.run == 'true'
+        env:
+          OWNER: ${{ github.repository_owner }}
+          OWNER_TWO: ${{ vars.KIT_OWNER_TWO }}
+          OWNER_NAME: ${{ vars.KIT_OWNER_NAME }}
+          PLAN: ${{ vars.KIT_PLAN }}
+          CLAUDE_PLAN: ${{ vars.KIT_CLAUDE_PLAN }}
+          TIME_ZONE: ${{ vars.KIT_TIME_ZONE }}
+        run: |
+          set -euo pipefail
+          for k in PLAN CLAUDE_PLAN TIME_ZONE; do
+            if [[ -z ${!k} ]]; then
+              echo "::error::Set the repository variable KIT_$k to the $k value in your fleet.env (docs/kit-updates.md in the kit)."
+              exit 1
+            fi
+          done
+          : > "$RUNNER_TEMP/fleet.env"
+          for k in OWNER OWNER_TWO OWNER_NAME PLAN CLAUDE_PLAN TIME_ZONE; do
+            v=${!k}
+            if [[ $v == *$'\n'* ]]; then echo "::error::KIT_$k holds more than one line."; exit 1; fi
+            [[ -z $v ]] || printf '%s=%s\n' "$k" "$v" >> "$RUNNER_TEMP/fleet.env"
+          done
+
+      - name: Mint the guidance-sync token
+        if: steps.ref.outputs.run == 'true'
+        id: token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+          permission-workflows: write
+
+      - name: Open the update pull requests and the issue
+        if: steps.ref.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          REF: ${{ steps.ref.outputs.ref }}
+          KIT_REPO: ${{ steps.ref.outputs.kit_repo }}
+          RECORDED: ${{ steps.ref.outputs.recorded }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          args=(--config "$RUNNER_TEMP/fleet.env" --ref "$REF" --recorded "$RECORDED" --kit-repo "$KIT_REPO")
+          [[ $DRY_RUN_INPUT != true ]] || args+=(--dry-run)
+          bash kit/bootstrap/kit-update.sh "${args[@]}"

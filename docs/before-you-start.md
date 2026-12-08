@@ -340,3 +340,7 @@ beside it. Run every quick start command from the kit's folder. Every script
 takes `--dry-run`, which makes the same reads and prints each write instead
 of making it, so use it first each time. Scripts are idempotent: a second
 run prints `Nothing to change`.
+
+To keep your copy current afterwards, see the README's "Update your copy of the
+kit" and, for a weekly workflow that opens the starter pull requests for you,
+[Getting kit updates by workflow](kit-updates.md).

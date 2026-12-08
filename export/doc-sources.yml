@@ -91,6 +91,10 @@ pages:
     - starter/skills-evals/docs/how-it-works.md
     - starter/agent-guidance/docs/routines/**
 
+  docs/kit-updates.md:
+    - starter/agent-guidance/.github/workflows/actions.lock
+    - starter/agent-guidance/.github/workflows/dependabot-config-health.yml
+
   docs/machine.md:
     - starter/agent-skills/setup.sh
     - starter/agent-skills/scripts/install-agent-hooks.sh

@@ -85,7 +85,8 @@ git config --global init.defaultBranch main
 git config --global protocol.file.allow always
 
 SCRIPTS=(create-repos.sh create-environments.sh create-apps.sh set-secrets.sh copy-starter.sh
-         regenerate.sh apply-settings.sh install-machine.sh verify.sh status.sh add-content.sh update-kit.sh preflight.sh)
+         regenerate.sh apply-settings.sh install-machine.sh verify.sh status.sh add-content.sh update-kit.sh preflight.sh
+         kit-update.sh)
 FLEET=(_agent-guidance repo-settings acsi-agentskills acsi-agentskills-private skills-evals wsl-automation)
 O=acme-example
 OUT="$T/out" ERR="$T/err"
@@ -131,7 +132,7 @@ for s in "${SCRIPTS[@]}"; do
   assert "$s --help prints its usage" bash -c '"$1" "$2" --help | grep -qF "$3"' _ bash "$B/$s" "$s ["
 done
 for p in lib/substitute.py lib/plan_sizing.py lib/time_zone.py lib/repin.py lib/staged_generated.py lib/content.py lib/fleet_fragment.py render-quickstart.py tests/check-refs.py tests/check-steps.py tests/check-links.py \
-         tests/check-catalog.py tests/check-guide-lists.py tests/check-branch-prefixes.py tests/check-one-owner.py tests/check-evals-refs.py tests/mdlinks.py tests/stubs/gh_stub.py; do
+         tests/check-catalog.py tests/check-guide-lists.py tests/check-branch-prefixes.py tests/check-one-owner.py tests/check-evals-refs.py tests/check-kit-update-workflow.py tests/mdlinks.py tests/stubs/gh_stub.py; do
   assert "$p parses" python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$B/$p"
 done
 assert "lib/guidance_pins.py parses" python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$B/lib/guidance_pins.py"
@@ -2842,6 +2843,95 @@ mk_kit
 sed -i 's/claude\/scaffold-\*/claude\/scaffolding-*/' "$T/kit/docs/evals-and-loop.md"
 kb tests/check-branch-prefixes.py; rc=$?
 assert_eq "check-branch-prefixes fails when the docs name a lane wrong" "$rc" 1
+
+# ======================================================== kit-update.sh
+# The scheduled workflow's body (docs/kit-updates.md), against its own owner,
+# state file and bare remotes: _agent-guidance (the host) and repo-settings
+# exist; the other four fleet repos do not.
+KU="$T/ku"; mkdir -p "$KU"
+KO=kuowner
+new_config "$KU/fleet.env" paid "$KO"
+for r in _agent-guidance repo-settings; do
+  g="$T/remotes/$KO/$r.git"; git init -q --bare "$g"
+  w="$T/tmp/ku-init-$r"; git init -q "$w"
+  bash -c '. "$1/lib/common.sh"; generated_readme "$2"' _ "$B" "$r" > "$w/README.md"
+  git -C "$w" add -A && git -C "$w" commit -qm init && git -C "$w" push -q "$g" HEAD:main; rm -rf "$w"
+done
+jq -n '{repos: (["_agent-guidance", "repo-settings"] | map({key: ("kuowner/" + .), value: {full_name: ("kuowner/" + .), name: ., visibility: "private", private: true,
+  default_branch: "main", has_commits: true, allow_merge_commit: true, allow_squash_merge: false, allow_rebase_merge: false,
+  allow_auto_merge: true, delete_branch_on_merge: true, labels: [{name: "bug"}]}}) | from_entries)}' > "$KU/gh.json"
+kuo() { run env GH_STUB_STATE="$KU/gh.json" GH_LOG="$KU/gh.log" ADOPT_STATE_FILE="$KU/state/adopt.json" bash "$B/kit-update.sh" --config "$KU/fleet.env" --kit-repo example-kit/acsi-kit "$@"; }
+kg() { git --git-dir="$T/remotes/$KO/$1.git" "${@:2}"; }
+ku_issues() { jq -r '[.repos["kuowner/_agent-guidance"].issues[]? | select(.state == "open")] | length' "$KU/gh.json"; }
+ku_issue_body() { jq -r '.repos["kuowner/_agent-guidance"].issues[0].body' "$KU/gh.json"; }
+: > "$KU/gh.log"
+kuo --ref; rc=$?
+assert_eq "kit-update refuses --ref without a value" "$rc" 1
+kuo --ref '../x'; rc=$?
+assert_eq "kit-update refuses a ref with .." "$rc" 1
+kuo; rc=$?
+assert_eq "kit-update refuses a run with no --ref" "$rc" 1
+kuo --ref v1.2.0 --kit-repo notarepo; rc=$?
+assert_eq "kit-update refuses a --kit-repo that is not owner/name" "$rc" 1
+n=$(log_lines "$KU/gh.log")
+kuo --dry-run --ref v1.2.0; rc=$?
+assert_eq "kit-update dry run exits 0" "$rc" 0
+assert_eq "kit-update dry run pushes no branch" "$(kg repo-settings for-each-ref refs/heads | wc -l | tr -d ' ')" 1
+assert_eq "kit-update dry run opens no issue" "$(ku_issues)" 0
+tail -n +"$((n + 1))" "$KU/gh.log" > "$KU/delta"
+assert_eq "kit-update dry run makes no write call" "$(writes "$KU/delta")" 0
+assert_not "the dry run opens no pull request" has "$KU/delta" '"create"'
+
+kuo --ref v1.2.0; rc=$?
+assert_eq "kit-update first run exits 0" "$rc" 0
+for b in starter/repo-settings starter/agent-guidance kit-update/record; do
+  r=repo-settings; [ "$b" = starter/repo-settings ] || r=_agent-guidance
+  assert "the run pushed $b" kg "$r" rev-parse --verify -q "refs/heads/$b"
+done
+assert_eq "the record branch holds the ref" "$(kg _agent-guidance show kit-update/record:.github/kit-version)" v1.2.0
+assert_eq "the record branch changes only that file" "$(kg _agent-guidance diff --name-only main kit-update/record)" .github/kit-version
+assert_eq "commits are made as the owner's noreply address" "$(kg _agent-guidance log -1 --format=%ae kit-update/record)" "$(uid_of "$KO")+$KO@users.noreply.github.com"
+assert_eq "one kit-update issue is open" "$(ku_issues)" 1
+assert "the issue names the kit version" has "$KU/gh.json" 'Kit update available: v1.2.0'
+ku_issue_body > "$KU/issue.md"
+assert "the issue is marked" has "$KU/issue.md" '<!-- kit-update-issue -->'
+assert "the issue opens with a TLDR" grep -q '^## TLDR' "$KU/issue.md"
+assert "the issue links the repo-settings pull request" has "$KU/issue.md" "https://github.com/$KO/repo-settings/pull/1"
+assert "the issue says a missing repo is not created yet" has "$KU/issue.md" '`acsi-agentskills`: not created yet'
+assert "the issue lists the by-hand steps" has "$KU/issue.md" 'What only you can do'
+assert "the issue is labeled kit-update" has "$KU/gh.json" '"name": "kit-update"'
+assert_not "the run printed no token" grep -rqiE 'ghs_|ghp_|github_pat_' "$OUT" "$ERR" "$KU/issue.md"
+heads=$(kg _agent-guidance for-each-ref refs/heads | sha256sum)$(kg repo-settings for-each-ref refs/heads | sha256sum)
+prs=$(jq -c '.prs' "$KU/gh.json")
+kuo --ref v1.2.0; rc=$?
+assert_eq "kit-update second run exits 0" "$rc" 0
+assert_eq "a rerun pushes nothing new" "$(kg _agent-guidance for-each-ref refs/heads | sha256sum)$(kg repo-settings for-each-ref refs/heads | sha256sum)" "$heads"
+assert_eq "a rerun opens no second pull request" "$(jq -c '.prs' "$KU/gh.json")" "$prs"
+assert_eq "a rerun leaves one issue" "$(jq '.repos["kuowner/_agent-guidance"].issues | length' "$KU/gh.json")" 1
+
+# A file the repo changed after taking the starter is reported, never overwritten.
+merge_ku() { git --git-dir="$T/remotes/$KO/$1.git" update-ref refs/heads/main "refs/heads/$2"; }
+merge_ku repo-settings starter/repo-settings
+w="$T/tmp/ku-edit"; git clone -q "$BOOTSTRAP_GIT_BASE/$KO/repo-settings.git" "$w"
+printf 'edited by hand\n' > "$w/README.md"; git -C "$w" commit -qam "my README" && git -C "$w" push -q origin HEAD:main; rm -rf "$w"
+kuo --ref v1.3.0 --recorded v1.2.0; rc=$?
+assert_eq "kit-update with a refusal still exits 0" "$rc" 0
+ku_issue_body > "$KU/issue.md"
+assert "the issue names the refused file" has "$KU/issue.md" '`repo-settings`: not updated. 1 file(s) differ from the starter'
+assert "the issue links what changed in the kit" has "$KU/issue.md" 'compare/v1.2.0...v1.3.0'
+assert_eq "the refused file is untouched" "$(kg repo-settings show main:README.md)" "edited by hand"
+assert "the issue is refreshed to the newer version" has "$KU/gh.json" 'Kit update available: v1.3.0'
+assert_eq "the refreshed issue is still the only one" "$(jq '.repos["kuowner/_agent-guidance"].issues | length' "$KU/gh.json")" 1
+assert_eq "the record branch moves on to the newer version" "$(kg _agent-guidance show kit-update/record:.github/kit-version)" v1.3.0
+
+# Recorded as taken up: nothing to do, and the issue closes.
+kuo --ref v1.3.0 --recorded v1.3.0; rc=$?
+assert_eq "kit-update at the recorded version exits 0" "$rc" 0
+assert "it says the kit is current" has "$OUT" "nothing to do"
+assert_eq "the issue is closed" "$(ku_issues)" 0
+kuo --ref v1.3.0 --recorded v1.3.0; rc=$?
+assert_eq "a rerun at the recorded version exits 0 and closes nothing more" "$rc" 0
+assert "the workflow template follows the rules" python3 -I "$B/tests/check-kit-update-workflow.py" "$K"
 
 # ======================================================== secrets never leave the stubs
 assert_not "no private key, client secret or bearer is in any file the run wrote" grep -rqF -e "$PEM_MARK" -e "$CS_MARK" -e "$BEARER" "$T" --exclude-dir=kit
