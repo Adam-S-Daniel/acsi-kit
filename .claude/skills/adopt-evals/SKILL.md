@@ -21,7 +21,7 @@ sitting: on Claude Pro (`CLAUDE_PLAN=pro` in `fleet.env`) the user types
 sitting gets its own session (`claude`, then `/adopt-evals`).
 
 On Pro, also say the Pro value at these steps
-(`docs/before-you-start.md`, "On Pro: what to set and what to leave off"):
+(`docs/before-you-start.md`, "On Pro: what to set, and what to leave off"):
 
 - **Steps 24 and 41** (the eval runner and the Loop worker): Sonnet in each
   task's model selector, picked explicitly. **Default** follows the

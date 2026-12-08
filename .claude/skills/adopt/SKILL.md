@@ -37,7 +37,7 @@ Say this at the start of every sitting, before any step:
 ## On Pro
 
 When `CLAUDE_PLAN` is `pro`, say the Pro value when you reach each of these
-steps. `docs/before-you-start.md`, "On Pro: what to set and what to leave
+steps. `docs/before-you-start.md`, "On Pro: what to set, and what to leave
 off", is the one list, with the reasons.
 
 - **Step 5** (`create-environments.sh`): it sets `FLEET_WORKER_EVERY_HOURS`
