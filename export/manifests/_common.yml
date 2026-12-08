@@ -114,6 +114,12 @@ substitutions:
   - name: C7 claude.ai artifact, project and chat ids (short form)
     regex: 'claude\.ai/((?:code/)?(?:artifact|artifacts|project|chat))/(?!EXAMPLE)(?=[A-Za-z0-9]*[0-9])(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{16,40}\b'
     to: 'claude.ai/\1/EXAMPLE'
+  # C7: a local transcript id names a session file on the source owner's
+  # machine (skills-evals' evals/agent-made-causes.yml cites them as
+  # evidence). The whole line goes, so no id is left to point at one.
+  - name: C7 local transcript id line
+    regex: '(?m:^)[^\n]*local transcript [0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[^\n]*\n?'
+    to: ''
   # C12: a numeric GitHub user id in a noreply address is the source
   # account's; 0+<login> is GitHub's id-less form, and copy-starter.sh puts
   # the adopter's own id there.
@@ -145,6 +151,7 @@ leak_scan:
   - {name: claude.ai id, regex: '\b(?:trig|env|session|cse)_(?!EXAMPLE|FIXTURE)[A-Za-z0-9]{16,}'}
   - name: claude.ai artifact, project or chat id
     regex: 'claude\.ai/(?:code/)?(?:artifacts?|project|chat)/(?!EXAMPLE\b|00000000-0000-0000-0000-000000000000\b)(?=[A-Za-z0-9-]*[0-9])[A-Za-z0-9-]{16,}'
+  - {name: local transcript id, regex: '(?i:local transcript [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'}
   - {name: Anthropic federation id, regex: '\b(?:fdrl|svac|wrkspc)_(?!EXAMPLE)[A-Za-z0-9]{8,}'}
   - {name: numeric noreply id, regex: '(?<![0-9$])(?!0\+)[0-9]+\+[A-Za-z0-9-]+@users\.noreply\.github\.com'}
   - {name: cms-platform, regex: '(?i)cms-platform'}

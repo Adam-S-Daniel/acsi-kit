@@ -76,21 +76,27 @@ to them, comment on them, or open pull requests on them.
    (`test_doc_regions.py`), or a quoted budget number
    (`test_docs_budget.py`). Never add an entry to
    `docs_paths_known_misses.txt` to get green.
-6. **Tests.** Stage new files (`git add -A -- export/manifests starter docs library`),
+6. **Record.** Add a "Re-pin round N (<date>)" section to
+   `export/DECISIONS.md`, after the last round: one bullet per source change
+   the kit follows (what changed, what the kit now does), the old and new
+   pins table, and a "Reverse:" paragraph.
+   Write it before you run the tests, so the leak scan reads it. Refer to a
+   source by its kit name (`agentskills`, `skills-evals`) and to an issue or
+   pull request by its full `https://github.com/...` URL (the scan protects only that form, not `owner/repo/issues/N` without the scheme); a
+   bare owner login or a source repo name with the owner's name in it fails
+   `test_no_leaks.py`.
+7. **Tests.** Stage new files (`git add -A -- export/manifests starter docs library`),
    then run, and get exit 0 from each:
    - `python3 -m pytest export/tests -q -p no:cacheprovider`
    - `bash bootstrap/tests/test-bootstrap.sh`
    - `KIT_EXPORT_SOURCES="$S" python3 export/export.py --check --sources "$S"`
 
-   The kit's CI runs none of the starter suites. For each starter whose
-   source moved, also run that starter's own tests where it has a runner
-   (see `run-all-tests.sh`). PowerShell (Pester) cannot run in a cloud
+   The kit's CI runs every starter suite as the required `starter-suites`
+   check, so a red suite blocks the merge. For each starter whose source
+   moved, run that starter's own tests where it has a runner (see
+   `run-all-tests.sh`). PowerShell (Pester) cannot run in a cloud
    session: if a held source changed any `.ps1` file the kit ships, say so
    in the pull request so the owner runs Pester on Windows.
-7. **Record.** Add a "Re-pin round N (<date>)" section to
-   `export/DECISIONS.md`, after the last round: one bullet per source change
-   the kit follows (what changed, what the kit now does), the old and new
-   pins table, and a "Reverse:" paragraph.
 8. **Commit and push.** Commit as the owner's GitHub noreply address
    (`<id>+<owner>@users.noreply.github.com`, with `<id>` from
    `gh api users/<owner> --jq .id`). You can't open a pull request or
