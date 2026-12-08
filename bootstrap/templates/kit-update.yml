@@ -60,7 +60,12 @@ jobs:
             exit 1
           fi
           kit_repo=${BASH_REMATCH[1]}
-          tags=$(git ls-remote --tags --refs "$KIT_URL.git" || true)
+          # A failed read must fail the run: read as "no tags", it would fall back
+          # to KIT_PINNED_COMMIT, which may be older than the version recorded.
+          if ! tags=$(git ls-remote --tags --refs "$KIT_URL.git"); then
+            echo "::error::Could not list the kit's tags at $KIT_URL."
+            exit 1
+          fi
           tag=$(sed -n 's#.*refs/tags/##p' <<<"$tags" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sort -V | tail -n 1 || true)
           if [[ -n $tag ]]; then
             ref=$tag
