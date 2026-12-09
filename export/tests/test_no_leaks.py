@@ -72,6 +72,10 @@ ALLOWED: dict[str, dict[str, int]] = {
     # one at a mixed-case example domain, that the guidance gate's privacy
     # check must catch.
     "starter/skills-evals/test/issues/test_issue_124_guidance_gates.py": {"email": 2},
+    # wsl-automation: the census test's two mirror paths, a folder named `state` under
+    # the test's own fake HOME. The scan reads that folder as a local username; it is
+    # not one.
+    "starter/wsl-automation/tests/publish-usage-census.test.sh": {"local username in a home-directory path": 2},
 }
 # The kit's own scheduled-run health caller: its one `uses:` names the source
 # owner's fleet reusable, which audits this repo's daily re-sync
