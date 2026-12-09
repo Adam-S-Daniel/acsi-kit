@@ -12,7 +12,9 @@
 #   2. for each fleet repo that exists (kit_tree names its starter folder),
 #      runs this folder's copy-starter.sh --missing-only: it opens or
 #      refreshes one pull request on starter/<folder> holding only the files
-#      the repo lacks, and never touches a file already there. Each file that
+#      the repo lacks, and never changes a file the repo has edited (a
+#      README.md still byte for byte the one create-repos.sh wrote is
+#      refreshed, as copy-starter.sh documents). Each file that
 #      differs from the starter is listed in the issue to merge by hand,
 #      except the ones the fleet owns or regenerates (owned_path), which
 #      always differ and are only counted;
@@ -92,14 +94,16 @@ if [ -z "${KIT_GIT_EMAIL:-}" ]; then
 fi
 
 # ---- 2. each repo's starter pull request
-# Files the fleet owns or regenerates: any *.lock (skills.lock,
-# .github/workflows/actions.lock), any package-lock.json, and at the repo root
+# Files the fleet owns or regenerates, each at one exact path: skills.lock,
+# .github/workflows/actions.lock, and at the repo root package-lock.json,
 # README.md, AGENTS.md, repos.yml and fleet.yml. Each repo's copy differs from
-# the starter by design, so listing them would bury the real differences.
+# the starter by design, so listing them would bury the real differences. A
+# lockfile deeper in the tree (a test fixture, an eval seed, a hook's
+# package-lock.json) is the kit's own and is listed like any other file.
 owned_path() {
   case $1 in
-    *.lock | package-lock.json | */package-lock.json) return 0 ;;
-    README.md | AGENTS.md | repos.yml | fleet.yml) return 0 ;; # root only: no slash in the pattern
+    skills.lock | .github/workflows/actions.lock | package-lock.json) return 0 ;;
+    README.md | AGENTS.md | repos.yml | fleet.yml) return 0 ;;
   esac
   return 1
 }
