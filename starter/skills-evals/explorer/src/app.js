@@ -9,7 +9,7 @@ import { renderRoute } from './views/page.js';
 import { buildFailure } from './views/failure.js';
 import { DEFAULT_DATA_URL } from './adapters/web.js';
 import { installDefs } from './core/terms.js';
-import { markScrollers } from './views/bits.js';
+import { markScrollers, errText } from './views/bits.js';
 
 /* opts: { groups (the top-level groups this build has, in order), home (the
    route an empty address opens), ext (state -> the private overlays, or
@@ -80,7 +80,9 @@ export function boot(source, opts) {
         ext: o.ext ? o.ext(state) : null, search: state.search,
         onFilter: (k, v) => { state.search[k] = v; renderContent(); }, onClear: clearSearch }));
     } catch (e) {
-      mount(buildFailure({ kind: 'parse', url: state.url }));
+      // A drawing error, not a bad file: say so, with the error, and log it.
+      try { console.error(e); } catch (x) { /* no console */ }
+      mount(buildFailure({ kind: 'render', url: state.url, detail: errText(e) }));
     }
   }
   window.addEventListener('hashchange', () => {

@@ -1,6 +1,7 @@
 /* Pure helpers: cleaning, links, model names and dates in the display zone (explorer/display.json). */
 import { STRINGS } from './strings.js';
 import { ZONE_ABBR, fmt as inZone } from './zone.js';
+import { isNum } from './util.js';
 
 export const UNSAFE = /\S*(?:@|\/home\/|\/Users\/|\/root\/|\/tmp\/|cse_|session_|[A-Za-z]:\\)\S*/g;
 
@@ -195,7 +196,7 @@ export function fmt2(x) {
 /* The same with an explicit plus sign for a gain: +0.17, 0.00, −0.10. */
 export function fmtSigned2(x) {
   const s = fmt2(x);
-  return typeof x === 'number' && isFinite(x) && x > 0 && s !== '0.00' ? '+' + s : s;
+  return isNum(x) && x > 0 && s !== '0.00' ? '+' + s : s;
 }
 
 /* Text from outside the page with every long decimal rounded to 2 places,

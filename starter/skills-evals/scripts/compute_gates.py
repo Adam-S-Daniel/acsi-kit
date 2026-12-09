@@ -522,7 +522,7 @@ def build_index(tree: Path, evals_dir: Path, as_of: str) -> dict:
 
     def discard(subject, run, reason, cost=None):
         entry = gates.utility_entry(run, "discarded", reason, cost)
-        discarded.setdefault(subject, []).append((reason, *entry[4:]))
+        discarded.setdefault(subject, []).append((reason, *entry[4:6]))
         utility.setdefault(subject, []).append(entry)
 
     def subject_of(record):

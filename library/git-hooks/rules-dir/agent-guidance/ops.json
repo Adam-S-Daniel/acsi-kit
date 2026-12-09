@@ -19,6 +19,12 @@
       "new": "#    \"checks\":[\"rules-dir\",\"secret-file\",\"skill-shell\"],\"failed\":[\"secret-file\"],\n"
     },
     {
+      "op": "insert-before",
+      "file": "templates/agent-checks/descriptions.yml",
+      "anchor": "  secret-file: ",
+      "fragment": "description.yml"
+    },
+    {
       "op": "append-lines",
       "file": "test/fixtures/agent-checks-cases.jsonl",
       "fragment": "cases.jsonl"

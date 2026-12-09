@@ -80,15 +80,13 @@ def finalize(skills: dict, exempt=frozenset()) -> None:
 ]
 
 RETIRE_EDITS = [
-    ('''    skill = retiring(gates)
-    mode = mode_of(gates)
+    ('''    mode = mode_of(gates)
     if skill is None:
         if unused_loader is not None:
             return unused_plan(gates, registries, gh, run_url, allowed, usage, date,
                                unused_loader)
         return {"action": "none", "mode": mode, "reason": "no skill has a retire verdict"}
-''', '''    skill = retiring(gates)
-    mode = mode_of(gates)
+''', '''    mode = mode_of(gates)
     if skill is None:
         if unused_loader is not None:
             return unused_plan(gates, registries, gh, run_url, allowed, usage, date,

@@ -105,6 +105,14 @@ name: Fire eval routine
 #   last key only then, so with it empty the payload is byte for byte what
 #   it was. The routine's saved prompt turns the payload's
 #   `model` into the runner's model flag; that prompt is not in this repo.
+# * `owner_override` (the owner, 2026-12-09, skills-evals#1255: "Ignore loop
+#   usage limits to complete" it) is eval mode only and false by default.
+#   True skips scripts/allowance_guard.py check (the eval pause still
+#   applies) and adds `budget: "owner-override"` as the payload's last key,
+#   so scripts/routine_eval.py runs run_eval.py with the account stop off
+#   and a 5-point per-run cap. It is for a dispatch made on the owner's own ask:
+#   no planner, sweep or other workflow sets it, and the run is ingested and
+#   charged like any other.
 # * A pair fire (scripts/plan_week.py, PAIR FIRES): `model` may instead be
 #   two distinct arm ids joined by a comma, `m1,m2`, in eval mode only. Each
 #   id must pass the same shape and roster checks as a lone model, and also
@@ -307,6 +315,16 @@ on:
         type: choice
         options: ["1", "2", "3"]
         default: "1"
+      owner_override:
+        description: >-
+          Eval mode only, for the owner's own one-off ask (skills-evals#1255): true
+          skips the weekly allowance guard and runs with the allowance stops
+          off (scripts/routine_eval.py OWNER_OVERRIDE). No planner or sweep
+          sets it. The eval pause still applies.
+        required: false
+        type: choice
+        options: ["false", "true"]
+        default: "false"
 
 permissions:
   contents: read
@@ -368,7 +386,8 @@ jobs:
                      (.inputs.model // ""), (.inputs.proposal // ""),
                      (.inputs.hook_declined // "false"),
                      (.inputs.trigger_only // "false"),
-                     (.inputs.trim_description // "false")]
+                     (.inputs.trim_description // "false"),
+                     (.inputs.owner_override // "false")]
                     | any(type != "string" or test("\u0000"))' \
                "$event" >/dev/null; then
             echo "::error::a dispatch input is missing, not a string, or contains a NUL byte"
@@ -396,6 +415,7 @@ jobs:
           hook_declined="$(jq -r '.inputs.hook_declined // "false"' "$event")"
           trigger_only="$(jq -r '.inputs.trigger_only // "false"' "$event")"
           trim_description="$(jq -r '.inputs.trim_description // "false"' "$event")"
+          owner_override="$(jq -r '.inputs.owner_override // "false"' "$event")"
           arms="$(jq -r '.inputs.arms' "$event")"
           trials="$(jq -r '.inputs.trials' "$event")"
 
@@ -437,6 +457,16 @@ jobs:
               echo "::error::input 'trim_description' must be false or true"
               exit 1 ;;
           esac
+          case "$owner_override" in
+            false|true) ;;
+            *)
+              echo "::error::input 'owner_override' must be false or true"
+              exit 1 ;;
+          esac
+          if [ "$owner_override" = true ] && [ "$mode" != eval ]; then
+            echo "::error::input 'owner_override' may be true in eval mode only"
+            exit 1
+          fi
           if [ "$trim_description" = true ] && [ "$mode" != improve ]; then
             echo "::error::input 'trim_description' may be true in improve mode only"
             exit 1
@@ -695,6 +725,7 @@ jobs:
             echo "hook_declined=${hook_declined}"
             echo "trigger_only=${trigger_only}"
             echo "trim_description=${trim_description}"
+            echo "owner_override=${owner_override}"
             echo "arms=${arms}"
             echo "trials=${trials}"
             echo "run_id=${run_id}"
@@ -709,7 +740,7 @@ jobs:
           elif [ "$mode" = draft ]; then
             echo "mode: draft, proposal: ${proposal}, hook_declined: ${hook_declined} (arms and trials are not sent)"
           else
-            echo "mode: eval, fixture: ${fixture}, arms: ${arms}, trials: ${trials}, model: ${model:-none}"
+            echo "mode: eval, fixture: ${fixture}, arms: ${arms}, trials: ${trials}, model: ${model:-none}, owner_override: ${owner_override}"
           fi
 
       # The ingested routine runs the allowance guard charges (#68). Data
@@ -800,6 +831,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MODE: ${{ steps.validate.outputs.mode }}
+          OWNER_OVERRIDE: ${{ steps.validate.outputs.owner_override }}
         run: |
           set -euo pipefail
           rc=0
@@ -811,6 +843,10 @@ jobs:
           fi
           if [ "$rc" -ne 0 ]; then
             exit "$rc"
+          fi
+          if [ "${OWNER_OVERRIDE:-false}" = true ]; then
+            echo "::notice::owner override: the weekly allowance guard is skipped for this one eval fire"
+            exit 0
           fi
           python3 scripts/allowance_guard.py check --results-tree eval-results-branch --mode "$MODE" || rc=$?
           if [ "$rc" -eq 3 ]; then
@@ -1003,6 +1039,7 @@ jobs:
           HOOK_DECLINED: ${{ steps.validate.outputs.hook_declined }}
           TRIGGER_ONLY: ${{ steps.validate.outputs.trigger_only }}
           TRIM_DESCRIPTION: ${{ steps.validate.outputs.trim_description }}
+          OWNER_OVERRIDE: ${{ steps.validate.outputs.owner_override }}
           ISSUE_SNAPSHOT_FILE: ${{ steps.snapshot.outputs.file }}
           DRAFT_PAYLOAD_FILE: ${{ steps.draft-payload.outputs.file }}
         run: |
@@ -1052,11 +1089,13 @@ jobs:
               body="$(jq -n -c \
                 --arg run_id "$RUN_ID" --arg fixture "$FIXTURE" \
                 --arg arms "$ARMS" --argjson trials "$TRIALS" \
-                --arg model "${MODEL:-}" \
+                --arg model "${MODEL:-}" --arg owner_override "${OWNER_OVERRIDE:-false}" \
                 '{text: ({mode: "eval", run_id: $run_id, fixture: $fixture, arms: $arms, trials: $trials}
                          + (if $model == "" then {}
                             elif ($model | contains(",")) then {models: ($model | split(","))}
-                            else {model: $model} end) | tojson)}')" ;;
+                            else {model: $model} end)
+                         + (if $owner_override == "true" then {budget: "owner-override"} else {} end)
+                         | tojson)}')" ;;
             improve)
               # Exactly five keys; an empty holdout is null, never "". A
               # trigger-only fire adds `trigger_only: true` as a sixth, last

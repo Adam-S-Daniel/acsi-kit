@@ -164,6 +164,12 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
    - A line starting `MISSED:` means an earlier scheduled run never happened. Put that in this
      run's log line.
 
+   `refresh.sh` also runs `refresh/copy_standing_yes.py`, which copies the standing-yes log
+   (the file at `site.json` `standing_yes_log`, read only) to `inputs/standing_yes.md`. A missing
+   key or an unreadable log prints a `SKIP:` line, removes the old copy and does not stop the run;
+   the page's "Steps Claude took on its own judgment (last 7 days)" panel (Changes tab) then reads "Log not found". Put that line in the
+   run's log when it prints.
+
    Build details: `build.py` needs PyYAML and imports `scripts/allowance_guard.py` and
    `scripts/eval_facts.py`. When `page/datasets.json` defines `explorer_private`, `refresh.sh`
    copies `explorer/private.json` from acsi-agentskills-private's `persistent/eval-results`
@@ -237,6 +243,7 @@ Each dump lives in `$DASHBOARD_HOME/inputs/` (shapes in `inputs.example/`):
 | `session_costs.jsonl` | One line appended per thread session on every refresh, from `get_session` on every thread session active since the last refresh: `v`, `at` (when sampled), `source` (`backfill` or `refresh`), `thread_id`, `session_id`, `created_at`, `updated_at`, `cost_usd` (the session's cumulative API-equivalent dollars, `ccr.external_metadata.usage.cost_usd`), `output_tokens`, `error` (`null` or `not_found`) |
 | `owner_messages.jsonl` | One line per message the owner wrote in the project, from `read_project_chat` and `read_thread` on threads active since the last refresh: `v`, `message_id`, `sent_at`, `thread_id`. The owner's own messages only, ids and times only, never text |
 | `loop_prs.json` | Written by `refresh/loop_prs.sh`: pull requests in `site.json` `loop_pr_repos` whose head branch starts with a loop prefix (`eval-improve/`, `draft-skill/`, `retire-skill/`, `eval-guidance-improve/`, `retire-guidance/`) |
+| `standing_yes.md` | Written by `refresh/copy_standing_yes.py`: a copy of the standing-yes log, the file `site.json` `standing_yes_log` names (a markdown table of `date \| thread \| what was done \| link` rows, the outer pipes optional, dates in UTC). The build keeps the last 7 days, newest first. Missing reads as "Log not found" |
 
 `session_costs.jsonl`, `owner_messages.jsonl` and the routine fire ledger are ledgers,
 not dumps: append, never rewrite. A missing optional dump builds as empty. Never paste a
@@ -395,7 +402,7 @@ source holds them:
 | `snapshots.json` `waiting_manual` | Asks that exist only in a conversation. Each drops automatically once its link reads closed or merged in `link_states.json` |
 | `routines.json` | Each routine's plain-English `what`, `schedule` and `note`, and its `added` date (`YYYY-MM-DD`): a routine with `expect_every_hours` that has never run reads Late once twice that interval has passed since it. Last run, next run, result and health are read |
 | `roster.json` | Plain-English `why` per model and the models just dropped. The list itself is read from `evals/roster.yml` |
-| `site.json` | Owner names, the project's thread link prefix, its channel id, title overrides, and the repos the refresh reads: `run_console_repos`, `loop_pr_repos`, `environment_review_repos`, `extra_workflows` |
+| `site.json` | Owner names, the project's thread link prefix, its channel id, title overrides, and the repos the refresh reads: `run_console_repos`, `loop_pr_repos`, `environment_review_repos`, `extra_workflows`, and `standing_yes_log` (the path of the standing-yes log, read by `refresh/copy_standing_yes.py`) |
 
 ## What waits on you
 

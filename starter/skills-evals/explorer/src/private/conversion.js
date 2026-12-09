@@ -11,6 +11,7 @@ import { legend, chartTitle } from '../core/charts.js';
 import { table } from '../views/bits.js';
 import { DATA_REPO } from '../config.js';
 import { UTILITY_CLASSES, UTILITY_COLORS } from '../views/utility.js';
+import { guidanceSections, skillList } from '../core/util.js';
 
 /* A subject's distance to a verdict: m = max(helps, no_help) confidence. */
 export const NEAR = 0.65;
@@ -30,8 +31,8 @@ const SEGMENT_CLASS = { decisive: 'decided', decisive_superseded: 'decided', bui
 const SEGMENT_COLOR = { decided: UTILITY_COLORS.decisive, building: UTILITY_COLORS.building, stranded: UTILITY_COLORS.stranded, after: UTILITY_COLORS.after_decision };
 
 function subjects(doc) {
-  const skills = Array.isArray(doc.skills) ? doc.skills : [];
-  const sections = doc.guidance && Array.isArray(doc.guidance.sections) ? doc.guidance.sections : [];
+  const skills = skillList(doc);
+  const sections = guidanceSections(doc);
   return skills.concat(sections).filter(Boolean);
 }
 

@@ -15,13 +15,29 @@
  * the issue pass skips such an issue forever: wsl-automation#120 sat that way
  * from 2026-11-18. This makes the swap depend on the merge, not on who merged.
  *
+ * Fixture-request issues (`needs-fixtures`, `needs-harder-fixtures`) are
+ * RELEASED, not requeued. An earlier version skipped them as `sweep-owned`,
+ * assuming skills-evals' scripts/work_item_issues.py closes such an issue when
+ * its need is met. That was wrong for a claimed issue: work_item_issues.py
+ * never closes or refreshes an issue labeled `agent-working`, so once a worker
+ * claimed one and its Refs PR merged, neither side touched it again
+ * (skills-evals#1212, #1203, #1198 and a dozen more sat open for weeks).
+ * Requeueing them (adding `agent-ready`) would be just as wrong: this script
+ * runs at the start of the issue pass, so the worker would take the issue
+ * again in the same run, before the weekly sweep judged whether its need is
+ * met, and fixture work would duplicate every run. So the claim is released
+ * (`agent-working` removed, `agent-ready` NOT added) and the sweep decides:
+ * it closes the issue if the need is gone, or labels it `agent-ready` if the
+ * need still stands (skills-evals' work_item_issues.py), and only then does
+ * the worker take it again.
+ *
  * Classification of each open `agent-working` issue in a fleet repo (classify):
  *   hold         the issue or a linked PR carries `on-hold`: report only.
- *   sweep-owned  a label in SWEEP_OWNED: the issue's filer closes it when its
- *                need is met (skills-evals' scripts/work_item_issues.py), so
- *                its Refs PRs are not partial work. Skipped.
- *   in-progress  a linked PR is open.
- *   requeue      no linked PR is open, and a PR that says `Refs` for this
+ *   in-progress  a linked PR is open (sweep-owned issues included).
+ *   release      a SWEEP_OWNED label, no linked PR is open, and a Refs PR
+ *                merged after the latest claim: remove `agent-working` only
+ *                and comment the merged PRs, for the weekly sweep to judge.
+ *   requeue      not sweep-owned, no linked PR is open, and a PR that says `Refs` for this
  *                issue merged after the issue's latest `agent-working` label:
  *                swap `agent-working` for `agent-ready` and comment the
  *                merged PRs, so a later issue pass does only what is left
@@ -33,6 +49,8 @@
  *   stale        none of the above and the claim is over 24 hours old:
  *                report only (agent-issue-worker.md, "Stale claims").
  *   fresh        none of the above, claimed within 24 hours.
+ *   unreadable   the issue's timeline could not be read (usually a repo the
+ *                session has not attached): nothing written, run goes on.
  *
  * Usage:
  *   SYNC_OWNERS="<owner> <owner>" node scripts/stale-claims.js [--apply] [--now <ISO>]
@@ -40,8 +58,10 @@
  * Owners come from SYNC_OWNERS or --owners, never a default. Fleet repos are
  * repos.yml's `cron_coverage.fleet`. Without --apply nothing is written.
  * Prints {"issues":[{repo,number,title,action,reason,prs,applied}]} on stdout.
- * Exit 0 on success, 1 on a usage or API error (stderr carries a status and an
- * error type, never a response body).
+ * Exit 0 on success; 2 when the run finished but some issues could not be read
+ * or written (stderr names them, stdout still has every row); 1 on a usage
+ * error or a failed search. stderr carries a status and an error type, never a
+ * response body.
  *
  * GitHub access is REST only, through `gh api` with an argument array (the
  * cloud refuses GraphQL). Tests inject a fake runner: test/test-stale-claims.js.
@@ -57,6 +77,7 @@ const HOLD = "on-hold";
 const SWEEP_OWNED = ["needs-fixtures", "needs-harder-fixtures"];
 const STALE_MS = 24 * 60 * 60 * 1000;
 const MARKER = "<!-- fleet-worker: refs-requeued -->";
+const RELEASE_MARKER = "<!-- fleet-worker: refs-released -->";
 const SIGNATURE = "<sub>🤖 Written by Claude Code on behalf of @example-adopter</sub>";
 
 function escapeRe(s) {
@@ -122,8 +143,6 @@ function classify(issue, timeline, now) {
   if (labels.includes(HOLD) || prs.some((p) => p.labels.includes(HOLD))) {
     return { action: "hold", reason: "on-hold on the issue or a linked PR", prs: [] };
   }
-  const owned = SWEEP_OWNED.find((l) => labels.includes(l));
-  if (owned) return { action: "sweep-owned", reason: `label ${owned}: its filer closes it`, prs: [] };
 
   const open = prs.filter((p) => p.state === "open");
   if (open.length) return { action: "in-progress", reason: "a linked PR is open", prs: open.map(brief) };
@@ -132,9 +151,12 @@ function classify(issue, timeline, now) {
   const tagged = merged.map((p) => ({ p, ...references(p.body, p.repo, issue.repo, issue.number) }));
   const refsAfterClaim = tagged.filter((t) => t.refs && !t.closes && Date.parse(t.p.merged_at) > claimMs);
   if (refsAfterClaim.length) {
+    const owned = SWEEP_OWNED.some((l) => labels.includes(l));
     return {
-      action: "requeue",
-      reason: "a Refs PR merged after the claim and none is open",
+      action: owned ? "release" : "requeue",
+      reason: owned
+        ? "a Refs PR merged after the claim and none is open; the sweep owns this issue's need"
+        : "a Refs PR merged after the claim and none is open",
       prs: refsAfterClaim.map((t) => brief(t.p)),
     };
   }
@@ -151,6 +173,11 @@ function classify(issue, timeline, now) {
 function requeueComment(prs) {
   const list = prs.map((p) => `- ${p.url || `${p.repo}#${p.number}`}`).join("\n");
   return `${MARKER}\nRequeued by the fleet worker: these \`Refs\` PRs merged and no PR for this issue is open, so the rest of its findings go back to the issue pass (\`agent-working\` swapped for \`agent-ready\`). The next pass does only what no merged PR fixed, and closes the issue as completed if nothing is left.\n\n${list}\n\n${SIGNATURE}`;
+}
+
+function releaseComment(prs) {
+  const list = prs.map((p) => `- ${p.url || `${p.repo}#${p.number}`}`).join("\n");
+  return `${RELEASE_MARKER}\nClaim released by the fleet worker: these \`Refs\` PRs merged and no PR for this issue is open. \`agent-working\` was removed and \`agent-ready\` was not added, so the weekly sweep judges whether the fixture need is met: it closes the issue if so, and marks it \`agent-ready\` if the need still stands.\n\n${list}\n\n${SIGNATURE}`;
 }
 
 function defaultGh(args) {
@@ -188,25 +215,49 @@ function timelineOf(gh, repo, number) {
 
 // Re-reads the issue's labels just before writing; refuses on on-hold or a
 // claim that is already gone (another run got there first).
-function applyRequeue(gh, issue, prs) {
+function applyRequeue(gh, issue, prs, release = false) {
   const fresh = ghJson(gh, ["api", `repos/${issue.repo}/issues/${issue.number}`]);
   const labels = labelNames(fresh.labels);
   if (fresh.state !== "open" || labels.includes(HOLD) || !labels.includes(CLAIM)) return false;
   gh(["api", "-X", "DELETE", `repos/${issue.repo}/issues/${issue.number}/labels/${CLAIM}`]);
-  gh(["api", "-X", "POST", `repos/${issue.repo}/issues/${issue.number}/labels`, "-f", `labels[]=${READY}`]);
-  gh(["api", "-X", "POST", `repos/${issue.repo}/issues/${issue.number}/comments`, "-f", `body=${requeueComment(prs)}`]);
+  if (!release) gh(["api", "-X", "POST", `repos/${issue.repo}/issues/${issue.number}/labels`, "-f", `labels[]=${READY}`]);
+  gh(["api", "-X", "POST", `repos/${issue.repo}/issues/${issue.number}/comments`, "-f", `body=${release ? releaseComment(prs) : requeueComment(prs)}`]);
   return true;
 }
 
+// An error's type and exit status, never its message or an HTTP body.
+function errorBrief(e) {
+  return `${e.name}${e.status != null ? `, exit ${e.status}` : ""}`;
+}
+
+// One issue that cannot be read or written never stops the rest: the cloud
+// session refuses a repo it has not attached (HTTP 403), and a run that threw
+// on the first such issue handed back nothing at all: the Dec 9 2026 fleet
+// worker run failed that way, and 21 stranded claims were found that day
+// (skills-evals#1156 among them). Such an issue gets an
+// `unreadable` row (or `applied: false` with `error`) and the run goes on.
 function run({ gh = defaultGh, owners, fleet, now, apply }) {
   const issues = listClaimed(gh, owners)
     .filter((i) => fleet.has(i.repo.split("/")[1].toLowerCase()))
     .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   const results = [];
   for (const issue of issues) {
-    const verdict = classify(issue, timelineOf(gh, issue.repo, issue.number), now);
-    const row = { repo: issue.repo, number: issue.number, title: issue.title, ...verdict, applied: false };
-    if (apply && verdict.action === "requeue") row.applied = applyRequeue(gh, issue, verdict.prs);
+    const base = { repo: issue.repo, number: issue.number, title: issue.title };
+    let verdict;
+    try {
+      verdict = classify(issue, timelineOf(gh, issue.repo, issue.number), now);
+    } catch (e) {
+      results.push({ ...base, action: "unreadable", reason: `timeline read failed (${errorBrief(e)}); attach the repo and rerun`, prs: [], applied: false });
+      continue;
+    }
+    const row = { ...base, ...verdict, applied: false };
+    if (apply && (verdict.action === "requeue" || verdict.action === "release")) {
+      try {
+        row.applied = applyRequeue(gh, issue, verdict.prs, verdict.action === "release");
+      } catch (e) {
+        row.error = `write failed (${errorBrief(e)})`;
+      }
+    }
     results.push(row);
   }
   return { issues: results };
@@ -240,14 +291,19 @@ function main() {
     const fleet = loadFleet(path.join(__dirname, ".."));
     const out = run({ owners: opts.owners, fleet, now: opts.now, apply: opts.apply });
     process.stdout.write(JSON.stringify(out, null, 2) + "\n");
+    const failed = out.issues.filter((i) => i.action === "unreadable" || i.error);
+    if (failed.length) {
+      console.error(`stale-claims: ${failed.length} issue(s) not handled: ${failed.map((i) => `${i.repo}#${i.number}`).join(" ")}`);
+      return 2;
+    }
     return 0;
   } catch (e) {
     // Never echo an HTTP body: report the exit status and the error type only.
-    console.error(`stale-claims: failed (${e.name}${e.status != null ? `, exit ${e.status}` : ""})`);
+    console.error(`stale-claims: failed (${errorBrief(e)})`);
     return 1;
   }
 }
 
-module.exports = { classify, references, linkedPrs, claimedAt, requeueComment, run, parseArgs, MARKER, SWEEP_OWNED };
+module.exports = { errorBrief, classify, references, linkedPrs, claimedAt, requeueComment, releaseComment, run, parseArgs, MARKER, RELEASE_MARKER, SWEEP_OWNED };
 
 if (require.main === module) process.exitCode = main();

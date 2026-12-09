@@ -116,8 +116,8 @@ EDITS = {
          '                self.assertNotIn("/issues/", body)\n'),
     ],
     "scripts/retire_skill.py": [
-        ('            f"([skills-evals#70](https://github.com/{EVALS_REPO}/issues/70)): every cell "\n',
-         f'            f"([skills-evals ADR 0014]({ADR14_F})): every cell "\n'),
+        ('            f"([skills-evals#70](https://github.com/{EVALS_REPO}/issues/70)): "\n',
+         f'            f"([skills-evals ADR 0014]({ADR14_F})): "\n'),
         ('            f"[skills-evals#70](https://github.com/{EVALS_REPO}/issues/70) is "\n',
          f'            f"[skills-evals ADR 0014]({ADR14_F}) is "\n'),
         ('                     f"[skills-evals#124](https://github.com/{EVALS_REPO}/issues/124) is "\n',

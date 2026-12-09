@@ -9,9 +9,10 @@
 import { STRINGS } from './strings.js';
 import { fmtUsd } from './format.js';
 import { h } from './h.js';
+import { isNum } from './util.js';
 
 const RATES = {};
-const positive = (x) => (typeof x === 'number' && isFinite(x) && x > 0 ? x : null);
+const positive = (x) => (isNum(x) && x > 0 ? x : null);
 
 /* Read the rates from a document; every render calls it before drawing. */
 export function useRates(doc) {
@@ -22,7 +23,7 @@ export function useRates(doc) {
 }
 
 /* Points for dollars of one kind ('eval', 'scheduled' or 'thread'), full precision; null without a rate or a number. */
-export const toPoints = (usd, kind) => (RATES[kind] && typeof usd === 'number' && isFinite(usd) ? usd / RATES[kind] : null);
+export const toPoints = (usd, kind) => (RATES[kind] && isNum(usd) ? usd / RATES[kind] : null);
 
 /* "≈12.3 points"; two decimals under one point, so a small eval run does not read as zero. */
 export const fmtPoints = (p) => (p === null ? STRINGS.noValue : STRINGS.pointsApprox(p.toFixed(Math.abs(p) < 1 ? 2 : 1)));

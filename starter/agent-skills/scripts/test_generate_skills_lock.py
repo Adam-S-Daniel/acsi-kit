@@ -13775,18 +13775,24 @@ def _documented_commands():
                 yield hook["command"]
 
 
+def _child_repo_hook_commands():
+    """The commands that run a child repo's own hook."""
+    return list(_documented_commands())
+
+
 def test_setup_script_wires_only_bootstrap_and_the_commit_guard():
     # _agent-guidance ADR 0043: the owner's guidance comes from the plugin (and
     # later the environment setup script), so the snippet no longer runs a
     # consumer repo's fleet-memory or guidance-load-record hooks.
-    commands = list(_documented_commands())
+    commands = _child_repo_hook_commands()
     names = sorted(re.search(r"/hooks/([\w-]+\.sh)", c).group(1) for c in commands)
     assert names == ["agent-checks-guard.sh", "skills-bootstrap.sh"]
+    assert len(list(_documented_commands())) == 2
     assert "Stop" not in _documented_settings()["hooks"]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
-@pytest.mark.parametrize("command", list(_documented_commands()))
+@pytest.mark.parametrize("command", _child_repo_hook_commands())
 def test_setup_script_hooks_run_only_child_repos(tmp_path, command):
     # The wiring is user scope, so it fires in single-repo sessions too. There
     # the project dir is the repo, whose own settings already run its hooks;
@@ -14048,7 +14054,7 @@ def test_launcher_runs_origin_main_not_the_checked_out_branch(tmp_path):
     proc, runs, commit, launcher_sha = _run_launcher(
         tmp_path, checkout=True, curl_body="#!/bin/bash\nexit 99\n")
     assert proc.returncode == 0, proc.stderr
-    assert runs == [f"main 1 checkout {commit} {launcher_sha}"]
+    assert runs == [f"main 2 checkout {commit} {launcher_sha}"]
     assert "cloud-env-setup: exited nonzero" in proc.stdout
 
 

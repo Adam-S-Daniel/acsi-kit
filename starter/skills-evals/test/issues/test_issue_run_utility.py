@@ -219,6 +219,7 @@ class ComputeTests(unittest.TestCase):
 class ExplorerTests(unittest.TestCase):
 
     ROW = {"date": "2026-11-02", "model": "model-a", "class": "decisive", "reason": None,
+           "context": None, "fixture_digest": None,
            "runs": 2, "cost_usd": 0.5, "cost_unknown": 0}
 
     def test_rows_and_decisions_are_published_and_validate(self):
@@ -256,6 +257,36 @@ class ExplorerTests(unittest.TestCase):
         self.assertEqual([(r["model"], r["class"]) for r in got],
                          [(None, "decisive"), ("model-a", "decisive")])
         self.assertNotIn("path", got[0])
+
+    def test_rows_split_per_context_and_fixture_digest(self):
+        # #1306: a context_unmatched run traces to the change that stranded it.
+        run = {"timestamp": "20261102T100000Z", "model": "model-a", "trials": [],
+               "fixture_digest": "f" * 64}
+        entries = [gates.utility_entry({**run, "arm_context_digest": c}, "stranded",
+                                       "context_unmatched", (0.25, False))
+                   for c in ("a" * 64, "a" * 64, "b" * 64)]
+        rows = gates.utility_rows(entries)
+        self.assertEqual([(r["context"], r["runs"]) for r in rows], [("a" * 64, 2), ("b" * 64, 1)])
+        self.assertEqual({r["fixture_digest"] for r in rows}, {"f" * 64})
+        # A guidance run's pair key stands in for a missing arm context.
+        self.assertEqual(gates.utility_entry({"pair_key": "k1"}, "building", None, (0.0, False))[6], "k1")
+        # Merging keeps the split, and a row from before the key reads None for it.
+        old = {k: v for k, v in rows[0].items() if k not in ("context", "fixture_digest")}
+        merged = gates.merge_utility(rows, [old])
+        self.assertEqual([(r["context"], r["runs"]) for r in merged],
+                         [(None, 2), ("a" * 64, 2), ("b" * 64, 1)])
+
+    def test_published_digests_are_cut_to_twelve_characters_and_junk_is_dropped(self):
+        row = {**self.ROW, "class": "stranded", "reason": "context_unmatched",
+               "context": ("a" * 64) + ":" + ("b" * 64), "fixture_digest": "/root/x"}
+        got = explorer_data.run_utility({"run_utility": [row]})
+        self.assertEqual(got[0]["context"], "a" * 12 + ":" + "b" * 12)
+        self.assertIsNone(got[0]["fixture_digest"])
+        doc = tdr.ExplorerTests.build(self, {"skills": {"alpha": {
+            "verdict": "keep", "cells": [], "run_utility": [row],
+            "discarded_runs": gates.discard_summary([]), "decisions": []}}, "guidance": {}})
+        explorer_data.validate(doc)
+        explorer_data.finish(doc)
 
     def test_the_schema_holds_the_classes_and_slugs(self):
         import json

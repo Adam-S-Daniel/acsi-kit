@@ -3,6 +3,7 @@
    requests and the fixtures whose `request` names it. */
 import { parseTime } from './format.js';
 import { DATA_REPO } from '../config.js';
+import { has } from './util.js';
 
 const EVALS_URL = 'https://github.com/' + DATA_REPO;
 export const FQ_KINDS = { 'needs-fixtures': 'new evals', 'needs-harder-fixtures': 'harder evals', 'needs-trigger-set': 'trigger set' };
@@ -31,7 +32,7 @@ export function fixtureQueue(doc, refMs) {
     const open = req.state === 'open';
     return {
       issue: req.issue, issueUrl: EVALS_URL + '/issues/' + req.issue,
-      kind: Object.prototype.hasOwnProperty.call(FQ_KINDS, req.kind) ? FQ_KINDS[req.kind] : String(req.kind || 'unknown'),
+      kind: has(FQ_KINDS, req.kind) ? FQ_KINDS[req.kind] : String(req.kind || 'unknown'),
       /* A request the fleet worker has claimed (`agent-working`) is still open. */
       subject: String(req.subject || ''), state: open ? (req.claimed === true ? 'claimed' : 'open') : 'closed', open, opened,
       ageDays: open && isFinite(opened) && isFinite(refMs) ? (refMs - opened) / 86400000 : null,

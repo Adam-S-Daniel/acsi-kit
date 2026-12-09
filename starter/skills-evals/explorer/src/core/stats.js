@@ -2,6 +2,7 @@
 import { WINDOW_WEEKS, MIN_PAIRED_RUNS, HELPS_MIN_GAIN, WORSE_TOLERANCE, EPS, WEEK_MS } from './rules.js';
 import { STRINGS } from './strings.js';
 import { friendlyModel, parseTime, fmtDay, fmtCount, wordsFor } from './format.js';
+import { has, guidanceSections, skillList } from './util.js';
 
 export function armOf(x) {
   if (!x || typeof x !== 'object') return null;
@@ -93,13 +94,13 @@ export const VERDICT_CHIPS = {
   ceiling: 'canttell', 'cannot-discriminate': 'canttell'
 };
 
-export const isDecided = (v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(VERDICT_CHIPS, v);
+export const isDecided = (v) => typeof v === 'string' && has(VERDICT_CHIPS, v);
 
 /* An alert's subject ('skill' or 'guidance') in the document, or undefined. */
 export function subjectOf(doc, subjectKind, name) {
   const list = subjectKind === 'guidance'
-    ? (doc && doc.guidance && Array.isArray(doc.guidance.sections) ? doc.guidance.sections : [])
-    : (doc && Array.isArray(doc.skills) ? doc.skills : []);
+    ? (doc ? guidanceSections(doc) : [])
+    : (doc ? skillList(doc) : []);
   const key = subjectKind === 'guidance' ? 'id' : 'name';
   return list.find((x) => x && String(x[key]) === String(name));
 }
@@ -130,7 +131,7 @@ export function isSettled(doc, a) {
 /* The label an alert is listed under. A regression is listed only in its
    own tables (isTrending, isSettled), under their headings. */
 export function alertKindLabel(doc, a) {
-  return Object.prototype.hasOwnProperty.call(STRINGS.alertKinds, a.kind) ? STRINGS.alertKinds[a.kind] : String(a.kind);
+  return has(STRINGS.alertKinds, a.kind) ? STRINGS.alertKinds[a.kind] : String(a.kind);
 }
 
 /* The gain a subject's card is judged by: for a guidance section, the
@@ -158,7 +159,7 @@ export function chipFor(pooled, opts) {
   // toward removal (isTrending).
   if (isDecided(o.verdict)) return VERDICT_CHIPS[o.verdict];
   if (o.regression) return 'worse';
-  if (Object.prototype.hasOwnProperty.call(o, 'verdict')) return earlyOrInsufficient(pooled, o.subject);
+  if (has(o, 'verdict')) return earlyOrInsufficient(pooled, o.subject);
   const eligible = pooled.models.filter((m) => m.n >= MIN_PAIRED_RUNS && m.gain !== null);
   if (!eligible.length) return earlyOrInsufficient(pooled, o.subject === 'guidance' ? 'guidance' : null);
   const helps = eligible.some((m) => m.gain >= HELPS_MIN_GAIN - EPS)

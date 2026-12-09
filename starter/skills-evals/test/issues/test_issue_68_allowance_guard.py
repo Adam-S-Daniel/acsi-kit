@@ -1916,7 +1916,15 @@ class WorkflowTests(unittest.TestCase):
         # Every mode: no `if:`; the job token only, never the bearer.
         self.assertNotIn("if", step)
         self.assertEqual(step["env"], {"GH_TOKEN": "${{ github.token }}",
-                                       "MODE": "${{ steps.validate.outputs.mode }}"})
+                                       "MODE": "${{ steps.validate.outputs.mode }}",
+                                       "OWNER_OVERRIDE":
+                                           "${{ steps.validate.outputs.owner_override }}"})
+        # The owner's one-fire override (#1255) skips the guard only after the
+        # eval pause has been asked.
+        run = step["run"]
+        self.assertLess(run.index("eval-pause"), run.index('"${OWNER_OVERRIDE:-false}" = true'))
+        self.assertLess(run.index('"${OWNER_OVERRIDE:-false}" = true'),
+                        run.index("allowance_guard.py check"))
         self.assertIn("python3 scripts/allowance_guard.py check "
                       "--results-tree eval-results-branch --mode \"$MODE\"", step["run"])
         self.assertLess(ids.index("validate"), at)

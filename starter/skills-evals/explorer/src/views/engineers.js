@@ -4,11 +4,12 @@ import { clean, friendlyModel, parseTime, fmtDay, fmtCount } from '../core/forma
 import { normRun } from '../core/stats.js';
 import { h, link } from '../core/h.js';
 import { table } from './bits.js';
+import { guidanceSections } from '../core/util.js';
 
 export function engineersView(doc, mode, url) {
   const guidance = mode === 'guidance';
   const subjects = guidance
-    ? ((doc.guidance && doc.guidance.sections) || []).filter(Boolean).map((s) => ({ name: s.id, runs: s.runs, verdict: s.verdict, reason: s.verdict_reason, alone: s.alone_verdict }))
+    ? guidanceSections(doc).filter(Boolean).map((s) => ({ name: s.id, runs: s.runs, verdict: s.verdict, reason: s.verdict_reason, alone: s.alone_verdict }))
     : (doc.skills || []).filter(Boolean).map((s) => ({ name: s.name, runs: s.runs, verdict: s.verdict, reason: s.verdict_reason }));
   const refMs = parseTime(doc.generated_at);
   const cell = (a) => a ? fmtCount(a.passed) + '/' + fmtCount(a.total) : '';

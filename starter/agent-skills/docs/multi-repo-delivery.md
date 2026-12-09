@@ -169,7 +169,7 @@ nothing for one to fix: see *First: which surface are you on* above.
 # Runs main's scripts/cloud-env-setup.sh from acsi-agentskills, which holds the
 # whole setup: change that by pull request, not here. Bump the version on any
 # edit here. Never exits nonzero: that would stop sessions from starting.
-export CLOUD_SETUP_LAUNCHER_VERSION=1 CLOUD_SETUP_LAUNCHER_SHA256=
+export CLOUD_SETUP_LAUNCHER_VERSION=2 CLOUD_SETUP_LAUNCHER_SHA256=
 [ -f "$0" ] && CLOUD_SETUP_LAUNCHER_SHA256=$(sha256sum < "$0" | cut -c1-64)
 r=/home/user/acsi-agentskills f=scripts/cloud-env-setup.sh; s=$(mktemp) || exit 0
 if git -C "$r" show "refs/remotes/origin/main:$f" > "$s" 2>/dev/null && [ -s "$s" ]; then
@@ -193,6 +193,10 @@ Both groups use `startup|resume|fork`: since Claude Code
 [2.1.214](https://github.com/anthropics/claude-code/releases/tag/v2.1.214) a
 forked session reports source `fork` instead of `resume`, so
 `startup|resume` leaves it without the bundles and fleet guidance.
+The `acsi-anything-anywhere` plugin's own fleet-guidance hook keeps `fork`
+matched for the same reason, but runs on `resume|fork` with `--keep-installed`:
+it installs only when no fleet block is present, so a resumed session is not
+handed a second, different copy of the guidance (ADR 0023, update 2026-12-08).
 
 As checked against the [current hooks documentation on 2026-10-06](https://code.claude.com/docs/en/hooks#sessionstart),
 startup and launch-time resume (`--continue` or `--resume`) hooks run while

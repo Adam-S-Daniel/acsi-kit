@@ -117,6 +117,8 @@ for repo in site.get('environment_review_repos',[]):
 json.dump(heads,open('open_pr_heads.json','w'))
 EOF
 bash "$SE/dashboard/refresh/half_built.sh"
+# Standing-yes log: copied from the path in site.json `standing_yes_log`; a missing key only skips (README "Refresh", step 7).
+python3 -I "$SE/dashboard/refresh/copy_standing_yes.py"
 # Paths are not tied to one session's container (2026-11-12: the refresh had
 # to move sessions, and its baseline lived in the old session's scratchpad).
 cd "$SE" && git fetch -q origin +persistent/eval-results:refs/remotes/origin/persistent/eval-results

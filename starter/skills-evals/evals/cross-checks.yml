@@ -232,3 +232,23 @@ checks:
         max_age_days: 8
     tolerance:
       absolute: 0.05
+
+  - id: priced-questions-fresh
+    kind: nonzero
+    description: >-
+      The priced list of open questions about the loop (docs/priced-questions.md)
+      must have been refreshed in the last 35 days.
+    caught:
+      case: >-
+        The big open questions five Nov 15 reviews agreed on sat on record,
+        unpriced, until the owner asked on Dec 8; the judgment-loop plan makes the
+        list a monthly refresh (proposal 6).
+      ref: https://github.com/Adam-S-Daniel/skills-evals/issues/1298
+      date: 2026-12-08
+    since: 2026-12-09
+    days: 35
+    timestamps:
+      file:
+        repo: example-adopter/skills-evals
+        path: docs/priced-questions.md
+        regex: '(?<=^Refreshed: )\d{4}-\d{2}-\d{2}$'

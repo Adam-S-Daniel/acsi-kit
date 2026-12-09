@@ -9,6 +9,7 @@ import { gainOf, gainPer100Words, runsOf } from '../core/stats.js';
 import { hashFor } from '../core/route.js';
 import { navLink, table, badge } from './bits.js';
 import { signedPoints } from './range.js';
+import { has, isNum } from '../core/util.js';
 
 /* A subject whose decision is to remove it is not tested again: it has no
    next-test line, and the decision line says where the removal stands. */
@@ -23,9 +24,9 @@ const noTest = (v, removal) => isRemoving(v) && !(removal && typeof removal === 
 export function verdictLine(v, removal, refMs) {
   if (v === null || v === undefined || v === '') return null;
   const key = String(v);
-  const known = Object.prototype.hasOwnProperty.call(STRINGS.verdict, key);
+  const known = has(STRINGS.verdict, key);
   const text = known ? STRINGS.verdict[key] : STRINGS.verdictOther(clean(key));
-  const r = removal && typeof removal === 'object' && Object.prototype.hasOwnProperty.call(STRINGS.removal, removal.state) ? STRINGS.removal[removal.state] : null;
+  const r = removal && typeof removal === 'object' && has(STRINGS.removal, removal.state) ? STRINGS.removal[removal.state] : null;
   if (!r || !isRemoving(key)) return h('p', { class: 'meta' }, text);
   const since = parseTime(removal.since);
   const where = r.link ? link(removal.url, r.link) : null;
@@ -59,7 +60,7 @@ export function discardedLine(d) {
     .filter(([, r]) => r && Number.isInteger(r.runs) && r.runs > 0)
     .sort((a, b) => b[1].runs - a[1].runs || (a[0] < b[0] ? -1 : 1))
     .slice(0, 3)
-    .map(([k, r]) => (Object.prototype.hasOwnProperty.call(STRINGS.discardedReasons, k) ? STRINGS.discardedReasons[k] : clean(k)) + ' (' + r.runs + ')');
+    .map(([k, r]) => (has(STRINGS.discardedReasons, k) ? STRINGS.discardedReasons[k] : clean(k)) + ' (' + r.runs + ')');
   const unknown = Number.isInteger(d.cost_unknown) ? d.cost_unknown : 0;
   return h('p', { class: 'meta' }, STRINGS.discarded(d.total, usd, unknown, rows.join(', ')));
 }
@@ -81,7 +82,7 @@ const USE_BY_STATES = ['date', 'due', 'not-at-pace', 'exempt', 'local-only', 'un
 export function useByLine(ub, policy, refMs) {
   if (!ub || typeof ub !== 'object' || !USE_BY_STATES.includes(ub.state)) return null;
   const S = STRINGS.useBy;
-  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  const num = (v) => (isNum(v) ? v : null);
   const p = policy && typeof policy === 'object' ? policy : {};
   let text;
   if (ub.state === 'date') {

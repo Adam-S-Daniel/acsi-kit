@@ -1,11 +1,12 @@
 /* Private-skill results (dataset explorer_private, the same schema as the
    public document) merged into the public document, each subject marked
    private so its card carries a "Private" badge. Absent: nothing changes. */
+import { skillList } from '../core/util.js';
 export function mergePrivate(doc, priv) {
   if (!priv || typeof priv !== 'object' || !Array.isArray(priv.skills)) return doc;
   const out = Object.assign({}, doc);
   const mark = (s) => Object.assign({}, s, { private: true });
-  out.skills = (Array.isArray(doc.skills) ? doc.skills : []).concat(priv.skills.filter(Boolean).map(mark));
+  out.skills = skillList(doc).concat(priv.skills.filter(Boolean).map(mark));
   const pe = priv.evals && typeof priv.evals === 'object' ? priv.evals : null;
   if (pe) {
     const e = Object.assign({ runs: [], bare_runs: [] }, doc.evals || {});

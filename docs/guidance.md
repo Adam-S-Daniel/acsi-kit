@@ -122,6 +122,7 @@ instead of text:
   | `agents-md-size` | a root `AGENTS.md` over the 32 KiB Codex reads |
   | `gha-template-injection` | a workflow expression that zizmor's template-injection audit flags |
   | `pr-tldr` | a pull request whose description does not open with `## TLDR` (CI only) |
+  | `action-release-age` | a pull request that pins a third-party GitHub Action to a release under 7 days old, or that cannot check (CI only) |
 
   `rules-dir` is added if you choose it, a commented-out template shows how
   to write another check, and the `dated-phrasing` pass only warns. A repo's

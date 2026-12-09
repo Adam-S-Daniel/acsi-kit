@@ -6,6 +6,7 @@ import { hookItems, hookNext, cloudCounted } from '../core/hooks.js';
 import { hashFor } from '../core/route.js';
 import { table, srcLine, navLink, panel, badge, timesLine, srcLineFor } from './bits.js';
 import { weekChart } from './weekchart.js';
+import { has } from '../core/util.js';
 
 const pct = (x) => Math.round(x * 100) + '%';
 /* The window's weeks from the data (evals/hook-policy.yml), or null. */
@@ -27,7 +28,7 @@ function blockedCell(it) {
 }
 
 export function hookVerdict(it) {
-  const label = it.verdict && Object.prototype.hasOwnProperty.call(STRINGS.hookVerdicts, it.verdict) ? STRINGS.hookVerdicts[it.verdict] : STRINGS.hookVerdictNone;
+  const label = it.verdict && has(STRINGS.hookVerdicts, it.verdict) ? STRINGS.hookVerdicts[it.verdict] : STRINGS.hookVerdictNone;
   return badge(label, 'hv ' + (it.verdict || 'none'));
 }
 

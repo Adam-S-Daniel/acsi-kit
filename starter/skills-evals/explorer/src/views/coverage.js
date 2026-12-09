@@ -2,11 +2,12 @@
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtDay, fmtCount } from '../core/format.js';
 import { h } from '../core/h.js';
+import { guidanceSections, skillList } from '../core/util.js';
 
 export function coverageView(doc, mode) {
   const list = mode === 'guidance'
-    ? ((doc.guidance && Array.isArray(doc.guidance.sections)) ? doc.guidance.sections : []).filter(Boolean).map((s) => ({ name: s.heading || s.id, status: s.status, reason: s.skip_reason }))
-    : (Array.isArray(doc.skills) ? doc.skills : []).filter(Boolean).map((s) => ({ name: s.name, status: s.status, reason: s.skip_reason }));
+    ? guidanceSections(doc).filter(Boolean).map((s) => ({ name: s.heading || s.id, status: s.status, reason: s.skip_reason }))
+    : skillList(doc).filter(Boolean).map((s) => ({ name: s.name, status: s.status, reason: s.skip_reason }));
   const group = (status, title) => {
     const rows = list.filter((x) => x.status === status).sort((a, b) => String(a.name) < String(b.name) ? -1 : 1);
     return h('div', { class: 'panel' }, h('h3', null, title + ' (' + rows.length + ')'),

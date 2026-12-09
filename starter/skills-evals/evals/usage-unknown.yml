@@ -32,11 +32,7 @@ skills:
     reason: "a example-site-platform skill used in example-adopter-two's repos; no census covers that owner's sessions"
   - skill: code-quality
     reason: "a example-site-platform skill used in example-adopter-two's repos; no census covers that owner's sessions"
-  - skill: consumer-repo-provisioning
-    reason: "a example-site-platform skill used in example-adopter-two's repos; no census covers that owner's sessions"
   - skill: editorial-label-audit
-    reason: "a example-site-platform skill used in example-adopter-two's repos; no census covers that owner's sessions"
-  - skill: github-actions-sha-pinning
     reason: "a example-site-platform skill used in example-adopter-two's repos; no census covers that owner's sessions"
   - skill: platform-release-and-bump
     reason: "a example-site-platform skill used in example-adopter-two's repos; no census covers that owner's sessions"

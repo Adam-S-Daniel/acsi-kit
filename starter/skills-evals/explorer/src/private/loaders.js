@@ -29,7 +29,7 @@ const items = (answer) => {
 export function registerLoaders(dash) {
   if (!dash || typeof dash.loader !== 'function') return;
   dash.loader('open_prs', {
-    description: 'The GitHub search answer as one row per pull request, with the repo name taken from its address; then, per pull request, its head branch, its check runs and commit statuses summed up as one checks result, and any Claude session or Actions run link in its description',
+    description: 'The GitHub search answer as one row per pull request, with its repo name; then its head branch, its check runs and commit statuses summed as one checks result, and any Claude session or Actions run link in its description',
     fn: async ({ answer, call }) => {
       const a = items(answer);
       // A check run that ended badly fails the PR; a cancelled one is usually superseded, so it is ignored.

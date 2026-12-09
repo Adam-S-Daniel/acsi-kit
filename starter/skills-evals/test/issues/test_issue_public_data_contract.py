@@ -767,6 +767,15 @@ class SpendTests(unittest.TestCase):
         spend = pub.build_spend(self.t.tree, True)
         self.assertEqual(set(spend["total"]), set(pub.SPEND_TOTAL_KEYS))
         self.assertNotIn("never published", json.dumps(spend))
+        # #1306: a file from before the count with removed skills reads it as unknown, not as `verdicts`.
+        self.assertIsNone(spend["total"]["verdicts_including_removed"])
+        write(self.t.tree / "spend" / "weekly.json",
+              {**self.FILE, "total": {**total, "verdicts_including_removed": 14}})
+        self.assertEqual(pub.build_spend(self.t.tree, True)["total"]["verdicts_including_removed"], 14)
+        write(self.t.tree / "spend" / "weekly.json",
+              {**self.FILE, "total": {**total, "verdicts_including_removed": -1}})
+        self.assertIsNone(pub.build_spend(self.t.tree, True)["total"])
+        write(self.t.tree / "spend" / "weekly.json", {**self.FILE, "total": total})
         for bad in ({**total, "usd": "5"}, {**total, "verdicts": -1}, {**total, "since": "Oct 19"}):
             write(self.t.tree / "spend" / "weekly.json", {**self.FILE, "total": bad})
             self.assertIsNone(pub.build_spend(self.t.tree, True)["total"])
@@ -774,6 +783,16 @@ class SpendTests(unittest.TestCase):
                                  SHA_A, SHA_B, spend=True)
         explorer_data.finish(on)
         explorer_data.validate(on)
+
+    def test_the_scheduled_columns_are_published_as_an_estimate(self):
+        # #1306: the page labels scheduled_usd and scheduled_points from this, never from the file alone.
+        spend = pub.build_spend(self.t.tree, True)
+        self.assertEqual(spend["scheduled_basis"], "estimate")
+        self.assertIsNone(spend["scheduled_model"])
+        write(self.t.tree / "spend" / "weekly.json",
+              {**self.FILE, "scheduled_basis": "measured", "scheduled_model": "flat weekly rate"})
+        spend = pub.build_spend(self.t.tree, True)
+        self.assertEqual((spend["scheduled_basis"], spend["scheduled_model"]), ("estimate", "flat weekly rate"))
 
     def test_the_flag_reaches_the_document_both_ways(self):
         on = explorer_data.build(self.t.tree, self.t.roster, self.t.policy, self.t.evals, AS_OF,

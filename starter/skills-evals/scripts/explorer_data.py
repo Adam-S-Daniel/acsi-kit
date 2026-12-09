@@ -607,13 +607,37 @@ def private_census(registry_flags: list[str], evals_dir: Path) -> tuple[dict, di
     return rows, {"as_of": None, **totals}
 
 
+#: _agent-guidance's plain sentence per section, beside the manifest
+#: (agents-md/descriptions.yml, `sections:` id -> text).
+SECTION_DESCRIPTIONS = "descriptions.yml"
+
+
+def section_descriptions(manifest: Path) -> dict:
+    """`sections:` of descriptions.yml beside the manifest, non-empty strings
+    under string ids only; {} when the file is missing or malformed, so an
+    _agent-guidance checkout from before the file existed still builds."""
+    try:
+        doc = yaml.safe_load((manifest.parent / SECTION_DESCRIPTIONS).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return {}
+    sections = doc.get("sections") if isinstance(doc, dict) else None
+    if not isinstance(sections, dict):
+        return {}
+    return {k: v.strip() for k, v in sections.items()
+            if isinstance(k, str) and isinstance(v, str) and v.strip()}
+
+
 def load_manifest(path: Path | None) -> list:
+    """The manifest's rows with an id, each given `description` from
+    descriptions.yml beside it (None without an entry)."""
     if path is None:
         return []
     rows = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(rows, list):
         raise ValueError("the guidance manifest is not a list")
-    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)]
+    described = section_descriptions(path)
+    return [{**r, "description": described.get(r["id"])}
+            for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)]
 
 
 def load_causes(path: Path) -> list | None:
@@ -648,6 +672,30 @@ def regression_url(issues: dict, subject: str, name: str):
     return url if isinstance(url, str) and url.startswith("https://github.com/") else None
 
 
+RULES_LINK = "Classes: https://github.com/example-adopter/skills-evals/blob/main/docs/rules.md"
+
+
+def _cell_classes(verdict: dict) -> str:
+    """`2 no-benefit, 1 no-clear-effect`: each cell class of a verdict, so an
+    alert never claims a zero effect a no-clear-effect cell did not show."""
+    counts: dict = {}
+    for c in verdict.get("cells") or []:
+        if isinstance(c, dict) and isinstance(c.get("class"), str):
+            counts[c["class"]] = counts.get(c["class"], 0) + 1
+    return ", ".join(f"{n} {k}" for k, n in sorted(counts.items())) or "cell classes not listed"
+
+
+def _dead_check_alerts(kind_subject: str, name: str, verdict: dict) -> list:
+    dead = sorted({k for c in verdict.get("cells") or [] if isinstance(c, dict)
+                   for k in c.get("dead_checks") or [] if isinstance(k, str)})
+    if not dead:
+        return []
+    return [{"kind": "dead-check", "subject": kind_subject, "name": name,
+             "text": f"{name}'s fixture has check(s) that passed 0% in both arms: "
+                     f"{', '.join(dead)}. No verdict should rest on them (skills-evals#1305).",
+             "url": None}]
+
+
 def build_alerts(gates_doc: dict, regressions: dict | None, issues: dict,
                  skill_names: set, section_ids: set, cells: list = ()) -> list:
     """Retire verdicts, regression rows and held scheduled cells, about listed
@@ -657,13 +705,16 @@ def build_alerts(gates_doc: dict, regressions: dict | None, issues: dict,
     for name, verdict in sorted(gates_doc["skills"].items()):
         if verdict["verdict"] == "retire" and name in skill_names:
             alerts.append({"kind": "retire", "subject": "skill", "name": name,
-                           "text": f"{name} shows no measurable benefit and is due for "
-                                   f"retirement: {verdict['reason']}.", "url": None})
+                           "text": f"{name} has a retire verdict ({_cell_classes(verdict)}) "
+                                   f"and is due for retirement: {verdict['reason']}. "
+                                   f"{RULES_LINK}", "url": None})
+            alerts.extend(_dead_check_alerts("skill", name, verdict))
     for name, verdict in sorted((gates_doc.get("guidance") or {}).items()):
         if verdict["verdict"] == "retire" and name in section_ids:
             alerts.append({"kind": "retire", "subject": "guidance", "name": name,
-                           "text": f"The guidance section {name} shows no measurable benefit and "
-                                   f"is due for retirement: {verdict['reason']}.", "url": None})
+                           "text": f"The guidance section {name} has a retire verdict "
+                                   f"({_cell_classes(verdict)}) and is due for "
+                                   f"retirement: {verdict['reason']}. {RULES_LINK}", "url": None})
     for row in (regressions or {}).get("rows") or []:
         if not isinstance(row, dict) or row.get("verdict") not in ("regressed", "lost-delta"):
             continue
@@ -2242,16 +2293,33 @@ def _model(value):
     return value if isinstance(value, str) and _MODEL.fullmatch(value) else None
 
 
+#: A context or fixture digest as the ledger records it: lowercase words joined
+#: by colons (hex digests, a hook set's digest, `none`, `alone`).
+_DIGEST_KEY = re.compile(r"[0-9a-z]+(?::[0-9a-z]+){0,3}")
+
+
+def _digest_key(value):
+    """`value`, a ledger digest key, with each part cut to 12 characters (the
+    document never carries a longer hex run: `finish`); still enough to tell
+    two contexts apart. None when it is not a digest key."""
+    if not (isinstance(value, str) and len(value) <= 400 and _DIGEST_KEY.fullmatch(value)):
+        return None
+    return ":".join(part[:12] for part in value.split(":"))
+
+
 def run_utility(verdict: dict) -> list | None:
     """A subject's `run_utility` (harness/gates.py, RUN UTILITY): its arm
-    runs per (UTC day, arm model, class, reason) with their agent cost. Only
-    days, model ids, the fixed classes and reason slugs, counts and dollars;
+    runs per (UTC day, arm model, class, reason, context digest, fixture
+    digest) with their agent cost. Only days, model ids, the fixed classes
+    and reason slugs, digests, counts and dollars;
     None without a verdict (unknown, not zero)."""
     found = verdict.get("run_utility") if isinstance(verdict, dict) else None
     if not isinstance(found, list):
         return None
     rows = [{"date": _day(r.get("date")), "model": _model(r.get("model")),
              "class": r["class"], "reason": r.get("reason"),
+             "context": _digest_key(r.get("context")),
+             "fixture_digest": _digest_key(r.get("fixture_digest")),
              "runs": r["runs"], "cost_usd": r["cost_usd"], "cost_unknown": r["cost_unknown"]}
             for r in found
             if isinstance(r, dict) and r.get("class") in gates.UTILITY_CLASSES
@@ -2281,14 +2349,32 @@ def decisions(verdict: dict) -> list | None:
     return out
 
 
-def fleet_discards(skills: list, sections: list) -> dict:
+def removed_discards(removed: list, listed: set, gates_skills: dict) -> None:
+    """Attach, in place, to each `removed_skills` entry the skill's recorded
+    runs and its final verdict (#1306): `discarded_runs` counts every arm run
+    of the skill as `subject_removed` (it has no verdict to count one, though
+    the runs were paid for), summed from its gates `run_utility`; `verdict` is
+    its gates verdict. Both are null for a skill the gates document does not
+    know, and for one still listed (its own runs are already counted there)."""
+    for entry in removed:
+        found = None if entry["name"] in listed else (gates_skills or {}).get(entry["name"])
+        rows = run_utility(found) if isinstance(found, dict) else None
+        entry["verdict"] = found.get("verdict") if rows is not None else None
+        entry["discarded_runs"] = None if not rows else gates.merge_discards({"by_reason": {
+            "subject_removed": {"runs": sum(r["runs"] for r in rows),
+                                "cost_usd": gates._finite_sum([r["cost_usd"] for r in rows]),
+                                "cost_unknown": sum(r["cost_unknown"] for r in rows)}}})
+
+
+def fleet_discards(skills: list, sections: list, removed: list = ()) -> dict:
     """The document's `discarded_runs`: `discarded_runs` summed over the
-    listed skills, the listed sections, and both (`all`). A subject with
-    none (null) adds nothing."""
+    listed skills, the listed sections, the removed skills (#1306) and all
+    (`all`). A subject with none (null) adds nothing."""
     of_skills = gates.merge_discards(*(s["discarded_runs"] for s in skills))
     of_sections = gates.merge_discards(*(s["discarded_runs"] for s in sections))
-    return {"all": gates.merge_discards(of_skills, of_sections),
-            "skills": of_skills, "guidance": of_sections}
+    of_removed = gates.merge_discards(*(r.get("discarded_runs") for r in removed))
+    return {"all": gates.merge_discards(of_skills, of_sections, of_removed),
+            "skills": of_skills, "guidance": of_sections, "removed": of_removed}
 
 
 def use_by_inputs(registries: dict | None, tree: Path) -> dict | None:
@@ -2454,6 +2540,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
             subject["removal"] = removal
     removed_list = removed_skills(registries)
     mark_removed(skills, removed_list, registries)
+    removed_discards(removed_list, {s["name"] for s in skills}, gates_doc.get("skills"))
     without_test(skills)
     renumber(skills)
 
@@ -2467,6 +2554,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
         runs = by_section.get(row["id"], [])
         sections.append({
             "id": row["id"], "heading": row.get("heading", row["id"]),
+            "description": row.get("description"),
             "bytes": row.get("bytes"), "status": row.get("status"),
             "skip_reason": row.get("reason"), "verdict": verdict.get("verdict"),
             "verdict_reason": verdict.get("reason"),
@@ -2559,7 +2647,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
         "removal_policy": removal_policy_figures(use_by),
         "skills": skills, "removed_skills": removed_list,
         "guidance": {"sections": sections, "removed": removed_sections(guidance_dir)},
-        "discarded_runs": fleet_discards(skills, sections),
+        "discarded_runs": fleet_discards(skills, sections, removed_list),
         "coverage": coverage, "alerts": alerts, "guidance_versions": version_summary,
         "context_drift_unknown": drift_unknown,
         "context_drift_held": drift_held, "fires_without_results": fires,
@@ -2711,7 +2799,7 @@ def _finish_contract(doc: dict, public: frozenset) -> None:
                 raise Refused("agent_made names a repository that is not public")
     spend = doc.get("spend")
     if spend is not None:
-        if set(spend) != {"generated_at", "weeks", "total", "rates"}:
+        if set(spend) != {"generated_at", "weeks", "total", "rates", "scheduled_basis", "scheduled_model"}:
             raise Refused("spend carries a field it may not publish")
         _exact(spend["weeks"], pub.SPEND_WEEK_KEYS, "a spend week")
         if spend["total"] is not None:

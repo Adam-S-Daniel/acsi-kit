@@ -7,7 +7,7 @@ import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtDay, fmtCount } from '../core/format.js';
 import { h, link } from '../core/h.js';
 import { hashFor } from '../core/route.js';
-import { table, panel, navLink, timesLine, srcLineFor } from './bits.js';
+import { table, panel, navLink, timesLine, srcLineFor, guard } from './bits.js';
 import { LOOP_KINDS, isLoopPull, funnelView, fixtureRequestsView } from './loop.js';
 import { lessonsView } from './lessons.js';
 import { trendingView } from './trending.js';
@@ -41,6 +41,7 @@ function removalWhy(kind, title) {
   if (kind === 'removeSection') return W.removeSection;
   if (/: unused/.test(title || '')) return W.removeUnused;
   if (/no (marginal )?benefit/.test(title || '')) return W.removeNoBenefit;
+  if (/: retire verdict/.test(title || '')) return W.removeRetireVerdict;
   return W.removeSkill;
 }
 
@@ -125,5 +126,6 @@ export function changesView(doc, ctx) {
   return h('div', null,
     timesLine(doc, filter ? ['activity'] : ['activity', 'runs', 'queue', 'lessons']),
     panel(STRINGS.changesHeading, changesList(doc, filter, extra)),
+    ext && ext.changesBottom ? guard(null, () => ext.changesBottom(ctx)) : null,
     filter ? null : [trendingView(doc, 'all'), panel(STRINGS.funnelHeading, funnelView(doc)), panel(STRINGS.fqHeading, fixtureRequestsView(doc, parseTime(doc.generated_at))), lessonsView(doc, 'all')]);
 }

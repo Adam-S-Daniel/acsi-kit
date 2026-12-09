@@ -284,6 +284,58 @@ class ReplayOfNovember4(Replay):
                 self.assertFalse(guard.stale_ahead(runs, LIMITS, now))
 
 
+class ShownOnThePages(Replay):
+    """skills-evals#1276: the figure that reaches the pages says how much of it
+    is carried, so a weekly number above the meter is not a mystery."""
+
+    RESETS = ReplayOfNovember4.RESETS
+    AFTER = ReplayOfNovember4.AFTER[0]
+
+    @staticmethod
+    def build():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("dashboard_build", ROOT / "dashboard" / "build.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def tree_after(self) -> Path:
+        tree = self.tree()
+        week_runs(tree, WEEK_OF_NOV_2, self.RESETS, self.AFTER)
+        return tree
+
+    def test_the_dashboard_row_carries_the_guards_add_back_in_points(self):
+        build = self.build()
+        tree = self.tree_after()
+        with mock.patch.object(account_week, "CALENDAR", NO_MANUAL):
+            state = self.state(tree, self.AFTER)
+            row = build.allowance(tree, self.AFTER)[0]
+        self.assertGreater(state["account_carried"], 0.9)
+        self.assertAlmostEqual(row["account_carried_points"], state["account_carried"] * 100)
+        self.assertAlmostEqual(row["account_week_used"], state["account_used"] * 100)
+        self.assertGreater(row["account_week_used"], row["account_carried_points"])
+
+    def test_the_row_says_zero_when_the_calendar_lists_the_press_or_nothing_fell(self):
+        build = self.build()
+        tree = self.tree_after()
+        with mock.patch.object(account_week, "CALENDAR", account_week.CALENDAR):
+            self.assertEqual(build.allowance(tree, self.AFTER)[0]["account_carried_points"], 0)
+        empty = self.tree()
+        (empty / "routine-results").mkdir()
+        self.assertEqual(build.allowance(empty, self.AFTER)[0]["account_carried_points"], 0)
+
+    def test_the_loop_status_block_carries_it_too(self):
+        tree = self.tree_after()
+        with mock.patch.object(account_week, "CALENDAR", NO_MANUAL):
+            state = self.state(tree, self.AFTER)
+            block = loop_status.status(tree, LIMITS, self.AFTER, state)["guard_pace"]
+        self.assertAlmostEqual(block["carried_pct"], state["account_carried"] * 100)
+        self.assertAlmostEqual(block["used_pct"], state["account_used"] * 100)
+        with mock.patch.object(account_week, "CALENDAR", account_week.CALENDAR):
+            listed = loop_status.status(tree, LIMITS, self.AFTER, self.state(tree, self.AFTER))
+        self.assertNotIn("carried_pct", listed["guard_pace"])
+
+
 class WeekWithNoFall(Replay):
     """The week of 2026-11-09, reading by reading: no figure changes."""
 

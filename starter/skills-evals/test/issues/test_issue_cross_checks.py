@@ -242,6 +242,12 @@ def replay_missing_evidence(fixed: bool):
     return doc_base(), FakeGh(), evidence_tree(fixed)
 
 
+def replay_priced_questions(fixed: bool):
+    stamp = ago(3 if fixed else 40)[:10]
+    text = f"# Priced open questions\n\nRefreshed: {stamp}\n\n| Question |\n"
+    return doc_base(), FakeGh(files={(EX, "docs/priced-questions.md"): text}), None
+
+
 REPLAYS = {
     "fixture-queue-open-count": replay_fixture_queue,
     "guidance-run-rows": replay_guidance_rows,
@@ -253,6 +259,7 @@ REPLAYS = {
     "agent-ready-issue-unworked": replay_agent_ready,
     "evidence-file-never-written": replay_missing_evidence,
     "eval-points-two-dashboards": replay_eval_points,
+    "priced-questions-fresh": replay_priced_questions,
 }
 
 
@@ -300,6 +307,7 @@ class ReplayTests(unittest.TestCase):
             "agent-ready-issue-unworked": {"days": 365},
             "evidence-file-never-written": {"missing_evidence": {"runs": 99}},
             "eval-points-two-dashboards": {"tolerance": {"absolute": 100}},
+            "priced-questions-fresh": {"days": 365},
         }
         for cid, change in loosened.items():
             with self.subTest(check=cid):

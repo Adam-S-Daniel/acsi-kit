@@ -26,9 +26,9 @@ name: Fire fleet worker
 # * EVALS_REPO (a repository variable, no default) says whether there is an
 #   eval loop for the Loop worker to serve: `none`, or <owner>/skills-evals.
 #   `none` skips the Loop worker's fire with a notice, before the cadence and
-#   missing-value checks, so a setup without the eval repository stays green.
-#   Unset or empty fails the Loop worker's fire naming it. The pace hold below
-#   reads the repository it names. The Fleet worker ignores it.
+#   missing-value checks, so a fleet without skills-evals stays green. Unset
+#   or empty fails the Loop worker's fire naming it. The pace hold below reads
+#   the repository it names. The Fleet worker ignores it.
 # * A fire URL of `none` means that task is not set up yet: its fire exits 0
 #   with a notice naming the variable and the kit step that sets it, after
 #   the cadence check. bootstrap/create-environments.sh writes `none` only
@@ -133,7 +133,7 @@ jobs:
                 echo "::notice::skipped: EVALS_REPO is none, so there is no eval loop for the Loop worker to serve"
                 exit 0 ;;
               "")
-                echo "::error::not configured: variable EVALS_REPO. It has no default; set it in this repository's Actions settings to none (no eval loop) or to <owner>/skills-evals. bootstrap/create-environments.sh sets it."
+                echo "::error::not configured: variable EVALS_REPO. It has no default; set it in this repository's Actions settings to none (no eval loop) or to <owner>/skills-evals."
                 exit 1 ;;
             esac
             if [[ ! "$EVALS_REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then

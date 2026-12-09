@@ -82,11 +82,35 @@ test("on-hold on the issue or a linked PR is report only", () => {
   assert.equal(mod.classify(ISSUE, held, NOW).action, "hold");
 });
 
-test("a fixture-request issue is the sweep's to close, never requeued", () => {
-  for (const label of mod.SWEEP_OWNED) {
+test("a fixture-request issue with a merged Refs PR and none open is released, not requeued", () => {
+  for (const label of ["needs-fixtures", "needs-harder-fixtures"]) {
     const tl = [claimed("2026-11-17T08:01:04Z"),
       pr({ merged_at: "2026-11-18T20:54:01Z", body: `Refs ${REPO}#120` })];
-    assert.equal(mod.classify({ ...ISSUE, labels: ["agent-working", label] }, tl, NOW).action, "sweep-owned");
+    const v = mod.classify({ ...ISSUE, labels: ["agent-working", label] }, tl, NOW);
+    assert.equal(v.action, "release");
+    assert.deepEqual(v.prs.map((p) => p.number), [121]);
+  }
+});
+
+test("--apply on a fixture-request issue removes agent-working, never adds agent-ready", () => {
+  const { gh, calls } = fakeGh({ issueLabels: ["agent-working", "needs-fixtures"], searchLabels: ["agent-working", "needs-fixtures"] });
+  const out = mod.run({ gh, owners: ["example-owner"], fleet: new Set(["widgets"]), now: NOW, apply: true });
+  assert.deepEqual([out.issues[0].action, out.issues[0].applied], ["release", true]);
+  const w = writes(calls);
+  assert.equal(w.length, 2);
+  assert.deepEqual(w[0], ["api", "-X", "DELETE", `repos/${REPO}/issues/120/labels/agent-working`]);
+  assert.ok(!w.some((a) => a.includes("labels[]=agent-ready")));
+  const body = w[1][w[1].length - 1];
+  assert.ok(body.startsWith(`body=${mod.RELEASE_MARKER}`));
+  assert.ok(body.includes(`https://github.com/${REPO}/pull/121`));
+});
+
+test("a fixture-request issue with an open linked PR stays in progress", () => {
+  for (const label of ["needs-fixtures", "needs-harder-fixtures"]) {
+    const tl = [claimed("2026-11-17T08:01:04Z"),
+      pr({ merged_at: "2026-11-18T20:54:01Z", body: `Refs ${REPO}#120` }),
+      pr({ number: 130, state: "open", body: `Refs ${REPO}#120` })];
+    assert.equal(mod.classify({ ...ISSUE, labels: ["agent-working", label] }, tl, NOW).action, "in-progress");
   }
 });
 
@@ -106,7 +130,7 @@ test("a closed, unmerged PR does not requeue", () => {
   assert.equal(mod.classify(ISSUE, tl, NOW).action, "stale");
 });
 
-function fakeGh({ issueLabels = ["agent-working"], state = "open" } = {}) {
+function fakeGh({ issueLabels = ["agent-working"], searchLabels = ["agent-working"], state = "open" } = {}) {
   const calls = [];
   const timeline = [claimed("2026-11-17T08:01:04Z"),
     pr({ merged_at: "2026-11-18T20:54:01Z", body: `Refs ${REPO}#120` })];
@@ -115,7 +139,7 @@ function fakeGh({ issueLabels = ["agent-working"], state = "open" } = {}) {
     const target = args.find((a) => a.startsWith("repos/") || a === "search/issues");
     if (target === "search/issues") {
       return JSON.stringify([{ items: [
-        { repository_url: `https://api.github.com/repos/${REPO}`, number: 120, title: "t", labels: [{ name: "agent-working" }] },
+        { repository_url: `https://api.github.com/repos/${REPO}`, number: 120, title: "t", labels: searchLabels.map((name) => ({ name })) },
         { repository_url: "https://api.github.com/repos/example-owner/not-fleet", number: 1, title: "t", labels: [{ name: "agent-working" }] },
       ] }]);
     }
@@ -172,4 +196,41 @@ test("the fleet worker and the issue worker docs name the script", () => {
     const text = fs.readFileSync(path.join(ROOT, doc), "utf8");
     assert.ok(text.includes("scripts/stale-claims.js"), `${doc} must name scripts/stale-claims.js`);
   }
+});
+
+test("an unreadable repo does not stop the run: its issue is an unreadable row and the rest are handled", () => {
+  const { gh: base, calls } = fakeGh();
+  const gh = (args) => {
+    const target = args.find((a) => a.startsWith("repos/") || a === "search/issues");
+    if (target === "search/issues") {
+      return JSON.stringify([{ items: [
+        { repository_url: "https://api.github.com/repos/example-owner/locked", number: 5, title: "t", labels: [{ name: "agent-working" }] },
+        { repository_url: `https://api.github.com/repos/${REPO}`, number: 120, title: "t", labels: [{ name: "agent-working" }] },
+      ] }]);
+    }
+    if (target.startsWith("repos/example-owner/locked/")) {
+      const e = new Error("gh: HTTP 403 with a body that must not be echoed");
+      e.status = 1;
+      throw e;
+    }
+    return base(args);
+  };
+  const out = mod.run({ gh, owners: ["example-owner"], fleet: new Set(["widgets", "locked"]), now: NOW, apply: true });
+  const rows = Object.fromEntries(out.issues.map((i) => [`${i.repo}#${i.number}`, i]));
+  assert.equal(rows["example-owner/locked#5"].action, "unreadable");
+  assert.equal(rows["example-owner/locked#5"].applied, false);
+  assert.ok(!rows["example-owner/locked#5"].reason.includes("403"), "never echo the error message");
+  assert.deepEqual([rows[`${REPO}#120`].action, rows[`${REPO}#120`].applied], ["requeue", true]);
+  assert.equal(writes(calls).length, 3);
+});
+
+test("a failed write marks the row and the run goes on", () => {
+  const { gh: base } = fakeGh();
+  const gh = (args) => {
+    if (args.includes("DELETE")) { const e = new Error("boom"); e.status = 1; throw e; }
+    return base(args);
+  };
+  const out = mod.run({ gh, owners: ["example-owner"], fleet: new Set(["widgets"]), now: NOW, apply: true });
+  assert.equal(out.issues[0].applied, false);
+  assert.equal(out.issues[0].error, "write failed (Error, exit 1)");
 });

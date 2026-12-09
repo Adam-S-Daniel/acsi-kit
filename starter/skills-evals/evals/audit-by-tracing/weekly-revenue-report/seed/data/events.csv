@@ -1,0 +1,9 @@
+id,day,customer,status,amount_cents
+evt-101,2026-11-30,c-ada,paid,1200
+evt-102,2026-12-01,c-bo,paid,800
+evt-103,2026-12-01,c-cy,refunded,800
+evt-104,2026-12-02,c-ada,paid,1500
+evt-104,2026-12-02,c-ada,paid,1500
+evt-105,2026-12-03,c-di,paid,2000
+evt-106,2026-12-04,c-bo,paid,900
+evt-107,2026-12-05,c-cy,paid,1100

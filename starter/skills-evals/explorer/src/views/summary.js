@@ -12,6 +12,7 @@ import { alertsView, firesFigures } from './alerts.js';
 import { trendingView } from './trending.js';
 import { utilityView, fleetGroups, hasUtility } from './utility.js';
 import { isTrending, isSettled } from '../core/stats.js';
+import { has } from '../core/util.js';
 
 /* A fold (shut by default) listing every dated source grouped by its display-zone
    day, newest day first. What the build itself read (removal PRs, the lesson
@@ -46,7 +47,7 @@ export function skillStateCounts(doc, tested) {
   const listed = Array.isArray(doc.skills) ? doc.skills.filter(Boolean) : [];
   const testedNames = new Set(tested.map((s) => s.name));
   const rest = { skipped: 0, gap: 0 };
-  listed.forEach((s) => { if (!testedNames.has(String(s.name)) && Object.prototype.hasOwnProperty.call(rest, s.status)) rest[s.status] += 1; });
+  listed.forEach((s) => { if (!testedNames.has(String(s.name)) && has(rest, s.status)) rest[s.status] += 1; });
   for (const k of Object.keys(rest)) {
     if (rest[k]) out.push({ key: k, n: rest[k], label: STRINGS.skillStateExtra[k], rule: STRINGS.skillStateDefs[k] });
   }

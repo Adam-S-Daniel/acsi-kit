@@ -746,6 +746,10 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="passed to run_eval.py and recorded in "
                              "manifest.json (default "
                              f"{run_eval.guidance.DEFAULT_PERMISSION_MODE})")
+    parser.add_argument("--budget", type=Path, default=None, metavar="PATH",
+                        help="passed to run_eval.py: a budget file other than "
+                             "evals/budget.yml, for an owner-approved one-off "
+                             "change to its limits (default: run_eval.py's)")
     args = parser.parse_args(argv)
     if not 1 <= args.trials <= MAX_TRIALS:
         parser.error(f"--trials must be 1..{MAX_TRIALS}, got {args.trials}")
@@ -962,6 +966,8 @@ def _run(args: argparse.Namespace, guard_dir: Path) -> int:
             cmd += ["--registry", flag]
         if args.no_judge:
             cmd.append("--no-judge")
+        if args.budget is not None:
+            cmd += ["--budget", os.path.abspath(args.budget.expanduser())]
         if args.timestamp is not None:
             cmd += ["--timestamp", args.timestamp]
         print(f"local_eval: trial {k}/{args.trials}", flush=True)

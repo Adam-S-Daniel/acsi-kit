@@ -126,6 +126,8 @@ def allowance(er, now):
     return [{
         "measure": "eval_spend_since_reset", "window_start": iso(since), "points": st["spent"] * 100, "runs": st["runs"],
         "account_week_used": None if st["account_used"] is None else st["account_used"] * 100,
+        # The part of that figure the guard added back for a meter fall the calendar lacks (0 when none).
+        "account_carried_points": (st.get("account_carried") or 0.0) * 100,
         "account_reading_at": iso(found[0]) if found else None, "week_resets_at": resets,
         "week_elapsed": st["week_elapsed"], "pace_room_points": st["pace_room"] * 100,
         "room_points": g.room(st) * 100, "committed_points": st["committed"] * 100,
@@ -429,6 +431,69 @@ def checkins(trigger_list, channel_id, now):
     return rows or [{"when": None, "what": "None scheduled right now", "id": PLACEHOLDER_ID}]
 
 
+STANDING_YES_DAYS = 7
+STANDING_YES_ZONE = "UTC"
+_SY_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:[ T]+(\d{1,2}):(\d{2})(?:\s*([AaPp])[Mm])?)?")
+_SY_URL = re.compile(r"https?://[^\s|<>)\]]+")
+
+
+def _sy_link_label(url):
+    """`repo#N` for a pull request or issue URL, else the repository name, else the host."""
+    parts = [p for p in url.split("//", 1)[-1].split("/") if p]
+    if len(parts) >= 4 and parts[3] in ("pull", "pulls", "issues") and len(parts) >= 5:
+        return f"{parts[2]}#{parts[4]}"
+    return parts[2] if len(parts) >= 3 else parts[0]
+
+
+def standing_yes(text, now):
+    """The standing-yes panel's rows: the log's table rows from the last STANDING_YES_DAYS days.
+
+    `text` is the log's markdown (None when the file is missing). A row is `date | thread | what
+    was done | link`, with or without the outer pipes; the date is UTC as the writer typed
+    it (optionally followed by a time), so it is compared against today's date in that zone and
+    never converted. Lines that do not start with a date (prose, header, separator) are skipped.
+    Newest first. A missing log reads as one `missing` row and an empty window as one `empty` row;
+    neither fails the build."""
+    if text is None:
+        return [{"id": "missing", "day": None, "date": None, "thread": None, "what": "Log not found", "links": []}]
+    from zoneinfo import ZoneInfo
+    today = now.astimezone(ZoneInfo(STANDING_YES_ZONE)).date()
+    oldest = today - timedelta(days=STANDING_YES_DAYS - 1)
+    found = []
+    for i, line in enumerate(text.splitlines()):
+        line = line.strip()
+        if line.startswith("|"):
+            line = line[1:]
+        if line.endswith("|"):
+            line = line[:-1]
+        cells = [c.strip() for c in line.split("|")]
+        m = _SY_DATE.match(cells[0]) if len(cells) >= 4 else None
+        if not m:
+            continue
+        try:
+            day = datetime.fromisoformat(m.group(1)).date()
+        except ValueError:
+            continue
+        if not oldest <= day <= today:
+            continue
+        minutes, shown = -1, None
+        if m.group(2):
+            hour, minute, ap = int(m.group(2)), int(m.group(3)), (m.group(4) or "").lower()
+            if ap:
+                hour = hour % 12 + (12 if ap == "p" else 0)
+            if hour < 24 and minute < 60:
+                minutes = hour * 60 + minute
+                shown = f"{hour % 12 or 12}:{minute:02d} {'PM' if hour >= 12 else 'AM'}"
+        links = [{"url": u, "label": _sy_link_label(u)} for u in _SY_URL.findall(cells[-1])]
+        found.append(((day, minutes, i), {"id": f"r{i}", "day": day.isoformat(),
+                                          "date": day_text(day) + (f", {shown}" if shown else ""),
+                                          "thread": cells[1], "what": "|".join(cells[2:-1]).strip(), "links": links}))
+    found.sort(key=lambda f: f[0], reverse=True)
+    rows = [r for _, r in found]
+    return rows or [{"id": "empty", "day": None, "date": None, "thread": None,
+                     "what": "No uses in the last 7 days", "links": []}]
+
+
 def waiting(snap, needs_owner, reviews, open_heads, thread_dump, link_states, site):
     """Everything that waits on the owner, from reads first and the manual list last.
 
@@ -660,6 +725,12 @@ def decided_count(explorer):
     return sum(1 for r in rows if r.get("verdict") not in (None, "insufficient"))
 
 
+def removed_with_runs(explorer):
+    """Removed skills with recorded eval runs (explorer `removed_skills`, #1306): their dollars are in the spend
+    totals but they are in no listed skill's verdict, and their removal was itself a decision."""
+    return sum(1 for r in explorer.get("removed_skills") or [] if r.get("discarded_runs"))
+
+
 def week_uses(change, label, usage_rows):
     """Uses in one cost week of a change's subject: a skill's invocations, or the sessions that loaded guidance."""
     if change["kind"].startswith("guidance"):
@@ -860,6 +931,7 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
                         "run_points": run_points, "scheduled_points": sched_points,
                         "scheduled_since": starts[min(sched_pts)].date().isoformat() if sched_pts else None,
                         "api_usd": api_usd, "thread_spend_usd": thread_usd, "verdicts": verdicts,
+                        "verdicts_including_removed": verdicts + removed_with_runs(explorer),
                         "cost_per_verdict": system / verdicts if verdicts else None}
     if not weeks:
         weeks = [{"week": PLACEHOLDER_ID, "run_count": None, "run_points_est": None, "run_meter_points": None,
@@ -906,6 +978,13 @@ def half_built(dump, now):
                      "closed_at": None}], summary
 
 
+#: How the scheduled-task columns (`scheduled_usd`, `scheduled_points`) of spend/weekly.json are made
+#: (`scheduled_week_usd`): a model, the same figure every full week since the fire ledger's first run.
+SCHEDULED_BASIS = "estimate"
+SCHEDULED_MODEL = ("each scheduled task's recorded runs a week times its median run cost, repeated for every "
+                   "week from the first recorded run; the current week for its elapsed part")
+
+
 def spend_file(raw, now, plan=None):
     """The weekly totals in spend/weekly.json's shape (explorer/schema.json,
     `spend_file`), from cost_benefit's unrounded weeks: totals only, never a
@@ -937,7 +1016,9 @@ def spend_file(raw, now, plan=None):
             row["locked_at"] = iso(now)
         out.append(row)
     out = sorted(out + list(raw.get("kept_rows") or []), key=lambda r: r["week"])
-    doc = {"schema": 1, "generated_at": iso(now), "weeks": out}
+    doc = {"schema": 1, "generated_at": iso(now), "weeks": out,
+           # The scheduled columns are a flat modeled rate, not a measurement of that week (#1306).
+           "scheduled_basis": SCHEDULED_BASIS, "scheduled_model": SCHEDULED_MODEL}
     if raw.get("total"):
         doc["total"] = raw["total"]
     if raw.get("rates"):
@@ -1127,6 +1208,8 @@ def build(results, inputs, config, now, raw=None, tb=None):
     out["checkins"] = checkins(inp("trigger_list.json", []), site.get("project_channel_id"), now)
     out["waiting"] = waiting(snap, inp("needs_owner.json", []), inp("waiting_reviews.json", []),
                              inp("open_pr_heads.json", {}), thread_dump, inp("link_states.json", {}), site)
+    log = os.path.join(inputs, "standing_yes.md")
+    out["standing_yes"] = standing_yes(Path(log).read_text(encoding="utf-8", errors="replace") if os.path.isfile(log) else None, now)
     explorer = load(os.path.join(results, "explorer", "latest.json"), {})
     if not isinstance(explorer, dict) or not isinstance(explorer.get("schema_version"), int):
         sys.exit("explorer: results/explorer/latest.json is missing or not an explorer document")

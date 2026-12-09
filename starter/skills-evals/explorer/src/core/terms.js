@@ -5,6 +5,7 @@
 import { h } from './h.js';
 import { TERMS } from './glosses.js';
 import { STRINGS } from './strings.js';
+import { has, guidanceSections, skillList } from './util.js';
 
 export const DEF_ID = 'ex-def';
 let open = null; // { btn, box }
@@ -81,7 +82,7 @@ export function term(label, text, opts) {
 /* The glossary term `key` (core/glosses.js TERMS), shown as `label` or its
    own word. An unknown key is plain text, never a dead button. */
 export function defn(key, label) {
-  const t = Object.prototype.hasOwnProperty.call(TERMS, key) ? TERMS[key] : null;
+  const t = has(TERMS, key) ? TERMS[key] : null;
   if (!t) return label || key;
   return term(label || t.label, t.text, { title: t.label });
 }
@@ -91,8 +92,8 @@ export function defn(key, label) {
 const known = { skills: new Map(), sections: new Map(), fixtures: new Map() };
 export function indexDoc(doc, purposeOf, glossOf) {
   known.skills.clear(); known.sections.clear(); known.fixtures.clear();
-  for (const s of Array.isArray(doc.skills) ? doc.skills : []) if (s && s.name) known.skills.set(String(s.name), purposeOf(s.description));
-  const secs = doc.guidance && Array.isArray(doc.guidance.sections) ? doc.guidance.sections : [];
+  for (const s of skillList(doc)) if (s && s.name) known.skills.set(String(s.name), purposeOf(s.description));
+  const secs = guidanceSections(doc);
   for (const s of secs) if (s && s.id) known.sections.set(String(s.id), { heading: s.heading || s.id, text: glossOf(s.id) });
   const fq = doc.fixture_queue && Array.isArray(doc.fixture_queue.fixtures) ? doc.fixture_queue.fixtures : [];
   for (const f of fq) {

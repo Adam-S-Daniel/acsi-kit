@@ -12,9 +12,10 @@ import { VERDICT_CHIPS } from '../core/stats.js';
 import { noUseShare } from './utility.js';
 import { weekChart, weekScale } from './weekchart.js';
 import { spendText, fmtPoints } from '../core/points.js';
-const num = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
+import { isNum } from '../core/util.js';
+const num = (x) => (isNum(x) ? x : null);
 
-const usd = (x) => (typeof x === 'number' && isFinite(x) ? fmtUsd(x) : STRINGS.noValue);
+const usd = (x) => (isNum(x) ? fmtUsd(x) : STRINGS.noValue);
 
 function hookWeeksView(doc, refMs) {
   const weeks = hookWeeks(doc);
@@ -189,14 +190,18 @@ const COUNTS = [['colAsked', 'asked'], ['colApproved', 'approved'], ['colUnasked
 const countCol = ([label, key]) => ({ label: STRINGS[label], num: true, sort: (k) => k[key], cell: (k) => fmtCount(k[key]) });
 const itemCause = (i) => (i.trigger ? STRINGS.agentCause[i.trigger] + (i.source ? ' \u00b7 ' + STRINGS.agentCause[i.source] : '') : STRINGS.colUnclassified);
 
+/* On a phone each item is a card: the name and what it enforces span the
+   card, the impact takes two places and the short fields sit side by side
+   (the `cards` table class). */
 const itemsTable = (rows, refMs) => table([
+  { label: STRINGS.colName, cls: 'wide', sort: (i) => i.id, cell: (i) => navLink(hashFor(KIND_ROUTE[i.kind], i.id), clean(i.id)) },
   { label: STRINGS.colKind, sort: (i) => i.kind, cell: (i) => STRINGS.agentMadeKind[i.kind] },
-  { label: STRINGS.colName, sort: (i) => i.id, cell: (i) => navLink(hashFor(KIND_ROUTE[i.kind], i.id), clean(i.id)) },
   { label: STRINGS.colMade, sort: (i) => i.created, cell: (i) => fmtDay(parseTime(i.created), refMs) },
   { label: STRINGS.colAfterRule, sort: (i) => (i.under_rule ? 1 : 0), cell: (i) => (i.under_rule ? '✓' : '') },
   { label: STRINGS.colCause, sort: (i) => itemCause(i), cell: (i) => itemCause(i) },
-  { label: STRINGS.colImpact, sort: (i) => itemImpact(i), cell: (i) => itemImpact(i) }
-], rows, { tall: true });
+  { label: STRINGS.colImpact, cls: 'span2', sort: (i) => itemImpact(i), cell: (i) => itemImpact(i) },
+  { label: STRINGS.colEnforces, cls: 'wide', sort: (i) => i.what || '', cell: (i) => i.what || STRINGS.noValue }
+], rows, { tall: true, cls: 'cards' });
 
 /* Items made in the last 30 days show; older ones fold away. */
 export const AGENT_MADE_DAYS = 30;
