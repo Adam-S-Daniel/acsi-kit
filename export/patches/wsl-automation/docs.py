@@ -21,6 +21,10 @@ and the CI shape, plus the memory curation and local trigger time notes.
 The sections that only explain the backup, the keeper (the stub `.git`
 guard runs only in the keeper) or the task health publish go. A short section on the Linux and macOS schedule is added.
 
+The loop status publish (opt-in, owner-only: it feeds the source owner's AI Usage
+dashboard from a skills-evals script) is left out with its script, so its README
+rows and section go.
+
 Re-pin round 9 (DECISIONS "Re-pin round 9"): the WSL memory log ships, in both
 files. The Claude settings sync is left out (X9: it runs a skill of the owner's
 registry), so its README section and the lines naming it go. The source's new
@@ -415,6 +419,21 @@ def readme(text: str, where: str) -> str:
         "",
         where,
     )
+    # The loop status publish is opt-in and owner-only (its script is left out): its
+    # table rows and its section go.
+    text = T.sub_once(
+        text,
+        "| Bash in WSL: loop status (every 5 minutes, opt-in) | `scripts/update-task-checkout.sh` | at most every 4 minutes | 120 s overall |\n",
+        "",
+        where,
+    )
+    text = T.sub_once(
+        text,
+        "| `LOOP_STATUS_WORK_DIR`, `LOOP_STATUS_EXPORT_DIR`, `LOOP_STATUS_OUTPUT`, `LOOP_STATUS_METER_HISTORY` | Loop status publish, only if you enable it with `-EnableLoopStatusTask` (its work folder, the folder holding `meter-latest.json`, the status file it writes, the meter history CSV); it also uses `SKILLS_EVALS_URL` |\n",
+        "",
+        where,
+    )
+    text = drop_section(text, "### Loop status publish task (default name: `Loop Status Publish`)", where)
 
     for heading in (
         "### Backup task (default name: `WSL Ubuntu Daily Backup`)",

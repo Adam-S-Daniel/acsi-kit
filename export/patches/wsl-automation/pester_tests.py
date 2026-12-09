@@ -39,6 +39,11 @@ tests/Tasks.Tests.ps1
     memory curation, waiting feed), and the bootstrap coverage test counts
     eight script actions.
 
+  - The loop status task (opt-in, its script is left out): its "opt-in"
+    Context and the Describe that reads register-tasks.ps1 for its switch go,
+    and the bootstrap coverage test's discovery and counts are matched on the
+    source's text with that task in it.
+
 tests/Helpers.Tests.ps1
   Removed: the Describes for the backup lock (New-, Test-, Remove-WslBackupLock)
   and the two launcher argument builders, whose files are left out.
@@ -58,6 +63,7 @@ _spec = importlib.util.spec_from_file_location("kit_wsl_text", Path(__file__).wi
 T = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(T)
 
+LOOP_STATUS_DESCRIBE = "Describe 'register-tasks.ps1 forwards -EnableLoopStatusTask (PowerShell AST)' {"
 TASKS = "tests/Tasks.Tests.ps1"
 HELPERS = "tests/Helpers.Tests.ps1"
 REPO_UPDATE = "tests/RepoUpdate.Tests.ps1"
@@ -100,6 +106,7 @@ DROPPED_CONTEXTS = [
     "Context 'when the task health task already exists'",
     "Context 'when the Claude settings sync task already exists'",
     "Context 'Codex tasks are disabled unless -EnableCodexTasks is passed'",
+    "Context 'the loop status task is opt-in'",
 ]
 
 FIXTURE_OLD = """        $script:scriptsDir = Join-Path $TestDrive 'scripts'
@@ -221,17 +228,18 @@ DISCOVERY_OLD = """                if ($expanded.Value.EndsWith('--exec /bin/bas
                 if ($expanded.Value.EndsWith('--exec /bin/bash ./run-memory-curation.sh')) { 'run-memory-curation.sh' }
                 if ($expanded.Value.EndsWith('--exec /bin/bash ./publish-waiting-feed.sh')) { 'publish-waiting-feed.sh' }
                 if ($expanded.Value.EndsWith('--exec /bin/bash ./publish-task-health.sh')) { 'publish-task-health.sh' }
+                if ($expanded.Value.EndsWith('--exec /bin/bash ./publish-loop-status.sh')) { 'publish-loop-status.sh' }
 """
 DISCOVERY_NEW = """                # Every wsl.exe action runs one Bash entry from the scripts directory; discover it by
                 # shape, so a wsl.exe task added later is covered without editing this test.
                 if ($expanded.Value -match '--exec /bin/bash \\./([A-Za-z0-9._-]+\\.sh)$') { $Matches[1] }
 """
 
-COVERS_OLD = """    It 'covers all twelve script actions among fourteen registered task actions' {
-        $script:actionCount | Should -Be 14
-        $script:actionScripts.Count | Should -Be 12
+COVERS_OLD = """    It 'covers all thirteen script actions among fifteen registered task actions' {
+        $script:actionCount | Should -Be 15
+        $script:actionScripts.Count | Should -Be 13
         @($script:actionScripts | Sort-Object) | Should -Be @(
-            'ensure-claude-session.ps1', 'ensure-docker-wsl-integration.ps1', 'log-wsl-memory.ps1', 'publish-task-health.sh', 'publish-usage-census.sh', 'publish-waiting-feed.sh', 'run-memory-curation.sh', 'run-session-miner.sh',
+            'ensure-claude-session.ps1', 'ensure-docker-wsl-integration.ps1', 'log-wsl-memory.ps1', 'publish-loop-status.sh', 'publish-task-health.sh', 'publish-usage-census.sh', 'publish-waiting-feed.sh', 'run-memory-curation.sh', 'run-session-miner.sh',
             'sync-ccstatusline-config.ps1', 'sync-claude-settings.ps1', 'sync-codex-cloud-environments.ps1', 'wsl-restic-backup.ps1'
         )
 """
@@ -367,6 +375,9 @@ def _tasks(text: str, where: str) -> str:
         text = T.drop_block(text, opener, where, " " * 8)
     for opener in DROPPED_CONTEXTS:
         text = T.drop_block(text, opener, where, " " * 4)
+    # The loop status task is opt-in and its script is left out, so the register-tasks.ps1
+    # wrapper test (a whole Describe at the end of the file) goes with it.
+    text = T.drop_block(text, LOOP_STATUS_DESCRIBE, where, "")
     text = T.sub_once(text, FIXTURE_OLD, FIXTURE_NEW, where)
     n = text.count(ARGS_OLD)
     if n != EXPECTED_ARGS:
@@ -393,6 +404,7 @@ def _tasks(text: str, where: str) -> str:
     for gone in ("BackupDir", "ResticRepoDir", "backupDir", "resticRepoDir", "Keeper", "keeper",
                  "Launcher", "wt.exe", "restic", "WakeBackupToRun", "WSL Ubuntu Daily Backup",
                  "TaskHealth", "task-health", "task health", "Task Health",
+                 "LoopStatus", "loop-status", "loop status", "Loop Status",
                  "ClaudeSettingsSync", "sync-claude-settings", "Claude Settings", "Claude settings",
                  "NoCodexRemoteControl"):
         if gone in text:
