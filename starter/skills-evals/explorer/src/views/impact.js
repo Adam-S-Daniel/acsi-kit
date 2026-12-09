@@ -1,7 +1,7 @@
 /* Spend and use: what the loop cost, what agents made (checks, skills,
    guidance sections), and real-work use of skills and git hook checks by week. */
 import { STRINGS } from '../core/strings.js';
-import { clean, parseTime, fmtUtcDay, fmtDay, fmtDayKey, fmtWeekStart, fmtDateTime, fmtCount, fmtUsd } from '../core/format.js';
+import { clean, parseTime, dayKeyMs, fmtUtcDay, fmtDay, fmtDayKey, fmtWeekStart, fmtDateTime, fmtCount, fmtUsd } from '../core/format.js';
 import { h, link } from '../core/h.js';
 import { skillItems, usesOf } from '../core/items.js';
 import { hookItems, hookWeeks, cloudCounted } from '../core/hooks.js';
@@ -92,13 +92,21 @@ export function spendWeeks(doc) {
   return weeks.slice(0, 2).map((w) => ({ week: w.week, evals: num(w.run_points), sched: num(w.scheduled_points), api: num(w.api_usd), dev: num(w.thread_spend_usd) }));
 }
 
-/* The week's boundary in the display zone: a spend week starts Monday 17:00 UTC. */
-const WEEK_MS = 7 * 86400000;
-const weekStart = (w) => fmtDateTime(Date.parse(w + 'T17:00:00Z'));
+/* The week's boundary: a spend week starts on its Monday label at the time of day of the account week's
+   anchor, which the data document carries (calendar, from evals/account-week.yml), never a hard-coded hour.
+   A document without a calendar has no boundary: NaN, shown as unknown. */
+const DAY_MS = 86400000;
+const WEEK_MS = 7 * DAY_MS;
+export const weekFrom = (w, doc) => {
+  const c = doc && doc.calendar;
+  const anchor = c && typeof c.anchor === 'string' ? Date.parse(c.anchor) : NaN;
+  return dayKeyMs(w) + (((anchor % DAY_MS) + DAY_MS) % DAY_MS);
+};
+const weekStart = (w, doc) => fmtDateTime(weekFrom(w, doc));
 /* "this" for the week that contains the data's time, "last" for the one before
    it, else a plain "Week": a page of old data does not call an old week this one. */
-const weekWhich = (w, refMs) => {
-  const from = Date.parse(w + 'T17:00:00Z');
+const weekWhich = (w, refMs, doc) => {
+  const from = weekFrom(w, doc);
   return refMs >= from && refMs < from + WEEK_MS ? 'this' : refMs - WEEK_MS >= from && refMs - WEEK_MS < from + WEEK_MS ? 'last' : '';
 };
 
@@ -112,9 +120,9 @@ function spendView(doc, refMs) {
   const cell = (w, k) => (k === 'total' ? allowanceTotal(w.evals, w.sched) : k === 'evals' || k === 'sched' ? fmtPoints(w[k])
     : w[k] === null ? STRINGS.noValue : usd(w[k]));
   const rows = [{ label: STRINGS.spendTests, k: 'evals' }, { label: STRINGS.spendScheduled, k: 'sched' }, { label: STRINGS.spendTotal, k: 'total' }, { label: STRINGS.spendApi, k: 'api' }];
-  const which = (w) => (weekWhich(w.week, refMs) === 'this' ? 'this week' : weekWhich(w.week, refMs) === 'last' ? 'last week' : fmtWeekStart(w.week, refMs));
-  return [h('p', { class: 'note' }, STRINGS.impactSpendNote), two.length ? h('p', { class: 'note' }, STRINGS.spendWeeksNote(two.map((w) => which(w) + ' from ' + weekStart(w.week)).join(', '))) : null, s.generated_at ? srcLineFor(doc, 'spend') : null,
-    two.length ? table([{ label: '', cell: (r) => r.label }].concat(two.map((w) => ({ label: STRINGS.spendWeekHead(weekWhich(w.week, refMs), fmtWeekStart(w.week, refMs)), num: true,
+  const which = (w) => (weekWhich(w.week, refMs, doc) === 'this' ? 'this week' : weekWhich(w.week, refMs, doc) === 'last' ? 'last week' : fmtWeekStart(w.week, refMs));
+  return [h('p', { class: 'note' }, STRINGS.impactSpendNote), two.length ? h('p', { class: 'note' }, STRINGS.spendWeeksNote(two.map((w) => which(w) + ' from ' + weekStart(w.week, doc)).join(', '), doc)) : null, s.generated_at ? srcLineFor(doc, 'spend') : null,
+    two.length ? table([{ label: '', cell: (r) => r.label }].concat(two.map((w) => ({ label: STRINGS.spendWeekHead(weekWhich(w.week, refMs, doc), fmtWeekStart(w.week, refMs)), num: true,
       cell: (r) => cell(w, r.k) }))), rows) : null,
     share ? h('p', null, STRINGS.spendNoUse(Math.round(share.share * 100) + '%', spendText(share.noUse, 'eval'), spendText(share.total, 'eval'), share.top.map(([name, cost]) => name + ' (' + spendText(cost, 'eval') + ')').join(' and ')),
       ' ', navLink(hashFor('summary'), STRINGS.spendUsefulnessLink)) : null,
@@ -142,9 +150,12 @@ export function agentMadeRows(doc) {
     const s = a.summary[k];
     const verdicts = Object.keys(s.agent_verdicts || {}).filter((v) => v !== 'none').sort()
       .map((v) => verdictLabel(k, v) + ' ' + s.agent_verdicts[v]).join(', ');
-    const use = k === 'check' ? STRINGS.agentMadeImpact.check(fmtCount(s.agent_runs || 0), fmtCount(s.agent_blocked || 0))
+    const use = k === 'check' ? STRINGS.agentMadeImpact.checks(fmtCount(s.agent_runs || 0), fmtCount(s.agent_blocked || 0))
       : k === 'skill' ? STRINGS.agentMadeImpact.skill(fmtCount(s.agent_invocations || 0)) : '';
-    return { kind: k, total: s.total, agent: s.by_origin.agent, loop: s.by_origin.loop, person: s.by_origin.person, unknown: s.by_origin.unknown || 0, loopEdits: s.loop_edits || 0,
+    const t = s.agent_triggers || {};
+    const asked = t.asked || 0, approved = t.approved || 0, unasked = t.unasked || 0;
+    return { kind: k, total: s.total, agent: s.by_origin.agent, asked, approved, unasked,
+      unclassified: typeof t.unknown === 'number' ? t.unknown : s.by_origin.agent - asked - approved - unasked, fromMemory: s.agent_from_memory || 0, loop: s.by_origin.loop, loopEdits: s.loop_edits || 0, person: s.by_origin.person, unknown: s.by_origin.unknown || 0,
       afterRule: s.agent_under_rule, impact: [use, STRINGS.agentMadeVerdicts(verdicts)].filter(Boolean).join('; ') };
   });
   const items = a.items.filter((i) => i && i.origin === 'agent')
@@ -168,11 +179,16 @@ function itemImpact(i) {
   return [use, m.verdict ? verdictLabel(i.kind, m.verdict) : null].filter(Boolean).join('; ') || STRINGS.noValue;
 }
 
+const COUNTS = [['colAsked', 'asked'], ['colApproved', 'approved'], ['colUnasked', 'unasked'], ['colUnclassified', 'unclassified'], ['colFromMemory', 'fromMemory']];
+const countCol = ([label, key]) => ({ label: STRINGS[label], num: true, sort: (k) => k[key], cell: (k) => fmtCount(k[key]) });
+const itemCause = (i) => (i.trigger ? STRINGS.agentCause[i.trigger] + (i.source ? ' \u00b7 ' + STRINGS.agentCause[i.source] : '') : STRINGS.colUnclassified);
+
 const itemsTable = (rows, refMs) => table([
   { label: STRINGS.colKind, sort: (i) => i.kind, cell: (i) => STRINGS.agentMadeKind[i.kind] },
   { label: STRINGS.colName, sort: (i) => i.id, cell: (i) => navLink(hashFor(KIND_ROUTE[i.kind], i.id), clean(i.id)) },
   { label: STRINGS.colMade, sort: (i) => i.created, cell: (i) => fmtDay(parseTime(i.created), refMs) },
   { label: STRINGS.colAfterRule, sort: (i) => (i.under_rule ? 1 : 0), cell: (i) => (i.under_rule ? '✓' : '') },
+  { label: STRINGS.colCause, sort: (i) => itemCause(i), cell: (i) => itemCause(i) },
   { label: STRINGS.colImpact, sort: (i) => itemImpact(i), cell: (i) => itemImpact(i) }
 ], rows, { tall: true });
 
@@ -188,12 +204,13 @@ function agentMadeView(doc, refMs) {
     table([
       { label: STRINGS.colKind, sort: (k) => k.kind, cell: (k) => STRINGS.agentMadeKinds[k.kind] },
       { label: STRINGS.colTotal, num: true, sort: (k) => k.total, cell: (k) => fmtCount(k.total) },
-      { label: STRINGS.colByAgents, num: true, sort: (k) => k.agent, cell: (k) => fmtCount(k.agent) },
+      ...COUNTS.slice(0, 4).map(countCol),
       { label: STRINGS.colAfterRule, num: true, sort: (k) => k.afterRule, cell: (k) => fmtCount(k.afterRule) },
       { label: STRINGS.colByLoop, num: true, sort: (k) => k.loop, cell: (k) => fmtCount(k.loop) },
       { label: STRINGS.colLoopEdits, num: true, sort: (k) => k.loopEdits, cell: (k) => fmtCount(k.loopEdits) },
       { label: STRINGS.colByPeople, num: true, sort: (k) => k.person, cell: (k) => fmtCount(k.person) },
       r.kinds.some((k) => k.unknown) ? { label: STRINGS.colUnknown, num: true, sort: (k) => k.unknown, cell: (k) => fmtCount(k.unknown) } : null,
+      countCol(COUNTS[4]),
       { label: STRINGS.colAgentImpact, sort: (k) => k.impact, cell: (k) => k.impact }
     ].filter(Boolean), r.kinds),
     recent.length ? itemsTable(recent, refMs) : null, fold(STRINGS.agentMadeOlder(older.length), older.length ? itemsTable(older, refMs) : null)];
@@ -206,7 +223,7 @@ export function impactView(doc, ctx) {
   return h('div', null,
     timesLine(doc, ['spend', 'usage', 'hooksLocal', 'hooksCi', 'hooksCloud']),
     panel(STRINGS.impactSpend, spendView(doc, refMs)),
-    covers('cost') ? ext.cost(ctx) : null,
+    covers('cost') ? ext.cost(ctx, doc) : null,
     panel(STRINGS.agentMade, agentMadeView(doc, refMs)),
     panel(STRINGS.impactUseWeeks, hookWeeksView(doc, refMs)),
     // The private usage table covers both lists, private repos included.

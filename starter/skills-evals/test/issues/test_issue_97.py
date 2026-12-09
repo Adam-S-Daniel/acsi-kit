@@ -3353,6 +3353,9 @@ class TestIssue97(unittest.TestCase):
                      tmp / "evals" / "usage-weights.lock")
         shutil.copytree(REPO_ROOT / "vendor", tmp / "vendor",
                         ignore=shutil.ignore_patterns("__pycache__"))
+        # harness/usage_feed.py reads the block checker beside the scripts (#1265).
+        (tmp / "scripts").mkdir()
+        shutil.copy2(REPO_ROOT / "scripts" / "usage_feed_check.py", tmp / "scripts")
         for rel, old, new in replacements:
             path = tmp / "harness" / rel
             source = path.read_text(encoding="utf-8")
@@ -4919,10 +4922,9 @@ class TestIssue97(unittest.TestCase):
         with `judge.timeout_s: 2700` passed at 1 200 s against a real worst
         case of 14 700 s under a 2 700 s job.
 
-        `setup_timeout_s` is NOT among them and is not a gap: `run_setup` is
-        called from `_run_arm` and the objective-only branch only, never from
-        the guidance path, so a guidance fixture's `setup_timeout_s` is
-        validated and then inert.
+        `setup:` is one of them since #1229: an isolation arm now runs
+        `run_setup` before the agent, so a fixture that declares `setup:`
+        pays `setup_timeout_s` (default 60 s) per arm, as a skill arm does.
 
         The judge is counted whenever the fixture declares any key
         `_run_guidance_arm`'s judge branch reads — READ OUT OF THE HARNESS by
@@ -4934,6 +4936,8 @@ class TestIssue97(unittest.TestCase):
         """
         agent = (fixture.get("timeout_s", cls.DEFAULT_AGENT_BUDGET_S)
                  * cls._turns(fixture))
+        setup = (fixture.get("setup_timeout_s", cls.DEFAULT_SETUP_BUDGET_S)
+                 if fixture.get("setup") else 0)
         guard = (fixture.get("guard") or {}).get(
             "timeout_s", cls.DEFAULT_GUARD_BUDGET_S)
         judge = ((fixture.get("judge") or {}).get(
@@ -4942,7 +4946,7 @@ class TestIssue97(unittest.TestCase):
             else 0)
         arms = fixture.get("arms")
         count = len(arms) if isinstance(arms, dict) and arms else 2
-        return agent + guard + judge + cls.DELIVER_BUDGET_S, count
+        return agent + setup + guard + judge + cls.DELIVER_BUDGET_S, count
 
     def test_the_guidance_budget_counts_every_per_arm_cost(self):
         # A-N3. The budget counted two of the four costs `_run_guidance_arm`
@@ -4993,20 +4997,30 @@ class TestIssue97(unittest.TestCase):
                          + self.DEFAULT_GUARD_BUDGET_S
                          + self.DEFAULT_JUDGE_BUDGET_S)
 
-        # `setup_timeout_s` is inert on this path and must NOT be counted:
-        # `run_setup` is called from `_run_arm` and the objective-only branch
-        # only. Parsed rather than asserted from memory.
+        # `setup:` IS spent on this path since #1229: `run_setup` runs before
+        # the agent, so a fixture that declares it pays `setup_timeout_s` per
+        # arm, and one that declares none pays nothing (as above, where
+        # `setup_timeout_s` alone is inert). Parsed rather than asserted from
+        # memory.
+        per_arm, _ = self._guidance_fixture_budget(dict(base, setup="bash x"))
+        self.assertEqual(per_arm, deliver + 10 + 20 + 999)
+        per_arm, _ = self._guidance_fixture_budget(
+            {judge_keys[0]: "score it", "setup": "bash x"})
+        self.assertEqual(per_arm, deliver + self.DEFAULT_AGENT_BUDGET_S
+                         + self.DEFAULT_SETUP_BUDGET_S
+                         + self.DEFAULT_GUARD_BUDGET_S
+                         + self.DEFAULT_JUDGE_BUDGET_S)
         guidance_arm = next(
             node for node in ast.walk(ast.parse(
                 (HARNESS_DIR / "run_eval.py").read_text(encoding="utf-8")))
             if isinstance(node, ast.FunctionDef)
             and node.name == "_run_guidance_arm")
-        self.assertNotIn(
+        self.assertIn(
             "run_setup",
             {n.func.id for n in ast.walk(guidance_arm)
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)},
-            "_run_guidance_arm now calls run_setup, so `setup_timeout_s` is a "
-            "real per-arm cost and the budget must count it")
+            "_run_guidance_arm no longer calls run_setup, so the budget "
+            "counts a `setup_timeout_s` that is inert again")
 
     @staticmethod
     def _dispatchable_by_run_eval(fixture: dict) -> bool:

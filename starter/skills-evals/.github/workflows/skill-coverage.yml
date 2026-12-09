@@ -22,6 +22,14 @@ on:
     # idempotent, so Monday's second pass is harmless. A test pins this entry
     # inside the shipped window.
     - cron: "19 17 * * 1"
+  # Backstop (#1244, as guidance-merge-window.yml's, #915): GitHub's cron lag
+  # put the last three Monday passes outside the window, so a guidance
+  # removal could never open. Only the `retirement` job answers this event,
+  # and only inside the window (`window` job); it then acts on the guidance
+  # verdict alone, never on a skill's.
+  workflow_run:
+    workflows: [Ingest routine eval results]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -39,7 +47,7 @@ concurrency:
 
 jobs:
   census:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -69,7 +77,7 @@ jobs:
 
       - name: Mint the GitHub App token for acsi-agentskills-private
         id: registry-token
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ vars.REGISTRY_READ_APP_CLIENT_ID }}
           private-key: ${{ secrets.REGISTRY_READ_APP_PEM }}
@@ -223,8 +231,56 @@ jobs:
   # exactly as eval.yml mints one (`id-token: write`; the federation rule
   # matches main only), never a stored secret. With no bearer, or no CLI,
   # auto mode is not allowed and a retire verdict files the issue instead.
+  # The early read of the clock for the ingest backstop (#1244): a run after
+  # an ingest outside the merge window stops here, before the retirement job
+  # checks out four repositories and mints anything. Only the window file of
+  # _agent-guidance is read; an unreadable one counts as closed.
+  window:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      open: ${{ steps.window.outputs.open }}
+    steps:
+      - name: Check out skills-evals
+        uses: actions/checkout@v7.0.1
+        with:
+          path: skills-evals
+          persist-credentials: false
+
+      - name: Check out the merge window bounds from _agent-guidance
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: example-adopter/_agent-guidance
+          path: agent-guidance
+          sparse-checkout: scripts/base-md-merge-window.yml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the script's dependencies
+        run: python3 -m pip install pyyaml==6.0.3
+
+      - name: Is the merge window open?
+        id: window
+        working-directory: skills-evals
+        run: |
+          set -euo pipefail
+          opened=$(python3 -c 'import sys; from pathlib import Path; sys.path.insert(0, "scripts"); import guidance_merge_window as g; print("true" if g.window_open(Path(sys.argv[1])) else "false")' "$GITHUB_WORKSPACE/agent-guidance")
+          echo "open=${opened}" >> "$GITHUB_OUTPUT"
+
   retirement:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule'
+    needs: window
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_run' && needs.window.outputs.open == 'true')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -382,7 +438,7 @@ jobs:
         id: app-token
         if: ${{ !cancelled() && steps.verdicts.outcome == 'success' && steps.credential.outputs.present == 'true' }}
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ secrets.EVAL_IMPROVE_APP_CLIENT_ID }}
           private-key: ${{ secrets.EVAL_IMPROVE_APP_PEM }}
@@ -408,7 +464,9 @@ jobs:
             --usage "$GITHUB_WORKSPACE/eval-results/usage/weekly-local.json"
 
       - name: Act on the skill retirement verdict
-        if: ${{ !cancelled() && steps.verdicts.outcome == 'success' }}
+        # The scheduled pass only: the ingest backstop (#1244) is for the
+        # guidance removal that the window gates.
+        if: ${{ !cancelled() && github.event_name == 'schedule' && steps.verdicts.outcome == 'success' }}
         working-directory: skills-evals
         env:
           GH_TOKEN: ${{ github.token }}
@@ -441,7 +499,7 @@ jobs:
         id: guidance-token
         if: ${{ !cancelled() && steps.verdicts.outcome == 'success' && steps.credential.outputs.present == 'true' }}
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ secrets.EVAL_IMPROVE_APP_CLIENT_ID }}
           private-key: ${{ secrets.EVAL_IMPROVE_APP_PEM }}
@@ -502,7 +560,7 @@ jobs:
   # explorer document on the results branch says the loop has decided keeps
   # no issue (`--verdicts`): its fall cannot reverse the verdict.
   regression:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     permissions:
       contents: read

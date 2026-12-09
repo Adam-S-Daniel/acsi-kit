@@ -558,7 +558,6 @@
       "platform-release-and-bump",
       "post-failure-comment",
       "preview-environments",
-      "test-canary",
       "workflow-path-audit"
     ],
     "stakes.yml#high": [

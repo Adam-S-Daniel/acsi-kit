@@ -59,6 +59,7 @@ on:
       - "scripts/eval_coverage.py"
       - "scripts/eval_scope.py"
       - "scripts/stakes.py"
+      - "scripts/usage_feed_check.py"
       - "scripts/install_claude_code.sh"
       - "test/test_propagation.py"
       - "evals/propagation/**"
@@ -157,7 +158,7 @@ jobs:
       - name: Mint the GitHub App token for the optional private registry
         id: registry-token
         if: github.event_name == 'schedule' && vars.REGISTRY_READ_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@v3.4.0
         continue-on-error: true
         with:
           client-id: ${{ vars.REGISTRY_READ_APP_CLIENT_ID }}

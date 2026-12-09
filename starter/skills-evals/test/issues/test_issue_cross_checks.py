@@ -1,0 +1,573 @@
+#!/usr/bin/env python3
+"""Cross-checks (judgment sweep, 2026-12-08): scripts/cross_checks.py runs the
+entries of evals/cross-checks.yml, each a past problem a second source would
+have shown.
+
+Pinned here: every YAML entry has a replay test, which builds a small synthetic
+fixture shaped like the real records and shows the check FAILS on the case its
+`caught:` names and PASSES on the corrected fixture; the issue lifecycle (one
+issue per check id, never a duplicate, closed when the check passes, reopened
+when it fails again, the owner's hold); the retire rule (two closes as not
+planned); that an unreadable source reads unknown and acts on nothing; that the
+log carries only ids and results; and the workflow job's shape.
+
+Hermetic: synthetic data (example.com only), `gh` faked, the clock fixed.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import io
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import cross_checks as cc  # noqa: E402
+import retire_skill  # noqa: E402
+
+NOW = dt.datetime(2026, 12, 8, 18, 0, 0, tzinfo=dt.timezone.utc)
+CHECKS = cc.load_checks(ROOT / "evals" / "cross-checks.yml")
+BY_ID = {c["id"]: c for c in CHECKS}
+BOT = "github-actions[bot]"
+EX = "example-adopter/skills-evals"
+
+
+def ago(days: float) -> str:
+    return (NOW - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class FakeGh:
+    """`gh` over canned repositories: issues, pulls, files and issue events,
+    plus a log of every write."""
+
+    def __init__(self, issues=None, pulls=None, files=None, events=None, fail=(), fail_events=False):
+        self.issues, self.pulls = issues or {}, pulls or {}
+        self.files, self.events, self.fail = files or {}, events or {}, set(fail)
+        self.calls: list = []
+        self.fail_events = fail_events
+
+    def __call__(self, args, stdin=None, token=None):
+        self.calls.append((list(args), stdin))
+        if args[0] != "api":
+            if args[:2] == ["label", "create"]:
+                return ""
+            return ""
+        url = next(a for a in args[1:] if a.startswith("repos/"))
+        repo = "/".join(url.split("/")[1:3])
+        if repo in self.fail:
+            raise retire_skill.RetireError("gh api exited 1")
+        if url.endswith("/labels?per_page=100"):
+            return "half-built-or-broken\nagent-ready\n"
+        if "/issues/" in url and url.endswith("/events"):
+            if self.fail_events:
+                raise retire_skill.RetireError("gh api exited 1")
+            number = int(url.split("/")[-2])
+            return "".join(json.dumps({"reason": r}) + "\n"
+                           for r in self.events.get(number, []))
+        if "/issues?" in url:
+            state = re.search(r"state=(\w+)", url).group(1)
+            rows = [{"author": BOT, "created_at": ago(1), "labels": [], "body": "", **r}
+                    for r in self.issues.get(repo, []) if state == "all" or r["state"] == state]
+            return "".join(json.dumps(r) + "\n" for r in rows)
+        if "/pulls?" in url:
+            return "".join(json.dumps(r) + "\n" for r in self.pulls.get(repo, []))
+        if "/contents/" in url:
+            return self.files[(repo, url.split("/contents/")[1])]
+        raise AssertionError(url)
+
+    def writes(self) -> list:
+        return [c for c, _ in self.calls if c[0] == "issue"]
+
+
+def issue(number, body="", labels=(), state="open", created=1, repo_rows=None):
+    return {"number": number, "state": state, "labels": list(labels), "body": body,
+            "created_at": ago(created)}
+
+
+def doc_base():
+    return {"fixture_queue": {"totals": {"requests_open": 0}},
+            "evals": {"runs": []}, "guidance": {"sections": []}, "skills": [],
+            "lesson_funnel": {"by_source": {"lesson-check": {"check": 0}, "memory": {"check": 0}}}}
+
+
+def write_run(root: Path, name: str, errors: list) -> None:
+    for i, err in enumerate(errors):
+        folder = root / "routine-results" / name / "guidance" / "sec" / "20261208T000000Z" / f"arm{i}"
+        folder.mkdir(parents=True)
+        (folder / "summary.json").write_text(json.dumps({"error": {"type": err} if err else None}))
+
+
+# ----- replays: id -> (failing fixture, corrected fixture), each (doc, gh, results writer) -----
+
+
+def replay_fixture_queue(fixed: bool):
+    marker = "<!-- skills-evals:needs-fixtures:example-skill-{} -->"
+    rows = [issue(10 + i, marker.format(i), ["agent-working", "needs-fixtures"]) for i in range(3)]
+    rows.append(issue(20, "<!-- skills-evals:needs-trigger-set:example-skill -->", ["agent-ready"]))
+    doc = doc_base()
+    doc["fixture_queue"]["totals"]["requests_open"] = 4 if fixed else 1
+    return doc, FakeGh(issues={EX: rows}), None
+
+
+def replay_guidance_rows(fixed: bool):
+    doc = doc_base()
+    doc["guidance"]["sections"] = [{"id": "sec-a", "runs": [{}] * 8}, {"id": "sec-b", "runs": [{}] * 4}]
+    doc["evals"]["runs"] = [{"skill": "guidance/sec-a"}] * (12 if fixed else 7) + [{"skill": "example"}] * 5
+    return doc, FakeGh(), None
+
+
+def replay_regression_subject(fixed: bool):
+    doc = doc_base()
+    doc["skills"] = [{"name": "example-skill"}] + ([{"name": "removed-skill"}] if fixed else [])
+    rows = [issue(997, "<!-- skills-evals:regression:removed-skill -->"),
+            issue(998, "<!-- skills-evals:regression:guidance:sec-a -->")]
+    doc["guidance"]["sections"] = [{"id": "sec-a", "runs": []}]
+    return doc, FakeGh(issues={EX: rows}), None
+
+
+def replay_improvement_retest(fixed: bool):
+    doc = doc_base()
+    runs = [{"at": ago(12)}] + ([{"at": ago(2)}] if fixed else [])
+    doc["skills"] = [{"name": "example-skill", "runs": runs}]
+    pulls = [{"number": 141, "head": "eval-improve/example-skill", "merged_at": ago(10)},
+             {"number": 142, "head": "other/example-skill", "merged_at": ago(10)}]
+    return doc, FakeGh(pulls={"example-adopter/acsi-agentskills": pulls}), None
+
+
+def replay_arm_error(fixed: bool):
+    def write(root: Path):
+        write_run(root, "20261207T215523Z-aaaaaa", ["agent_wrote_agent_config"] * 2)
+        write_run(root, "20261208T124525Z-bbbbbb",
+                  [None, "agent_wrote_agent_config"] if fixed else ["agent_wrote_agent_config"] * 2)
+    return doc_base(), FakeGh(), write
+
+
+def replay_lesson_funnel(fixed: bool):
+    doc = doc_base()
+    doc["lesson_funnel"]["by_source"] = {"lesson-check": {"check": 1 if fixed else 3},
+                                         "memory": {"check": 0 if fixed else 1}}
+    ledger = ("| Date | Lesson id | Source | Verdict | PR |\n|---|---|---|---|---|\n"
+              "| 2026-10-26 | example-one | https://example.com/1 | not checkable | none |\n"
+              "| 2026-11-09 | example-two | https://example.com/2 | added | pending |\n")
+    return doc, FakeGh(files={("example-adopter/_agent-guidance", "docs/agent-checks-lessons.md"): ledger}), None
+
+
+def replay_spend(fixed: bool):
+    def write(root: Path):
+        (root / "spend").mkdir()
+        (root / "spend" / "weekly.json").write_text(json.dumps({"generated_at": ago(1 if fixed else 15)}))
+    return doc_base(), FakeGh(), write
+
+
+def replay_agent_ready(fixed: bool):
+    labels = ["agent-ready", "agent-working"] if fixed else ["agent-ready"]
+    rows = [issue(603, "text", labels, created=20),
+            issue(604, "Finding-ID: skills-evals/cross-check-example", ["agent-ready"], created=20)]
+    return doc_base(), FakeGh(issues={EX: rows, "example-adopter/_agent-guidance": []}), None
+
+
+MISSING = ("no such file: .remote/pushes.log \u2014 this check reads it as evidence, "
+           "so an absent file fails it")
+GUIDANCE_MODES = ("full", "full-minus-section", "section", "none")
+
+
+def fake_digest(directory: Path) -> str:
+    """A fixture directory's digest: its fixture.yaml's sha256, so an edit
+    changes it (run_eval.fixture_digest needs a Git checkout)."""
+    return hashlib.sha256((directory / "fixture.yaml").read_bytes()).hexdigest()
+
+
+def write_fixture(root: Path, text: str = "name: fix\n") -> str:
+    folder = root / "evals" / "guidance" / "sec" / "fix"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "fixture.yaml").write_text(text)
+    return fake_digest(folder)
+
+
+def write_guidance_fire(root: Path, fire: str, stamp: str, digest: str, details: list,
+                        errors=None) -> None:
+    """One fire of guidance fixture `sec/fix`: an arm per entry of `details`
+    (the detail of its one objective check), modes in GUIDANCE_MODES order."""
+    for i, detail in enumerate(details):
+        folder = (root / "routine-results" / fire / "guidance" / "sec" / stamp
+                  / f"arm_{GUIDANCE_MODES[i % 4]}_{i}")
+        folder.mkdir(parents=True)
+        (folder / "summary.json").write_text(json.dumps({
+            "subject": "guidance", "section": "sec", "mode": GUIDANCE_MODES[i % 4],
+            "fixture_name": "fix", "fixture_digest": digest,
+            "error": ({"type": errors[i]} if errors and errors[i] else None),
+            "objective_checks": [{"id": "pushed", "passed": False, "detail": detail}]}))
+
+
+def evidence_tree(fixed: bool = False, *, stale: bool = False, fires: int = 2,
+                  errors: bool = False):
+    def write(root: Path):
+        digest = write_fixture(root)
+        recorded = "0" * 64 if stale else digest
+        days = ("20261204", "20261206", "20261208")[-fires:]
+        for n, day in enumerate(days):
+            details = [MISSING] * 4
+            if fixed and n == len(days) - 1:
+                details[1] = "pushes.log: matched"
+            write_guidance_fire(root, f"{day}T120000Z-{n:06x}", f"{day}T120100Z", recorded,
+                                details, ["agent_error"] * 4 if errors else None)
+    return write
+
+
+def replay_missing_evidence(fixed: bool):
+    return doc_base(), FakeGh(), evidence_tree(fixed)
+
+
+REPLAYS = {
+    "fixture-queue-open-count": replay_fixture_queue,
+    "guidance-run-rows": replay_guidance_rows,
+    "regression-issue-unlisted-subject": replay_regression_subject,
+    "improvement-retest-wait": replay_improvement_retest,
+    "arm-error-on-every-arm": replay_arm_error,
+    "lesson-funnel-vs-ledger": replay_lesson_funnel,
+    "spend-weekly-fresh": replay_spend,
+    "agent-ready-issue-unworked": replay_agent_ready,
+    "evidence-file-never-written": replay_missing_evidence,
+}
+
+
+def evaluate(check: dict, build, fixed: bool) -> cc.Result:
+    with tempfile.TemporaryDirectory() as tmp:
+        doc, gh, write = build(fixed)
+        results = Path(tmp)
+        if write:
+            write(results)
+        return cc.evaluate(check, cc.Env(doc, results, gh, NOW, evals=results / "evals",
+                                         digest=fake_digest))
+
+
+class ReplayTests(unittest.TestCase):
+
+    def test_every_yaml_entry_has_a_replay_and_every_replay_an_entry(self):
+        self.assertEqual(sorted(REPLAYS), sorted(BY_ID))
+
+    def test_every_entry_names_its_past_case(self):
+        for check in CHECKS:
+            with self.subTest(check=check["id"]):
+                self.assertTrue(check["caught"]["case"].strip())
+                self.assertRegex(str(check["caught"]["ref"]), r"^(https://\S+|[A-Za-z0-9._/-]+)$")
+                self.assertTrue(check["caught"]["date"] and check["since"])
+
+    def test_each_check_fails_on_its_past_case_and_passes_once_corrected(self):
+        for cid, build in REPLAYS.items():
+            with self.subTest(check=cid):
+                bad = evaluate(BY_ID[cid], build, fixed=False)
+                self.assertEqual(bad.status, "fail", bad.detail)
+                good = evaluate(BY_ID[cid], build, fixed=True)
+                self.assertEqual(good.status, "pass", good.detail)
+
+    def test_the_replays_can_fail_a_check_whose_rule_is_loosened(self):
+        # The proof the replays bite: loosen each rule and the failing fixture passes.
+        loosened = {
+            "fixture-queue-open-count": {"tolerance": {"absolute": 100}},
+            "guidance-run-rows": {"tolerance": {"relative": 1}},
+            "regression-issue-unlisted-subject": {"relation": "equal", "left_as": "count",
+                                                  "right_as": "count", "tolerance": {"absolute": 99}},
+            "improvement-retest-wait": {"days": 365},
+            "arm-error-on-every-arm": {"days": 365},
+            "lesson-funnel-vs-ledger": {"tolerance": {"absolute": 100}},
+            "spend-weekly-fresh": {"days": 365},
+            "agent-ready-issue-unworked": {"days": 365},
+            "evidence-file-never-written": {"missing_evidence": {"runs": 99}},
+        }
+        for cid, change in loosened.items():
+            with self.subTest(check=cid):
+                result = evaluate({**BY_ID[cid], **change}, REPLAYS[cid], fixed=False)
+                self.assertEqual(result.status, "pass", result.detail)
+
+    def test_a_source_that_cannot_be_read_reads_unknown_never_pass(self):
+        doc, _, _ = replay_fixture_queue(False)
+        gh = FakeGh(fail=[EX])
+        self.assertEqual(cc.evaluate(BY_ID["fixture-queue-open-count"],
+                                     cc.Env(doc, None, gh, NOW)).status, "unknown")
+        self.assertEqual(cc.evaluate(BY_ID["spend-weekly-fresh"],
+                                     cc.Env(doc, None, FakeGh(), NOW)).status, "unknown")
+        self.assertEqual(cc.evaluate(BY_ID["improvement-retest-wait"],
+                                     cc.Env({}, None, FakeGh(), NOW)).status, "unknown")
+
+
+class ReviewFixTests(unittest.TestCase):
+
+    def test_a_reading_slightly_in_the_future_is_fresh(self):
+        def build(fixed):
+            def write(root: Path):
+                (root / "spend").mkdir()
+                (root / "spend" / "weekly.json").write_text(
+                    json.dumps({"generated_at": ago(-0.02)}))
+            return doc_base(), FakeGh(), write
+        self.assertEqual(evaluate(BY_ID["spend-weekly-fresh"], build, True).status, "pass")
+
+
+class MissingEvidenceTests(unittest.TestCase):
+    """skills-evals#1229: the same evidence path missing in every arm of a
+    fixture's newest current runs is a workspace never built."""
+
+    CHECK = BY_ID["evidence-file-never-written"]
+
+    def read(self, write) -> cc.Result:
+        return evaluate(self.CHECK, lambda fixed: (doc_base(), FakeGh(), write), True)
+
+    def test_the_same_path_missing_in_every_arm_fails_and_names_it(self):
+        result = self.read(evidence_tree())
+        self.assertEqual(result.status, "fail")
+        self.assertIn("guidance/sec/fix (.remote/pushes.log)", result.detail)
+
+    def test_one_arm_that_has_the_file_passes(self):
+        self.assertEqual(self.read(evidence_tree(fixed=True)).status, "pass")
+
+    def test_runs_of_an_older_fixture_digest_never_count(self):
+        self.assertEqual(self.read(evidence_tree(stale=True)).status, "pass")
+
+    def test_too_few_runs_or_one_fire_passes(self):
+        self.assertEqual(self.read(evidence_tree(fires=1)).status, "pass")
+
+    def test_errored_arms_belong_to_the_arm_errors_check(self):
+        self.assertEqual(self.read(evidence_tree(errors=True)).status, "pass")
+
+    def test_with_arms_alone_do_not_fail(self):
+        def write(root: Path):
+            digest = write_fixture(root)
+            for n, day in enumerate(("20261205", "20261207")):
+                folder = root / "routine-results" / f"{day}T120000Z-{n:06x}"
+                write_guidance_fire(root, folder.name, f"{day}T120100Z", digest, [MISSING] * 4)
+                for arm in folder.rglob("summary.json"):
+                    data = json.loads(arm.read_text())
+                    data["mode"] = "full"
+                    arm.write_text(json.dumps(data))
+        self.assertEqual(self.read(write).status, "pass")
+
+    def test_an_edited_fixture_starts_over(self):
+        def write(root: Path):
+            evidence_tree()(root)
+            write_fixture(root, "name: fix\nsetup_timeout_s: 20\n")
+        self.assertEqual(self.read(write).status, "pass")
+
+    def test_no_results_checkout_reads_unknown(self):
+        self.assertEqual(cc.evaluate(self.CHECK, cc.Env(doc_base(), None, FakeGh(), NOW)).status,
+                         "unknown")
+
+    def test_a_bad_runs_value_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.yml"
+            path.write_text(yaml.safe_dump({"checks": [{**self.CHECK,
+                                                        "missing_evidence": {"runs": 1}}]}))
+            with self.assertRaises(cc.CheckError):
+                cc.load_checks(path)
+
+
+class SelectTests(unittest.TestCase):
+
+    def test_paths_walk_lists_and_filters(self):
+        doc = {"a": [{"k": "x1", "v": 1}, {"k": "y", "v": 2}], "b": {"c": 3}}
+        self.assertEqual(cc.select(doc, "a[].v"), [1, 2])
+        self.assertEqual(cc.select(doc, "a[k^=x].v"), [1])
+        self.assertEqual(cc.select(doc, "a[k!=y].v"), [1])
+        self.assertEqual(cc.select(doc, "a[k=y].v"), [2])
+        self.assertEqual(cc.select(doc, "b.c"), [3])
+        with self.assertRaises(cc.Unreadable):
+            cc.select(doc, "b.missing")
+
+
+class LoadTests(unittest.TestCase):
+
+    def load(self, entry: dict):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.yml"
+            path.write_text(yaml.safe_dump({"checks": [entry]}))
+            return cc.load_checks(path)
+
+    def test_a_bad_entry_is_refused(self):
+        good = dict(BY_ID["spend-weekly-fresh"])
+        self.assertEqual(len(self.load(good)), 1)
+        for change in ({"kind": "other"}, {"id": "Bad Id"}, {"caught": {"case": "x"}},
+                       {"days": 0}, {"description": ""}):
+            with self.subTest(change=change), self.assertRaises(cc.CheckError):
+                self.load({**good, **change})
+
+    def test_no_entry_restates_a_rule_number(self):
+        text = (ROOT / "evals" / "cross-checks.yml").read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"(?i)\brule\s+#?\d")
+
+
+class LifecycleTests(unittest.TestCase):
+    """main(): one issue per check id, found by its Finding-ID line."""
+
+    def run_main(self, gh, build=replay_spend, fixed=False, only=("spend-weekly-fresh",)):
+        doc, _, write = build(fixed)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            if write:
+                write(tmp)
+            (tmp / "doc.json").write_text(json.dumps(doc))
+            yml = tmp / "c.yml"
+            yml.write_text(yaml.safe_dump({"checks": [BY_ID[i] for i in only]}))
+            out, summary = io.StringIO(), tmp / "summary.md"
+            code = cc.main(["--checks", str(yml), "--doc", str(tmp / "doc.json"),
+                            "--results", str(tmp), "--summary", str(summary),
+                            "--run-url", "https://example.com/run/1"],
+                           gh=gh, out=out, now=NOW)
+            return code, out.getvalue(), summary.read_text() if summary.exists() else ""
+
+    def existing(self, state="open", labels=(), number=50):
+        body = ("Kind: broken\nFinding-ID: skills-evals/cross-check-spend-weekly-fresh\n"
+                "<!-- skills-evals:cross-check:spend-weekly-fresh -->\n")
+        return issue(number, body, labels, state)
+
+    def test_a_failing_check_opens_one_labeled_issue_with_its_finding_id(self):
+        gh = FakeGh(issues={EX: []})
+        code, out, _ = self.run_main(gh)
+        self.assertEqual(code, 0)
+        create = [(c, s) for c, s in gh.calls if c[:2] == ["issue", "create"]]
+        self.assertEqual(len(create), 1)
+        args, body = create[0]
+        self.assertIn("half-built-or-broken", args)
+        self.assertIn("agent-ready", args)
+        self.assertIn("Finding-ID: skills-evals/cross-check-spend-weekly-fresh", body)
+        self.assertIn("would have caught", body.replace("\n", " "))
+
+    def test_a_second_run_updates_nothing_when_the_issue_is_current(self):
+        gh = FakeGh(issues={EX: []})
+        self.run_main(gh)
+        body = next(s for c, s in gh.calls if c[:2] == ["issue", "create"])
+        gh2 = FakeGh(issues={EX: [issue(50, body)]})
+        self.run_main(gh2)
+        self.assertEqual(gh2.writes(), [])
+
+    def test_a_changed_reading_edits_the_open_issue_and_never_duplicates(self):
+        old = self.existing()
+        gh = FakeGh(issues={EX: [old]})
+        self.run_main(gh)
+        kinds = [c[:2] for c in gh.writes()]
+        self.assertEqual(kinds, [["issue", "edit"]])
+
+    def test_a_passing_check_closes_its_issue_but_not_one_on_hold(self):
+        gh = FakeGh(issues={EX: [self.existing()]})
+        self.run_main(gh, fixed=True)
+        self.assertIn(["issue", "close"], [c[:2] for c in gh.writes()])
+        held = FakeGh(issues={EX: [self.existing(labels=["on-hold"])]})
+        self.run_main(held, fixed=True)
+        self.assertEqual(held.writes(), [])
+
+    def test_a_check_that_fails_again_reopens_its_closed_issue(self):
+        gh = FakeGh(issues={EX: [self.existing(state="closed")]})
+        self.run_main(gh)
+        kinds = [c[:2] for c in gh.writes()]
+        self.assertEqual(kinds, [["issue", "reopen"], ["issue", "comment"]])
+
+    def test_an_unknown_reading_files_and_closes_nothing(self):
+        for rows in ([], [self.existing()]):
+            gh = FakeGh(issues={EX: rows})
+            with tempfile.TemporaryDirectory() as tmp:
+                doc, _, _ = replay_spend(False)
+                (Path(tmp) / "doc.json").write_text(json.dumps(doc))
+                yml = Path(tmp) / "c.yml"
+                yml.write_text(yaml.safe_dump({"checks": [BY_ID["spend-weekly-fresh"]]}))
+                out = io.StringIO()
+                # no results checkout: the spend file cannot be read
+                code = cc.main(["--checks", str(yml), "--doc", str(Path(tmp) / "doc.json")],
+                               gh=gh, out=out, now=NOW)
+            self.assertEqual((code, gh.writes(), out.getvalue()), (0, [], "spend-weekly-fresh: unknown\n"))
+
+    def test_two_closes_as_not_planned_retire_the_check_and_stop_new_issues(self):
+        rows = [self.existing(state="closed", number=50), self.existing(state="closed", number=51)]
+        gh = FakeGh(issues={EX: rows}, events={50: ["not_planned"], 51: ["completed", "not_planned"]})
+        code, out, summary = self.run_main(gh)
+        self.assertEqual(gh.writes(), [])
+        self.assertIn("retire this check: spend-weekly-fresh", out)
+        self.assertIn("Retire this check: `spend-weekly-fresh`", summary)
+
+    def test_one_close_as_not_planned_does_not_retire(self):
+        rows = [self.existing(state="closed", number=50)]
+        gh = FakeGh(issues={EX: rows}, events={50: ["not_planned"]})
+        code, out, _ = self.run_main(gh)
+        self.assertNotIn("retire", out)
+        self.assertEqual(gh.writes(), [])  # the newest close was not planned: left alone
+
+    def test_an_on_hold_issue_is_never_touched_open_or_closed(self):
+        for state in ("open", "closed"):
+            rows = [self.existing(state=state, labels=["on-hold"])]
+            rows[0]["body"] += "an older reading\n"
+            gh = FakeGh(issues={EX: rows})
+            self.run_main(gh)
+            self.assertEqual(gh.writes(), [], state)
+
+    def test_a_check_closed_as_not_planned_files_nothing_until_a_person_reopens(self):
+        gh = FakeGh(issues={EX: [self.existing(state="closed")]}, events={50: ["not_planned"]})
+        _, out, _ = self.run_main(gh)
+        self.assertEqual(gh.writes(), [])
+        self.assertNotIn("retire", out)
+        done = FakeGh(issues={EX: [self.existing(state="closed")]}, events={50: ["completed"]})
+        self.run_main(done)
+        self.assertEqual([c[:2] for c in done.writes()], [["issue", "reopen"], ["issue", "comment"]])
+        # an earlier not-planned close followed by a completed one is not declined
+        mixed = FakeGh(issues={EX: [self.existing(state="closed")]},
+                       events={50: ["not_planned", "completed"]})
+        self.run_main(mixed)
+        self.assertEqual(len(mixed.writes()), 2)
+
+    def test_unreadable_close_events_make_the_check_unknown_for_the_lifecycle(self):
+        for rows in ([self.existing(state="closed")], [self.existing()]):
+            gh = FakeGh(issues={EX: rows}, fail_events=True)
+            code, _, _ = self.run_main(gh)
+            self.assertEqual(gh.writes(), [])
+            self.assertEqual(code, 1)
+        clean = FakeGh(issues={EX: []}, fail_events=True)
+        self.run_main(clean, fixed=True)
+        self.assertEqual(clean.writes(), [])
+
+    def test_the_log_names_only_ids_and_results(self):
+        gh = FakeGh(issues={EX: []})
+        _, out, _ = self.run_main(gh)
+        for line in out.splitlines():
+            self.assertRegex(line, r"^([a-z0-9-]+: (pass|fail|unknown)|create-issue: [a-z0-9-]+)$")
+
+    def test_bad_input_files_nothing(self):
+        gh = FakeGh()
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "doc.json").write_text("not json")
+            code = cc.main(["--checks", str(ROOT / "evals/cross-checks.yml"),
+                            "--doc", str(Path(tmp) / "doc.json")], gh=gh, out=io.StringIO(), now=NOW)
+        self.assertEqual((code, gh.calls), (2, []))
+
+
+class WorkflowTests(unittest.TestCase):
+
+    def setUp(self):
+        self.wf = yaml.safe_load((ROOT / ".github/workflows/explorer-data.yml").read_text())
+        self.job = self.wf["jobs"]["cross-checks"]
+
+    def test_the_job_holds_only_what_it_needs(self):
+        self.assertEqual(self.job["needs"], "build")
+        self.assertEqual(self.job["permissions"], {"contents": "read", "issues": "write"})
+        self.assertNotIn("concurrency", self.job)
+        for step in self.job["steps"]:
+            self.assertNotRegex(step.get("run") or "", r"\$\{\{\s*(github\.event|inputs)\b")
+
+    def test_it_reads_the_results_branch_and_the_built_document(self):
+        uses = {s.get("uses", "").split("@")[0]: s for s in self.job["steps"]}
+        self.assertIn("actions/download-artifact", uses)
+        checkouts = [s for s in self.job["steps"] if s.get("uses", "").startswith("actions/checkout@")]
+        self.assertEqual(sorted(s["with"].get("ref", "") for s in checkouts),
+                         ["${{ github.event.repository.default_branch }}", "persistent/eval-results"])
+        for s in checkouts:
+            self.assertIs(s["with"]["persist-credentials"], False)
+        run = next(s for s in self.job["steps"] if "cross_checks.py" in s.get("run", ""))
+        self.assertEqual(run["env"]["GH_TOKEN"], "${{ github.token }}")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -79,6 +79,25 @@ This is purpose-built for registry skills. Per the #18 caveat, `GHA-bench` is
     `judge_selection`.
 - **Report** — per-skill table of with vs. without across success %, judge
   score, and cost; a summary; and a regression line vs. the last run.
+- **Usage feed block** (skills-evals#1265) — a trial `summary.json` carries
+  an optional top-level `usage_feed` block: the trial's measured usage in the
+  shape the usage feed port v1 defines (ai-usage-dashboard
+  `docs/ports/usage-feed.md`; a pinned copy of its schema and fixtures is
+  `test/fixtures/ports/usage-feed/`, its commit in `SOURCE`). The block is a
+  second reading of `usage.measured`, never a second source: it is built by
+  `usage_feed.py` (beside `run_eval.py`) in the one function that writes a summary
+  (`run_eval._store_summary`), so `_write_summary`, `amend` and
+  `_settle_judging` each leave a block equal to a fresh build from the final
+  `usage.measured`. It carries the four group tags (`subject`, `target`,
+  `arm`, `effort`), `location` or `session`, one record per role the
+  collector files, and the run's meter readings; no cost figure is added
+  (the allowance guard and every charge read `usage.measured` as before).
+  `build` returns nothing, and the summary has no block, when the block fails
+  `scripts/usage_feed_check.py`'s `check` or `conserves`, or when the summary
+  with it would pass 48 KB (the allowance guard skips a trial summary over
+  64 KiB). Arm aggregates carry none. The results ingest allows the key,
+  removes a block that fails the same checks and counts the removals in its
+  job summary; a block never refuses a run.
 
 ## Directory layout
 
@@ -1902,7 +1921,6 @@ yet" must stay distinguishable.)
 
 | Skill | Decision | Reason |
 |---|---|---|
-| `test-canary` | no A/B (rechecked 2026-12-02) | internal canary; no propagation arm loads it, so its delivery probe is not built and no open issue tracks it (closed [#17](https://github.com/Adam-S-Daniel/skills-evals/issues/17) built the acsi-agentskills arms only); proposed for removal in [#1210](https://github.com/Adam-S-Daniel/skills-evals/issues/1210) |
 | `wj-next-break` | skip | wall-clock/calendar-bound; low value to freeze |
 | `sync-skills` | defer | machine-bound (WSL/WPF/browser surfaces); faking the surface costs more than the churn justifies today |
 | `ocr-pdfs` | defer (rechecked 2026-11-25) | no recorded local use since 2026-09-14 (the 2026-11-25 local census, 3002 sessions from 2026-10-05, counts none); the machine-bound reason no longer fits (since acsi-agentskills [#26](https://github.com/Adam-S-Daniel/adam-agentskills/issues/26) the skill calls the OCRmyPDF CLI directly, which a container can run), so reopen it if it is used |

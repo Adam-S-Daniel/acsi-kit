@@ -1,0 +1,82 @@
+[
+  {
+    "query": "rerun last week's replay with the new system prompt. same 120 saved prompts in ~/bench/replay/inputs, loop over them with claude -p --no-session-persistence and write each answer to results/replay-b so we can diff against run a",
+    "should_trigger": true
+  },
+  {
+    "query": "I want to A/B two versions of the code-review prompt: 40 headless runs each on sonnet over the diffs in ~/bench/diffs. write the driver script and kick it off",
+    "should_trigger": true
+  },
+  {
+    "query": "run skill-creator's description optimization loop on the pdf-ocr-audit skill. the eval set is evals/pdf-ocr-audit/trigger-eval-set.json and the default settings are fine",
+    "should_trigger": true
+  },
+  {
+    "query": "how much of my weekly limit would it take to run the 85-task benchmark against opus and fable at high effort? plan it out before we launch anything",
+    "should_trigger": true
+  },
+  {
+    "query": "kick off scripts/local_eval.py for workflow-path-audit, ci-job-performance and red-ci-example-site-a-ai, 3 trials each, under my login and not the API key",
+    "should_trigger": true
+  },
+  {
+    "query": "the last batch of scripted runs showed up on my usage dashboard as 'chats or other apps' with no name on it. set up tonight's batch so it gets counted properly",
+    "should_trigger": true
+  },
+  {
+    "query": "write a bash loop that feeds each of the 60 prompts in prompts/*.txt to claude -p with --output-format json and saves the output next to it. I'll start it before bed",
+    "should_trigger": true
+  },
+  {
+    "query": "we're at 88% for the week. is there room to run the 30-run comparison of effort levels today, or should it wait for the reset?",
+    "should_trigger": true
+  },
+  {
+    "query": "repeat yesterday's experiment but with haiku as the judge: 200 saved answers in out/answers, one claude -p call per answer, 8 in parallel",
+    "should_trigger": true
+  },
+  {
+    "query": "measure how often the fan-out-triage skill triggers: 20 queries, 5 runs each, on haiku, sonnet and opus, and give me the trigger rate per model",
+    "should_trigger": true
+  },
+  {
+    "query": "what does --no-session-persistence actually do in claude -p? does it change how hooks run or just skip the transcript",
+    "should_trigger": false
+  },
+  {
+    "query": "run claude -p once with this prompt and paste me what it says: summarize CHANGELOG.md in three bullets",
+    "should_trigger": false
+  },
+  {
+    "query": "the usage dashboard's week page draws two bars on top of each other on my phone. fix the CSS in page/week.css",
+    "should_trigger": false
+  },
+  {
+    "query": "write a new fixture for the workflow-path-audit eval: a repo where a required check uses on.paths. just the fixture.yaml and the seed folder, don't run anything",
+    "should_trigger": false
+  },
+  {
+    "query": "why did last night's routine eval run end after two minutes with no results branch? read the routine session's final message and tell me",
+    "should_trigger": false
+  },
+  {
+    "query": "set up an A/B test for the pricing page headline, 50/50 split through our feature flag service, and log conversions to the analytics table",
+    "should_trigger": false
+  },
+  {
+    "query": "benchmark the new JSON parser: run the criterion suite 30 times on this machine and report p50 and p99 against main",
+    "should_trigger": false
+  },
+  {
+    "query": "my weekly limit resets thursday afternoon, right? and do chats in the phone app count toward it or only claude code",
+    "should_trigger": false
+  },
+  {
+    "query": "spawn four subagents to review this PR in parallel, one per top-level directory, then merge their findings into one list",
+    "should_trigger": false
+  },
+  {
+    "query": "take the 120 answer files already in results/replay-a and turn them into one CSV, a row per run with the run id, model and word count",
+    "should_trigger": false
+  }
+]

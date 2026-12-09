@@ -1,0 +1,58 @@
+# Why each agent-made target was created: who chose it (trigger) and where
+# the lesson came from (source). Read by scripts/agent_made.py; a target
+# missing here is "not yet classified", and a `Captures:` trailer that
+# names a trigger word overrides its row.
+#
+# trigger: asked (the owner asked for it) | approved (the agent proposed it
+#   and the owner agreed) | unasked (the agent made it on its own).
+# source: session (the lesson came up in that session) | memory (it was
+#   moved from a Claude memory note).
+# evidence: the session whose transcript shows the deciding message, or
+#   "local transcript <id>" for a laptop session with no cloud link. Rows
+#   hold labels and links only, never quoted text.
+# Backfilled 2026-12-03 from cloud, thread and laptop transcripts.
+causes:
+  - {kind: check, id: agents-md-size, trigger: unasked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: dated-phrasing, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: gha-template-injection, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: persistent-delete, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: pr-tldr, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: privacy, trigger: approved, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: push-to-default, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: rules-dir, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: secret-file, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: skill-shell, trigger: approved, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: check, id: staged-index, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: anything-you-name-gets-its-link, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: automation-vs-branch-protection, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: data-exposure-in-ci, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: dependency-updates, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: eval-rules, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: finding-your-unknowns, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: fleet-spans-two-owners, trigger: approved, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: git-practices, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: git-push-does-not-mean-commit-exists, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: github-404-means-not-authorized, trigger: approved, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: name-becomes-scanner-data, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: pasted-config-is-a-stub, trigger: unasked, source: memory, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: pinning-github-actions, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: pr-tldr, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: section-docker, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: section-dotnet, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: section-go, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: section-javascript, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: section-python, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: section-rust, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: section-typescript, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: security, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: skills-ecosystem, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: subagent-delegation, trigger: asked, source: memory, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: test-that-can-signal-kills-every-session, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: turn-lessons-into-checks, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: two-github-connectors, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: two-setup-gaps, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: watch-finished-is-not-ci-passed, trigger: asked, source: memory, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: working-in-these-repos, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: workstation-layout, trigger: unasked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: skill, id: ci-job-performance, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: skill, id: vendor-release-impact-issues, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}

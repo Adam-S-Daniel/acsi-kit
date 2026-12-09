@@ -38,7 +38,9 @@
 #      added, pushed and verified the same way. A missing branch is created
 #      as an orphan with a README. A failure here never undoes or blocks the
 #      public publish: it prints one line without detail and the script exits
-#      1 at the end.
+#      1 at the end. With a mirror (see USAGE_EVENTS_MIRROR) that still holds
+#      the branch, a missing remote branch is not re-created: it is the same
+#      failure, and the previous public cloud rows are carried forward.
 # A failed fetch in step 0 (the repository does not answer, or the clone
 # fails; a branch that does not exist is not a failure) never blocks the
 # public publish either: once the results clone exists, the previous public
@@ -71,6 +73,13 @@
 #   CENSUS_NOW        ISO-8601 instant handed to the census as `--now`
 #   USAGE_HOOK_LOGS   hook log path(s), `:`-separated; replaces the defaults
 #   USAGE_EVENTS_URL  the private repository to publish events to
+#   USAGE_EVENTS_MIRROR  a no-prune bare mirror of that repository's
+#                     `persistent/*` branches, kept by the caller (wsl-automation's
+#                     census wrapper). With BOTH this and USAGE_EVENTS_URL set, a
+#                     remote that lacks the events branch while the mirror holds
+#                     it is a vanished branch, not a first run: the private step
+#                     fails by name and creates no orphan. Either unset: today's
+#                     behavior, the branch is re-created when missing.
 #   REGISTRY_MIRROR_BASE  prefix of a public registry's clone URL, before
 #                     `<owner>/<repo>.git` (default https://github.com/)
 #   WSL_USERS_DIR     the Windows users directory seen from WSL (default /mnt/c/Users)
@@ -81,6 +90,11 @@ URL="${SKILLS_EVALS_URL:-https://github.com/example-adopter/skills-evals.git}"
 BRANCH="persistent/eval-results"
 EVENTS_URL="${USAGE_EVENTS_URL:-https://github.com/example-adopter/acsi-agentskills-private.git}"
 EVENTS_BRANCH="persistent/usage-events"
+# The vanished-branch guard needs both settings from the caller's environment;
+# the default URL above does not count, so an adopter without a mirror sees no
+# change.
+EVENTS_MIRROR=""
+if [ -n "${USAGE_EVENTS_URL:-}" ]; then EVENTS_MIRROR="${USAGE_EVENTS_MIRROR:-}"; fi
 MIRROR_BASE="${REGISTRY_MIRROR_BASE:-https://github.com/}"
 WIN_USERS="${WSL_USERS_DIR:-/mnt/c/Users}"
 PY="${PYTHON:-python3}"
@@ -134,6 +148,15 @@ if [ "$found" = 0 ]; then
   fi
 elif [ "$found" = 2 ]; then
   private_fetch=missing
+  # The repository answered with no such branch. If the caller's no-prune mirror
+  # still holds it, the branch was deleted: re-creating it as an orphan would
+  # bury history that only the mirror has. Treat it as a failed fetch (the
+  # previous public cloud rows are carried forward) and name the cause.
+  if [ -n "$EVENTS_MIRROR" ] \
+     && git --git-dir="$EVENTS_MIRROR" show-ref --verify --quiet "refs/heads/$EVENTS_BRANCH" >/dev/null 2>&1; then
+    private_fetch=failed
+    private_fetch_step="branch vanished from the remote; the mirror still holds it, not re-creating"
+  fi
 fi
 
 # The results branch, cloned BEFORE the census so the census can read the

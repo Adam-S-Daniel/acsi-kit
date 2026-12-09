@@ -665,7 +665,8 @@ class IngestTests(GitCase):
         sha = self.commit(self.files())
         staged = self.tmp / "staged"
         self.assertEqual(self.validate(expect=sha, out=staged),
-                         {"run_id": RUN_ID, "sha": sha, "files": "6"})
+                         {"run_id": RUN_ID, "sha": sha, "files": "6",
+                          "feed_blocks_stripped": "0"})
         tree = self.tmp / "tree"
         self.assertEqual(ingest.place(staged, tree), {"changed": "true", "added": "6"})
         found = {}

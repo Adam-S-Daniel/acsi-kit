@@ -216,9 +216,7 @@ def _meter_range(week: dict):
     if not (_number(week.get("from")) and _number(week.get("to"))
             and _number(week.get("delta")) and week.get("window_reset") is not True):
         return None
-    low, high = allowance_points.delta_range(
-        week["from"] * 100, week["to"] * 100, allowance_points.CLI)
-    return max(0.0, low), max(0.0, high)
+    return allowance_points.week_range(week["from"], week["to"])
 
 
 def rows(runs: dict, evals: Path | None = None) -> list[dict]:

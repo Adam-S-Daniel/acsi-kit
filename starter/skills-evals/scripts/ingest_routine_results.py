@@ -82,6 +82,9 @@ from fractions import Fraction
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import usage_feed_check  # noqa: E402 (stdlib only, beside this file: a scripts-only checkout has it)
+
 
 def _harness():
     """(allowance_points, budget) from harness/, imported only by the cost
@@ -130,9 +133,12 @@ SPEND_KEYS = frozenset({"schema", "generated_at", "plan", "weeks", "total", "loo
 SPEND_RATES_KEYS = frozenset({"eval_usd_per_point", "scheduled_task_usd_per_point", "thread_usd_per_point"})
 SPEND_LOOP_JOBS_KEYS = frozenset({"as_of", "points_per_week", "usd_per_week"})
 SPEND_EVAL_ROUTINE_KEYS = frozenset({"as_of", "points_per_fire", "usd_per_fire", "fires"})
-SPEND_WEEK_KEYS = frozenset({"week", "eval_runs", "plan_meter_points", "api_usd",
+SPEND_WEEK_KEYS = frozenset({"week", "table", "eval_runs", "plan_meter_points", "api_usd",
                              "thread_spend_usd", "cost_per_verdict", "plan", "run_usd",
                              "scheduled_usd", "run_points", "scheduled_points"})
+#: A week row names the weight table its points figures are priced with
+#: (skills-evals#1274, W0). A copy of explorer_public's `_TABLE_RE`; a test holds them equal.
+SPEND_TABLE_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]{0,63}")
 SPEND_TOTAL_KEYS = frozenset({"since", "verdicts", "usd", "run_usd", "thread_spend_usd",
                               "api_usd", "cost_per_verdict", "scheduled_usd", "scheduled_since",
                               "run_points", "scheduled_points"})
@@ -390,7 +396,11 @@ SUMMARY_ALLOWED = SUMMARY_REQUIRED + (
     "fixture_name", "guidance_digests") + (
     # A guidance arm's own session receipt (#139, harness/guidance.py
     # receipt_verdict).
-    "receipt",)
+    "receipt",) + (
+    # The usage feed block (AI Usage's port; harness/usage_feed.py): optional,
+    # and held to usage_feed_check at ingest, where a block that fails it is
+    # removed and counted, never a reason to refuse the run.
+    "usage_feed",)
 #: A guidance summary's `guidance_digests` (harness/guidance.py content_digests).
 GUIDANCE_DIGEST_KEYS = ("section", "rest")
 #: Allowed, not required: the digest of the `section` arm's tokenless payload,
@@ -1223,6 +1233,26 @@ def cap_summary_details(doc) -> bool:
     return cut
 
 
+#: What a summary's usage feed block may add past SIZE_CAPS["summary.json"]
+#: before the block is judged: the port's 16 KB block as written with
+#: indentation, with room (harness/usage_feed.py builds none that takes a
+#: summary past 48 KB, so this is for a block this repo did not build).
+FEED_ALLOWANCE = 48 * 1024
+
+
+def usage_feed_problems(doc: dict) -> list:
+    """What keeps a summary's `usage_feed` block from being kept (empty when
+    it has none, or it passes): `usage_feed_check.check`, then `conserves`
+    against the summary's own `usage.measured`. A summary of any shape is
+    judged without an exception."""
+    if "usage_feed" not in doc:
+        return []
+    try:
+        return usage_feed_check.problems_in_summary(doc)
+    except (AttributeError, LookupError, TypeError, ValueError, RecursionError):
+        return ["usage_feed: not readable"]
+
+
 def check_summary(doc, where: str, parts: dict) -> None:
     _object(doc, where, SUMMARY_ALLOWED, SUMMARY_REQUIRED)
     if doc["arm"] != parts["arm"]:
@@ -1564,9 +1594,9 @@ def _week_moved(usage: dict):
 def _week_range(usage: dict):
     """(low, high) points the weekly meter truly moved over one invocation:
     its seven_day `from` and `to` fractions (0.63 is a reading of 63) as the
-    CLI's truncated whole percents, through `allowance_points.delta_range`,
-    with the low end held at zero (a week that did not reset never moves
-    down). The measured delta as both ends when `from` or `to` is missing.
+    CLI's truncated whole percents, through `allowance_points.week_range`
+    (the low end held at zero: a week that did not reset never moves down).
+    The measured delta as both ends when `from` or `to` is missing.
     None when `_week_moved` is None."""
     moved = _week_moved(usage)
     if moved is None:
@@ -1576,9 +1606,7 @@ def _week_range(usage: dict):
     if not (is_number(before) and is_number(after)):
         return moved, moved
     allowance_points, _ = _harness()
-    low, high = allowance_points.delta_range(
-        float(before) * 100, float(after) * 100, allowance_points.CLI)
-    return max(0.0, low), max(0.0, high)
+    return allowance_points.week_range(before, after)
 
 
 def calibrate(tree: Path, skip: str) -> dict:
@@ -1754,7 +1782,7 @@ def validate(repo: str, base: str, source: str, branch: str,
         raise Rejected(f"the branch adds more than {MAX_FILES} files")
     prefix = f"{LEGACY_ROOTS.get((run_id, tip), SOURCE_ROOT)}/{run_id}/"
 
-    staged, total = [], 0
+    staged, total, stripped = [], 0, 0
     for name, _, oid in files:
         if not name.startswith(prefix):
             raise Rejected(f"{name!r}: not under {prefix!r}")
@@ -1763,7 +1791,10 @@ def validate(repo: str, base: str, source: str, branch: str,
         parts = parse_result_path(rel)
         kind = parts["kind"]
         size = int(git(repo, "cat-file", "-s", oid).decode().strip())
-        if size > SIZE_CAPS[kind]:
+        # A summary may exceed its cap by what its usage feed block adds: the
+        # block is removed below when it does not hold, and a run is never
+        # refused for it, so the cap is held to the size without it.
+        if size > SIZE_CAPS[kind] + (FEED_ALLOWANCE if kind == "summary.json" else 0):
             raise Rejected(f"{name!r}: {size} bytes is over the {kind} cap")
         total += size
         if total > MAX_TOTAL_BYTES:
@@ -1771,11 +1802,25 @@ def validate(repo: str, base: str, source: str, branch: str,
         data = git(repo, "cat-file", "blob", oid)
         if len(data) != size:
             raise Rejected(f"{name!r}: size changed while reading")
+        if size > SIZE_CAPS[kind] and b'"usage_feed"' not in data:
+            raise Rejected(f"{name!r}: {size} bytes is over the {kind} cap")
         text = decode_text(data, where)
         if kind == "summary.json":
             doc = load_json(text, where)
-            if cap_summary_details(doc):
+            changed = cap_summary_details(doc)
+            if isinstance(doc, dict) and usage_feed_problems(doc):
+                del doc["usage_feed"]
+                stripped += 1
+                changed = True
+            if changed:
                 data = (json.dumps(doc, indent=2)).encode("utf-8")
+            if len(data) > SIZE_CAPS[kind] and isinstance(doc, dict) and "usage_feed" in doc:
+                # Over the cap with a block that holds: the block is the excess.
+                del doc["usage_feed"]
+                stripped += 1
+                data = (json.dumps(doc, indent=2)).encode("utf-8")
+            if len(data) > SIZE_CAPS[kind]:
+                raise Rejected(f"{name!r}: {len(data)} bytes is over the {kind} cap")
             check_summary(doc, where, parts)
         elif kind == "tool_trace.json":
             check_tool_trace(load_json(text, where), where)
@@ -1794,7 +1839,8 @@ def validate(repo: str, base: str, source: str, branch: str,
         path = dest / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    return {"run_id": run_id, "sha": tip, "files": str(len(staged))}
+    return {"run_id": run_id, "sha": tip, "files": str(len(staged)),
+            "feed_blocks_stripped": str(stripped)}
 
 
 def validate_cost(repo: str, base: str, source: str, branch: str,
@@ -1804,7 +1850,9 @@ def validate_cost(repo: str, base: str, source: str, branch: str,
     same merge-base, additions-only and mode rules, then exactly ONE file at
     exactly `improve-cost/<run id>/cost.json`, at most COST_CAP bytes, UTF-8
     JSON with no duplicate key or non-finite constant, passing
-    improve_cost.check_record, for the branch's own run id. A record whose
+    improve_cost.check_record, for the branch's own run id. A schema 3 record
+    must name its weight table; an older one (a run in flight when schema 3
+    merged) is accepted as it always was (skills-evals#1274, W0). A record whose
     target is a private skill (plan_week.private_skills over main's
     evals/) or names no committed fixture set is refused: its name alone
     must never reach the public results branch. The destination is built
@@ -1909,7 +1957,8 @@ def validate_spend(repo: str, base: str, source: str, branch: str,
 def check_spend(doc: dict, text: str, where: str) -> None:
     """Weekly totals only, past what the schema says: no key outside
     SPEND_KEYS / SPEND_WEEK_KEYS, a `generated_at`, at most SPEND_MAX_WEEKS
-    weeks, each a distinct Monday, a plan name in PLAN_RE, and no session,
+    weeks, each a distinct Monday that names its weight table (`table`, in
+    SPEND_TABLE_RE), a plan name in PLAN_RE, and no session,
     thread, message or trigger id or `@` anywhere in the text."""
     extra = set(doc) - SPEND_KEYS
     if extra:
@@ -1937,6 +1986,9 @@ def check_spend(doc: dict, text: str, where: str) -> None:
             raise Rejected(f"{where}: week {i} is not a date") from None
         if day.weekday() != 0:
             raise Rejected(f"{where}: week {i} does not start on a Monday")
+        table = week.get("table")
+        if not isinstance(table, str) or not SPEND_TABLE_RE.fullmatch(table):
+            raise Rejected(f"{where}: week {i} does not name its weight table")
         if week["week"] in seen:
             raise Rejected(f"{where}: week {i} repeats an earlier week")
         seen.add(week["week"])

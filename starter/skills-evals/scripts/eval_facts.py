@@ -24,15 +24,13 @@ def _number(value):
 def meter_range(week):
     """(low, high) points the weekly meter truly moved over a run, from the
     seven_day window's `from` and `to` fractions as the CLI read them (whole
-    percents, truncated: allowance_points.delta_range), the low end held at
+    percents, truncated: allowance_points.week_range), the low end held at
     zero. (None, None) when the delta is missing or the window reset."""
     if not (isinstance(week, dict) and _number(week.get("delta"))
             and _number(week.get("from")) and _number(week.get("to"))
             and week.get("window_reset") is not True):
         return None, None
-    low, high = allowance_points.delta_range(
-        week["from"] * 100, week["to"] * 100, allowance_points.CLI)
-    return max(0.0, low), max(0.0, high)
+    return allowance_points.week_range(week["from"], week["to"])
 
 
 def estimated_points(usage):
@@ -88,98 +86,129 @@ def cli_version(d):
     return ((d.get("harness") or {}).get("version") or "").replace(" (Claude Code)", "")
 
 
-def scored_runs(er, report_base):
-    """(paired rows, bare rows), newest first: every scored paired run (with/without a skill or
-    guidance section) and every bare baseline run under `routine-results/`, each bare run beside
-    the newest paired run of its test and model. No placeholder rows: dashboard/build.py adds
-    those, the explorer document never carries one."""
-    rows, bare = [], []
+def _report_dirs(er, guidance_results):
+    """(run id, fired at, report.md path, path parts below the run, routine) of every report the scan
+    reads: each `routine-results/<stamp>-<id>/` run's, then, with `guidance_results`, each
+    `results/guidance/<section>/<stamp>/` one, whose run id is its stamp."""
     root = Path(er) / "routine-results"
     for run in sorted(root.iterdir()) if root.is_dir() else []:
         try:
-            fired_at(run.name)
+            when = fired_at(run.name)
         except ValueError:
             continue  # not a `<stamp>-<id>` run folder
         for rep in run.rglob("report.md"):
-            base = rep.parent
-            arms = {}
-            for s in base.rglob("summary.json"):
-                if "trial-" in str(s):
-                    continue
-                try:
-                    d = json.loads(s.read_text())
-                except (OSError, ValueError, UnicodeDecodeError, RecursionError):
-                    continue
-                # An unreadable summary, or one with no arm, is not a scored arm.
-                if isinstance(d, dict) and isinstance(d.get("arm"), str):
-                    arms[d["arm"]] = (s, d)
-            url = report_base + str(rep.relative_to(er))
-            rel = base.relative_to(run).parts  # skill/ts[/fixture]
-            if "with_guidance_full" in arms and "with_guidance_full_minus_section" in arms:
-                # One trial per arm; the section's effect is full vs full minus the section.
-                g, gm = arms["with_guidance_full"][1], arms["with_guidance_full_minus_section"][1]
-                wp, tot = objective(g)
-                wop, _ = objective(gm)
-                if wp is None or wop is None:
-                    continue
-                sec = g.get("section") or base.parent.name
-                rows.append({
-                    "run_id": run.name, "fired_at": fired_at(run.name),
-                    "fixture": "guidance/" + sec + "/" + (g.get("fixture_name") or ""),
-                    "skill": "guidance/" + sec, "model": arm_model(g), "trials": 1,
-                    "with_skill": wp, "without_skill": wop, "checks": tot, "gain": wp - wop,
-                    "with_judge": None, "without_judge": None,
-                    "judge": "skipped: checks decided" if (g.get("judge") or {}).get("status") == "skipped" else "not run",
-                    "with_share": wp / tot if tot else None, "without_share": wop / tot if tot else None,
-                    "cost_usd": add_costs(cost(g), cost(gm)),
-                    "meter_points": None, "meter_points_low": None,
-                    "meter_points_high": None, "estimated_points": None,
-                    "account_week_after": None,
-                    "cli": cli_version(g), "report_url": url,
-                })
+            yield run.name, when, rep, rep.parent.relative_to(run).parts, True
+    root = Path(er) / "results" / "guidance"
+    for rep in sorted(root.glob("*/*/report.md")) if guidance_results and root.is_dir() else []:
+        stamp = rep.parent.name
+        try:
+            when = fired_at(stamp)
+        except ValueError:
+            continue
+        if stamp != when.replace("-", "").replace(":", ""):
+            continue  # only a bare `<stamp>` folder is a run here
+        yield stamp, when, rep, rep.parent.relative_to(Path(er) / "results").parts, False
+
+
+def scored_runs(er, report_base, guidance_results=False):
+    """(paired rows, bare rows), newest first: every scored paired run (with/without a skill or
+    guidance section) and every bare baseline run under `routine-results/`, each bare run beside
+    the newest paired run of its test and model. No placeholder rows: dashboard/build.py adds
+    those, the explorer document never carries one.
+
+    `guidance_results` also reads the guidance section runs stored under `results/guidance/`,
+    as scripts/compute_gates.py does (2026-12-08: the explorer listed 702 guidance runs where
+    the sections' own figures counted 1,207); a copy of a run also under `routine-results/` (same section,
+    fixture, model and stamp) is read once, the routine one. The dashboard's spend panel prices
+    routine runs only, so it leaves this off."""
+    rows, bare = [], []
+    seen_guidance = set()
+    for run_name, when, rep, rel, routine in _report_dirs(er, guidance_results):
+        base = rep.parent
+        arms = {}
+        for s in base.rglob("summary.json"):
+            if "trial-" in str(s):
                 continue
-            if "without_skill" in arms and "with_skill" not in arms:
-                # Bare baseline (ADR 0012 addendum): one isolation arm, nothing of ours loaded.
-                path, b = arms["without_skill"]
-                bp, tot = objective(b)
-                if bp is None:
-                    continue
-                sub = path.relative_to(base).parts
-                bare.append({
-                    "run_id": run.name, "fired_at": fired_at(run.name),
-                    "fixture": rel[0] + ("/" + sub[0] if len(sub) > 2 else ""), "skill": rel[0],
-                    "model": arm_model(b), "trials": b.get("n") or 1, "bare": bp, "checks": tot,
-                    "bare_share": bp / tot if tot else None, "cost_usd": cost(b), "report_url": url,
-                })
+            try:
+                d = json.loads(s.read_text())
+            except (OSError, ValueError, UnicodeDecodeError, RecursionError):
                 continue
-            if "with_skill" not in arms or "without_skill" not in arms:
-                continue
-            path, w = arms["with_skill"]
-            wo = arms["without_skill"][1]
-            wp, tot = objective(w)
-            wop, _ = objective(wo)
+            # An unreadable summary, or one with no arm, is not a scored arm.
+            if isinstance(d, dict) and isinstance(d.get("arm"), str):
+                arms[d["arm"]] = (s, d)
+        url = report_base + str(rep.relative_to(er))
+        # rel: skill/ts[/fixture]
+        if "with_guidance_full" in arms and "with_guidance_full_minus_section" in arms:
+            # One trial per arm; the section's effect is full vs full minus the section.
+            g, gm = arms["with_guidance_full"][1], arms["with_guidance_full_minus_section"][1]
+            wp, tot = objective(g)
+            wop, _ = objective(gm)
             if wp is None or wop is None:
                 continue
-            wj, js = judge(w)
-            woj, _ = judge(wo)
-            sub = path.relative_to(base).parts
-            md = ((w.get("usage") or {}).get("meter_delta") or {}).get("windows", {}).get("seven_day") or {}
-            meter_low, meter_high = meter_range(md)
+            sec = g.get("section") or base.parent.name
+            key = (sec, g.get("fixture_name") or "", arm_model(g), base.name)
+            if key in seen_guidance:
+                continue
+            seen_guidance.add(key)
             rows.append({
-                "run_id": run.name, "fired_at": fired_at(run.name),
-                "fixture": rel[0] + ("/" + sub[0] if len(sub) > 2 else ""), "skill": rel[0],
-                "model": arm_model(w), "trials": w.get("n"),
+                "run_id": run_name, "fired_at": when,
+                "fixture": "guidance/" + sec + "/" + (g.get("fixture_name") or ""),
+                "skill": "guidance/" + sec, "model": arm_model(g), "trials": 1,
                 "with_skill": wp, "without_skill": wop, "checks": tot, "gain": wp - wop,
-                "with_judge": wj, "without_judge": woj,
-                "judge": "ran" if (wj is not None or woj is not None) else ("skipped: checks decided" if js == "skipped" else "not run"),
+                "with_judge": None, "without_judge": None,
+                "judge": "skipped: checks decided" if (g.get("judge") or {}).get("status") == "skipped" else "not run",
                 "with_share": wp / tot if tot else None, "without_share": wop / tot if tot else None,
-                "cost_usd": add_costs(cost(w), cost(wo)),
-                "meter_points": None if md.get("delta") is None else md["delta"] * 100,
-                "meter_points_low": meter_low, "meter_points_high": meter_high,
-                "estimated_points": estimated_points(w.get("usage")),
-                "account_week_after": None if md.get("to") is None else md["to"] * 100,
-                "cli": cli_version(w), "report_url": url,
+                "cost_usd": add_costs(cost(g), cost(gm)),
+                "meter_points": None, "meter_points_low": None,
+                "meter_points_high": None, "estimated_points": None,
+                "account_week_after": None,
+                "cli": cli_version(g), "report_url": url,
             })
+            continue
+        if not routine:
+            continue  # under results/ only a guidance section's pair is read
+        if "without_skill" in arms and "with_skill" not in arms:
+            # Bare baseline (ADR 0012 addendum): one isolation arm, nothing of ours loaded.
+            path, b = arms["without_skill"]
+            bp, tot = objective(b)
+            if bp is None:
+                continue
+            sub = path.relative_to(base).parts
+            bare.append({
+                "run_id": run_name, "fired_at": when,
+                "fixture": rel[0] + ("/" + sub[0] if len(sub) > 2 else ""), "skill": rel[0],
+                "model": arm_model(b), "trials": b.get("n") or 1, "bare": bp, "checks": tot,
+                "bare_share": bp / tot if tot else None, "cost_usd": cost(b), "report_url": url,
+            })
+            continue
+        if "with_skill" not in arms or "without_skill" not in arms:
+            continue
+        path, w = arms["with_skill"]
+        wo = arms["without_skill"][1]
+        wp, tot = objective(w)
+        wop, _ = objective(wo)
+        if wp is None or wop is None:
+            continue
+        wj, js = judge(w)
+        woj, _ = judge(wo)
+        sub = path.relative_to(base).parts
+        md = ((w.get("usage") or {}).get("meter_delta") or {}).get("windows", {}).get("seven_day") or {}
+        meter_low, meter_high = meter_range(md)
+        rows.append({
+            "run_id": run_name, "fired_at": when,
+            "fixture": rel[0] + ("/" + sub[0] if len(sub) > 2 else ""), "skill": rel[0],
+            "model": arm_model(w), "trials": w.get("n"),
+            "with_skill": wp, "without_skill": wop, "checks": tot, "gain": wp - wop,
+            "with_judge": wj, "without_judge": woj,
+            "judge": "ran" if (wj is not None or woj is not None) else ("skipped: checks decided" if js == "skipped" else "not run"),
+            "with_share": wp / tot if tot else None, "without_share": wop / tot if tot else None,
+            "cost_usd": add_costs(cost(w), cost(wo)),
+            "meter_points": None if md.get("delta") is None else md["delta"] * 100,
+            "meter_points_low": meter_low, "meter_points_high": meter_high,
+            "estimated_points": estimated_points(w.get("usage")),
+            "account_week_after": None if md.get("to") is None else md["to"] * 100,
+            "cli": cli_version(w), "report_url": url,
+        })
     rows.sort(key=lambda r: r["fired_at"], reverse=True)
     # Each bare run beside the newest paired run of the same test and model.
     latest = {}

@@ -4,6 +4,7 @@ no results tree, no network, no clock."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import sys
@@ -412,10 +413,16 @@ class PaceHoldReplay(unittest.TestCase):
     the pace line, so their week depends on when other use comes, not only
     its total (the owner, 2026-11-23)."""
 
-    START = fc.RESET_ANCHOR + fc.timedelta(days=14)  # after the Nov 4 manual reset
+    START = fc.account_week.anchor() + fc.timedelta(days=14)  # after the Nov 4 manual reset
 
     def h(self, hours):
         return self.START + fc.timedelta(hours=hours)
+
+    @staticmethod
+    def manual_resets(*resets):
+        """The calendar with only these pressed resets."""
+        return mock.patch.object(fc.account_week, "CALENDAR", dataclasses.replace(
+            fc.account_week.CALENDAR, manual_resets=resets))
 
     def curve(self, shape):
         """A week's curve every 5 minutes from `shape(hours) -> points`."""
@@ -472,7 +479,7 @@ class PaceHoldReplay(unittest.TestCase):
 
     def test_a_manual_reset_week_is_left_out(self):
         readings = [(self.h(0), 0.0), (self.h(167), 60.0)]
-        with mock.patch.object(fc.allowance_guard, "MANUAL_RESETS", (self.h(30),)):
+        with self.manual_resets(self.h(30)):
             self.assertEqual(fc.non_eval_week_curves(readings, [], self.h(169), 4), [])
         self.assertEqual(len(fc.non_eval_week_curves(readings, [], self.h(169), 4)), 1)
 
@@ -486,7 +493,7 @@ class PaceHoldReplay(unittest.TestCase):
                          [self.h(0).isoformat(), self.h(168).isoformat()])
         self.assertEqual([c["week_start"] for c in fc.non_eval_week_curves(readings, [], now, 1)],
                          [self.h(168).isoformat()])
-        with mock.patch.object(fc.allowance_guard, "MANUAL_RESETS", (self.h(200),)):
+        with self.manual_resets(self.h(200)):
             self.assertEqual(fc.non_eval_week_curves(readings, [], now, 1), [])
 
     def test_forecast_replays_the_hold_and_keeps_the_flat_figure(self):
@@ -643,7 +650,7 @@ class RoutineSessionBackTest(unittest.TestCase):
     documents why the session matters; EvalRunPoints holds the code that
     adds it."""
 
-    START = fc.RESET_ANCHOR + fc.timedelta(days=28)  # 2026-11-23 17:00 UTC
+    START = fc.account_week.anchor() + fc.timedelta(days=28)  # 2026-11-23 17:00 UTC
     CALLS, SESSION, RUNS = 6.75 / 187, 0.0304, 187
 
     def other(self, hours):
@@ -770,7 +777,7 @@ class EvalsRunFirst(unittest.TestCase):
         self.assertIsNone(doc["inputs"]["owner_squeeze"])
 
     def test_pace_is_measured_from_weeks_that_reached_the_cap(self):
-        reset = fc.RESET_ANCHOR
+        reset = fc.account_week.anchor()
         runs = [(reset + fc.timedelta(hours=h), 5.0) for h in (1, 5, 10, 15, 20)]  # 25 by hour 20
         runs += [(reset + fc.timedelta(days=7, hours=1), 3.0)]  # a week that never reached it
         pace = fc.eval_pace(runs, 25.0, reset + fc.timedelta(days=14))
@@ -872,7 +879,7 @@ class BasisWindow(unittest.TestCase):
 
     # Mid-week (four days after a Monday reset), with 35 days of readings
     # that start after the 2026-11-04 manual reset.
-    END = fc.RESET_ANCHOR + fc.timedelta(days=53)
+    END = fc.account_week.anchor() + fc.timedelta(days=53)
 
     def config(self, text):
         tmp = tempfile.TemporaryDirectory()
@@ -884,6 +891,8 @@ class BasisWindow(unittest.TestCase):
     def test_the_default_window_is_one_of_the_choices_in_evals_forecast_yml(self):
         basis = fc.load_basis(ROOT / "evals")
         self.assertIn(basis["days"], basis["choices"])
+        self.assertTrue(0 <= basis["fade_share"] <= 1)
+        self.assertTrue(all(fc.basis_fade_ok(basis["fade_share"] * d, d) for d in basis["choices"]))
         self.assertEqual(basis["choices"], sorted(basis["choices"]))
         self.assertTrue(all(fc.basis_days_ok(d) for d in basis["choices"]))
 
@@ -898,7 +907,15 @@ class BasisWindow(unittest.TestCase):
                  "basis_window_days: 28.5\nbasis_window_choices: [14]\n": "whole number",
                  "basis_window_days: 28\nbasis_window_choices: [14, 56]\n": "not one of",
                  "basis_window_days: 28\nbasis_window_choices: [28, 28]\n": "distinct",
-                 "- 28\n": "not a mapping"}
+                 "- 28\n": "not a mapping",
+                 "basis_window_days: 28\nbasis_window_choices: [14, 28]\n":
+                     "basis_fade_share is missing",
+                 "basis_window_days: 28\nbasis_window_choices: [28]\nbasis_fade_share: 1.5\n":
+                     "basis_fade_share must be a number from 0 to 1",
+                 "basis_window_days: 28\nbasis_window_choices: [28]\nbasis_fade_share: -0.1\n":
+                     "basis_fade_share must be",
+                 "basis_window_days: 28\nbasis_window_choices: [28]\nbasis_fade_share: half\n":
+                     "basis_fade_share must be"}
         for text, said in cases.items():
             with self.subTest(text=text), self.assertRaises(fc.BasisError) as raised:
                 fc.load_basis(self.config(text))
@@ -913,6 +930,14 @@ class BasisWindow(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
         self.assertIn("basis_window_days is missing",
                       "".join(str(c.args[0]) for c in err.write.call_args_list))
+
+    def test_the_fade_flag_must_fit_the_window(self):
+        with mock.patch("sys.stderr") as err, self.assertRaises(SystemExit) as raised:
+            fc.main(["--gates", "g", "--results-tree", ".", "--as-of", "2026-11-23T00:00:00Z",
+                     "--guidance", ".", "--basis-days", "14", "--basis-fade-days", "15",
+                     "--out-json", "o"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("--basis-fade-days 15", "".join(str(c.args[0]) for c in err.write.call_args_list))
 
     def test_the_flag_must_be_whole_days_of_at_least_a_week(self):
         with mock.patch("sys.stderr") as err, self.assertRaises(SystemExit) as raised:
@@ -935,7 +960,7 @@ class BasisWindow(unittest.TestCase):
             used += (1.5 if 18 <= hour < 22 else 0.1) / 12
             if burst_at is not None and burst_at <= t < burst_at + fc.timedelta(hours=1):
                 used += burst / 12
-            if (t - fc.RESET_ANCHOR) % fc.WEEK < step:
+            if (t - fc.account_week.anchor()) % fc.WEEK < step:
                 used = 0.0
             out.append((t, float(math.floor(used + 0.5))))
             t += step
@@ -964,7 +989,7 @@ class BasisWindow(unittest.TestCase):
     def test_a_burst_late_in_a_young_week_moves_the_rate_by_its_share(self):
         # 40 points in one night, 2 days into the allowance week: the old
         # current-week rate took 40 * 7 / 2 = 140 a week of it.
-        end = fc.RESET_ANCHOR + fc.timedelta(days=49, hours=2 * 24)
+        end = fc.account_week.anchor() + fc.timedelta(days=49, hours=2 * 24)
         quiet = self.readings(end)
         loud = self.readings(end, burst_at=end - fc.timedelta(hours=3), burst=40.0)
         jump = self.figures(loud, end, 28)[0] - self.figures(quiet, end, 28)[0]
@@ -984,10 +1009,10 @@ class BasisWindow(unittest.TestCase):
         self.assertEqual(len(fc.non_eval_week_curves(quiet, [], self.END, 14 // 7)), 2)
 
     def test_a_fall_without_a_reset_is_a_misread_not_a_restart(self):
-        t = fc.RESET_ANCHOR + fc.timedelta(days=15)
+        t = fc.account_week.anchor() + fc.timedelta(days=15)
         span = [(t, 10.0), (t + fc.timedelta(hours=1), 8.0), (t + fc.timedelta(hours=2), 11.0)]
         self.assertEqual(fc.with_resets(span), span)
-        reset = fc.RESET_ANCHOR + fc.timedelta(days=21)
+        reset = fc.account_week.anchor() + fc.timedelta(days=21)
         across = [(reset - fc.timedelta(minutes=5), 70.0), (reset + fc.timedelta(minutes=5), 1.0)]
         self.assertEqual(fc.with_resets(across), [across[0], (reset, 0.0), across[1]])
         # A collector gap across the reset: 3 before, 5 after is 5 of new use.
@@ -998,7 +1023,7 @@ class BasisWindow(unittest.TestCase):
         self.assertEqual(fc.with_resets(on), on)
 
     def test_readings_at_one_instant_cover_no_time(self):
-        t = fc.RESET_ANCHOR + fc.timedelta(days=15)
+        t = fc.account_week.anchor() + fc.timedelta(days=15)
         self.assertIsNone(fc.meter_non_eval_points([(t, 1.0), (t, 2.0)], [], t, 7))
 
     # --- the other windowed rates ------------------------------------------
@@ -1013,7 +1038,7 @@ class BasisWindow(unittest.TestCase):
             root, 1 / 0.15, since=fc.datetime(2026, 11, 25, tzinfo=fc.timezone.utc)))
 
     def test_eval_pace_starts_at_the_windows_first_reset(self):
-        reset = fc.RESET_ANCHOR
+        reset = fc.account_week.anchor()
         runs = [(reset + fc.timedelta(hours=h), 5.0) for h in (1, 5, 10, 15, 20)]
         runs += [(reset + fc.timedelta(days=7, hours=h), 12.5) for h in (1, 2)]
         now = reset + fc.timedelta(days=14)
@@ -1060,3 +1085,189 @@ class BasisWindow(unittest.TestCase):
         doc = self.arrivals()
         del doc["items"]
         self.assertEqual(fc.arrival_assumptions(doc, Arrivals.NOW, 28), {})
+
+
+class FadedBasisWindow(unittest.TestCase):
+    """The basis window's old edge fades over evals/forecast.yml
+    basis_fade_days instead of cutting off (the owner, 2026-12-05: the loop guard
+    forecasts were "still too jumpy"). Replayed hourly over 2026-11-27 to
+    12-05, a hard edge let one burst leaving the window, one weekly reset or
+    one arrival ageing out move the catch-up date by months in an hour."""
+
+    # Mid-week, with 60 days of readings that start after the 2026-11-04
+    # manual reset.
+    END = fc.account_week.anchor() + fc.timedelta(days=95)
+    HOUR = fc.timedelta(hours=1)
+
+    def readings(self, end, burst_at=None, burst=0.0):
+        """As BasisWindow.readings, over the 60 days to `end`, starting at
+        a weekly reset."""
+        out, used = [], 0.0
+        step = fc.timedelta(minutes=5)
+        t = fc.account_week.anchor() + fc.WEEK * math.floor((end - fc.timedelta(days=60)
+                                                    - fc.account_week.anchor()) / fc.WEEK)
+        while t <= end:
+            if (t - fc.account_week.anchor()) % fc.WEEK < step:
+                used = 0.0
+            used += (1.5 if 18 <= t.hour < 22 else 0.1) / 12
+            if burst_at is not None and burst_at <= t < burst_at + fc.timedelta(hours=1):
+                used += burst / 12
+            out.append((t, float(math.floor(used + 0.5))))
+            t += step
+        return out
+
+    def test_the_fade_keeps_the_windows_total_weight_and_fade_0_is_the_hard_edge(self):
+        for days, fade in ((14, 14), (28, 7), (28, 14), (56, 28)):
+            with self.subTest(days=days, fade=fade):
+                self.assertAlmostEqual(fc.basis_weight_integral(days * 3, days, fade), days)
+                self.assertEqual(fc.basis_weight(days - fade / 2, days, fade), 1.0)
+                self.assertAlmostEqual(fc.basis_weight(days, days, fade), 0.5)
+                self.assertEqual(fc.basis_weight(days + fade / 2, days, fade), 0.0)
+                # The mean over an interval is the integral's slope.
+                a, b = days - 1.0, days + 2.0
+                steps = 30000
+                mean = sum(fc.basis_weight(a + (b - a) * (i + 0.5) / steps, days, fade)
+                           for i in range(steps)) / steps
+                self.assertAlmostEqual(fc.basis_weight_mean(b, a, days, fade), mean, places=6)
+        self.assertEqual(fc.basis_weight(28, 28, 0), 1.0)
+        self.assertEqual(fc.basis_weight(28.001, 28, 0), 0.0)
+        self.assertEqual(fc.basis_weight(-0.1, 28, 14), 0.0)
+        self.assertEqual(fc.basis_weight_mean(3.0, 9.0, 28, 0), 1.0)
+
+    def test_without_a_fade_every_rate_is_the_hard_windows(self):
+        loud = self.readings(self.END, burst_at=self.END - fc.timedelta(days=20), burst=60.0)
+        runs = [(self.END - fc.timedelta(days=d), 3.0) for d in (2, 9, 16, 30)]
+        for days in (14, 28):
+            with self.subTest(days=days):
+                self.assertEqual(fc.meter_non_eval_points(loud, runs, self.END, days),
+                                 fc.meter_non_eval_points(loud, runs, self.END, days, 0))
+                hard = fc.non_eval_week_curves(loud, runs, self.END, days // 7)
+                self.assertEqual(hard, fc.non_eval_week_curves(loud, runs, self.END, days // 7, 0))
+                self.assertEqual([w["weight"] for w in hard], [1.0] * (days // 7))
+                doc = BasisWindow.arrivals(self)
+                self.assertEqual(fc.arrival_assumptions(doc, Arrivals.NOW, days),
+                                 fc.arrival_assumptions(doc, Arrivals.NOW, days, 0))
+
+    def rate(self, readings, end, days, fade):
+        return fc.meter_non_eval_points(readings, [], end, days, fade)["points_per_week"]
+
+    def test_a_burst_leaves_over_the_fade_not_in_one_reading(self):
+        # 60 points in one hour, then the window walks past it an hour at a
+        # time. Hard, the rate falls by its whole share (15 a week over 28
+        # days) within an hour or two; faded over 14 days, by about 1/336 of
+        # that an hour, and by the same share in all.
+        burst_at = self.END - fc.timedelta(days=20)
+        loud = self.readings(self.END + fc.timedelta(days=16), burst_at=burst_at, burst=60.0)
+        quiet = self.readings(self.END + fc.timedelta(days=16))
+        for fade, biggest in ((0, 7.0), (14, 0.0)):
+            with self.subTest(fade=fade):
+                steps, t = [], self.END
+                last = self.rate(loud, t, 28, fade) - self.rate(quiet, t, 28, fade)
+                self.assertAlmostEqual(last, 60.0 * 7 / 28, delta=0.6)
+                while t < self.END + fc.timedelta(days=16):
+                    t += self.HOUR
+                    now = self.rate(loud, t, 28, fade) - self.rate(quiet, t, 28, fade)
+                    steps.append(abs(now - last))
+                    last = now
+                self.assertAlmostEqual(last, 0.0, delta=0.3)
+                if fade:
+                    self.assertLess(max(steps), 15.0 / (14 * 24) * 1.5)
+                else:
+                    self.assertGreater(max(steps), biggest)
+
+    def test_new_use_counts_in_full_at_once(self):
+        # The fade is only on the old edge: a burst tonight moves the rate
+        # by its whole share, faded or not.
+        end = fc.account_week.anchor() + fc.timedelta(days=51)
+        quiet = self.readings(end)
+        loud = self.readings(end, burst_at=end - fc.timedelta(hours=3), burst=40.0)
+        for fade in (0, 7, 14, 28):
+            with self.subTest(fade=fade):
+                jump = self.rate(loud, end, 28, fade) - self.rate(quiet, end, 28, fade)
+                self.assertAlmostEqual(jump, 40.0 * 7 / 28, delta=0.6)
+
+    def test_replay_weeks_come_in_and_go_out_gradually(self):
+        for days, fade in ((14, 14), (28, 14), (56, 28)):
+            weeks = days // 7
+            with self.subTest(days=days, fade=fade):
+                for phase in (0.0, 1.5, 3.5, 6.9):
+                    ages = [phase + 7 * k for k in range(20)]
+                    total = sum(fc.replay_week_weight(a, weeks, fade) for a in ages)
+                    self.assertAlmostEqual(total, weeks, delta=0.35)
+                # A week just ended weighs nothing yet; a week a fade past
+                # the window weighs nothing any more.
+                self.assertEqual(fc.replay_week_weight(0.0, weeks, fade), 0.0)
+                self.assertEqual(fc.replay_week_weight(days + (7 + fade) / 2, weeks, fade), 0.0)
+
+    def test_a_weekly_reset_does_not_jump_the_replay(self):
+        # One busy week (a 70-point evening at its end) in four: when the
+        # reset drops it from a hard window the replayed room jumps; faded,
+        # an hour across the reset barely moves it.
+        reset = fc.account_week.anchor() + fc.timedelta(days=91)
+        readings = self.readings(reset + fc.timedelta(days=1),
+                                 burst_at=reset - fc.timedelta(days=28, hours=6), burst=70.0)
+
+        def room(at, fade):
+            other = fc.meter_non_eval_points(readings, [], at, 28, fade)["points_per_week"]
+            curves = fc.non_eval_week_curves(readings, [], at, 4, fade)
+            return fc.pace_hold_room(curves, other, 80.0, 25.0)["points"]
+
+        def step(at, fade):
+            return abs(room(at + self.HOUR / 2, fade) - room(at - self.HOUR / 2, fade))
+
+        # Hard, the evening leaves the meter rate six hours before the reset
+        # (the room jumps by half its size) and the reset swaps the week.
+        hard = [step(reset + self.HOUR * h, 0) for h in range(-8, 3)]
+        self.assertGreater(max(hard), 5)
+        self.assertGreater(hard[8], 0.4)
+        # Faded, the reset's hour moves the room about as much as any other
+        # hour does as the busy week fades (a day earlier), and no hour
+        # moves it by a fiftieth of the hard window's jump.
+        faded = [step(reset + self.HOUR * h, 14) for h in range(-8, 3)]
+        self.assertLess(faded[8], 1.5 * step(reset - fc.timedelta(days=1), 14))
+        self.assertLess(max(faded), max(hard) / 50)
+
+    def test_an_arrival_ages_out_over_the_fade(self):
+        doc = BasisWindow.arrivals(self)
+        rates = []
+        for hours in range(0, 24 * 18):
+            now = fc.datetime(2026, 11, 15, 10, tzinfo=fc.timezone.utc) + self.HOUR * hours
+            doc["as_of"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+            rates.append(fc.arrival_assumptions(doc, now, 28, 14)["new_skills_per_week"])
+        steps = [abs(b - a) for a, b in zip(rates, rates[1:])]
+        # A hard window drops one item's 1/4 a week at once; faded, at most
+        # two items fade at a time, each by a 336th of that an hour.
+        self.assertLess(max(steps), 2 * 0.25 / (14 * 24) * 1.05)
+        # The eligible share fades too, not flipping on one item.
+        share = BasisWindow.arrivals(self)
+        share["items"] = [i for i in share["items"] if i["kind"] != "skill"] + [
+            {"kind": "skill", "event": "added", "eligible": True, "at": "2026-10-15T10:00:00Z"},
+            {"kind": "skill", "event": "added", "eligible": False, "at": "2026-11-10T10:00:00Z"}]
+        now = Arrivals.NOW
+        hard = fc.arrival_assumptions(share, now, 28)["first_use_share"]
+        faded = fc.arrival_assumptions(share, now, 28, 14)["first_use_share"]
+        self.assertEqual(hard, 0.0)
+        self.assertGreater(faded, 0.0)
+        self.assertLess(faded, 0.5)
+
+    def test_cost_and_improve_runs_count_for_their_weight(self):
+        now = fc.datetime(2026, 11, 26, 18, tzinfo=fc.timezone.utc)
+        recs = [{"run_id": "20261103T180000Z-abcdef"}, {"run_id": "20261125T180000Z-abcdef"}]
+        with mock.patch.object(fc.allowance_guard, "improve_records", return_value=recs), \
+                mock.patch.object(fc.allowance_guard, "improve_charge", return_value=0.013), \
+                mock.patch.object(fc.allowance_guard, "record_charge", return_value=0.1):
+            hard = fc.improve_points_per_week(Path("."), {}, now, 21)
+            faded = fc.improve_points_per_week(Path("."), {}, now, 21, 14)
+        # 23 days back: past the hard window, a 5/14 share of a faded one.
+        self.assertEqual((hard["runs"], faded["runs"]), (1, 2))
+        self.assertEqual(faded["fade_days"], 14)
+        covered = (now - fc.IMPROVE_RECORDS_SINCE).total_seconds() / 86400
+        self.assertAlmostEqual(faded["days_covered"], fc.basis_weight_integral(covered, 21, 14))
+        self.assertAlmostEqual(faded["points_per_week"],
+                               10.0 * (1 + 5 / 14) * 7 / faded["days_covered"])
+        root = MeasuredRate.tree(self, {"20261030T100000Z-aaaaaa": _trial_blocks(2.0),
+                                          "20261120T110000Z-bbbbbb": _trial_blocks(3.0)})
+        half = fc.measured_usd_per_point(
+            root, 1 / 0.15, weight=lambda t: 0.5 if t.month == 10 else 1.0)
+        self.assertAlmostEqual(half["usd"], 2.0 * 0.5 + 3.0)
+

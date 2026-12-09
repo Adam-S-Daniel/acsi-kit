@@ -81,6 +81,7 @@ import seed_prep  # noqa: E402
 import answer_leak  # noqa: E402
 import allowance_points  # noqa: E402
 import budget  # noqa: E402
+import usage_feed  # noqa: E402
 import workspace_git  # noqa: E402
 
 
@@ -2688,6 +2689,46 @@ def managed_hooks_refusal(files=None, dropins=None) -> str | None:
 # Trees: the whole subtree is the CLI's, whatever it holds; the CLI loads no
 # configuration from any of them.
 _CLI_WORKSPACE_TREES = (".cc-writes",)
+# `.claude/worktrees/<name>/` is where the fleet guidance tells an agent to
+# check out a git worktree (#1245), so a checkout is not a configuration
+# write. Only content the CLI cannot load as configuration is exempt: a path
+# with a `.claude` component, one of these file names at any depth (Claude Code
+# reads them from the working directory and its subdirectories), a symlink, or
+# anything else but a regular file or directory stays watched. Compared
+# case-insensitively.
+_WORKTREE_CONFIG_NAMES = frozenset({
+    ".claude", ".claude.json", "claude.md", "claude.local.md", "agents.md",
+    ".mcp.json"})
+_GITFILE_RE = re.compile(rb"gitdir: [^\r\n]{1,1024}\r?\n?")
+
+
+def _worktree_verdict(root: Path, rel: str, path: Path) -> str | None:
+    """For `rel` (relative to the workspace's `.claude`) inside a worktree
+    checkout, "skip" (a file the CLI cannot load as configuration), "descend"
+    (a directory to look into, itself unrecorded) or None (watched as usual).
+    The checkout's `.git` gitfile is skipped only when it names a directory
+    under the workspace's own `.git/worktrees/`."""
+    parts = rel.split("/")
+    if len(parts) < 3 or parts[0] != "worktrees":
+        return None
+    if any(part.casefold() in _WORKTREE_CONFIG_NAMES for part in parts[2:]):
+        return None
+    if ".git" in parts[2:-1] or (parts[-1] == ".git" and len(parts) > 3):
+        return None  # inside a nested `.git`: hooks, config, filters
+    info = os.lstat(path)
+    if stat.S_ISDIR(info.st_mode):
+        return None if parts[-1] == ".git" else "descend"
+    if not stat.S_ISREG(info.st_mode):
+        return None
+    if parts[2:] == [".git"]:
+        data = path.read_bytes()[:2048] if info.st_size <= 2048 else b""
+        if not _GITFILE_RE.fullmatch(data):
+            return None
+        target = Path(os.path.normpath(data[len(b"gitdir: "):].strip().decode(
+            "utf-8", "surrogateescape")))
+        allowed = Path(os.path.normpath(root.parent / ".git" / "worktrees"))
+        return "skip" if target.is_absolute() and _within(target, allowed) else None
+    return "skip"
 _CLI_PROFILE_TREES = (".cc-writes", "backups", "bridge-spawn", "projects",
                       "seed-admin", "session-env", "sessions", "shell-snapshots")
 # Markers: exempt only as what the CLI writes, a regular file (not a symlink
@@ -2695,6 +2736,10 @@ _CLI_PROFILE_TREES = (".cc-writes", "backups", "bridge-spawn", "projects",
 # the given size in bytes; anything else at that path is a change. The lock
 # is a directory the CLI creates and removes, exempt only while empty.
 _BUILTIN_PLUGIN_STORE = "plugins/store/cc-plugin-*_builtin-" + "[0-9a-f]" * 12 + ".json"
+# CLI 2.1.339 (first seen 2026-12-07 21:55Z in the routine) writes the same
+# built-in agents-md store under a new name. Spelled out in full: only that
+# built-in plugin's store is exempt; any other plugin's store stays watched.
+_BUILTIN_PLUGIN_STORE_DISK = "plugins/store/cc-plugin-agents-md@disk.txt"
 # The CLI's account plugin sync stamps each synced set's directory, possibly
 # after the arm's CLI returned (#594): seen locally recreating a cleaned pair
 # profile. Like the skills one below, it is a timestamp and loads nothing.
@@ -2737,6 +2782,7 @@ _CLI_PROFILE_MARKERS = {
     # because `*` crosses `/`: a bare `*.json` would also match a
     # `.json/hooks/hooks.json` planted beneath a directory of that name.
     _BUILTIN_PLUGIN_STORE: 65536,
+    _BUILTIN_PLUGIN_STORE_DISK: 65536,
 }
 _CLI_PROFILE_EMPTY_DIRS = (".claude.json.lock",)
 # A shared profile (the operator's real `~/.claude`, or an inherited
@@ -2756,7 +2802,9 @@ _SHARED_PROFILE_MARKERS = {"plugins/cache/*/.orphaned_at": 4096,
                            # The CLI 2.1.310 catalog cache (see above).
                            "plugins/plugin-directory-cache-v2.json": 16 * 1024 * 1024,
                            # The CLI 2.1.311 built-in plugin store (see above).
-                           _BUILTIN_PLUGIN_STORE: 65536}
+                           _BUILTIN_PLUGIN_STORE: 65536,
+                           # Its CLI 2.1.339 name (see above).
+                           _BUILTIN_PLUGIN_STORE_DISK: 65536}
 
 
 def _is_empty_json_object(path: Path, limit: int) -> bool:
@@ -2806,10 +2854,13 @@ def _exempt(path: Path, rel: str, trees, markers, empty_dirs) -> bool:
 
 
 def _config_snapshot(root: Path, label: str, trees=(), markers=None,
-                     empty_dirs=(), only=None) -> dict[str, bytes | None]:
+                     empty_dirs=(), only=None,
+                     worktrees: bool = False) -> dict[str, bytes | None]:
     """Every file and symlink under `root` by `label`-prefixed relative path
     (a file's SHA-256, a symlink's target), minus the CLI's bookkeeping.
-    `only` limits the walk to those top-level names."""
+    `only` limits the walk to those top-level names. `worktrees` exempts the
+    content of `worktrees/<name>/` that cannot load as configuration
+    (`_worktree_verdict`)."""
     root = Path(root)
     markers = markers or {}
     out: dict[str, bytes | None] = {}
@@ -2830,6 +2881,12 @@ def _config_snapshot(root: Path, label: str, trees=(), markers=None,
             key = f"{label}/{rel}"
             try:
                 if _exempt(path, rel, trees, markers, empty_dirs):
+                    continue
+                verdict = _worktree_verdict(root, rel, path) if worktrees else None
+                if verdict == "skip":
+                    continue
+                if verdict == "descend":
+                    kept.append(name)
                     continue
             except FileNotFoundError:
                 # Listed, then gone (another session, or the agent): a
@@ -3053,7 +3110,7 @@ def _agent_config_snapshot(workspace: Path, config_dir: Path | None = None,
     `path_dirs` (`_agent_path_dirs`), named relative to the workspace when it
     lies there lexically (`_path_dir_snapshot`)."""
     out = _config_snapshot(Path(workspace) / ".claude", ".claude",
-                           trees=_CLI_WORKSPACE_TREES)
+                           trees=_CLI_WORKSPACE_TREES, worktrees=True)
     for path in path_dirs:
         path = Path(path)
         label = (f"PATH:{path.relative_to(workspace).as_posix()}"
@@ -5275,7 +5332,7 @@ class _RunTelemetry:
                 summary["usage"].update(level)
             except (OSError, ValueError, KeyError, AttributeError):
                 continue
-            path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+            _store_summary(path, summary)
         self.written = []
 
     def report_lines(self, cli_version: str | None) -> list[str]:
@@ -5395,6 +5452,26 @@ def _capped_details(entries):
     return entries
 
 
+def _store_summary(path: Path, summary: dict) -> None:
+    """Write one summary, carrying the `usage_feed` block that goes with the
+    `usage.measured` it holds NOW. Every write and rewrite of a summary goes
+    through here (`_write_summary`, `_settle_judging`, `_RunTelemetry.finish`),
+    so a judge call added after the first write, or a run-level figure set at
+    the end, never leaves a block that disagrees with the counts beside it.
+    The block is rebuilt, never carried over; a summary the block would take
+    past usage_feed.SUMMARY_MAX_BYTES, or one it cannot be built for, is
+    written without one (harness/usage_feed.py)."""
+    summary.pop("usage_feed", None)
+    usage = summary.get("usage")
+    measured = usage.get("measured") if isinstance(usage, dict) else None
+    block = usage_feed.build(
+        measured, summary.get("run"), usage_feed.tags_from_summary(summary),
+        base_bytes=len(json.dumps(summary, indent=2).encode("utf-8")))
+    if block is not None:
+        summary["usage_feed"] = block
+    path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+
 def _write_summary(results_dir: Path, skill: str | None, arm_name: str,
                    timestamp: str, error: dict | None, agent: dict | None,
                    objective_checks: list | None, judge_result: dict | None,
@@ -5475,8 +5552,7 @@ def _write_summary(results_dir: Path, skill: str | None, arm_name: str,
     summary["sandbox_probe"] = sandbox_probe_status()
     summary["run"] = _TELEMETRY.run(harness_version)
     summary["usage"] = _TELEMETRY.usage(usage_trials)
-    with open(arm_dir / "summary.json", "w", encoding="utf-8") as f:
-        json.dump(summary, f, indent=2)
+    _store_summary(arm_dir / "summary.json", summary)
     if arm_dir / "summary.json" not in _TELEMETRY.written:
         _TELEMETRY.written.append(arm_dir / "summary.json")
     if raw is not None:
@@ -6852,7 +6928,7 @@ def _settle_judging(hold: list, decided: bool) -> None:
             block, models, started, results, outcome, events = entry["call"]()
             _TELEMETRY.amend(summary, "judge", started, results, outcome, events)
         summary["judge"], summary["judge_models_used"] = block, models
-        entry["path"].write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        _store_summary(entry["path"], summary)
         entry["result"]["judge"] = block
 
 
@@ -7789,6 +7865,36 @@ def _run_guidance_arm(arm: dict, fixture: dict, seed: Path, ctx: dict,
             if seed.is_dir():
                 shutil.copytree(seed, workspace, dirs_exist_ok=True)
             seed_prep.prepare_seed(workspace, fixture)
+            # `deps:` and `setup:` run here, in the order `materialize_workspace`
+            # uses (after `prepare_seed`, before `seed_guard` and the baseline
+            # commit). This branch built its workspace by hand and skipped them,
+            # so a fixture whose state comes from `setup:` (a stand-in origin, a
+            # hook, a branch) was scored against a workspace never built
+            # (skills-evals#1229).
+            setup_error = run_setup(workspace, fixture)
+            if setup_error is not None:
+                setup_extra = {"subject": "guidance", "section": ctx["section"],
+                               "mode": arm["mode"], "bytes": None,
+                               "delivery": ctx["delivery"], "hook_verdict": None,
+                               "installed": None, "decoy": None,
+                               "hook_returncode": None, "guard": None,
+                               **ctx.get("record", {}),
+                               "judge_conditional": hold is not None}
+                if fixture.get("_real_work"):
+                    setup_extra["guidance_violations"] = (
+                        guidance_violations.measure(None, None, None))
+                error = {"type": setup_error["error"],
+                         "detail": setup_error.get("detail", "")}
+                _write_summary(args.results_dir, None, arm["name"], timestamp,
+                               error, None, None, None, None, key=ctx["key"],
+                               extra=setup_extra, harness_version=harness_version,
+                               permission_mode=permission_mode, effort=effort,
+                               agent_model=agent_model)
+                return {"arm": arm["name"], "mode": arm["mode"], "error": error,
+                        "agent": None, "objective_checks": None, "judge": None,
+                        "guard": None, "inconclusive": True, "models_used": [],
+                        **({"guidance_violations": setup_extra["guidance_violations"]}
+                           if "guidance_violations" in setup_extra else {})}
             seed_error = seed_prep.seed_guard(workspace, fixture)
             if seed_error is not None:
                 raise guidance.GuidanceError(seed_error["detail"])
@@ -8205,7 +8311,10 @@ def _run_guidance(args: argparse.Namespace, fixture: dict,
             # Every guidance arm strips and guards its copy of the seed; the
             # objective-only path scores the workspace the same way.
             seed_prep.prepare_seed(workspace, fixture)
-            seed_error = seed_prep.seed_guard(workspace, fixture)
+            # As the arm path and the skill path's objective-only: `deps:` and
+            # `setup:` first, so checks read the workspace the agent gets.
+            seed_error = (run_setup(workspace, fixture)
+                          or seed_prep.seed_guard(workspace, fixture))
             if seed_error is not None:
                 print(f"setup failed: {seed_error['detail']}")
                 return 2

@@ -46,7 +46,8 @@ name: Publish explorer data
 # * The fixture queue (the owner, 2026-11-03: requesting harder fixtures, building
 #   them from real fleet work and putting them to use is tracked, acted on
 #   when broken, and on the dashboard). `build` lists the `agent-ready`
-#   issues and every pull request (`pull-requests: read`; the issue listing
+#   issues, the `agent-working` ones (a request the fleet worker claimed
+#   swaps the first label for the second; 2026-12-08), and every pull request (`pull-requests: read`; the issue listing
 #   uses the `issues: read` it already holds) in one `continue-on-error`
 #   step that holds the token and prints only a fixed line, then
 #   scripts/fixture_queue.py `report`, with no token, follows each request to
@@ -56,7 +57,10 @@ name: Publish explorer data
 #   listing or report makes the field unknown (null), never empty. The
 #   report's own `generated_at` is the runner's clock, so publish ignores it
 #   beside the document's.
-# * `queue-alerts` and `copy-alerts` are the only jobs with `issues: write`.
+# * `queue-alerts`, `copy-alerts` and `cross-checks` are the only jobs with
+#   `issues: write`. `cross-checks` (2026-12-08) is scripts/cross_checks.py: see
+#   the job's own comment.
+#   `queue-alerts` and `copy-alerts` are described next.
 #   `copy-alerts` (2026-11-28) downloads the explorer document `build` made
 #   and runs scripts/copy_alert_issues.py, which files, reopens or closes one
 #   `half-built-or-broken` issue per `loaded-copy` alert (skill and surface),
@@ -281,10 +285,14 @@ jobs:
               "repos/$GITHUB_REPOSITORY/issues?state=all&labels=agent-ready&per_page=100" \
               > "$RUNNER_TEMP/queue-issues.json" 2>/dev/null \
             && gh api --method GET --paginate --slurp \
+              "repos/$GITHUB_REPOSITORY/issues?state=all&labels=agent-working&per_page=100" \
+              > "$RUNNER_TEMP/queue-issues-claimed.json" 2>/dev/null \
+            && gh api --method GET --paginate --slurp \
               "repos/$GITHUB_REPOSITORY/pulls?state=all&per_page=100" \
               > "$RUNNER_TEMP/queue-pulls.json" 2>/dev/null; } || rc=$?
           if [ "$rc" -ne 0 ]; then
-            rm -f "$RUNNER_TEMP/queue-issues.json" "$RUNNER_TEMP/queue-pulls.json"
+            rm -f "$RUNNER_TEMP/queue-issues.json" "$RUNNER_TEMP/queue-issues-claimed.json" \
+              "$RUNNER_TEMP/queue-pulls.json"
             echo "fixture queue listings unavailable (exit $rc)"
           fi
           exit 0
@@ -295,13 +303,15 @@ jobs:
         run: |
           set -uo pipefail
           out="$RUNNER_TEMP/fixture-queue/fixture-queue.json"
-          if [ ! -f "$RUNNER_TEMP/queue-issues.json" ] || [ ! -f "$RUNNER_TEMP/queue-pulls.json" ]; then
+          if [ ! -f "$RUNNER_TEMP/queue-issues.json" ] || [ ! -f "$RUNNER_TEMP/queue-issues-claimed.json" ] \
+              || [ ! -f "$RUNNER_TEMP/queue-pulls.json" ]; then
             echo "queue=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           rc=0
           python3 scripts/fixture_queue.py report \
-            --issues "$RUNNER_TEMP/queue-issues.json" --pulls "$RUNNER_TEMP/queue-pulls.json" \
+            --issues "$RUNNER_TEMP/queue-issues.json" \
+            --issues "$RUNNER_TEMP/queue-issues-claimed.json" --pulls "$RUNNER_TEMP/queue-pulls.json" \
             --repo . --results-tree "$GITHUB_WORKSPACE/eval-results" \
             --guidance "$GITHUB_WORKSPACE/agent-guidance" \
             --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --out "$out" || rc=$?
@@ -320,7 +330,7 @@ jobs:
       - name: Mint the read-only token for the lessons
         id: lessons-token
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ vars.REGISTRY_READ_APP_CLIENT_ID }}
           private-key: ${{ secrets.REGISTRY_READ_APP_PEM }}
@@ -612,15 +622,34 @@ jobs:
             && gh api --method GET --paginate --slurp \
               "repos/example-adopter/_agent-guidance/pulls?state=all&per_page=100" \
               > "$RUNNER_TEMP/guidance-pulls.json" 2>/dev/null \
+            && { echo '{}' > "$RUNNER_TEMP/lesson-check-adds.json"
+                 # Whether a merged lesson-check PR adds a check or only
+                 # records "not checkable": it changes the fleet check file.
+                 # A failed lookup leaves the PR out (outcome unknown).
+                 for n in $(jq -r '[.[][] | select(.head.ref | startswith("agent/lesson-check-"))
+                                    | select(.merged_at != null) | .number] | .[]' \
+                              "$RUNNER_TEMP/guidance-pulls.json"); do
+                   if v=$(gh api --method GET --paginate \
+                            "repos/example-adopter/_agent-guidance/pulls/$n/files?per_page=100" \
+                            --jq '.[].filename' 2>/dev/null); then
+                     if grep -qxF -- templates/agent-checks/agent-checks <<<"$v"; then b=true; else b=false; fi
+                     jq --arg n "$n" --argjson b "$b" '. + {($n): $b}' \
+                       "$RUNNER_TEMP/lesson-check-adds.json" > "$RUNNER_TEMP/adds.tmp" \
+                       && mv "$RUNNER_TEMP/adds.tmp" "$RUNNER_TEMP/lesson-check-adds.json"
+                   fi
+                 done; } \
             && jq -n --slurpfile hooks "$RUNNER_TEMP/hook-proposals.json" \
               --slurpfile pulls "$RUNNER_TEMP/guidance-pulls.json" \
+              --slurpfile adds "$RUNNER_TEMP/lesson-check-adds.json" \
               '{hook_proposals: [$hooks[0][][] | {number, state, state_reason, labels: [.labels[] | {name}]}
                                  + (if .pull_request then {pull_request: true} else {} end)],
                 lesson_check_prs: [$pulls[0][][] | select(.head.ref | startswith("agent/lesson-check-"))
-                                   | {head: .head.ref, number, state, merged: (.merged_at != null)}]}' \
+                                   | {head: .head.ref, number, state, merged: (.merged_at != null)}
+                                   + (if ($adds[0][(.number | tostring)] | type) == "boolean"
+                                      then {adds_check: $adds[0][(.number | tostring)]} else {} end)]}' \
               > "$out.tmp" 2>/dev/null \
             && mv "$out.tmp" "$out"; } || rc=$?
-          rm -f "$RUNNER_TEMP/hook-proposals.json" "$RUNNER_TEMP/guidance-pulls.json" "$out.tmp"
+          rm -f "$RUNNER_TEMP/hook-proposals.json" "$RUNNER_TEMP/guidance-pulls.json" "$RUNNER_TEMP/lesson-check-adds.json" "$RUNNER_TEMP/adds.tmp" "$out.tmp"
           if [ "$rc" -ne 0 ]; then
             rm -f "$out"
             echo "lesson outcomes unavailable (exit $rc)"
@@ -872,3 +901,58 @@ jobs:
           set -euo pipefail
           python3 scripts/copy_alert_issues.py \
             --doc "$RUNNER_TEMP/explorer/latest.json" --run-url "$RUN_URL"
+
+  # Cross-checks (judgment sweep, 2026-12-08): scripts/cross_checks.py runs the
+  # entries of evals/cross-checks.yml, each a second source for something the
+  # dashboard shows, on the explorer document `build` made, the results branch
+  # (sparse: spend and routine-results, read-only, no credentials kept) and
+  # public GitHub reads with the job token. One `half-built-or-broken` and
+  # `agent-ready` issue per failing check id; no model call; it logs only ids
+  # and pass, fail or unknown.
+  cross-checks:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Check out the results branch
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: persistent/eval-results
+          path: eval-results
+          sparse-checkout: |
+            spend
+            routine-results
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the pins cross_checks.py's imports need
+        run: python3 -m pip install pyyaml==6.0.3 markdown-it-py==4.3.0
+
+      - name: Download the explorer data
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: explorer-data
+          path: ${{ runner.temp }}/explorer/
+
+      - name: Run the cross-checks and file, keep or close their issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/cross_checks.py --checks evals/cross-checks.yml \
+            --doc "$RUNNER_TEMP/explorer/latest.json" --results eval-results \
+            --run-url "$RUN_URL" --summary "$GITHUB_STEP_SUMMARY"

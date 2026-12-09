@@ -356,7 +356,9 @@ class GuidanceProfileTests(_StandIn):
                        "remote-settings.json.synced-at": 4096,
                        "plugins/plugin-directory-cache-v2.json": 16 * 1024 * 1024,
                        # CLI 2.1.311: a built-in plugin's store, every session.
-                       "plugins/store/cc-plugin-agents-md_builtin-b049b47b3618.json": 65536}
+                       "plugins/store/cc-plugin-agents-md_builtin-b049b47b3618.json": 65536,
+                       # CLI 2.1.339: the same store under its new name.
+                       "plugins/store/cc-plugin-agents-md@disk.txt": 65536}
 
     def _remove(self, path: Path) -> None:
         if path.is_dir() and not path.is_symlink():
@@ -467,7 +469,8 @@ class SharedProfileTests(_StandIn):
                     # The writes measured under plugins/: small markers.
                     "plugins/cache/m/p/1/.orphaned_at", "plugins/.last_inuse_sweep",
                     "plugins/plugin-directory-cache-v2.json",
-                    "plugins/store/cc-plugin-agents-md_builtin-b049b47b3618.json"):
+                    "plugins/store/cc-plugin-agents-md_builtin-b049b47b3618.json",
+                    "plugins/store/cc-plugin-agents-md@disk.txt"):
             with self.subTest(rel=rel):
                 self.log.unlink(missing_ok=True)
                 out = self.run_arm("write_config",
@@ -475,7 +478,8 @@ class SharedProfileTests(_StandIn):
                 self.assertNotIn("error", out, out)
 
     def test_a_third_party_plugin_store_stays_watched(self):
-        for rel in ("plugins/store/cc-plugin-p_m-0123.json", "plugins/store/other.json"):
+        for rel in ("plugins/store/cc-plugin-p_m-0123.json", "plugins/store/other.json",
+                    "plugins/store/cc-plugin-other@disk.txt"):
             with self.subTest(rel=rel):
                 self.log.unlink(missing_ok=True)
                 out = self.run_arm("write_config",

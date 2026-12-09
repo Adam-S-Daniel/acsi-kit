@@ -99,7 +99,10 @@ export function changeNodes(a) {
     // An alert without the figures words the change itself; its numbers are still rounded.
     return [clean(roundDecimals(a.text || ''))];
   }
-  return fixture ? [STRINGS.trendOnFixture, fixture, ', '].concat(rest) : rest;
+  // A guidance section's alone and in-situ pairs are separate alerts: say which.
+  const pair = Object.prototype.hasOwnProperty.call(STRINGS.alertPair, a.pair) ? STRINGS.alertPair[a.pair] : null;
+  const lead = pair ? [pair] : [];
+  return lead.concat(fixture ? [STRINGS.trendOnFixture, fixture, ', '].concat(rest) : rest);
 }
 
 function subjectCell(r) {

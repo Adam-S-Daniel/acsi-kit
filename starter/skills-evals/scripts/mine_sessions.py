@@ -61,8 +61,7 @@ name, the signal, a SHORT excerpt after redaction, and the suspected subject.
 Never a path, never a raw session id. Redaction replaces emails, tokens and
 key=value secrets, UUIDs and session ids, home-directory user names, the
 local login and host names, and every match of the privacy denylist (one
-regex per line, `#` comments, case-insensitive: the format of
-acsi-agentskills' scripts/check_privacy_denylist.py). The denylist is
+regex per line, `#` comments, case-insensitive). The denylist is
 required: without one this script refuses to mine or file.
 """
 
@@ -162,6 +161,8 @@ NOISE_PROMPT = (
     ("grader", re.compile(r"grading an AI coding agent's work against a rubric", re.I)),
     ("poller", re.compile(r"^\s*Reply with exactly:", re.I)),
     ("judge-probe", re.compile(r"^\s*judge this draft", re.I)),
+    # An agent-launched reviewer brief, not the owner: 22 stored `rule` records.
+    ("reviewer-brief", re.compile(r"^\s*You are an adversarial reviewer\b", re.I)),
 )
 
 # -------------------------------------------------------------- signals ---
@@ -682,8 +683,10 @@ def mine(roots, desktop, state: dict, now: datetime, ctx: Context) -> tuple[list
 
 
 def append_records(path: Path, records: Sequence[dict]) -> int:
-    """Append records not already in `path` (by record_id). Returns how many."""
-    have = {r.get("record_id") for r in iter_jsonl(path)} if path.is_file() else set()
+    """Append records not already in any record file beside `path` (by
+    record_id). Returns how many. A session read again appends only what is new,
+    not its whole history into each day's file."""
+    have = {r.get("record_id") for f in sorted(path.parent.glob("*.jsonl")) for r in iter_jsonl(f)}
     new = [r for r in records if r["record_id"] not in have]
     if new:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -741,6 +744,15 @@ def proposal_filename(p: dict) -> str:
     return f"{slug}__{p['kind']}.json"
 
 
+def _is_not_the_owner(record: dict) -> bool:
+    """A stored record whose excerpt is a harness message or an agent-written
+    launch prompt. Records kept before the extraction filter existed (#589)
+    would otherwise feed every day's proposals again."""
+    text = str(record.get("excerpt", "")).lstrip()
+    return text.startswith(NON_HUMAN_PREFIXES) or any(
+        p.search(text) for name, p in NOISE_PROMPT if name == "reviewer-brief")
+
+
 def route(records: Iterable[dict], redactor: Redactor) -> list[dict]:
     """Cluster records into one proposal per (subject, kind). Deterministic:
     the same records give the same proposals, in the same order. The output
@@ -748,7 +760,8 @@ def route(records: Iterable[dict], redactor: Redactor) -> list[dict]:
     unique: "OrderedDict[str, dict]" = OrderedDict()
     for r in records:
         if isinstance(r, dict) and r.get("schema_version") == SCHEMA and r.get("record_id"):
-            unique.setdefault(r["record_id"], r)
+            if not _is_not_the_owner(r):
+                unique.setdefault(r["record_id"], r)
     by_signal: dict[tuple[str, str, str], list[dict]] = {}
     for r in unique.values():
         if r.get("signal") not in LESSON_SIGNALS:

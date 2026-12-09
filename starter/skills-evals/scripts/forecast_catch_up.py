@@ -70,6 +70,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import account_week  # noqa: E402
 import allowance_guard  # noqa: E402
 import allowance_points  # noqa: E402
 import budget as budget_file  # noqa: E402
@@ -188,7 +189,68 @@ def load_basis(evals_dir: Path) -> dict:
                          f"{BASIS_MAX_CHOICES} distinct whole numbers of days, each {span}")
     if days not in choices:
         raise BasisError(f"{path}: basis_window_days {days} is not one of basis_window_choices")
-    return {"days": days, "choices": sorted(choices)}
+    if "basis_fade_share" not in doc:
+        raise BasisError(f"{path}: basis_fade_share is missing")
+    share = doc["basis_fade_share"]
+    if type(share) not in (int, float) or not 0 <= share <= 1:
+        raise BasisError(f"{path}: basis_fade_share must be a number from 0 to 1 (the share "
+                         "of the basis window over which old data fades out)")
+    return {"days": days, "choices": sorted(choices), "fade_share": share}
+
+
+def basis_fade_ok(value, days: int) -> bool:
+    """A fade of `value` days fits a `days`-day window: up to the window's
+    own length, so the newest data still weighs in full and a replay week
+    can come in over a week (`replay_week_weight`)."""
+    return type(value) in (int, float) and math.isfinite(value) and 0 <= value <= days
+
+
+# The basis window's edge, faded (the owner, 2026-12-05: the forecasts were
+# "still too jumpy"). With a hard edge a burst counts in full for `days`
+# and then drops out between one collect and the next, moving every rate
+# by its whole share at once; replayed hourly over 2026-11-27..12-04 that
+# drop, the weekly reset swapping a whole week in and out of the pace-hold
+# replay, and an arrival leaving the window moved the catch-up date by up
+# to 123 days in an hour. A fade of `fade` days instead weighs data 1 up to
+# `days - fade/2` old, then less in a straight line to 0 at `days + fade/2`:
+# the same total weight as the hard window (`days`), so the window's
+# length still means what it says, but what leaves goes out over `fade`
+# days. New data still counts in full at once, so a real change shows as
+# fast as before. fade = 0 is the hard window. evals/forecast.yml
+# basis_fade_share sets fade as a share of the window; see
+# docs/decisions/0018-fade-the-forecast-basis-windows-old-edge.md for the
+# replay behind it and the alternatives.
+
+
+def basis_weight(age_days: float, days: float, fade: float) -> float:
+    """Weight of data `age_days` old in a basis window of `days` faded over
+    `fade` days (above); 0 for data from the future."""
+    if age_days < 0:
+        return 0.0
+    if fade <= 0:
+        return 1.0 if age_days <= days else 0.0
+    return min(1.0, max(0.0, (days + fade / 2 - age_days) / fade))
+
+
+def basis_weight_integral(age_days: float, days: float, fade: float) -> float:
+    """The weight summed over ages 0 to `age_days`, in days: `age_days`
+    while every weight is 1, `days` once every weight is 0."""
+    a = max(0.0, age_days)
+    lo = days - fade / 2
+    if a <= lo or fade <= 0:
+        return min(a, days)
+    if a >= days + fade / 2:
+        return float(days)
+    return a - (a - lo) ** 2 / (2 * fade)
+
+
+def basis_weight_mean(age0: float, age1: float, days: float, fade: float) -> float:
+    """Mean weight over ages `age0` to `age1` (either order): what a rise
+    spread evenly between two readings that far back counts for."""
+    lo, hi = min(age0, age1), max(age0, age1)
+    if hi - lo <= 0:
+        return basis_weight(lo, days, fade)
+    return (basis_weight_integral(hi, days, fade) - basis_weight_integral(lo, days, fade)) / (hi - lo)
 
 
 def _when(text) -> datetime | None:
@@ -199,27 +261,28 @@ def _when(text) -> datetime | None:
     return t if t.tzinfo is not None else None
 
 
-def windowed_rates(doc: dict, kind: str, days: int) -> dict | None:
+def windowed_rates(doc: dict, kind: str, days: int, fade: float = 0) -> dict | None:
     """{added_per_week, eligible_share} for `kind` over the `days` before the
     arrivals document's as_of, recounted from its items as
     scripts/target_arrivals.py counts its own `rate_weeks` (cut to start no
-    earlier than the newest baseline among the kind's sources). None when
-    the kind is not complete, the items or a source baseline cannot be read,
-    or the cut window is under a week."""
+    earlier than the newest baseline among the kind's sources), each item
+    weighed by its age over a window faded over `fade` days (`basis_weight`).
+    None when the kind is not complete, the items or a source baseline
+    cannot be read, or the cut window weighs under a week."""
     rate = doc["rates"].get(kind)
     end = _when(doc.get("as_of"))
     items, sources = doc.get("items"), doc.get("sources")
     if not (isinstance(rate, dict) and rate.get("complete") is True and end
             and isinstance(items, list) and isinstance(sources, list)):
         return None
-    start = end - timedelta(days=days)
+    start = end - timedelta(days=days + fade / 2)
     for source in sources:
         if isinstance(source, dict) and source.get("kind") == kind:
             since = _when(source.get("since"))
             if since is None:
                 return None
             start = max(start, since)
-    weeks = (end - start) / timedelta(weeks=1)
+    weeks = basis_weight_integral((end - start) / timedelta(days=1), days, fade) / 7
     if weeks < 1:
         return None
     added = []
@@ -228,19 +291,21 @@ def windowed_rates(doc: dict, kind: str, days: int) -> dict | None:
         if at is None:
             return None
         if item.get("kind") == kind and item.get("event") == "added" and start <= at < end:
-            added.append(item)
-    known = [i["eligible"] for i in added if isinstance(i.get("eligible"), bool)]
-    return {"added_per_week": len(added) / weeks,
-            "eligible_share": sum(known) / len(known) if known else None}
+            added.append((basis_weight((end - at) / timedelta(days=1), days, fade), item))
+    known = [(w, i["eligible"]) for w, i in added if isinstance(i.get("eligible"), bool)]
+    weight = sum(w for w, _ in known)
+    return {"added_per_week": sum(w for w, _ in added) / weeks,
+            "eligible_share": sum(w for w, e in known if e) / weight if weight > 0 else None}
 
 
-def arrival_assumptions(doc, now: datetime, days: int | None = None) -> dict:
+def arrival_assumptions(doc, now: datetime, days: int | None = None, fade: float = 0) -> dict:
     """{assumption key: value} from an arrivals document: each rate of a
     kind whose sources were all read (`complete`) and that is a number. {}
     for a missing, malformed or stale document (older than ARRIVALS_MAX_AGE
     at `now`, or dated after it): unknown, so the run falls back. With
-    `days`, each rate is recounted over that basis window (`windowed_rates`)
-    instead of the document's own `rate_weeks`."""
+    `days`, each rate is recounted over that basis window, faded over
+    `fade` days (`windowed_rates`), instead of the document's own
+    `rate_weeks`."""
     if not isinstance(doc, dict) or doc.get("schema") != 1 or not isinstance(doc.get("rates"), dict):
         return {}
     as_of = _when(doc.get("as_of"))
@@ -250,7 +315,7 @@ def arrival_assumptions(doc, now: datetime, days: int | None = None) -> dict:
     for key, (kind, field) in ARRIVAL_KEYS.items():
         rate = doc["rates"].get(kind)
         if days is not None:
-            rate = windowed_rates(doc, kind, days)
+            rate = windowed_rates(doc, kind, days, fade)
         elif not (isinstance(rate, dict) and rate.get("complete") is True):
             rate = None
         if rate is not None and _number(rate.get(field)):
@@ -344,8 +409,8 @@ def subject_estimate(cells: list) -> dict:
 
 def pair_usd(gates: dict) -> dict:
     """{model: mean $ per pair} over every counted cell in the verdict
-    document: each cell's `cost_usd` (both arms, judge included) over its
-    `pairs`."""
+    document: each cell's `cost_usd` (both arms' agent cost; the judge's is
+    not in it) over its `pairs`."""
     spent, pairs = {}, {}
     for kind in ("skills", "guidance"):
         for subject in (gates.get(kind) or {}).values():
@@ -453,8 +518,6 @@ def recheck_usd_per_week(gates: dict, costs: dict, overhead: float,
     return total
 
 
-#: A Monday 17:00 UTC weekly reset of the account allowance (evals/budget.yml).
-RESET_ANCHOR = datetime(2026, 10, 26, 17, tzinfo=timezone.utc)
 #: A week is whole when its readings start and end within this of its bounds.
 PACE_REPLAY_EDGE = timedelta(hours=6)
 #: The replay's time step: the owner's collector reads the meter every 5 minutes.
@@ -462,25 +525,50 @@ PACE_REPLAY_STEP = timedelta(minutes=5)
 WEEK = timedelta(days=7)
 
 
+def replay_week_weight(age_days: float, weeks: int, fade: float) -> float:
+    """Weight in the pace-hold replay of a whole allowance week that ended
+    `age_days` before the forecast, in a basis window of `weeks` weeks
+    faded over `fade` days. Unfaded (fade 0), the newest `weeks` weeks
+    count in full and no other. Faded, a week comes in from 0 over the
+    week after it ends and goes out over `fade` days (`basis_weight`'s
+    edge), the weights still summing to about `weeks`: a weekly reset then
+    neither swaps the newest week in whole nor drops the oldest whole, so
+    the replay's mean moves smoothly (the owner, 2026-12-05: "still too jumpy";
+    the Nov 30 reset alone moved the catch-up 51 -> 34 weeks)."""
+    days = weeks * 7
+    if fade <= 0:
+        return 1.0 if 0 <= age_days < days else 0.0
+    if age_days < 0:
+        return 0.0
+    ramp_in = 7
+    return min(1.0, age_days / ramp_in) * min(1.0, max(0.0, (days + (ramp_in + fade) / 2
+                                                             - age_days) / fade))
+
+
 def non_eval_week_curves(readings: list, eval_runs: list, end: datetime,
-                         weeks: int) -> list:
-    """Other use through each of the newest `weeks` allowance weeks ended
-    before `end` (the basis window's days over 7, so `weeks` back and no
-    further, even when some are left out): the meter (`seven_day` readings, linear between them) less the
-    eval points spent so far that week, never falling, every
+                         weeks: int, fade: float = 0) -> list:
+    """Other use through each allowance week ended before `end` that weighs
+    in the basis window (`replay_week_weight`; unfaded, the newest `weeks`
+    weeks, the basis window's days over 7, and no further, even when some
+    are left out): the meter (`seven_day` readings, linear between them)
+    less the eval points spent so far that week, never falling, every
     `PACE_REPLAY_STEP`. A week with a manual reset
-    (allowance_guard.MANUAL_RESETS) or readings that miss either edge by more
+    (the calendar's `manual_resets`) or readings that miss either edge by more
     than `PACE_REPLAY_EDGE` is left out. Each item is {"week_start", "total",
-    "curve": [(hours since the reset, points), ...]}, oldest first."""
+    "weight", "curve": [(hours since the reset, points), ...]}, oldest
+    first."""
     out = []
-    current = RESET_ANCHOR + WEEK * math.floor((end - RESET_ANCHOR) / WEEK)
-    for back in range(weeks, 0, -1):
+    current = account_week.scheduled_week_start(end)
+    for back in range(weeks + math.ceil(fade / 7) + 2, 0, -1):
         start = current - WEEK * back
-        if start < RESET_ANCHOR:
+        if start < account_week.anchor():
             continue
         stop = start + WEEK
+        weight = replay_week_weight((end - stop) / timedelta(days=1), weeks, fade)
+        if weight <= 0:
+            continue
         span = sorted((t, p) for t, p in readings if start <= t < stop)
-        manual = any(start < r < stop for r in allowance_guard.MANUAL_RESETS)
+        manual = account_week.manual_reset_within(start, stop)
         if (len(span) >= 2 and not manual and span[0][0] - start <= PACE_REPLAY_EDGE
                 and stop - span[-1][0] <= PACE_REPLAY_EDGE):
             runs = sorted((t, p) for t, p in eval_runs if start <= t < stop)
@@ -501,7 +589,8 @@ def non_eval_week_curves(readings: list, eval_runs: list, end: datetime,
                 level = max(level, meter - spent)
                 curve.append(((t - start).total_seconds() / 3600, level))
                 t += PACE_REPLAY_STEP
-            out.append({"week_start": start.isoformat(), "total": level, "curve": curve})
+            out.append({"week_start": start.isoformat(), "total": level, "weight": weight,
+                        "curve": curve})
     return out
 
 
@@ -513,8 +602,9 @@ def pace_hold_room(curves: list, other: float, stop_points: float, cap: float) -
     point (the meter truncates, so its top can be a point above use) and less
     other use and what evals already spent, never more than `cap` in the
     week. A week with under one point of other use is left out.
-    The central figure is the mean week, so one week's change moves it by a
-    share, not a jump between middle weeks; low and high the least and most.
+    The central figure is the mean week, weighed by each week's `weight`
+    (1 when it has none), so one week's change moves it by a share, not a
+    jump between middle weeks; low and high the least and most.
     None without a week to replay."""
     weeks = []
     for week in curves:
@@ -531,14 +621,19 @@ def pace_hold_room(curves: list, other: float, stop_points: float, cap: float) -
                 spent = min(cap, spent + room)
             path.append((hours, spent))
         weeks.append({"week_start": week["week_start"], "other_points_measured": week["total"],
-                      "eval_points": spent,
+                      "weight": week.get("weight", 1.0), "eval_points": spent,
                       "first_eval_hours": next((h for h, e in path if e > 0), None),
                       "half_spent_by_hours": next((h for h, e in path if e >= spent / 2), None)
                       if spent > 0 else None})
     if not weeks:
         return None
     points = sorted(w["eval_points"] for w in weeks)
-    return {"points": statistics.fmean(points), "low": points[0], "high": points[-1],
+    weight = sum(w["weight"] for w in weeks)
+    if weight <= 0:
+        return None
+    central = statistics.fmean(points) if all(w["weight"] == 1 for w in weeks) \
+        else sum(w["eval_points"] * w["weight"] for w in weeks) / weight
+    return {"points": central, "low": points[0], "high": points[-1],
             "other_points_per_week": other, "weeks": weeks}
 
 
@@ -552,7 +647,7 @@ def run_start(run_dir: Path) -> datetime | None:
 
 
 def measured_usd_per_point(results_tree: Path, legacy_rate, scale=1,
-                           since: datetime | None = None) -> dict | None:
+                           since: datetime | None = None, weight=None) -> dict | None:
     """Eval dollars per allowance point measured on the ingested runs under
     `results_tree`: each routine run's trial `usage.measured` blocks priced
     from token counts by type (`allowance_points.estimate_blocks`, as
@@ -562,14 +657,21 @@ def measured_usd_per_point(results_tree: Path, legacy_rate, scale=1,
     `high` over its low points (more points per dollar means fewer dollars per
     point). `scale` is the budget's `allowance_scale`: points are of the plan's
     own week. With `since` (the basis window's start) only runs started then
-    or later count. None when no run is priced wholly from tokens."""
+    or later count, and with `weight` (a run's start to its weight in the
+    faded basis window, `basis_weight`) each run's dollars and points count
+    for that weight. None when no run is priced wholly from tokens."""
     usd = points = low = high = 0.0
     runs = 0
     for run_dir in allowance_guard.all_runs(results_tree):
-        if since is not None:
+        share = 1.0
+        if since is not None or weight is not None:
             started = run_start(run_dir)
-            if started is None or started < since:
+            if started is None or since is not None and started < since:
                 continue
+            if weight is not None:
+                share = weight(started)
+                if share <= 0:
+                    continue
         blocks = []
         for path in allowance_guard._summary_paths(run_dir):
             summary = allowance_guard._load_summary(path)
@@ -582,13 +684,13 @@ def measured_usd_per_point(results_tree: Path, legacy_rate, scale=1,
         found = allowance_points.estimate_blocks(blocks, legacy_rate, scale=scale)
         if not (found["complete"] and found["roles_from_tokens"]) or found["points"] <= 0:
             continue
-        usd += sum(float(block[role]["cost_usd"]) for block in blocks
-                   for role in allowance_points.ROLES
-                   if isinstance(block.get(role), dict) and block[role].get("calls")
-                   and allowance_points._number(block[role].get("cost_usd")))
-        points += found["points"]
-        low += found["low"]
-        high += found["high"]
+        usd += share * sum(float(block[role]["cost_usd"]) for block in blocks
+                           for role in allowance_points.ROLES
+                           if isinstance(block.get(role), dict) and block[role].get("calls")
+                           and allowance_points._number(block[role].get("cost_usd")))
+        points += share * found["points"]
+        low += share * found["low"]
+        high += share * found["high"]
         runs += 1
     if not runs or not usd or not points or not high:
         return None
@@ -599,16 +701,15 @@ def measured_usd_per_point(results_tree: Path, legacy_rate, scale=1,
 
 def with_resets(span: list) -> list:
     """`span` (sorted meter readings) with a zero reading at each reset that
-    falls strictly between two readings, a weekly one (RESET_ANCHOR plus
-    whole weeks) or a manual one (allowance_guard.MANUAL_RESETS): the meter
+    falls strictly between two readings, a weekly one (the calendar's anchor
+    plus whole weeks) or a manual one (its `manual_resets`): the meter
     restarts from 0 there, so the use up to the first reading after it
     counts as a rise, even when that reading is above the last one before
     the reset (a collector gap across it). A fall with no reset between is a
     misread, and the rise skips it."""
     out = [span[0]]
     for (t0, _), (t1, p1) in zip(span, span[1:]):
-        weekly = RESET_ANCHOR + WEEK * math.floor((t1 - RESET_ANCHOR) / WEEK)
-        resets = [r for r in (weekly, *allowance_guard.MANUAL_RESETS) if t0 < r < t1]
+        resets = account_week.resets_between(t0, t1)
         if resets:
             out.append((max(resets), 0.0))
         out.append((t1, p1))
@@ -616,7 +717,7 @@ def with_resets(span: list) -> list:
 
 
 def meter_non_eval_points(readings: list, eval_runs: list, end: datetime,
-                          days: int) -> dict | None:
+                          days: int, fade: float = 0) -> dict | None:
     """Measured non-eval meter points a week over the basis window, the
     `days` before `end`, from the `seven_day` meter readings
     (acsi-agentskills-private
@@ -637,20 +738,30 @@ def meter_non_eval_points(readings: list, eval_runs: list, end: datetime,
     percents the usage endpoint rounds, so the rise is also a range
     (`meter_rise_points_low`/`_high`, and `points_per_week_low`/`_high`
     with the eval points taken off as they are): each run of readings that
-    never falls is one `allowance_points.delta_range`, and the runs add. None
+    never falls is one `allowance_points.delta_range`, and the runs add.
+
+    Faded over `fade` days (`basis_weight`), each rise between two readings
+    counts for the mean weight between their ages, an eval run for its
+    age's weight, and the days covered are the weight summed over them, so
+    a burst leaves the rate over `fade` days instead of all at once. None
     when fewer than two readings fall in the window."""
-    start = end - timedelta(days=days)
+    start = end - timedelta(days=days + fade / 2)
     span = sorted((t, p) for t, p in readings if start <= t <= end)
     if len(span) < 2:
         return None
     count = len(span)
     span = with_resets(span)
 
+    def age(t):
+        return (end - t).total_seconds() / 86400
+
     def rise(lo, hi):
         # From the last reading at or before lo to the first at or after hi.
         first = max((i for i, x in enumerate(span) if x[0] <= lo), default=0)
         last = min((i for i, x in enumerate(span) if x[0] >= hi), default=len(span) - 1)
         pts = span[first:last + 1]
+        steps = [(max(0.0, b[1] - a[1]), basis_weight_mean(age(a[0]), age(b[0]), days, fade))
+                 for a, b in zip(pts, pts[1:])]
         low = high = 0.0
         begin = 0
         for k in range(1, len(pts) + 1):
@@ -658,17 +769,24 @@ def meter_non_eval_points(readings: list, eval_runs: list, end: datetime,
                 if k - 1 > begin:
                     seg = allowance_points.delta_range(
                         pts[begin][1], pts[k - 1][1], allowance_points.USAGE_ENDPOINT)
-                    low += max(0.0, seg[0])
-                    high += max(0.0, seg[1])
+                    # The run's range, weighed as its own rises are.
+                    run = steps[begin:k - 1]
+                    plain = sum(r for r, _ in run)
+                    share = sum(r * w for r, w in run) / plain if plain > 0 else \
+                        basis_weight_mean(age(pts[begin][0]), age(pts[k - 1][0]), days, fade)
+                    low += max(0.0, seg[0]) * share
+                    high += max(0.0, seg[1]) * share
                 begin = k
-        return sum(max(0.0, b[1] - a[1]) for a, b in zip(pts, pts[1:])), low, high
+        return sum(r * w for r, w in steps), low, high
 
     total, total_low, total_high = rise(span[0][0], span[-1][0])
     runs = sorted((t, p) for t, p in eval_runs if span[0][0] <= t <= span[-1][0])
-    calibrated = sum(p for _, p in runs)
+    calibrated = sum(p * basis_weight(age(t), days, fade) for t, p in runs)
     while_running = rise(runs[0][0], runs[-1][0] + timedelta(hours=1))[0] if runs else 0.0
     evals = min(calibrated, while_running)
-    covered = (span[-1][0] - span[0][0]).total_seconds() / 86400
+    covered = (span[-1][0] - span[0][0]).total_seconds() / 86400 if fade <= 0 else \
+        basis_weight_integral(age(span[0][0]), days, fade) \
+        - basis_weight_integral(age(span[-1][0]), days, fade)
     if covered <= 0:
         return None
     return {"points_per_week": max(0.0, total - evals) * 7 / covered,
@@ -1008,7 +1126,7 @@ IMPROVE_RECORDS_SINCE = datetime(2026, 11, 2, 23, 49, tzinfo=timezone.utc)
 
 
 def improve_points_per_week(results_tree: Path, limits: dict, now: datetime,
-                            days: int) -> dict:
+                            days: int, fade: float = 0) -> dict:
     """Improve and guidance-improve runs' meter points a week over the basis
     window: each cost record (allowance_guard.improve_records) started in the
     `days` before `now`, at what the guard charges it
@@ -1018,10 +1136,14 @@ def improve_points_per_week(results_tree: Path, limits: dict, now: datetime,
     records began (IMPROVE_RECORDS_SINCE), so a longer window is not diluted
     by weeks with none. `unpriced` counts records charged the unit charge
     that way. An improve fire with no record at all (a failed ingest) is not
-    seen here: the guard charges it the unit charge from the fire ledger."""
+    seen here: the guard charges it the unit charge from the fire ledger.
+    Faded over `fade` days, each record counts for its age's weight
+    (`basis_weight`) and the days covered are the weight summed over them."""
     unit = allowance_guard.improve_charge(results_tree, limits)
-    since = now - timedelta(days=days)
-    covered = (now - max(since, IMPROVE_RECORDS_SINCE)) / timedelta(days=1)
+    since = now - timedelta(days=days + fade / 2)
+    first = max(since, IMPROVE_RECORDS_SINCE)
+    covered = (now - first) / timedelta(days=1) if fade <= 0 else \
+        basis_weight_integral((now - first) / timedelta(days=1), days, fade)
     points, runs, unpriced = 0.0, 0, 0
     for record in allowance_guard.improve_records(results_tree):
         started = datetime.strptime(record["run_id"][:16], "%Y%m%dT%H%M%SZ") \
@@ -1032,10 +1154,10 @@ def improve_points_per_week(results_tree: Path, limits: dict, now: datetime,
         if charge is None:
             unpriced += 1
             charge = unit
-        points += charge * 100
+        points += charge * 100 * basis_weight((now - started) / timedelta(days=1), days, fade)
         runs += 1
     return {"points_per_week": points * 7 / covered if covered > 0 else 0.0, "runs": runs,
-            "unpriced": unpriced, "days": days, "days_covered": covered}
+            "unpriced": unpriced, "days": days, "fade_days": fade, "days_covered": covered}
 
 
 def eval_pace(runs: list, cap_points: float, now: datetime,
@@ -1045,9 +1167,8 @@ def eval_pace(runs: list, cap_points: float, now: datetime,
     from the first reset at or after `since` (the basis window's start); the
     median. None when no week did."""
     paces = []
-    start = RESET_ANCHOR
-    if since is not None and since > start:
-        start += WEEK * math.ceil((since - start) / WEEK)
+    start = account_week.first_reset_at_or_after(since) if since is not None \
+        else account_week.anchor()
     while start < now:
         total = 0.0
         for t, points in sorted(runs):
@@ -1088,6 +1209,10 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--basis-days", type=int, default=None,
                    help="days of past data each measured rate is averaged over (the basis "
                         f"window); default: basis_window_days in evals/{FORECAST_CONFIG}")
+    p.add_argument("--basis-fade-days", type=float, default=None,
+                   help="days over which data leaves the basis window, at most the window "
+                        "(0: a hard edge); default: basis_fade_share in "
+                        f"evals/{FORECAST_CONFIG} times the window")
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                    help="override one assumption (a number, or text for start); repeatable")
     p.add_argument("--out-json", type=Path, required=True)
@@ -1103,6 +1228,17 @@ def main(argv: list | None = None) -> int:
                      "source": f"evals/{FORECAST_CONFIG} basis_window_days"}
         except BasisError as exc:
             p.error(str(exc))
+    if args.basis_fade_days is not None:
+        if not basis_fade_ok(args.basis_fade_days, basis["days"]):
+            p.error(f"--basis-fade-days {args.basis_fade_days}: days from 0 to the "
+                    f"basis window ({basis['days']})")
+        basis["fade_days"] = args.basis_fade_days
+    else:
+        try:
+            basis["fade_days"] = load_basis(args.evals_dir)["fade_share"] * basis["days"]
+        except BasisError as exc:
+            p.error(str(exc))
+    fade = basis["fade_days"]
     skipped = plan_week.guidance_skipped(args.guidance)
     if skipped is None:
         p.error(f"--guidance {args.guidance}: cannot read {plan_week.BATCH_GUIDANCE_HISTORY} "
@@ -1112,6 +1248,8 @@ def main(argv: list | None = None) -> int:
     now = datetime.fromisoformat(args.as_of.replace("Z", "+00:00"))
     now = (now if now.tzinfo else now.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
     since = now - timedelta(days=basis["days"])
+    # The oldest data any windowed rate reads: past `since` by half the fade.
+    reach = now - timedelta(days=basis["days"] + fade / 2)
     cells, _, _ = plan_week.eval_cells_and_outages(
         args.evals_dir, gates, [], now, plan_week.routine_git_version(args.results_tree))
     budget = yaml.safe_load((args.evals_dir / "budget.yml").read_text(encoding="utf-8"))
@@ -1141,7 +1279,7 @@ def main(argv: list | None = None) -> int:
         if args.arrivals:
             p.error(f"--arrivals {args.arrivals}: not a readable JSON file")
         arrivals_doc = None
-    from_arrivals = arrival_assumptions(arrivals_doc, now, basis["days"])
+    from_arrivals = arrival_assumptions(arrivals_doc, now, basis["days"], fade)
     assumptions, sources = merge_assumptions(assumptions, from_arrivals)
     fire_overhead(args.results_tree, now, assumptions, sources)
     table = stakes.load(args.evals_dir / "stakes.yml", args.evals_dir)
@@ -1157,11 +1295,11 @@ def main(argv: list | None = None) -> int:
         readings = [(_iso(r["ts_utc"]), float(r["percent"]))
                     for r in csv.DictReader(args.meter_history.open(encoding="utf-8"))
                     if r.get("meter_name") == "seven_day"]
-        measured = meter_non_eval_points(readings, runs, now, basis["days"])
+        measured = meter_non_eval_points(readings, runs, now, basis["days"], fade)
         if measured is None:
             p.error(f"--meter-history: fewer than two seven_day readings in the "
                     f"{basis['days']}-day basis window")
-        curves = non_eval_week_curves(readings, runs, now, basis["days"] // 7)
+        curves = non_eval_week_curves(readings, runs, now, basis["days"] // 7, fade)
     if "eval_points_per_hour" not in assumptions:
         measured_pace = eval_pace(runs, budget["weekly_cap"] * 100, now, since)
         if measured_pace:
@@ -1171,11 +1309,13 @@ def main(argv: list | None = None) -> int:
                 "from the reset until evals spent the cap")
     improve = improve_points_per_week(
         args.results_tree, budget_file.load_budget(args.evals_dir / "budget.yml"), now,
-        basis["days"])
+        basis["days"], fade)
     doc = forecast(gates, cells, budget, batch_policy, batch, assumptions, skipped, table,
                    automatic, measured,
                    measured_usd_per_point(args.results_tree, budget["legacy_usd_per_point"],
-                                          budget.get("allowance_scale", 1), since),
+                                          budget.get("allowance_scale", 1), reach,
+                                          lambda t: basis_weight((now - t) / timedelta(days=1),
+                                                                 basis["days"], fade)),
                    curves, improve)
     if automatic is not None and "non_eval_points_per_week" not in assumptions:
         if assumptions.get("interactive_points_per_week") is not None:
@@ -1191,6 +1331,7 @@ def main(argv: list | None = None) -> int:
     # it the meter history covers (it can be younger than the window).
     doc["inputs"]["basis_window"] = {
         **basis, "from": since.isoformat(), "to": now.isoformat(),
+        "reaches_back_to": reach.isoformat(),
         "meter_days_covered": measured["days_covered"] if measured else None,
         "replay_weeks": len((doc["inputs"].get("pace_replay") or {}).get("weeks") or [])}
     # Why an arrival rate fell back, so a reader can tell a default from data.

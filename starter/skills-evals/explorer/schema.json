@@ -227,6 +227,63 @@
    "type": "integer",
    "minimum": 0
   },
+  "guidance_versions": {
+   "anyOf": [
+    {
+     "type": "object",
+     "description": "Whether the current base.md has reached each surface (skills-evals#1223): when it became current, and each surface and entrypoint's newest full session of the last 7 days, read against it. Null when unknown.",
+     "properties": {
+      "changed_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+      },
+      "alert_after_days": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "surfaces": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "surface": {
+          "enum": [
+           "local",
+           "cloud"
+          ]
+         },
+         "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$"
+         },
+         "newest": {
+          "enum": [
+           "current",
+           "older"
+          ]
+         }
+        },
+        "required": [
+         "surface",
+         "name",
+         "newest"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "changed_at",
+      "alert_after_days",
+      "surfaces"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
   "fires_without_results": {
    "anyOf": [
     {
@@ -432,6 +489,9 @@
     }
    ]
   },
+  "calendar": {
+   "$ref": "#/$defs/calendar"
+  },
   "agent_made": {
    "anyOf": [
     {
@@ -467,6 +527,7 @@
  "required": [
   "activity",
   "alerts",
+  "calendar",
   "context_drift_unknown",
   "context_drift_held",
   "coverage",
@@ -476,6 +537,7 @@
   "fixture_queue",
   "generated_at",
   "guidance",
+  "guidance_versions",
   "hooks",
   "lesson_funnel",
   "lessons",
@@ -807,7 +869,8 @@
       "regression",
       "not-schedulable",
       "context-drift",
-      "loaded-copy"
+      "loaded-copy",
+      "guidance-version"
      ]
     },
     "subject": {
@@ -874,6 +937,14 @@
     "surface": {
      "type": "string"
     },
+    "entrypoint": {
+     "type": "string",
+     "pattern": "^[a-z0-9_-]{1,64}$"
+    },
+    "changed_at": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
     "loaded": {
      "type": "string"
     },
@@ -884,6 +955,13 @@
      "type": "string",
      "pattern": "^skills-evals/[A-Za-z0-9._-]{1,250}$",
      "description": "The Finding-ID of the half-built-or-broken issue scripts/copy_alert_issues.py files for this alert, so the dashboard lists the two once."
+    },
+    "pair": {
+     "enum": [
+      "in_situ",
+      "alone"
+     ],
+     "description": "A guidance regression's pair (harness/gates.py GUIDANCE_PAIRS): the section beside the rest of the guidance, or the section alone"
     },
     "verdict": {
      "enum": [
@@ -1934,6 +2012,13 @@
       }
      ]
     },
+    "description": {
+     "anyOf": [
+      { "type": "string", "minLength": 1 },
+      { "type": "null" }
+     ],
+     "description": "One plain sentence on what the check enforces, from _agent-guidance templates/agent-checks/descriptions.yml; null when the file or the check's entry is missing."
+    },
     "source_url": {
      "anyOf": [
       {
@@ -2049,6 +2134,7 @@
     }
    },
    "required": [
+    "description",
     "name",
     "overrides_measured",
     "repo",
@@ -3250,6 +3336,20 @@
    ],
    "additionalProperties": false
   },
+  "calendar": {
+   "description": "The account's allowance week (evals/account-week.yml through harness/account_week.py): the page labels spend weeks from it.",
+   "type": "object",
+   "properties": {
+    "anchor": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
+    "manual_resets": {
+     "type": "array",
+     "items": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" }
+    },
+    "cost_start": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" }
+   },
+   "required": ["anchor", "manual_resets", "cost_start"],
+   "additionalProperties": false
+  },
   "spend": {
    "type": "object",
    "properties": {
@@ -3394,7 +3494,8 @@
      "items": {
       "type": "object",
       "required": [
-       "week"
+       "week",
+       "table"
       ],
       "properties": {
        "week": {
@@ -3402,13 +3503,19 @@
         "type": "string",
         "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
        },
+       "table": {
+        "description": "the id of the weight table every points figure of the row is priced with (evals/usage-weights.lock; skills-evals#1274, W2)",
+        "type": "string",
+        "pattern": "^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$"
+       },
        "eval_runs": {
         "type": "integer",
         "minimum": 0
        },
        "plan_meter_points": {
         "type": "number",
-        "minimum": 0
+        "minimum": 0,
+        "description": "Reference only, in no total and on no page: the weekly meter's movement during the week's skill eval runs. Guidance runs carry no meter reading, so it undercounts the week; run_points is the system's use"
        },
        "api_usd": {
         "type": "number",
@@ -3467,6 +3574,11 @@
      "type": "string",
      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
     },
+    "table": {
+     "description": "the id of the weight table the week's points figures are priced with (evals/usage-weights.lock)",
+     "type": "string",
+     "pattern": "^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$"
+    },
     "eval_runs": {
      "anyOf": [
       {
@@ -3479,6 +3591,7 @@
      ]
     },
     "plan_meter_points": {
+     "description": "Reference only, in no total and on no page: the weekly meter's movement during the week's skill eval runs. Guidance runs carry no meter reading, so it undercounts the week; run_points is the system's use",
      "anyOf": [
       {
        "type": "number",
@@ -3541,6 +3654,7 @@
     "eval_runs",
     "plan",
     "plan_meter_points",
+    "table",
     "thread_spend_usd",
     "week"
    ],
@@ -3597,6 +3711,8 @@
        "commit",
        "method",
        "under_rule",
+       "trigger",
+       "source",
        "loop_edits",
        "impact"
       ],
@@ -3637,13 +3753,34 @@
          "trailer",
          "first-add",
          "first-appearance",
+         "traced",
          null
         ]
+       },
+       "repo": {
+        "description": "Only on a `traced` item: the owner/name repository holding `commit`, which may not be the registry's.",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
        },
        "under_rule": {
         "type": [
          "boolean",
          "null"
+        ]
+       },
+       "trigger": {
+        "enum": [
+         "asked",
+         "approved",
+         "unasked",
+         null
+        ]
+       },
+       "source": {
+        "enum": [
+         "session",
+         "memory",
+         null
         ]
        },
        "loop_edits": {
@@ -3715,6 +3852,8 @@
         "by_origin",
         "agent_under_rule",
         "agent_verdicts",
+        "agent_triggers",
+        "agent_from_memory",
         "loop_edits"
        ],
        "properties": {
@@ -3751,6 +3890,38 @@
          }
         },
         "agent_under_rule": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "agent_triggers": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "asked",
+          "approved",
+          "unasked",
+          "unknown"
+         ],
+         "properties": {
+          "asked": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "approved": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "unasked": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "unknown": {
+           "type": "integer",
+           "minimum": 0
+          }
+         }
+        },
+        "agent_from_memory": {
          "type": "integer",
          "minimum": 0
         },
@@ -3787,6 +3958,8 @@
         "by_origin",
         "agent_under_rule",
         "agent_verdicts",
+        "agent_triggers",
+        "agent_from_memory",
         "loop_edits"
        ],
        "properties": {
@@ -3823,6 +3996,38 @@
          }
         },
         "agent_under_rule": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "agent_triggers": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "asked",
+          "approved",
+          "unasked",
+          "unknown"
+         ],
+         "properties": {
+          "asked": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "approved": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "unasked": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "unknown": {
+           "type": "integer",
+           "minimum": 0
+          }
+         }
+        },
+        "agent_from_memory": {
          "type": "integer",
          "minimum": 0
         },
@@ -3859,6 +4064,8 @@
         "by_origin",
         "agent_under_rule",
         "agent_verdicts",
+        "agent_triggers",
+        "agent_from_memory",
         "loop_edits"
        ],
        "properties": {
@@ -3895,6 +4102,38 @@
          }
         },
         "agent_under_rule": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "agent_triggers": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "asked",
+          "approved",
+          "unasked",
+          "unknown"
+         ],
+         "properties": {
+          "asked": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "approved": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "unasked": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "unknown": {
+           "type": "integer",
+           "minimum": 0
+          }
+         }
+        },
+        "agent_from_memory": {
          "type": "integer",
          "minimum": 0
         },

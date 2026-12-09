@@ -63,9 +63,9 @@ def spend_doc(**changes) -> dict:
     """A file in the shape dashboard/build.py's spend_file writes."""
     doc = {"schema": 1, "generated_at": "2026-11-04T12:00:00Z", "plan": "Max 20x",
            "weeks": [
-               {"week": "2026-10-26", "eval_runs": 12, "plan_meter_points": 31.25,
+               {"week": "2026-10-26", "table": "2026-11-20", "eval_runs": 12, "plan_meter_points": 31.25,
                 "api_usd": 40.125, "thread_spend_usd": 18.5, "cost_per_verdict": None},
-               {"week": "2026-11-02", "eval_runs": 3, "plan_meter_points": 7.0,
+               {"week": "2026-11-02", "table": "2026-11-20", "eval_runs": 3, "plan_meter_points": 7.0,
                 "api_usd": 9.75, "thread_spend_usd": 4.0, "run_usd": 1.3333333333333333,
                 "plan": "Max 20x"}]}
     doc.update(changes)
@@ -103,6 +103,21 @@ class SpendBranchTests(GitCase):
         self.assertEqual((self.tmp / "staged" / ingest.SPEND_DEST).read_bytes(), data)
         self.assertEqual([p for p in (self.tmp / "staged").rglob("*") if p.is_file()],
                          [self.tmp / "staged" / ingest.SPEND_DEST])
+
+    def test_every_week_must_name_its_weight_table(self):
+        """skills-evals#1274 W0: a row without `table`, or with one that is not a table id, is refused.
+        The schema names the key (its path) for a malformed one and `required` for a missing one."""
+        for label, change in (("none", None), ("empty", ""), ("a path", "../2026-11-20"),
+                              ("a number", 2026), ("too long", "x" * 65), ("a space", "2026 11")):
+            with self.subTest(label):
+                doc = spend_doc()
+                if change is None:
+                    del doc["weeks"][1]["table"]
+                else:
+                    doc["weeks"][1]["table"] = change
+                self.commit({ingest.SPEND_SOURCE: spend_bytes(doc)})
+                self.assertSpendRejected("weeks/1/table|required")
+                self.git("reset", "-q", "--hard", "main")
 
     def test_a_total_in_the_dashboards_shape_is_accepted(self):
         # The shape dashboard/build.py's spend_file writes (#980): since the
@@ -274,6 +289,7 @@ class SpendBranchTests(GitCase):
         # from a dashboard build older than the total is not rejected.
         self.assertEqual(ingest.SPEND_WEEK_KEYS, set(explorer_public.SPEND_WEEK_KEYS) | {"cost_per_verdict"})
         self.assertEqual(ingest.SPEND_TOTAL_KEYS, set(explorer_public.SPEND_TOTAL_KEYS))
+        self.assertEqual(ingest.SPEND_TABLE_RE.pattern, explorer_public._TABLE_RE.pattern)
         schema = json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]["spend_file"]
         self.assertEqual(ingest.SPEND_KEYS, set(schema["properties"]))
         self.assertEqual(ingest.SPEND_WEEK_KEYS, set(schema["properties"]["weeks"]
@@ -429,6 +445,13 @@ class SpendWorkflowTests(unittest.TestCase):
     def test_the_signal_is_locked(self):
         lock = (WORKFLOWS / "actions.lock").read_text(encoding="utf-8")
         self.assertIn(f"'.github/workflows/{SPEND_SIGNAL.name}': []", lock)
+
+    def test_check_spend_alone_refuses_a_week_without_a_table(self):
+        # The schema is one gate, check_spend another: each can fail alone.
+        doc = copy.deepcopy(spend_doc())
+        del doc["weeks"][0]["table"]
+        with self.assertRaisesRegex(ingest.Rejected, "does not name its weight table"):
+            ingest.check_spend(doc, json.dumps(doc), "'spend/weekly.json'")
 
     def test_the_week_key_guard_can_fail(self):
         # Negative control: a per-session row passes the schema alone

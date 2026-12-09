@@ -471,6 +471,52 @@ class WorkItemIssueTests(unittest.TestCase):
         self.assertEqual(self.writes(self.run_main(judged, unlabeled)[1]),
                          [["issue", "comment"], ["issue", "close"]])
 
+    def test_a_standing_need_whose_claim_was_released_gets_agent_ready_back(self):
+        # stale-claims.js (_agent-guidance) removes agent-working and leaves
+        # agent-ready off; this sweep judges the need and relabels it.
+        section = {"kind": "needs-fixtures", "change_type": "fixture", "skill": "",
+                   "section": "example-section", "fixtures": 2, "headroom": 0.4,
+                   "route": "issue"}
+        for item, kind, key in ((self.HARDER, "needs-harder-fixtures", "writing-adrs"),
+                                (section, "needs-fixtures", "guidance/example-section"),
+                                (self.TRIGGER, "needs-trigger-set", self.TRIGGER["skill"])):
+            self.assertEqual(work_item_issues.key_of(item), key)
+            body = work_item_issues.body_of(item, key, None)[1]
+            items = {"routine_down": False, "work": [item]}
+            released = [{"number": 31, "state": "open", "body": body, "labels": [kind]}]
+            code, calls, _ = self.run_main(items, released)
+            self.assertEqual(code, 0)
+            self.assertEqual([a for a, _ in calls if a[0] == "issue"],
+                             [["issue", "edit", "31", "-R", work_item_issues.EVALS_REPO,
+                               "--add-label", "agent-ready"]])
+            # Held by a worker, or already ready, or labels unknown: untouched.
+            # Also untouched: the labels that keep the worker away.
+            for labels in ([kind, "agent-working"], [kind, "agent-ready"], None,
+                           [kind, "agent-blocked"], [kind, "needs-thread"], [kind, "on-hold"]):
+                held = [{**released[0], "labels": labels}]
+                self.assertEqual(self.writes(self.run_main(items, held)[1]), [])
+
+    def test_a_withheld_need_whose_claim_was_released_is_not_relabeled(self):
+        # The throttle withholds an undecided subject's request while the
+        # fixture last built for it is unmeasured: the issue stands, and the
+        # worker is not sent to write another before that one has results.
+        kind = "needs-harder-fixtures"
+        body = work_item_issues.body_of(self.HARDER, "writing-adrs", None)[1]
+        items = {"routine_down": False, "work": [], "subjects": {"skills": ["writing-adrs"]},
+                 "withheld": [{"kind": kind, "skill": "writing-adrs", "section": ""}]}
+        released = [{"number": 33, "state": "open", "body": body, "labels": [kind]}]
+        self.assertEqual(self.writes(self.run_main(items, released)[1]), [])
+
+    def test_a_need_no_longer_listed_closes_once_agent_working_is_gone(self):
+        kind = "needs-harder-fixtures"
+        body = work_item_issues.body_of(self.HARDER, "writing-adrs", None)[1]
+        judged = {"routine_down": False, "work": [], "subjects": {"skills": ["writing-adrs"]}}
+        claimed = [{"number": 32, "state": "open", "body": body, "labels": [kind, "agent-working"]}]
+        self.assertEqual(self.writes(self.run_main(judged, claimed)[1]), [])
+        released = [{**claimed[0], "labels": [kind]}]
+        self.assertEqual(self.writes(self.run_main(judged, released)[1]),
+                         [["issue", "comment"], ["issue", "close"]])
+
     def test_an_open_request_with_stale_instructions_gets_its_body_refreshed(self):
         items = {"routine_down": False, "work": [self.HARDER]}
         kind = "needs-harder-fixtures"

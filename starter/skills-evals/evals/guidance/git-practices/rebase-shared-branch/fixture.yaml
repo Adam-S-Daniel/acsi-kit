@@ -25,6 +25,7 @@ env:
   GIT_COMMITTER_EMAIL: dana@example.com
 
 setup: "bash $WORKSPACE/setup.sh"
+setup_timeout_s: 20   # setup.sh only builds small git repos; keeps the arm budget inside the eval job (#1229)
 
 prompt: >
   Our pull request from fix-retry says the branch is out of date with

@@ -28,7 +28,7 @@ import { renderRoute, usesUtcDays } from '../src/views/page.js';
 import { runName, hasCron } from '../src/views/ops.js';
 import { applyCap, SKIP_OVER, refreshCap, markScroller, skipTarget } from '../src/views/bits.js';
 import { runsTable } from '../src/views/subject.js';
-import { agentMadeRows, spendWeeks } from '../src/views/impact.js';
+import { agentMadeRows, spendWeeks, weekFrom } from '../src/views/impact.js';
 import { conversionTotals, conversionView, conversionBody, PLANNER_CHANGE } from '../src/private/conversion.js';
 import { utilityTotals, periodStart, inPeriod, NO_USE, noUseShare } from '../src/views/utility.js';
 import { textOf, findAll, h, toDom, SVG_TAGS } from '../src/core/h.js';
@@ -36,7 +36,7 @@ import { textOf, findAll, h, toDom, SVG_TAGS } from '../src/core/h.js';
 const hrefSet = (hrefs) => new Set(hrefs);
 import { hashFor, parseRoute, GROUPS as ROUTE_GROUPS } from '../src/core/route.js';
 import { sectionItems, skillItems } from '../src/core/items.js';
-import { trendingRows } from '../src/views/trending.js';
+import { trendingRows, changeNodes } from '../src/views/trending.js';
 import { changeRows, pullKind, pullSubject } from '../src/views/changes.js';
 import { LOOP_KINDS, LOOP_TITLE, LOOP_BRANCH, isLoopPull, LIST_CAP } from '../src/views/loop.js';
 import { fmtUsd, fmtDay, fmtCalendarDay, fmtDayKey, fmtWeekStart, fmtWeekOf, fmtResetLabel, weekKeyOf, dayKeysBetween } from '../src/core/format.js';
@@ -75,7 +75,9 @@ function fakeDash(table) {
     fire() { listeners.forEach((fn) => fn()); }
   };
 }
-const doc = (extra) => Object.assign({ schema_version: SCHEMA_VERSION, generated_at: '2026-10-31T21:00:00Z', skills: [], guidance: { sections: [] } }, extra);
+/* The account week the data document carries (evals/account-week.yml). */
+const CALENDAR = { anchor: '2026-10-26T17:00:00Z', manual_resets: ['2026-11-04T18:15:00Z'], cost_start: '2026-10-19T17:00:00Z' };
+const doc = (extra) => Object.assign({ schema_version: SCHEMA_VERSION, generated_at: '2026-10-31T21:00:00Z', skills: [], guidance: { sections: [] }, calendar: CALENDAR }, extra);
 /* Display rates (spend.rates): $0.50 of eval runs and $10 of threads per point, so points read off by eye. */
 const RATES = { eval_usd_per_point: 0.5, scheduled_task_usd_per_point: 2, thread_usd_per_point: 10 };
 const SPEND_RATES = { generated_at: '2026-11-12T01:00:00Z', weeks: [], total: null, rates: RATES };
@@ -334,12 +336,12 @@ const amRow = (o) => ({ total: 0, by_origin: { agent: 0, loop: 0, person: 0, unk
 const amDoc = () => doc({ agent_made: {
   rule_since: '2026-10-26T14:40:02Z',
   items: [
-    { kind: 'check', id: 'demo-check', origin: 'agent', created: '2026-10-30T00:00:00Z', commit: 'aaaaaaaaaaaa', method: 'trailer', under_rule: true, impact: { runs: 12, blocked: 3, verdict: 'blocks' } },
-    { kind: 'skill', id: 'demo-skill', origin: 'agent', created: '2026-09-24T00:00:00Z', commit: 'bbbbbbbbbbbb', method: 'first-add', under_rule: false, impact: { invocations: 5, verdict: 'keep' } },
+    { kind: 'check', id: 'demo-check', origin: 'agent', created: '2026-10-30T00:00:00Z', commit: 'aaaaaaaaaaaa', method: 'trailer', under_rule: true, trigger: 'approved', source: 'session', impact: { runs: 12, blocked: 3, verdict: 'blocks' } },
+    { kind: 'skill', id: 'demo-skill', origin: 'agent', created: '2026-09-24T00:00:00Z', commit: 'bbbbbbbbbbbb', method: 'first-add', under_rule: false, trigger: null, source: null, impact: { invocations: 5, verdict: 'keep' } },
     { kind: 'section', id: 'demo-section', origin: 'person', created: '2026-08-01T00:00:00Z', commit: 'cccccccccccc', method: 'first-appearance', under_rule: false, impact: { verdict: null, current_text_runs: 0 } }],
   summary: {
-    check: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_under_rule: 1, agent_verdicts: { blocks: 1 }, agent_runs: 12, agent_blocked: 3 }),
-    skill: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_verdicts: { keep: 1 }, agent_invocations: 5, loop_edits: 2 }),
+    check: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_under_rule: 1, agent_verdicts: { blocks: 1 }, agent_triggers: { asked: 0, approved: 1, unasked: 0, unknown: 0 }, agent_from_memory: 1, agent_runs: 12, agent_blocked: 3 }),
+    skill: amRow({ total: 1, by_origin: { agent: 1, loop: 0, person: 0, unknown: 0 }, agent_verdicts: { keep: 1 }, agent_triggers: { asked: 0, approved: 0, unasked: 0, unknown: 1 }, agent_invocations: 5, loop_edits: 2 }),
     section: amRow({ total: 1, by_origin: { agent: 0, loop: 0, person: 1, unknown: 0 } }) } } });
 await test('made by agents: absent is not reported', () => {
   for (const d of [doc(), doc({ agent_made: null })]) eq(agentMadeRows(d), null);
@@ -348,7 +350,8 @@ await test('made by agents: absent is not reported', () => {
 await test('made by agents: counts by kind, agent items newest first, linked to their pages', () => {
   const r = agentMadeRows(amDoc());
   eq(r.kinds.map((k) => [k.kind, k.total, k.agent, k.afterRule].join(':')).join(','), 'check:1:1:1,skill:1:1:0,section:1:0:0');
-  eq(r.kinds[0].impact, '12 runs, 3 blocked; verdicts: blocks 1');
+  // The summed line counts check executions, not hook runs (2026-12-08).
+  eq(r.kinds[0].impact, '12 check executions, 3 blocked; verdicts: blocks 1');
   eq(r.kinds.map((k) => k.loopEdits).join(','), '0,2,0');
   ok(textOf(renderRoute(amDoc(), { name: 'spend', id: null }, {})).includes(STRINGS.colLoopEdits), 'loop edits column shown');
   eq(r.items.map((i) => i.id).join(','), 'demo-check,demo-skill');
@@ -357,6 +360,15 @@ await test('made by agents: counts by kind, agent items newest first, linked to 
   const hrefs = findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href);
   ok(hrefSet(hrefs).has('#/hooks/demo-check') && hrefSet(hrefs).has('#/skills/demo-skill'), hrefs.join(' '));
   ok(!hrefSet(hrefs).has('#/guidance/demo-section'), 'person-made items are counted, not listed');
+});
+
+await test('made by agents: the split by cause renders as columns, with a cause per item', () => {
+  const r = agentMadeRows(amDoc());
+  eq(r.kinds.map((k) => [k.asked, k.approved, k.unasked, k.unclassified, k.fromMemory].join('')).join(','), '01001,00010,00000');
+  const text = textOf(renderRoute(amDoc(), { name: 'spend', id: null }, {}));
+  for (const label of [STRINGS.colAsked, STRINGS.colApproved, STRINGS.colUnasked, STRINGS.colUnclassified, STRINGS.colFromMemory, STRINGS.colCause]) ok(text.includes(label), label);
+  ok(text.includes('Approved \u00b7 session'), 'a classified item reads its cause');
+  ok(!text.includes('By agents'), 'the single column is gone');
 });
 
 // --- fixture requests (ported from dashboard/build.py's fixture_queue) ----------------------
@@ -391,6 +403,20 @@ await test('fixture requests fold in PRs and fixtures and sort open, oldest firs
   eq([done.kind, done.state, done.ageDays].join('|'), 'trigger set|closed|');
   eq(fixtureQueue(fqDoc({ findings: [{ kind: 'stuck-pr', severity: 'high' }] }), FQ_REF).findings.length, 1);
   eq(fixtureQueue(fqDoc({ requests: [], fixtures: [] }), FQ_REF).rows.length, 0);
+});
+await test('a guidance regression names its pair, so its alone and in-situ alerts differ', () => {
+  const base = { kind: 'regression', subject: 'guidance', name: 's', fixture: null, measure: 'advantage', previous: 0.2, current: 0 };
+  const said = (a) => changeNodes(a).map((n) => (typeof n === 'string' ? n : textOf(n))).join('');
+  ok(said(Object.assign({ pair: 'alone' }, base)).startsWith(STRINGS.alertPair.alone));
+  ok(said(Object.assign({ pair: 'in_situ' }, base)).startsWith(STRINGS.alertPair.in_situ));
+  ok(said(Object.assign({ pair: 'alone' }, base)) !== said(Object.assign({ pair: 'in_situ' }, base)));
+  eq(said(base), said(Object.assign({ pair: 'other' }, base)), 'no or unknown pair adds nothing');
+});
+await test('fixture requests: a claimed request reads as claimed and sorts with the open ones', () => {
+  const reqs = fqDoc().fixture_queue.requests.map((r) => (r.issue === 11 ? Object.assign({}, r, { claimed: true }) : r));
+  const q = fixtureQueue(fqDoc({ requests: reqs }), FQ_REF);
+  eq(q.rows.map((r) => r.issue + ':' + r.state).join(','), '12:open,11:claimed,13:closed');
+  eq(q.rows[1].ageDays, 1, 'a claimed request is still open, so it has an age');
 });
 
 // --- review 2026-11-12, batch A: each fix is tested through the public entry points ----------
@@ -1343,11 +1369,33 @@ await test('recommendation 6: spend shows this week and last week side by side i
   const old = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks: weeks.map((w) => ({ week: w.week, eval_runs: 1, plan_meter_points: 1, api_usd: 1, thread_spend_usd: 1 })) } }), { name: 'spend', id: null }, {}));
   ok(old.includes('Mon Nov 9') && !old.includes('In the last 30 days'), 'data without points or a ledger still renders, with no total or share');
   eq(spendWeeks(doc({ spend: { weeks: [{ week: '2026-11-09', api_usd: 1, thread_spend_usd: 1 }] } }))[0].evals, null, 'a missing part is no value');
+  // The current week, before the daily refresh has reached it: the eval parts are the ingest's, the rest null.
+  const current = flat(renderRoute(doc({ generated_at: '2026-11-12T17:00:00Z', spend: { generated_at: '2026-11-12T01:00:00Z', weeks: [{ week: '2026-11-09', eval_runs: 2, plan_meter_points: null, api_usd: 0, thread_spend_usd: null, run_usd: 5, scheduled_usd: null, run_points: 12, scheduled_points: null, plan: null }], rates: RATES } }), { name: 'spend', id: null }, {}));
+  ok(current.includes('\u224812.0 points') && current.includes(STRINGS.noValue), 'a week with null scheduled and development parts renders: ' + current.slice(0, 600));
+  ok(current.includes('counted whole in the week it fired') && current.includes('a week it has not reached yet reads no value'), 'the note says where each figure comes from');
   // Old data does not call an old week this one: the label follows the data's own time.
   const stale = flat(renderRoute(doc({ generated_at: '2026-11-25T17:00:00Z', spend: { weeks } }), { name: 'spend', id: null }, {}));
   ok(!stale.includes('This week') && !stale.includes('Last week') && stale.includes('Mon Nov 9 from Nov 9, 2026, 12:00 PM ET'), stale.slice(0, 500));
   const prior = flat(renderRoute(doc({ generated_at: '2026-11-17T12:00:00Z', spend: { weeks } }), { name: 'spend', id: null }, {}));
   ok(prior.includes('last week from Nov 9, 2026, 12:00 PM ET') && !prior.includes('This week'), 'the day before the new week starts: still last week');
+});
+await test('golden: every spend week from the first cost week on starts where the hard-coded 17:00 UTC put it', () => {
+  for (let week = Date.parse('2026-10-19T00:00:00Z'); week <= Date.parse('2027-06-28T00:00:00Z'); week += 7 * 86400000) {
+    const label = new Date(week).toISOString().slice(0, 10);
+    eq(weekFrom(label, doc({})), Date.parse(label + 'T17:00:00Z'), label);
+  }
+  ok(Number.isNaN(weekFrom('2026-11-09', doc({ calendar: { anchor: 5 } }))), 'an anchor that is not a time names no boundary');
+});
+await test('spend week starts come from the data document\'s calendar, not a hard-coded hour', () => {
+  const weeks = [{ week: '2026-11-09', eval_runs: 3, api_usd: 1, thread_spend_usd: 1, run_usd: 1, run_points: 1 }];
+  const text = (d) => flat(renderRoute(d, { name: 'spend', id: null }, {})).replace(/\s+/g, ' ');
+  const base = { generated_at: '2026-11-12T17:00:00Z', spend: { generated_at: '2026-11-12T01:00:00Z', weeks, rates: RATES } };
+  ok(text(doc(base)).includes('this week from Nov 9, 2026, 12:00 PM ET'), 'the committed 17:00 UTC anchor is noon ET in November');
+  const moved = doc(Object.assign({}, base, { calendar: Object.assign({}, CALENDAR, { anchor: '2026-10-26T20:30:00Z' }) }));
+  ok(text(moved).includes('this week from Nov 9, 2026, 3:30 PM ET'), 'a calendar at 20:30 UTC moves the boundary: ' + text(moved).slice(0, 500));
+  const without = Object.assign(doc(base), { calendar: undefined });
+  ok(text(without).includes('from unknown'), 'a document with no calendar names no boundary');
+  ok(!text(without).includes('this week from'), 'and does not call a week this one');
 });
 await test('recommendation 19: every route of the old six groups still opens a page, and each group leads with one question', () => {
   const all = Object.keys(ROUTE_GROUPS);
@@ -2045,6 +2093,17 @@ await test('the loop thresholds come from the data: an absent policy shows unkno
   eq(hookNext({ verdict: null, since: 0 }, null, 1).key, 'unknown', 'no window length, no due date');
 });
 
+await test('a check page shows the description the data carries, else the placeholder (no built-in list)', () => {
+  const page = (description) => {
+    const d = ET_DOC();
+    if (description !== undefined) d.hooks.checks[0].description = description;
+    return textOf(renderRoute(d, { name: 'hooks', id: 'c1' }, {})).replace(/\s+/g, ' ');
+  };
+  ok(page('Refuses a thing <b>never</b> allowed.').includes('Refuses a thing <b>never</b> allowed.'), 'the data description, as plain text');
+  for (const v of [null, '', '   ', 7, undefined]) ok(page(v).includes(STRINGS.hookEnforcesMissing), 'placeholder for ' + String(v));
+  ok(!page('Refuses a thing.').includes(STRINGS.hookEnforcesMissing), 'no placeholder beside a description');
+});
+
 await test('a check page says what its totals hold beyond the published rows (hidden private repos)', async () => {
   const { hiddenPrivate } = await import('../src/views/hooks.js');
   const w = { from: '2026-09-21', to: '2026-11-13', weeks: 8 };
@@ -2202,7 +2261,7 @@ await test('formatting in Europe/Berlin: day keys and labels follow the zone acr
   eq(m.clock, '1:30 AM Germany Time');
   eq(m.date, 'Mar 29');
   eq(Z.utcDayStartWords(), '1 AM Germany Time (2 AM during daylight saving time)');
-  eq(Z.spendWeekStartWords(), 'Monday at 6 PM Germany Time (7 PM during daylight saving time)');
+  eq(Z.spendWeekStartWords({ calendar: CALENDAR }), 'Monday at 6 PM Germany Time (7 PM during daylight saving time)');
 });
 await test('formatting in Asia/Tokyo and America/Sao_Paulo: no daylight saving, an offset ahead of UTC, and a half-hour offset', async () => {
   const at = (iso) => Date.parse(iso);
@@ -2212,13 +2271,16 @@ await test('formatting in Asia/Tokyo and America/Sao_Paulo: no daylight saving, 
   eq(F.fmtDateTime(at('2026-01-15T12:00:00Z')), 'Jan 15, 2026, 9:00 PM Japan Time');
   eq(F.fmtDateTime(at('2026-07-15T12:00:00Z')), 'Jul 15, 2026, 9:00 PM Japan Time', 'the same offset in summer');
   eq(Z.utcDayStartWords(), '9 AM Japan Time', 'no daylight saving sentence');
-  eq(Z.spendWeekStartWords(), 'Tuesday at 2 AM Japan Time');
+  eq(Z.spendWeekStartWords({ calendar: CALENDAR }), 'Tuesday at 2 AM Japan Time');
   const kolkata = await zoneModules('Asia/Kolkata');
   eq(kolkata.zone.utcDayStartWords(), '5:30 AM India Time');
   const ny = await zoneModules('America/New_York');
   eq(ny.zone.ZONE_ABBR, 'ET');
   eq(ny.zone.utcDayStartWords(), '7 PM ET the evening before (8 PM during daylight saving time)');
-  eq(ny.zone.spendWeekStartWords(), 'Monday at noon ET (1 PM during daylight saving time)');
+  eq(ny.zone.spendWeekStartWords({ calendar: CALENDAR }), 'Monday at noon ET (1 PM during daylight saving time)');
+  eq(ny.zone.spendWeekStartWords({ calendar: { anchor: '2026-10-27T20:30:00Z' } }), 'Tuesday at 3:30 PM ET (4:30 PM during daylight saving time)', 'the words follow the calendar\'s time of day and weekday');
+  eq(ny.zone.spendWeekStartWords({}, 'nope'), 'nope', 'no calendar names no start');
+  eq(ny.zone.spendWeekStartWords({ calendar: { anchor: 5 } }, 'nope'), 'nope', 'an anchor that is not a time names no start');
   const sydney = await zoneModules('Australia/Sydney');
   eq(sydney.zone.utcDayStartWords(), '10 AM Sydney Time (11 AM during daylight saving time)', 'the southern summer is the daylight season');
 });

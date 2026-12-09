@@ -672,7 +672,7 @@ class BoardFeedTests(unittest.TestCase):
         self.commit()
         code = Path(self.temp.name) / "code"
         code.mkdir()
-        for filename in ("board_feed.py", "ingest_routine_results.py"):
+        for filename in ("board_feed.py", "ingest_routine_results.py", "usage_feed_check.py"):
             shutil.copyfile(ROOT / "scripts" / filename, code / filename)
         before = sorted(str(path.relative_to(code)) for path in code.rglob("*"))
         env = dict(os.environ)

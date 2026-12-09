@@ -225,6 +225,9 @@ def _stable_bytes(path: Path) -> bytes:
         summary["harness"].pop("git_version", None)
         for block in ("fixture_digest", "judge_conditional"):
             summary.pop(block, None)
+        # The usage feed block (#1265) is built from the popped `usage` and
+        # `run`, so it differs with them; test_issue_usage_feed.py tests it.
+        summary.pop("usage_feed", None)
         return json.dumps(summary, indent=2).encode("utf-8")
     if path.name == "report.md":
         return b"".join(line for line in path.read_bytes().splitlines(keepends=True)

@@ -79,9 +79,9 @@ if str(HARNESS) not in sys.path:
 
 import allowance_points  # noqa: E402  - the weight table evals/usage-weights.lock pins
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 #: Schema 1 (2026-11-02 to 2026-11-20): no `points`, a four-key proposal.
-SCHEMA_VERSIONS = (1, 2)
+SCHEMA_VERSIONS = (1, 2, 3)
 MODES = ("improve", "guidance-improve")
 #: The target pattern per mode: the fire workflow's own (improve_outcomes.KINDS).
 TARGET_RE = {mode: improve_outcomes.KINDS[mode]["name_re"] for mode in MODES}
@@ -141,7 +141,12 @@ SIDE_KEYS = ("trials", "usd")
 PROPOSAL_TOKENS = ("input_tokens", "output_tokens", "cache_read_input_tokens",
                    "cache_creation_input_tokens")
 PROPOSAL_KEYS = ("calls", "usd") + PROPOSAL_TOKENS
-POINTS_KEYS = ("points", "low", "high", "usd", "complete")
+POINTS_KEYS_V2 = ("points", "low", "high", "usd", "complete")
+#: Schema 3 (2026-12-09, skills-evals#1274 W0) adds the id of the weight table the
+#: points are priced with, so a stored figure keeps its table when the pin moves.
+POINTS_KEYS = POINTS_KEYS_V2 + ("table",)
+#: A weight table id; a copy of ingest_routine_results' SPEND_TABLE_RE, held equal by a test.
+TABLE_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]{0,63}")
 #: What schema 1 had, before `points` and the proposal's cache tokens.
 RECORD_KEYS_V1 = RECORD_KEYS[:-1]
 PROPOSAL_KEYS_V1 = PROPOSAL_KEYS[:4]
@@ -254,7 +259,7 @@ def check_record(doc) -> None:
     if not _is_int(version) or version not in SCHEMA_VERSIONS:
         _keys(doc, "record", RECORD_KEYS)
         raise Invalid("schema_version: unsupported")
-    _keys(doc, "record", RECORD_KEYS if version == 2 else RECORD_KEYS_V1)
+    _keys(doc, "record", RECORD_KEYS if version >= 2 else RECORD_KEYS_V1)
     stamp = stamp_of(doc["run_id"])
     if doc["mode"] not in MODES:
         raise Invalid("mode: not improve or guidance-improve")
@@ -290,7 +295,7 @@ def check_record(doc) -> None:
         raise Invalid("sides: dollars do not add up to agent+judge+guard")
     proposal = doc["proposal"]
     if proposal is not None:
-        _keys(proposal, "proposal", PROPOSAL_KEYS if version == 2 else PROPOSAL_KEYS_V1)
+        _keys(proposal, "proposal", PROPOSAL_KEYS if version >= 2 else PROPOSAL_KEYS_V1)
         _int(proposal["calls"], "proposal.calls", MAX_COUNT)
         # A call that failed or timed out was still billed: usd and tokens
         # are null then (#577, the 2026-11-02 review).
@@ -341,17 +346,22 @@ def check_record(doc) -> None:
     if not isinstance(ended, str) or not AT_RE.fullmatch(ended) \
             or not _in_window(parse_at(ended), stamp):
         raise Invalid("ended_at: not a UTC timestamp in the run id's window")
-    if version == 2:
-        _check_points(doc)
+    if version >= 2:
+        _check_points(doc, version)
 
 
-def _check_points(doc: dict) -> None:
+def _check_points(doc: dict, version: int = SCHEMA_VERSION) -> None:
     """`points`: null, or its numbers bounded, `low <= points <= high`, and
-    `usd` no more than the dollars the record holds."""
+    `usd` no more than the dollars the record holds. From schema 3 it also
+    names its weight table (`table`, a TABLE_RE id); a schema 2 record, written
+    before the key existed, has none and still validates."""
     points = doc["points"]
     if points is None:
         return
-    _keys(points, "points", POINTS_KEYS)
+    _keys(points, "points", POINTS_KEYS if version >= 3 else POINTS_KEYS_V2)
+    if version >= 3 and (not isinstance(points["table"], str)
+                         or not TABLE_RE.fullmatch(points["table"])):
+        raise Invalid("points.table: not a weight table id")
     for name in ("points", "low", "high"):
         _num(points[name], f"points.{name}", 0, MAX_POINTS)
     if not points["low"] - TOLERANCE <= points["points"] <= points["high"] + TOLERANCE:
@@ -542,7 +552,8 @@ def allowance(tally: dict, proposal: dict | None, model: str | None) -> dict | N
     trials = sum(tally["trials"].values())
     return {"points": estimate["points"], "low": estimate["low"],
             "high": estimate["high"], "usd": usd,
-            "complete": tally["token_trials"] == trials and proposal_blocks is not None}
+            "complete": tally["token_trials"] == trials and proposal_blocks is not None,
+            "table": estimate["table"]}
 
 
 def _snapshot_point(shot, stamp: datetime) -> tuple | None:

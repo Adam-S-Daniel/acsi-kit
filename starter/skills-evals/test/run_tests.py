@@ -9208,6 +9208,10 @@ class TestIssue63Round2(unittest.TestCase):
                          skills_evals_root / "evals" / "usage-weights.lock")
             shutil.copytree(REPO_ROOT / "vendor", skills_evals_root / "vendor",
                             ignore=shutil.ignore_patterns("__pycache__"))
+            # harness/usage_feed.py reads the block checker beside the scripts.
+            (skills_evals_root / "scripts").mkdir()
+            shutil.copy2(REPO_ROOT / "scripts" / "usage_feed_check.py",
+                         skills_evals_root / "scripts" / "usage_feed_check.py")
             (harness_dir / "registries.yml").write_text(
                 "registries:\n"
                 "  - name: scratch-registry\n"
@@ -31134,7 +31138,7 @@ class TestPublishUsageCensus(unittest.TestCase):
         seed.mkdir()
         self.git("init", "--quiet", "-b", "main", cwd=seed)
         (seed / "scripts").mkdir()
-        for script in ("model_usage_census.py", "eval_coverage.py"):
+        for script in ("model_usage_census.py", "eval_coverage.py", "usage_feed_check.py"):
             shutil.copy(REPO_ROOT / "scripts" / script, seed / "scripts")
         shutil.copytree(HARNESS_DIR, seed / "harness",
                         ignore=shutil.ignore_patterns("__pycache__"))

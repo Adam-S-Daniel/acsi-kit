@@ -44,5 +44,3 @@ skills:
     reason: "a example-site-platform skill used in example-adopter-two's repos; no census covers that owner's sessions"
   - skill: preview-environments
     reason: "a example-site-platform skill used in example-adopter-two's repos; no census covers that owner's sessions"
-  - skill: test-canary
-    reason: "a example-site-platform skill used in example-adopter-two's repos; no census covers that owner's sessions"

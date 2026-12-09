@@ -232,6 +232,22 @@ def estimate_blocks(blocks, legacy_usd_per_point=None, lock: Path | None = None,
             "complete": legacy_roles == 0 and unpriced == 0}
 
 
+def entry_points(model: str, tokens: dict, lock: Path | None = None) -> float | None:
+    """The unscaled all-models points of one model's token counts (the
+    package's names: input, output, cache_read, cache_write_5m,
+    cache_write_1h, cache_write), at the locked table; None when the table
+    has no weights for the model. The usage feed's `publisher.token_points`
+    is the sum of this over a block's entries, so a reader on the same table
+    can check its own sum against it."""
+    weights = table(lock)
+    package = _package()
+    known = {m for meter in weights["meters"].values() for m in meter["models"]}
+    if package.records.resolve_model(model, known) is None:
+        return None
+    return package.estimate([{"model": model, "tokens": tokens}], weights,
+                            meter="all_models").points
+
+
 #: Who read a whole-percent weekly-meter value, as `usage_weights.reading_bounds`
 #: names them: the CLI's meter event (run_eval's snapshots) truncates, and the
 #: usage endpoint the workstation's collector stores (spend/meter-history.csv) rounds.
@@ -250,11 +266,21 @@ def reading_range(percent, reader: str) -> tuple[float, float]:
 def delta_range(before, after, reader: str) -> tuple[float, float]:
     """(low, high) in points of how far the meter truly moved between two
     whole-percent readings from `reader`: the later reading's range less the
-    earlier one's. A CLI delta of 0 is anything below a point either way, so a
-    one-run delta under a point says nothing of the run's own use."""
-    b_low, b_high = reading_range(before, reader)
-    a_low, a_high = reading_range(after, reader)
-    return a_low - b_high, a_high - b_low
+    earlier one's (the package's `delta_bounds`). A CLI delta of 0 is anything
+    below a point either way, so a one-run delta under a point says nothing of
+    the run's own use."""
+    low, high = _package().delta_bounds(before, after, reader)
+    return float(low), float(high)
+
+
+def week_range(before, after, reader: str = CLI) -> tuple[float, float]:
+    """(low, high) points the weekly meter truly moved over a run, from the
+    seven_day window's `from` and `to` fractions (0.63 is a reading of 63) as
+    `reader` saw them, with the low end held at zero (a week that did not reset
+    never moves down). The one place the run readers turn those fractions into
+    points."""
+    low, high = delta_range(float(before) * 100, float(after) * 100, reader)
+    return max(0.0, low), max(0.0, high)
 
 
 def estimate_session(models, usd=None, legacy_usd_per_point=None,

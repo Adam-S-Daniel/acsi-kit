@@ -13,6 +13,18 @@ def reading_bounds(percent, reader: str) -> tuple[float, float]:
     raise ValueError(f"unknown reader {reader!r}; use 'cli' or 'usage_endpoint'")
 
 
+def delta_bounds(before, after, reader: str) -> tuple[float, float]:
+    """(low, high) points the meter truly moved between two whole-percent readings
+    from the same reader: the later reading's range less the earlier one's.
+
+    A CLI delta of 0 is anything from -1 to +1 points, so a one-run delta under a
+    point says nothing about the run's own use. Both readings need the same reader.
+    """
+    b_low, b_high = reading_bounds(before, reader)
+    a_low, a_high = reading_bounds(after, reader)
+    return a_low - b_high, a_high - b_low
+
+
 def percent_from_cli_fraction(x: float) -> int:
     """The CLI reports a fraction with two decimals (0.63 is 63%); over 1 is overage."""
     if isinstance(x, bool) or not isinstance(x, (int, float)) or not (0 <= x <= 10):

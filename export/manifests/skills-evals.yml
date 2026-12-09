@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: f797736bcb2724097a437f215e9445fa226525b6
+source_sha: 2aa7f4c9437c1926ec3e7ed4641468822c2306eb
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -41,6 +41,7 @@ substitutions:
   - {name: skills-evals budget test name, literal: test_the_committed_budget_is_adams_current_cap, to: test_the_committed_budget_is_the_standing_cap}
   - {name: skills-evals guidance removal rule test name, literal: test_the_committed_guidance_removal_rule_is_adams, to: test_the_committed_guidance_removal_rule_is_the_owners}
   - {name: skills-evals guidance removal notice test name, literal: test_auto_mode_notifies_adam_with_the_removal_and_its_reversal, to: test_auto_mode_notifies_the_owner_with_the_removal_and_its_reversal}
+  - {name: skills-evals session miner stored-record filter name, literal: _is_not_adam, to: _is_not_the_owner, paths: [scripts/mine_sessions.py]}
   - {name: skills-evals registry size constant, literal: _ADAM_AGENTSKILLS_NOW, to: _ACSI_AGENTSKILLS_NOW}
   - {name: skills-evals explorer page names-no-person check, literal: "!/\\bAdam(?:'s|\\s)/.test(html)", to: "!/\\bExample Adopter(?:'s|\\s)/.test(html)", paths: [explorer/test/suite.js]}
   - {name: skills-evals Google-key-shaped test strings split so secret scanning does not read them as live keys, regex: '"AIza(?=[0-9A-Za-z_-]{30,}")', to: '"AI" + "za', paths: [test/run_tests.py]}

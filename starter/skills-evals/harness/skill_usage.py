@@ -98,6 +98,24 @@ source). A session that also called the skill counts only the call, so a
 `skill-read` row never repeats a `skill` or cloud `skill-digest` use, and
 `weight` adds both. A registry checkout is maintenance, never a read use.
 
+SKILL SURFACES (2026-12-08): a `skill-surface` row, one per (week, surface),
+counts local sessions by the surface they ran on (`harness/session_surface.py`
+owns the ids and the rules): `name` is a surface id or `scheduled-other`,
+`sessions` the sessions that began that week (a subagent transcript joins its
+parent and is not a session) and `invocations` the sessions among them that
+used a skill, counting only EFFECTIVE Skill tool calls (not the orchestration
+skills `launch-top-level-claude-session`, `schedule`, `loop`). A
+`skill-surface-raw` row has the same shape but counts every Skill call, so
+the orchestration skills too; it is a second view of the same sessions, so
+never sum the two kinds. `desktop-scheduled`, `harness` and `scheduled-other`
+(a session whose first prompt opens with `<scheduled-task` on any other
+surface) are EXCLUDED from rates by default: every reader goes through
+`surface_rates`, which leaves them out unless `include_excluded=True`, and
+sums sessions and used over any set of weeks before dividing, so rates are
+comparable per ISO week and over a period. Typed slash commands are not Skill
+tool calls and are not counted here. The names are a fixed vocabulary; no cwd,
+prompt or id is published.
+
 `week` is the Monday (UTC) of the ISO week. Rows are sorted by week, kind,
 name, repo. `sessions` is the number of distinct transcript files that invoked the
 name that week; `sessions_scanned` is how many transcript files were read
@@ -112,6 +130,16 @@ planner that read a missing census as "nobody uses anything" would rank every
 skill last on the strength of a machine that did not run.
 
 Stdlib only, no network; the caller supplies `now`.
+
+`guidance-version` rows (skills-evals#1223) say, per week, surface (`local` or
+`cloud`) and entrypoint (`name`: a fixed enum, `other` or `unknown`), how many
+full-guidance sessions loaded the current base.md (`outcome: "current"`) or an
+older one (`"older"`, a version known to be superseded; a version that cannot
+be told from older, such as a surface ahead of the cloud, is left out); the
+version id is never published. Their source,
+`scope: "guidance-versions"`, carries `changed_at` (when the current version
+was first seen in any record) and each surface's `newest` reading over the
+last 7 days, which the explorer turns into an alert two days after the change.
 """
 
 from __future__ import annotations
@@ -122,13 +150,24 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from session_surface import EXCLUDED_ROW_NAMES, ROW_NAMES
 from timeweeks import parse_ts, week_monday, window_weeks
 
 SCHEMA = 1
 SURFACE_LOCAL = "local"
 SURFACE_CLOUD = "cloud"
 #: Kinds that count sessions: their invocations are always null.
-SESSION_KINDS = ("guidance", "guidance-check", "listing")
+SESSION_KINDS = ("guidance", "guidance-check", "listing", "guidance-version")
+#: The session kinds of the cloud `guidance-records` source, which are the only
+#: ones `carry` may copy when the private store is unreadable. The
+#: `guidance-version` rows belong to their own source (`VERSION_SCOPE`), which
+#: is never carried, so carrying them would publish rows with no source.
+CARRIED_SESSION_KINDS = ("guidance", "guidance-check", "listing")
+#: The source that says whether a base.md change has reached each surface
+#: (skills-evals#1223): `changed_at`, and per surface the newest full
+#: session's `newest` reading, `current` or `older`.
+VERSION_SCOPE = "guidance-versions"
+VERSION_OUTCOMES = ("current", "older")
 CLOUD_SCOPE = "guidance-records"
 #: The source of the cloud `hook` rows: present only when hook records exist.
 CLOUD_HOOK_SCOPE = "hook-records"
@@ -143,6 +182,10 @@ DIGEST_SCOPE = "skill-records"
 DIGEST_KIND = "skill-digest"
 #: Sessions that read an installed copy of a skill without calling it.
 READ_KIND = "skill-read"
+#: Sessions by surface that used a skill (effective calls only), and the same
+#: counting every Skill call. Rows of both kinds have `sessions` >= `invocations`.
+SURFACE_KIND = "skill-surface"
+SURFACE_RAW_KIND = "skill-surface-raw"
 #: Why a `skill-digest` row names no prefix. The first eight are the private
 #: records' `DIGEST_NULL_REASONS` (scripts/model_usage_census.py; a test keeps
 #: them equal); the last three are decided when the rows are built. Fixed: a
@@ -178,6 +221,14 @@ def read_row(week_monday_text: str, name: str, sessions: int,
             "blocked": None, "overridden": None, "outcome": None, "runner": None}
 
 
+def surface_row(iso_week_label: str, name: str, sessions: int, used: int,
+                raw: bool = False) -> dict:
+    """One `skill-surface` row (`skill-surface-raw` when `raw`): of `sessions`
+    sessions on surface `name` that week, `used` called a skill."""
+    return {**row(iso_week_label, SURFACE_RAW_KIND if raw else SURFACE_KIND, name,
+                  used, sessions)}
+
+
 def hook_row(iso_week_label: str, name: str, repo: str | None, runs: int,
              blocked: int, runner: str | None = None,
              surface: str = SURFACE_LOCAL) -> dict:
@@ -205,6 +256,29 @@ def listing_row(iso_week_label: str, state: str, sessions: int,
     record shows the acsi-agentskills registry installed AND a full listing
     (see `exposure_by_surface`)."""
     return {**row(iso_week_label, "listing", state, None, sessions), "surface": surface}
+
+
+def guidance_version_row(iso_week_label: str, surface: str, entrypoint: str,
+                         outcome: str, sessions: int) -> dict:
+    """One `guidance-version` row: `sessions` full-guidance sessions that week
+    on `surface` (local or cloud), started from `entrypoint` (a fixed enum,
+    never a free string), whose loaded base.md version was `outcome`
+    (`current` or `older` than the current base.md). The version id itself is
+    never published."""
+    return {**row(iso_week_label, "guidance-version", entrypoint, None, sessions),
+            "surface": surface, "outcome": outcome}
+
+
+def version_source(floor: datetime, now: datetime, changed_at: datetime | None,
+                   surfaces: list[dict]) -> dict:
+    """The source of the `guidance-version` rows. `changed_at` is when the
+    current base.md version was first seen in any record (None: no current
+    version could be told). `surfaces` lists {surface, name, newest} for each
+    surface and entrypoint with a full session in the last seven days."""
+    return {"surface": SURFACE_LOCAL, "scope": VERSION_SCOPE,
+            "from": floor.strftime(STAMP), "to": now.strftime(STAMP),
+            "changed_at": None if changed_at is None else changed_at.strftime(STAMP),
+            "surfaces": surfaces}
 
 
 def guidance_check_row(iso_week_label: str, result: str, sessions: int) -> dict:
@@ -264,7 +338,8 @@ def document(rows: list[dict], now: datetime, window_from: datetime,
              sessions_scanned: int, hook_runs_scanned: int | None = None,
              cloud_guidance: dict | None = None,
              skill_keys: list | None = None,
-             cloud_hooks: dict | None = None) -> dict:
+             cloud_hooks: dict | None = None,
+             guidance_versions: dict | None = None) -> dict:
     """The whole file: exactly `generated_at`, `schema`, `sources`, `rows`.
 
     `cloud_guidance` is {"from": datetime, "records_scanned": n, optionally
@@ -288,6 +363,9 @@ def document(rows: list[dict], now: datetime, window_from: datetime,
     if cloud_hooks is not None:
         sources.append(cloud_hook_source(cloud_hooks["from"], now,
                                          cloud_hooks["records_scanned"]))
+    if guidance_versions is not None:
+        sources.append(version_source(window_from, now, guidance_versions["changed_at"],
+                                      guidance_versions["surfaces"]))
     return {
         "generated_at": now.strftime(STAMP),
         "schema": SCHEMA,
@@ -298,7 +376,8 @@ def document(rows: list[dict], now: datetime, window_from: datetime,
 
 def _sort_key(entry: dict) -> tuple:
     return (entry["week"], entry["kind"], entry["name"], entry["repo"] or "",
-            entry["surface"], entry.get("digest") or "", entry["runner"] or "")
+            entry["surface"], entry.get("digest") or "", entry["runner"] or "",
+            entry.get("outcome") or "")
 
 
 #: What a publish whose private store could not be read carries forward from
@@ -306,7 +385,7 @@ def _sort_key(entry: dict) -> tuple:
 #: (summary label, source scope, row kinds, surface). Each entry is matched by
 #: scope AND surface and aged by its own source's `to`, so a local guidance
 #: row is never carried.
-CARRIED = (("cloud", CLOUD_SCOPE, SESSION_KINDS, SURFACE_CLOUD),
+CARRIED = (("cloud", CLOUD_SCOPE, CARRIED_SESSION_KINDS, SURFACE_CLOUD),
            ("skill copies", DIGEST_SCOPE, (DIGEST_KIND,), SURFACE_LOCAL),
            ("cloud skill copies", DIGEST_SCOPE, (DIGEST_KIND, READ_KIND), SURFACE_CLOUD),
            ("cloud hooks", CLOUD_HOOK_SCOPE, ("hook",), SURFACE_CLOUD))
@@ -370,6 +449,8 @@ def check_public(doc, allowlist, public_repos) -> list[str]:
         if kind != DIGEST_KIND:
             if "digest" in row:
                 problems.append("a digest on a row that is not skill-digest")
+            if kind in (SURFACE_KIND, SURFACE_RAW_KIND) and row.get("name") not in ROW_NAMES:
+                problems.append("a skill-surface name outside the surface vocabulary")
             if kind in ("skill", READ_KIND) and not (row.get("name") == "other"
                                         or row.get("name") in allowlist):
                 problems.append("a skill name outside the allowlist")
@@ -725,3 +806,37 @@ def session_rate(doc, now: datetime, days: int = 28) -> float | None:
             return None
         return scanned * (timedelta(days=days) / (end - start))
     return None
+
+
+def surface_rates(doc, weeks=None, include_excluded: bool = False,
+                  raw: bool = False) -> dict:
+    """{surface: {"sessions", "used", "rate"}} summed over `weeks` (week Monday
+    strings such as `2026-08-31`, or ISO labels such as `2026-W36`; None means
+    every week in `doc`). `rate` is used / sessions, None with no sessions.
+    `desktop-scheduled`, `harness` and `scheduled-other` are left out unless
+    `include_excluded`. `raw` reads the `skill-surface-raw` rows (orchestration
+    skills counted). A surface with no row is absent: unknown, not zero."""
+    if not isinstance(doc, dict):
+        return {}
+    wanted = None
+    if weeks is not None:
+        wanted = {week_monday(w) if re.fullmatch(r"\d{4}-W\d{2}", w) else w for w in weeks}
+    kind = SURFACE_RAW_KIND if raw else SURFACE_KIND
+    out: dict = {}
+    for entry in doc.get("rows", []):
+        if not isinstance(entry, dict) or entry.get("kind") != kind:
+            continue
+        name = entry.get("name")
+        if name not in ROW_NAMES or (wanted is not None and entry.get("week") not in wanted):
+            continue
+        if not include_excluded and name in EXCLUDED_ROW_NAMES:
+            continue
+        sessions, used = entry.get("sessions"), entry.get("invocations")
+        if not (_count(sessions) and _count(used)):
+            continue
+        bucket = out.setdefault(name, {"sessions": 0, "used": 0, "rate": None})
+        bucket["sessions"] += sessions
+        bucket["used"] += used
+    for bucket in out.values():
+        bucket["rate"] = bucket["used"] / bucket["sessions"] if bucket["sessions"] else None
+    return out

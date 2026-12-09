@@ -241,7 +241,8 @@ class AcceptTests(GitCase):
         sha = self.commit(files)
         out = self.tmp / "staged"
         result = self.validate(expect=sha, out=out)
-        self.assertEqual(result, {"run_id": RUN_ID, "sha": sha, "files": "3"})
+        self.assertEqual(result, {"run_id": RUN_ID, "sha": sha, "files": "3",
+                                  "feed_blocks_stripped": "0"})
         staged = {str(p.relative_to(out)): p.read_bytes()
                   for p in out.rglob("*") if p.is_file()}
         prefix = f"{ingest.SOURCE_ROOT}/"
@@ -1183,6 +1184,26 @@ class CostBranchTests(GitCase):
         staged = {str(p.relative_to(self.tmp / "staged")): p.read_bytes()
                   for p in (self.tmp / "staged").rglob("*") if p.is_file()}
         self.assertEqual(staged, {dest: data})
+
+    def test_a_schema_2_record_from_a_run_in_flight_is_still_accepted(self):
+        """skills-evals#1274 W0: a run that started before schema 3 merged pushes a schema 2
+        record (no `table` in `points`); it must not turn the ingest red."""
+        doc = cost_record()
+        doc["schema_version"] = 2
+        self.commit({COST_PATH: cost_bytes(doc)})
+        self.assertEqual(self.validate_cost()[1], f"improve-costs/{RUN_ID}.json")
+
+    def test_a_schema_3_record_with_points_must_name_its_table(self):
+        points = {"points": 1.0, "low": 0.5, "high": 1.5, "usd": 0.0, "complete": True}
+        doc = cost_record()
+        self.assertEqual(doc["schema_version"], 3)
+        doc["points"] = points
+        self.commit({COST_PATH: cost_bytes(doc)})
+        self.assertCostRejected("points")
+        self.git("reset", "-q", "--hard", "main")
+        doc["points"] = {**points, "table": "2026-11-20"}
+        self.commit({COST_PATH: cost_bytes(doc)})
+        self.assertEqual(self.validate_cost()[1], f"improve-costs/{RUN_ID}.json")
 
     def test_accepts_a_guidance_section_with_fixtures(self):
         self.commit({COST_PATH: cost_bytes(cost_record(mode="guidance-improve",

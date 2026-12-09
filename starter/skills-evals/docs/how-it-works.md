@@ -242,7 +242,14 @@ measures from past data (other use, the replayed weeks, dollars per point,
 arrivals) is averaged over one basis window, `basis_window_days` in
 [`evals/forecast.yml`](../evals/forecast.yml) (28 days; `--basis-days`
 overrides it): the current allowance week alone, extrapolated, moved the eval
-capacity from 4.8 to 20.3 to 1.3 points within a day (2026-11-26).
+capacity from 4.8 to 20.3 to 1.3 points within a day (2026-11-26). The
+window's old edge fades rather than cuts off (`basis_fade_share`, the whole
+window by default: a 28-day window weighs data in full to 14 days back, then
+less to none at 42), and each replayed week comes in over the week after it
+ends, so neither an old burst leaving nor a Monday reset moves the forecast
+at once; new data still counts in full the moment it arrives
+([ADR 0018](decisions/0018-fade-the-forecast-basis-windows-old-edge.md),
+2026-12-05).
 
 ### The weekly allowance guard
 
@@ -283,8 +290,8 @@ Three layers enforce it:
 2. **The pre-fire check** (`scripts/allowance_guard.py check`, a step of
    `routine-eval-fire.yml` before the fire, in every mode). It adds up the
    account's current allowance week, from its last weekly reset
-   (`ACCOUNT_WEEK_RESET` plus whole weeks: Monday 17:00 UTC, so daylight
-   saving does not move it; a rolling seven days until 2026-10-26; a manual reset the owner pressed, listed in `MANUAL_RESETS`, starts it at that instant for the rest of its week): each ingested run on `persistent/eval-results` at its
+   (the `anchor` in `evals/account-week.yml` plus whole weeks: Monday 17:00 UTC, so daylight
+   saving does not move it; a rolling seven days until 2026-10-26; a manual reset the owner pressed, listed in its `manual_resets`, starts it at that instant for the rest of its week; `harness/account_week.py` reads the file for the guard, the forecast, the dashboard and the explorer): each ingested run on `persistent/eval-results` at its
    estimated points (its trial summaries' token counts by type, priced as
    below), with no overrun since 2026-11-25 (the owner: "Count runs at their
    measured cost") but plus its routine session's measured cost, once per
@@ -419,7 +426,11 @@ model) and improve fires (one skill, with a fixed holdout) in eight bands:
    fewer fixtures becomes a "needs fixtures" work item. A skill that already
    passes at least 90% of its checks has no headroom for an edit to gain, so
    it becomes a "needs harder fixtures" work item: write a fixture it fails.
-   A skill or guidance section owned by retirement gets neither item.
+   A skill or guidance section owned by retirement gets neither item. One
+   whose verdict is `keep` gets no "needs harder fixtures" item (2026-12-08):
+   no band fires a new fixture's cell once its subject is kept, so the
+   fixture would never be scored and the request could never be met. It
+   still gets "needs fixtures", which the fixture count alone meets.
 6. **Re-checks**: decided cells not measured since their re-check age (current
    values: [docs/rules.md](rules.md)). A re-check is skipped only while the
    subject's removal is `pr-open`, `worker`, `waiting-turn`, `queued`,
@@ -697,7 +708,10 @@ withholds `needs-harder-fixtures` unless every counted cell is parked at the
 ceiling, and files what remains only while its priced total fits a weekly
 allowance, `undecided_fixture_share` of the weekly cap in
 [`evals/batch-policy.yml`](../evals/batch-policy.yml). The plan JSON lists
-what it withheld under `fixture_throttle`. A skill run
+what it withheld under `fixture_throttle`. It also withholds any skill's
+request, kept or not, while a fixture built for an earlier request is still
+in `evals/unscheduled.yml`: the plan does not count that fixture yet, so it
+would ask for the same one again. A skill run
 tests main's copy of its subject and refuses, with nothing spent, when the
 registry checkout is not clean at its main (ADR 0012, addendum "main's
 copy"); the routine's fire still reads as a success. So a cell with two such
@@ -1339,7 +1353,16 @@ three lines after its marker: `Kind:`, `Subject:` (the skill, or
 `guidance/<section>`) and `Reason:` (fixed text from the plan's numbers,
 such as `train headroom 0.03, 5 fixture(s)` or `usage weight 0, no trigger
 set`). Missing labels are created, never edited, and an open issue missing
-its kind label gets it on the next run.
+its kind label gets it on the next run. The fleet worker's `stale-claims.js`
+(_agent-guidance) releases a request whose pull request merged by removing
+`agent-working` without adding `agent-ready`; the sweep then closes the
+issue when the plan no longer lists the need, and puts `agent-ready` back
+when it still does, unless the issue carries `agent-blocked`, `needs-thread`
+or `on-hold`. A request the throttle withholds is not listed, so its issue
+waits without `agent-ready`: a skill's while a fixture built for it is still
+in `evals/unscheduled.yml` waiting for `routine-fixture-supply.yml` to
+schedule it (the plan does not count it yet), and an undecided subject's
+until the scheduled fixture's cell has been measured.
 
 A fixture request asks the fleet worker to build from **real fleet work**
 first (the owner, 2026-11-03, skills-evals#656): a merged pull request in a fleet

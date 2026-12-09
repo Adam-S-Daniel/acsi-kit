@@ -162,13 +162,15 @@ class ShapeAndMathTests(unittest.TestCase):
         # The public data contract adds evals, hooks, lesson_funnel, activity and
         # spend, keeping schema_version 1
         # (test_issue_public_data_contract.py covers them).
-        self.assertEqual(sorted(d), ["activity", "alerts", "context_drift_held", "context_drift_unknown",
+        self.assertEqual(sorted(d), ["activity", "alerts", "calendar", "context_drift_held", "context_drift_unknown",
                                      "coverage", "discarded_runs", "evals", "fires_without_results",
                                      "fixture_queue", "generated_at",
-                                     "guidance", "hooks", "lesson_funnel", "lessons",
+                                     "guidance", "guidance_versions", "hooks", "lesson_funnel", "lessons",
                                      "newest_run", "policy", "removal_policy", "removed_skills",
                                      "roster", "schema_version",
                                      "skills", "source", "spend", "usage"])
+        self.assertEqual(d["calendar"], {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z"],
+                                         "cost_start": "2026-10-19T17:00:00Z"})
         self.assertIsNone(d["usage"])
         # No evals/scheduled.yml, so no fixture is in the #545 scope, nor in
         # #555's: no fire file either, so the summary is unknown.
@@ -577,6 +579,24 @@ class RemovedSectionsTests(unittest.TestCase):
                          "https://github.com/example-adopter/_agent-guidance/pull/213")
         self.assertEqual(self._skill_urls("- Change: gone (PR #7).\n")["gamma-skill"],
                          "https://github.com/example-adopter/acsi-agentskills/pull/7")
+
+    def test_another_repositorys_bare_pr_number_is_not_this_repositorys(self):
+        # 2026-12-08: "old-registry PR #172" in bell-schedule's entry opened
+        # acsi-agentskills PR #172, an unrelated pull request.
+        urls = self._skill_urls("- Change: removed (archived with the old registry in\n"
+                                "  old-registry PR #172.\n")
+        self.assertIn("head%3Aretire-skill%2Fgamma-skill", urls["gamma-skill"])
+        urls = self._skill_urls("- Change: see example-site-platform PR #9, then PR #11.\n")
+        self.assertEqual(urls["gamma-skill"],
+                         "https://github.com/example-adopter/acsi-agentskills/pull/11")
+        urls = self._skill_urls("- Change: removed in acsi-agentskills PR #12.\n")
+        self.assertEqual(urls["gamma-skill"],
+                         "https://github.com/example-adopter/acsi-agentskills/pull/12")
+        self.assertEqual(self._skill_urls("- PR #14.\n")["gamma-skill"],
+                         "https://github.com/example-adopter/acsi-agentskills/pull/14")
+        urls = self._skill_urls("- Change: the removal PR #13.\n")
+        self.assertEqual(urls["gamma-skill"],
+                         "https://github.com/example-adopter/acsi-agentskills/pull/13")
 
     def test_the_first_pull_request_in_body_order_wins(self):
         urls = self._skill_urls(
@@ -1047,6 +1067,30 @@ class AlertTests(unittest.TestCase):
         with self.assertRaises(jsonschema.ValidationError):
             jsonschema.validate(alert, {"$defs": schema["$defs"], "$ref": "#/$defs/alert"})
 
+    def test_a_guidance_regression_alert_names_its_pair(self):
+        # 2026-12-08: a section's alone and in-situ alerts read as one alert
+        # because the pair was dropped. It is carried, worded and validated.
+        rows = {"rows": [
+            {"subject": "guidance", "id": "sec-one", "fixture": "fx", "model": "model-b",
+             "pair": pair, "verdict": "regressed", "reason": "r"}
+            for pair in ("in_situ", "alone")] + [
+            {"subject": "skill", "id": "alpha", "fixture": "fx", "model": "model-a",
+             "pair": "alone", "verdict": "regressed", "reason": "r"}]}
+        alerts = [a for a in explorer_data.build_alerts(self.GATES, rows, {}, {"alpha"}, {"sec-one"})
+                  if a["kind"] == "regression"]
+        by = {(a["name"], a.get("pair")): a for a in alerts}
+        self.assertEqual(set(by), {("sec-one", "in_situ"), ("sec-one", "alone"), ("alpha", None)})
+        self.assertNotEqual(by[("sec-one", "in_situ")]["text"], by[("sec-one", "alone")]["text"])
+        self.assertIn("(section alone)", by[("sec-one", "alone")]["text"])
+        self.assertIn("(with the rest of the guidance)", by[("sec-one", "in_situ")]["text"])
+        import json, jsonschema
+        schema = json.loads(explorer_data.SCHEMA_PATH.read_text(encoding="utf-8"))
+        for alert in alerts:
+            jsonschema.validate(alert, {"$defs": schema["$defs"], "$ref": "#/$defs/alert"})
+        with self.assertRaises(jsonschema.ValidationError):
+            jsonschema.validate(dict(alerts[0], pair="both"),
+                                {"$defs": schema["$defs"], "$ref": "#/$defs/alert"})
+
     def test_alerts_about_unlisted_subjects_are_dropped(self):
         self.assertFalse([a for a in self.alerts() if a["name"] == "hidden"])
 
@@ -1400,13 +1444,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(build["permissions"], {"actions": "read", "contents": "read",
                                                 "issues": "read", "pull-requests": "read"})
         self.assertEqual(publish["permissions"], {"contents": "write"})
-        self.assertEqual(sorted(self.doc["jobs"]), ["build", "check-site", "copy-alerts", "publish",
-                                                    "queue-alerts"])
+        self.assertEqual(sorted(self.doc["jobs"]), ["build", "check-site", "copy-alerts",
+                                                    "cross-checks", "publish", "queue-alerts"])
         # The site freshness check's cron rarely fires, so this workflow
         # dispatches it; that job holds `actions: write` and nothing else.
         self.assertEqual(self.doc["jobs"]["check-site"]["permissions"], {"actions": "write"})
         self.assertEqual(self.doc["jobs"]["check-site"]["needs"], "publish")
-        for name in ("queue-alerts", "copy-alerts"):
+        for name in ("queue-alerts", "copy-alerts", "cross-checks"):
             self.assertEqual(self.doc["jobs"][name]["permissions"],
                              {"contents": "read", "issues": "write"})
         self.assertEqual(publish["needs"], "build")

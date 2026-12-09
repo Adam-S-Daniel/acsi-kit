@@ -158,6 +158,7 @@ jobs:
           SOURCE_SHA: ${{ steps.validate.outputs.sha }}
           KIND: ${{ steps.validate.outputs.kind }}
           DEST: ${{ steps.validate.outputs.dest }}
+          FEED_STRIPPED: ${{ steps.validate.outputs.feed_blocks_stripped }}
         run: |
           set -euo pipefail
           tree="$RUNNER_TEMP/results-tree"
@@ -220,6 +221,9 @@ jobs:
                   echo "- Source commit: \`${SOURCE_SHA}\`"
                   echo "- persistent/eval-results commit: \`${commit}\`"
                   echo "- Path: \`${DEST}\`"
+                  if [ "$KIND" = eval ]; then
+                    echo "- Usage-feed blocks stripped: ${FEED_STRIPPED:-0}"
+                  fi
                 } >> "$GITHUB_STEP_SUMMARY"
                 exit 0
               fi

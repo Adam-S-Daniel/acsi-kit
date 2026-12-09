@@ -1018,7 +1018,7 @@ class UnusedRemovalFlowTests(t70.Base):
         policy, exempt = retire_skill.unused_inputs()
         self.assertEqual(policy, POLICY)
         self.assertIn("finding-unknowns", exempt)
-        self.assertIn("test-canary", exempt)
+        self.assertIn("preview-environments", exempt)
 
 
 UNUSED_BODY = (f"Removes `plugins/{t70.PLUGIN}/skills/{SKILL}`: it is **unused** as of "

@@ -25,6 +25,8 @@ equals a guidance one. Only issues github-actions[bot] opened count
 
 LIFECYCLE, per (subject, id), acting on the lowest-numbered open issue:
 
+  any verdict, removed, open issue          close-issue (a comment, then close
+                                            as not planned): REMOVED SUBJECTS
   regressed or lost-delta, decided, open    close-issue (a comment, then close
     issue                                   as not planned): DECIDED SUBJECTS
   regressed or lost-delta, decided, none    none
@@ -48,6 +50,15 @@ verdict did not rest on, which the planner no longer runs. So a decided
 subject keeps no regression issue; the explorer lists its fall as "Score
 fell, verdict stands". A missing or unreadable document decides nothing,
 and the lifecycle above runs as if it were absent.
+
+REMOVED SUBJECTS (2026-12-08). A removed skill has no explorer entry, so the
+decided rule never reached it: #997 (debug-github-workflows, removed
+2026-11-12) stayed open from 2026-11-13. The same document's
+`removed_skills` and `guidance.removed` lists name the removed subjects; a
+skill that is listed there but also has a skill row not marked removed was
+restored and is not removed. An open issue of a removed subject is closed
+with a comment saying so, whatever its verdict, also when the regression
+document no longer has the subject.
 
 A failed `gh` call for one subject is recorded and the others still run; the
 exit code is then 1. Exit 2 is bad input (policy, roster, `--as-of`). `gh`
@@ -264,13 +275,8 @@ def decided_subjects(path) -> dict:
     """{(subject, id): verdict} of the subjects the explorer document at
     `path` says the loop has decided (DECIDED SUBJECTS); {} when `path` is
     None or the document cannot be read, so nothing is taken as decided."""
-    if path is None:
-        return {}
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
-        return {}
-    if not isinstance(doc, dict):
+    doc = _load_doc(path)
+    if doc is None:
         return {}
     guidance = doc.get("guidance")
     lists = (("skill", "name", doc.get("skills")),
@@ -282,6 +288,46 @@ def decided_subjects(path) -> dict:
                     and row.get("verdict") in DECIDED:
                 out[(subject, row[key])] = row["verdict"]
     return out
+
+
+def _load_doc(path):
+    if path is None:
+        return None
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def removed_subjects(path) -> set:
+    """{(subject, id)} of the subjects the explorer document at `path` lists
+    as removed (REMOVED SUBJECTS); empty when it cannot be read."""
+    doc = _load_doc(path)
+    if doc is None:
+        return set()
+    present = {row["name"] for row in doc.get("skills") or []
+               if isinstance(row, dict) and isinstance(row.get("name"), str)
+               and (row.get("removal") or {}).get("state") != "removed"}
+    out = set()
+    for row in doc.get("removed_skills") or []:
+        if isinstance(row, dict) and isinstance(row.get("name"), str) \
+                and row["name"] not in present:
+            out.add(("skill", row["name"]))
+    guidance = doc.get("guidance")
+    for row in (guidance.get("removed") if isinstance(guidance, dict) else None) or []:
+        if isinstance(row, dict) and isinstance(row.get("id"), str):
+            out.add(("guidance", row["id"]))
+    return out
+
+
+def removed_comment(subject: str, ident: str, as_of: str) -> str:
+    """The comment that closes a removed subject's regression issue."""
+    noun = "skill" if subject == "skill" else "guidance section"
+    return (f"As of {as_of} the {noun} `{ident}` has been removed (the explorer lists it "
+            "as removed), so no new measurement will come to close this issue and nothing "
+            "here needs anyone. Closing. If it is restored, a new regression opens a new "
+            "issue.")
 
 
 def decided_comment(subject: str, ident: str, verdict: str, as_of: str) -> str:
@@ -296,20 +342,34 @@ def decided_comment(subject: str, ident: str, verdict: str, as_of: str) -> str:
 
 
 def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url,
-         decided: dict | None = None) -> list:
-    """One action per (subject, id) in the document, in order. `decided` is
-    decided_subjects' map (DECIDED SUBJECTS)."""
+         decided: dict | None = None, removed: set | None = None) -> list:
+    """One action per (subject, id) in the document, in order, then one per
+    removed subject the document does not have whose issue is open.
+    `decided` is decided_subjects' map (DECIDED SUBJECTS), `removed`
+    removed_subjects' set (REMOVED SUBJECTS)."""
     decided = decided or {}
+    removed = removed or set()
     actions = []
     for subject in regression.SUBJECTS:
-        for ident, verdict in sorted(doc["subjects"][subject].items()):
+        listed = doc["subjects"][subject]
+        gone = {ident: None for s, ident in removed if s == subject and ident not in listed}
+        for ident, verdict in sorted({**listed, **gone}.items()):
             action = {"subject": subject, "id": ident, "verdict": verdict,
                       "action": "none", "reason": "", "issue": None}
             found = open_issue(issues, subject, ident)
             if found:
                 action["issue"] = found["number"]
             settled = decided.get((subject, ident))
-            if verdict in regression.BAD and settled:
+            if (subject, ident) in removed:
+                if found:
+                    action.update(action="close-issue", reason="the subject was removed",
+                                  close_reason="not planned",
+                                  comment=removed_comment(subject, ident, doc["as_of"]))
+                elif ident in gone:
+                    continue
+                else:
+                    action["reason"] = "the subject was removed"
+            elif verdict in regression.BAD and settled:
                 if found:
                     action.update(action="close-issue",
                                   reason=f"the loop decided it ({settled})",
@@ -404,7 +464,7 @@ def main(argv: list | None = None, *, gh=retire_skill.default_gh, git=default_gi
     args.out.write_text(text, encoding="utf-8")
     try:
         actions = plan(doc, fetch_issues(gh), registries, args.guidance, git, args.run_url,
-                       decided_subjects(args.verdicts))
+                       decided_subjects(args.verdicts), removed_subjects(args.verdicts))
     except retire_skill.RetireError as exc:
         print(f"regression_issue: {exc}", file=sys.stderr)
         return 1
