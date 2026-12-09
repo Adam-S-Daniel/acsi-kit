@@ -152,7 +152,7 @@ Run these from your kit clone, in order. Each is safe to repeat.
 
 1. Update the clone: the "Update your copy of the kit" block in the kit's [README](https://github.com/$KIT_REPO/blob/$REF/README.md#update-your-copy-of-the-kit). It lists the \`fleet.env\` keys that are new or gone and says which are required.
 2. \`bash bootstrap/status.sh\` (with your \`--config\`) names any setup step the newer kit counts as not done.
-3. GitHub Apps: \`bash bootstrap/verify.sh --only apps\` and \`--only installs\` show an App whose permissions or installations changed. A workflow cannot read or change installations; edit them on each App's settings page.
+3. GitHub Apps: compare each App's permissions on its settings page with the kit's [Apps table](https://github.com/$KIT_REPO/blob/$REF/docs/settings-and-apps.md); no script can read them. \`bash bootstrap/verify.sh --only installs\` names an installation that is missing a repo. A workflow cannot read or change either; edit them on each App's settings page and accept new permissions on its installation.
 4. New secrets or variables the newer kit needs: \`bash bootstrap/set-secrets.sh\` and \`bash bootstrap/create-environments.sh\` name what is missing.
 5. claude.ai routines and local scheduled tasks: the kit's [routines guide](https://github.com/$KIT_REPO/blob/$REF/docs/routines.md) and \`bash bootstrap/install-machine.sh\`.
 6. Any file listed as not updated above: merge it by hand.

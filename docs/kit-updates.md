@@ -32,17 +32,25 @@ every fleet repo, and its variable `APP_CLIENT_ID` and secret `APP_PRIVATE_KEY` 
 `_agent-guidance`. The workflow mints its token from that App and asks for four
 of the permissions it already has (contents, pull requests, issues and
 workflows: write). It needs no new App, no personal access token, and no wider
-permission. If you made the App by hand with fewer permissions, `bash
-bootstrap/verify.sh --only apps` names what is missing; add it on the App's
-settings page.
+permission. No script can read a GitHub App's permissions for you, so check
+them on the App's settings page (Settings, Developer settings, GitHub Apps,
+Edit, Permissions): Repository permissions Contents, Issues, Pull requests
+and Workflows must each read "Read and write". A `guidance-sync` made before
+the kit asked for Workflows lacks it. A missing permission shows up only when
+the workflow runs: "Mint the guidance-sync token" fails with "The permissions
+requested are not granted to this installation", without naming which. Set it
+on the App's settings page, save, and accept the new permission on the App's
+installation (Settings, Applications, Configure).
 
 1. Copy [`bootstrap/templates/kit-update.yml`](../bootstrap/templates/kit-update.yml)
    to `.github/workflows/kit-update.yml` in `_agent-guidance`, in a pull request.
 2. The repo uses an `actions.lock`, so add the two actions the file uses and
    regenerate it: the lines `'actions/checkout@v7.0.1'` and
    `'actions/create-github-app-token@v3.4.0'` under a new
-   `'.github/workflows/kit-update.yml':` key, then `gh actions-lock --no-narrow`
-   (use the tags your other workflows already lock).
+   `'.github/workflows/kit-update.yml':` key, then `gh actions-lock --no-narrow`.
+   The tags in the lockfile must match the ones in the file: if your other
+   workflows lock an older tag of either action, change the file's `uses:`
+   line to that tag too, or move them all forward together.
 3. Set these repository variables on `_agent-guidance` (Settings, Secrets and
    variables, Actions, Variables), each the value of the same key in your
    `fleet.env`: `KIT_PLAN`, `KIT_CLAUDE_PLAN`, `KIT_TIME_ZONE`, and, when you
