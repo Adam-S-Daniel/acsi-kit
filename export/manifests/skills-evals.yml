@@ -125,6 +125,12 @@ exclude:
   - path: badges/workflow-path-audit.json
     why: X6 (a generated result badge, the owner's measurement of the one kept skill; an adopter's own runs make theirs).
 
+  # ---- The usage feed port's pinned copy (skills-evals#1265)
+  - path: test/fixtures/ports/usage-feed/
+    why: The pinned schema and fixtures of the owner's usage dashboard feed port. The export's substitution rules rewrite their invented ids (a session id that reads as a token), so the copy no longer matches the port, and an adopter has no dashboard reading the feed.
+  - path: test/issues/test_issue_usage_feed.py
+    why: Every test in it reads the pinned port fixtures above, which the kit does not ship. The block's builder and checker (harness/usage_feed.py, scripts/usage_feed_check.py) ship whole, since run_eval.py imports them.
+
   # ---- X9 / C8: test modules that only lock a left-out fixture (each listed in DECISIONS.md)
   - path: test/issues/test_issue_87.py
     why: X9. Every test in it locks the platform's admin-config-render fixture, which the kit does not ship.
