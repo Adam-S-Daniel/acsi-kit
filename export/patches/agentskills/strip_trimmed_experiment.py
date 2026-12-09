@@ -58,8 +58,10 @@ def _hook(root: Path) -> None:
     text = _read(root, HOOK)
     text = _sub(text,
                 "# entry allows 30 s in all, and the downloads can take up to 10 s of that\n"
-                "# (base.md 5 s, the experiment's schedule 2 s and trimmed file 3 s), so a value\n",
-                "# entry allows 30 s in all, and the download can take up to 5 s of that, so a value\n",
+                "# (base.md 5 s, the experiment's schedule 2 s and trimmed file 3 s), so a value\n"
+                "# above 20 can outlast the hook and leave no verdict.",
+                "# entry allows 30 s in all, and the download can take up to 5 s of that, so a value\n"
+                "# above 25 can outlast the hook and leave no verdict.",
                 HOOK)
     text = _cut(text, "# EXPERIMENT SWITCH (temporary", "# RESUME AND FORK (--keep-installed)", HOOK)
     text = _sub(text,
@@ -85,7 +87,18 @@ def _hook(root: Path) -> None:
                 'which can be older than _agent-guidance main\\n" "$1"\n'
                 '  exit 0\n'
                 '}\n\n')
-    i = text.index("# ---- Experiment switch (temporary; see the header).")
+    # The experiment switch runs to the end of the file; cut it only when it
+    # appears once and ends with the arm log and the payload install, so an
+    # upstream change to the tail stops the export instead of losing code.
+    switch = "# ---- Experiment switch (temporary; see the header)."
+    tail_end = ('log_row "$arm" "$reason" "$payload" "$sha"\n\n'
+                'env -u FLEET_GUIDANCE_PAYLOAD_STAMP FLEET_GUIDANCE_OWNER=1 \\\n'
+                '  FLEET_GUIDANCE_PAYLOAD="$payload" \\\n'
+                '  FLEET_GUIDANCE_PAYLOAD_STAMP="$epoch" "$BASH" "$HERE/fleet-memory.sh"\n'
+                'exit 0\n')
+    if text.count(switch) != 1 or not text.endswith(tail_end):
+        raise SystemExit(f"strip_trimmed_experiment: {HOOK}: the experiment switch is not once, or the file's tail changed")
+    i = text.index(switch)
     text = (text[:i]
             + 'env -u FLEET_GUIDANCE_PAYLOAD_STAMP FLEET_GUIDANCE_OWNER=1 \\\n'
               '  FLEET_GUIDANCE_PAYLOAD="$tmp/base.md" \\\n'
@@ -198,7 +211,7 @@ def _hook_test(root: Path) -> None:
     for word in ("America/New_York", "trimmed", "TRIMMED", "schedule", "experiment", "arm_hook", "arm_log", "arm_lines", "REMOTE = {", "FLEET_GUIDANCE_ARM",
                  "FLEET_GUIDANCE_TODAY", "base_urls", "serve_schedule", "serve_trimmed"):
         for line in text.splitlines():
-            if word in line and "cloud" not in line.lower():
+            if word in line:
                 raise SystemExit(f"strip_trimmed_experiment: {HOOK_TEST} still has {word!r}: {line.strip()[:80]}")
     (root / HOOK_TEST).write_text(text, encoding="utf-8")
 

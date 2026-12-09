@@ -47,7 +47,7 @@
 # before the watchdog stops it and the bundled copy is installed (default 15;
 # any other value means 15). Raise it for a slow link, but the plugin's hook
 # entry allows 30 s in all, and the download can take up to 5 s of that, so a value
-# above 20 can outlast the hook and leave no verdict. The tests set it to 1 and
+# above 25 can outlast the hook and leave no verdict. The tests set it to 1 and
 # stall the fetch to exercise the watchdog.
 # FLEET_GIT_HOOKS=off opts out of the git hook install. Without it, in a hosted
 # session (CLAUDE_CODE_REMOTE=true, git 2.54+), the refreshed fleet-memory.sh
