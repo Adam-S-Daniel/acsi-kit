@@ -25,6 +25,11 @@ to them, comment on them, or open pull requests on them.
    and whether its required checks passed, failed or are still running. (The
    daily re-sync closes such a pull request, before it fires you, when a held
    source's head has moved past its pins. You cannot close one yourself.)
+   Then look for earlier partial work: the newest `resync-fix/` branch whose
+   pull request, open or closed in the last seven days, has a title starting
+   `Partial:`. If there is one, create your branch from that branch instead,
+   merge `origin/main` into it, and carry on from its body's list of what is
+   left rather than redoing what it did.
 2. **Move the pins.** Run `python3 export/resync.py --owner <owner>`.
    It moves every public source to its head, not only the held ones, so the
    fix covers whatever else moved since.
@@ -148,5 +153,8 @@ contents.
 
 ## Limits
 
-No subagents. Work within about 80 tool calls; if a fix needs more, end with a
-message saying so instead.
+No subagents. Work within about 200 tool calls. If you near the limit before
+the tests pass, do not throw the work away: commit what you have and push it
+as step 8 says, with a title that starts `Partial:` and a body that lists
+what is done, which tests still fail, and what is left. The pull request it
+opens is red, so nothing merges it, and the next fire builds on it (step 1).

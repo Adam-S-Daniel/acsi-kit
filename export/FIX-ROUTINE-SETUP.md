@@ -40,7 +40,7 @@ The owner authorizes these writes, and only these: in <owner>/acsi-kit, create o
 
 Never: push to main or any other branch, open or merge a pull request, comment, close anything, change files under .github/, change any other repository, loosen or delete a guard or test to get green, or print a secret. If a fix needs any of those, end with what you found.
 
-Cost limits: no subagents, about 80 tool calls at most.
+Cost limits: no subagents, about 200 tool calls at most. If you near the limit before the tests pass, push your partial work as FIX-ROUTINE.md's Limits section says rather than discarding it.
 ```
 
 ## 2. Give the re-sync the fire URL and token
