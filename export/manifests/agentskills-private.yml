@@ -172,6 +172,11 @@ regenerate:
       The sync delivers the privacy scanner the agent-checks runner calls; a
       copy from the kit's own template keeps it identical to every other
       starter's.
+  - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/action-release-age.js, to: .githooks/action-release-age.js}
+    why: >-
+      The sync delivers the action release-age check the agent-checks runner
+      calls (it errors when the file is missing); the private source's pinned
+      commit predates it, so the kit's own template supplies it.
   - copy_from_kit: {repo: _agent-guidance, from: templates/privacy-comment-alert/privacy-comment-scan.py, to: .githooks/privacy-comment-scan.py}
     why: The sync delivers the comment scanner beside it, from the kit's own template for the same reason.
   - copy_from_kit: {repo: _agent-guidance, from: .claude/hooks/skills-bootstrap.sh, to: .claude/hooks/skills-bootstrap.sh}
