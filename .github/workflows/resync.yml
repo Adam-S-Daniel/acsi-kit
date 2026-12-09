@@ -287,6 +287,43 @@ jobs:
           gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --add-label agent-authored > /dev/null \
             || echo "::warning::could not add the agent-authored label"
 
+      # A hold the fix routine has not cleared in HOLD_DAYS days goes to the
+      # fleet worker: the held-back issue gets `agent-ready`, which its issue
+      # pass takes up as a full re-pin round (MAINTAINING.md, Re-pin) with no
+      # per-fire call budget. Nov 28 to Dec 9 2026 a hold sat eleven days with
+      # every run green and nothing raised it. The issue's age is the hold's
+      # age: the first run with nothing held closes it. An issue already
+      # labeled agent-ready, agent-working or on-hold is left alone.
+      - name: Hand a long hold to the fleet worker
+        if: success() && steps.holdback.outputs.held_back != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ steps.heldissue.outputs.number }}
+          HOLD_DAYS: "3"
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          [[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::the held-back issue step gave no issue number"; exit 1; }
+          [[ "$HOLD_DAYS" =~ ^[0-9]+$ ]] || { echo "::error::HOLD_DAYS is not a whole number"; exit 1; }
+          info=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" \
+            --jq '[.created_at, ([.labels[].name] | join(","))] | @tsv' 2> /dev/null) \
+            || { echo "::error::could not read the held-back issue"; exit 1; }
+          created=${info%%$'\t'*}
+          labels=${info#*$'\t'}
+          age=$(( ( $(date -u +%s) - $(date -u -d "$created" +%s) ) / 86400 ))
+          if (( age < HOLD_DAYS )); then
+            echo "held for $age day(s); the fix routine keeps it"
+            exit 0
+          fi
+          case ",$labels," in
+            *,agent-ready,*|*,agent-working,*|*,on-hold,*)
+              echo "::notice::held for $age day(s); the issue already carries a work label"
+              exit 0 ;;
+          esac
+          gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label agent-ready > /dev/null
+          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf 'A source has been held back for %s days, longer than the fix routine clears in its call budget. This issue is now `agent-ready`: do a full re-pin round to every source head (MAINTAINING.md, Re-pin; export/FIX-ROUTINE.md steps 2 to 7 without its call limit), open the pull request with `Closes #%s`, and the next green re-sync confirms it.\n\n<sub>🤖 Written by the daily re-sync on behalf of @%s</sub>' "$age" "$ISSUE_NUMBER" "$OWNER")" > /dev/null
+          echo "::notice::held for $age day(s); labeled agent-ready for the fleet worker"
+
       # Starts the re-sync fix routine (export/FIX-ROUTINE.md), a Claude cloud
       # routine that follows a held source and pushes a `resync-fix/` branch
       # (resync-fix-pr.yml opens the pull request). It fires at most once a UTC
@@ -340,8 +377,8 @@ jobs:
           fi
           # Only this repository's own branches count: a fork's pull request
           # must not stop it.
-          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json number,headRefName,headRefOid,isCrossRepository \
-            --jq '.[] | select((.isCrossRepository | not) and (.headRefName | startswith("resync-fix/"))) | "\(.number) \(.headRefOid)"') \
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json number,headRefName,headRefOid,isCrossRepository,title \
+            --jq '.[] | select((.isCrossRepository | not) and (.headRefName | startswith("resync-fix/"))) | "\(.number) \(.headRefOid) \(if (.title | startswith("Partial:")) then "partial" else "full" end)"') \
             || { echo "::error::could not list open pull requests; not firing"; exit 1; }
           stale_numbers=()
           stale_sources=()
@@ -350,9 +387,17 @@ jobs:
             held_heads="$RUNNER_TEMP/held-heads.json"
             [ -f "$held_heads" ] || { echo "::error::the holdback step left no held-heads file; not firing"; exit 1; }
             shopt -s nullglob
-            while read -r number head; do
-              [[ "$number" =~ ^[0-9]+$ && "$head" =~ ^[0-9a-f]{40}$ ]] \
+            while read -r number head kind; do
+              [[ "$number" =~ ^[0-9]+$ && "$head" =~ ^[0-9a-f]{40}$ && "$kind" =~ ^(partial|full)$ ]] \
                 || { echo "::error::unexpected pull request listing; not firing"; exit 1; }
+              # A partial fix (a fire that ran out of calls) never stops the
+              # next fire: it is closed like a stale one, and the routine
+              # builds on its branch (export/FIX-ROUTINE.md, step 1).
+              if [ "$kind" = partial ]; then
+                stale_numbers+=("$number")
+                stale_sources+=("partial")
+                continue
+              fi
               copy=$(mktemp -d "$RUNNER_TEMP/fix-pr-manifests.XXXXXX")
               for path in export/manifests/*.yml; do
                 name=${path##*/}
@@ -382,8 +427,13 @@ jobs:
               exit 0
             fi
             for i in "${!stale_numbers[@]}"; do
-              comment=$(printf 'The held source(s) %s moved past this pull request'"'"'s pins, so it follows old heads. The daily re-sync closed it and started the fix routine again: %s\n\n<sub>🤖 Written by the daily re-sync on behalf of @%s</sub>' \
-                "${stale_sources[$i]// /, }" "$RUN_URL" "$OWNER")
+              if [ "${stale_sources[$i]}" = partial ]; then
+                comment=$(printf 'This is a partial fix. The daily re-sync closed it and started the fix routine again, which builds on this branch: %s\n\n<sub>🤖 Written by the daily re-sync on behalf of @%s</sub>' \
+                  "$RUN_URL" "$OWNER")
+              else
+                comment=$(printf 'The held source(s) %s moved past this pull request'"'"'s pins, so it follows old heads. The daily re-sync closed it and started the fix routine again: %s\n\n<sub>🤖 Written by the daily re-sync on behalf of @%s</sub>' \
+                  "${stale_sources[$i]// /, }" "$RUN_URL" "$OWNER")
+              fi
               GH_TOKEN="$APP_TOKEN" gh pr close "${stale_numbers[$i]}" --repo "$GITHUB_REPOSITORY" --comment "$comment" > /dev/null
               echo "closed stale pull request #${stale_numbers[$i]}"
               # A closed pull request must leave the owner's "Needs you" list,

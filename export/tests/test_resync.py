@@ -310,6 +310,8 @@ def test_the_fix_routine_stops_on_a_fire_the_resync_did_not_send():
     # A stop because a fix is open names that pull request, so the owner's
     # notification links it.
     assert "gives its full URL" in guide
+    # A fire that runs out of calls keeps its work for the next one.
+    assert "title that starts `Partial:`" in guide and "create your branch from that branch instead" in guide
     # The owner's zone is never his decision to make per round: the guide
     # says how to neutralize it (owner, 2026-12-09).
     assert "test_time_zone_shipped.py" in guide and "not a\n     question for the owner" in guide
@@ -492,8 +494,9 @@ def _fire_env(tmp_path, *, pull_requests, comments=(), app_token="app-token-valu
     return env, work, stub
 
 
-def _fix_pr(number=5, head=PR_HEAD):
-    return {"number": number, "headRefName": f"resync-fix/2026-11-2{number}", "headRefOid": head, "isCrossRepository": False}
+def _fix_pr(number=5, head=PR_HEAD, title="Re-pin round 1"):
+    return {"number": number, "headRefName": f"resync-fix/2026-11-2{number}", "headRefOid": head,
+            "isCrossRepository": False, "title": title}
 
 
 def _run_fire(env, cwd):
@@ -565,6 +568,17 @@ def test_fire_step_leaves_a_fresh_fix_pull_request_alone(tmp_path):
     assert "[pr] [close]" not in log and "curl " not in log
 
 
+def test_fire_step_closes_a_partial_fix_even_when_it_follows_the_heads_and_fires(tmp_path):
+    env, cwd, stub = _fire_env(tmp_path, pull_requests=[_fix_pr(title="Partial: re-pin round 2")])
+    (stub / f"head-{PR_HEAD}" / "one.yml").write_text(
+        f"repo: one\nsource: src-one\nsource_sha: {HEAD_NEW}\n", encoding="utf-8")
+    done = _run_fire(env, cwd)
+    assert done.returncode == 0, done.stderr
+    closes = _calls(stub, "pr", "close")
+    assert len(closes) == 1 and "builds on this branch" in closes[0]
+    assert "curl " in _log(stub)
+
+
 def test_fire_step_does_nothing_when_todays_marker_is_present_even_with_a_stale_pull_request(tmp_path):
     env, cwd, stub = _fire_env(tmp_path, pull_requests=[_fix_pr()],
                                comments=["Started. <!-- resync-fixer-fired 2026-11-25 -->"])
@@ -589,3 +603,64 @@ def test_fire_step_fails_on_an_unreadable_pull_request_copy_without_printing_a_b
     assert "SECRET-BODY" not in done.stdout + done.stderr
     log = _log(stub)
     assert "[pr] [close]" not in log and "curl " not in log
+
+
+# ── A long hold goes to the fleet worker ────────────────────────────────────
+
+NOW_EPOCH = 1796860800  # 2026-12-10T00:00:00Z, fixed so the test never reads the clock
+
+
+def _run_long_hold(tmp_path, created, labels):
+    stub, bin_dir = tmp_path / "stub", tmp_path / "bin"
+    stub.mkdir(parents=True); bin_dir.mkdir(parents=True)
+    (stub / "log").write_text("", encoding="utf-8")
+    import json
+    (stub / "issue.json").write_text(json.dumps(
+        {"created_at": created, "labels": [{"name": n} for n in labels]}), encoding="utf-8")
+    (bin_dir / "gh").write_text(
+        '#!/usr/bin/env bash\n'
+        '{ printf "CALL"; printf " [%s]" "$@"; printf "\\n"; } >> "$STUB/log"\n'
+        'jq_expr=""; prev=""\n'
+        'for a in "$@"; do [ "$prev" = --jq ] && jq_expr=$a; prev=$a; done\n'
+        'case "$1" in api) jq -r "$jq_expr" "$STUB/issue.json" ;; issue) exit 0 ;; *) exit 9 ;; esac\n',
+        encoding="utf-8")
+    real_date = subprocess.run(["bash", "-c", "command -v date"], capture_output=True, text=True).stdout.strip()
+    (bin_dir / "date").write_text(
+        f'#!/usr/bin/env bash\nif [ "$*" = "-u +%s" ]; then echo {NOW_EPOCH}; else exec {real_date} "$@"; fi\n',
+        encoding="utf-8")
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "STUB": str(stub),
+           "GITHUB_REPOSITORY": "example-owner/kit", "GH_TOKEN": "job-token", "ISSUE_NUMBER": "7",
+           "HOLD_DAYS": "3", "OWNER": "example-owner"}
+    _, job = _job()
+    script = _step(job, "Hand a long hold to the fleet worker")["run"]
+    out = subprocess.run(["bash", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    return out, (stub / "log").read_text(encoding="utf-8")
+
+
+def test_a_hold_older_than_hold_days_is_labeled_agent_ready_with_a_comment(tmp_path):
+    out, log = _run_long_hold(tmp_path, "2026-12-05T12:00:00Z", ["agent-authored"])
+    assert out.returncode == 0, out.stderr
+    assert "[issue] [edit] [7] [--repo] [example-owner/kit] [--add-label] [agent-ready]" in log
+    assert "[issue] [comment] [7]" in log and "full re-pin round" in log and "Closes #7" in log
+
+
+def test_a_young_hold_stays_with_the_fix_routine(tmp_path):
+    out, log = _run_long_hold(tmp_path, "2026-12-08T12:00:00Z", ["agent-authored"])
+    assert out.returncode == 0, out.stderr
+    assert "[issue]" not in log
+
+
+def test_an_issue_already_being_worked_is_left_alone(tmp_path):
+    for label in ("agent-ready", "agent-working", "on-hold"):
+        out, log = _run_long_hold(tmp_path / label, "2026-11-28T12:00:00Z", ["agent-authored", label])
+        assert out.returncode == 0, out.stderr
+        assert "[issue]" not in log
+
+
+def test_the_long_hold_step_runs_after_the_issue_step_and_before_the_fire():
+    _, job = _job()
+    order = [s.get("name") for s in job["steps"]]
+    assert order.index("Open or update the held-back issue") < order.index("Hand a long hold to the fleet worker") < order.index("Fire the fix routine")
+    assert _step(job, "Hand a long hold to the fleet worker")["env"]["ISSUE_NUMBER"] == "${{ steps.heldissue.outputs.number }}"
