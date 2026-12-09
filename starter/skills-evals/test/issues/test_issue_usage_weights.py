@@ -73,11 +73,11 @@ class LockTests(TmpCase):
         lock = ap.read_lock()
         self.assertEqual(lock["repo"], "example-adopter/claude-plan-usage-estimator")
         self.assertRegex(lock["commit"], r"^[0-9a-f]{40}$")
-        self.assertEqual(lock["tag"], "v0.1.0")
+        self.assertIsNone(lock["tag"])
 
     def test_a_short_commit_or_a_bare_repo_name_is_refused(self):
         for old, new, named in (
-                ("commit: 990850e87b7ea19276dbeea631aaad9eba9f54e8", "commit: 990850e",
+                ("commit: bc07345119bdf051e1840c41902d6dcfa4a4cba0", "commit: 990850e",
                  "`commit`"),
                 ("repo: example-adopter/claude-plan-usage-estimator",
                  "repo: claude-plan-usage-estimator", "`repo`")):

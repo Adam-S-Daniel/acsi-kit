@@ -640,7 +640,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_schedule_dispatch_and_main_guard_with_dry_dispatch(self):
         triggers = self.workflow["on"]
-        self.assertEqual(set(triggers), {"schedule", "workflow_dispatch"})
+        self.assertEqual(set(triggers), {"schedule", "workflow_run", "workflow_dispatch"})
         self.assertEqual(triggers["workflow_dispatch"]["inputs"]["dry_run"]["default"],
                          "true")
         self.assertIn("refs/heads/main", self.workflow["jobs"]["census"]["if"])

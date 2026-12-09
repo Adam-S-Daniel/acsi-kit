@@ -1,9 +1,10 @@
 """The weekly allowance budget: `evals/budget.yml`, read and validated (#68).
 
-One reader for the three layers that enforce the owner's 30% decision
-(https://github.com/Adam-S-Daniel/skills-evals/issues/68#issuecomment-6097945979):
-run_eval's in-run stop, scripts/allowance_guard.py's pre-fire check, and the
-weekly planner (scripts/plan_scheduled_evals.py) through the guard. Every
+One reader for the three layers that enforce the owner's weekly cap decision
+(https://github.com/Adam-S-Daniel/skills-evals/issues/68#issuecomment-6097945979;
+the cap itself is `weekly_cap` in evals/budget.yml): run_eval's in-run stop,
+scripts/allowance_guard.py's pre-fire check, and the weekly planner
+(scripts/plan_week.py) through the guard. Every
 value is a fraction of the subscription's weekly allowance, read the way the
 CLI's meter reports it (`unifiedWindows.seven_day.utilization`, 0 to 1).
 

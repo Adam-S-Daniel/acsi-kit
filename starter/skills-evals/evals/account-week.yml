@@ -1,0 +1,24 @@
+# The account's allowance week, defined once (skills-evals#1265, section 4.7).
+# harness/account_week.py reads this file; the allowance guard, the catch-up
+# forecast, the dashboard's cost weeks and the explorer (through its data
+# document's `calendar`) all take the week from it. Update it here, never in
+# a reader. The file ships to scripts-only and adopter checkouts beside
+# evals/budget.yml, with the same values.
+#
+# anchor: one weekly reset of the account's allowance (every meter snapshot of
+# the week ending then read `seven_day.resetsAt` 2026-10-26T17:00:00Z); the
+# others are whole weeks from it: Monday 17:00 UTC, which is 1 PM Eastern in
+# summer time and 12 PM after the clocks change. Update it if the account's
+# reset moves.
+anchor: "2026-10-26T17:00:00Z"
+# manual_resets: weekly-limit resets the owner pressed. The meter drops to 0
+# but `resetsAt` keeps the Monday anchor, so without these the week's earlier
+# spend kept every fire refused. A window that contains one starts there
+# instead; the next Monday reset ends it as usual. A pressed reset is added
+# only on the owner's yes. The owner pressed the first at 2026-11-04 18:15 UTC.
+manual_resets:
+  - "2026-11-04T18:15:00Z"
+# cost_start: the first cost week of dashboard/build.py's Cost and benefit
+# tab. A cost week starts at the weekly reset and is labeled by that date (a
+# Monday); it sits on the anchor's weekly grid.
+cost_start: "2026-10-19T17:00:00Z"

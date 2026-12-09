@@ -498,7 +498,7 @@ export function makeExt(dash, opts) {
         { label: P.colRead, num: true, sort: (r) => r.scanned, cell: (r) => (r.scanned === null ? '' : fmtCount(r.scanned) + ' ' + clean(r.scanned_unit || '')) },
         col(P.colMade, 'generated_at', at)], sources) : null)];
     },
-    cost() {
+    cost(ctx, doc) {
       const weeks = some(dash, 'cost_benefit_weeks');
       const rows = some(dash, 'cost_benefit_summary') || [];
       const dev = (r) => r.group === 'development';
@@ -508,7 +508,7 @@ export function makeExt(dash, opts) {
         { label: P.colTarget, cell: (r) => clean(r.target || '') },
         { label: P.colStatus, cell: (r) => (r.status ? pill(r.status) : '') },
         { label: P.colNote, cell: (r) => clean(r.note || '') }], list);
-      return [panel(P.costHeading, [h('p', { class: 'note' }, P.costNote), asOf('cost_benefit_summary'), sumTable(rows.filter((r) => !dev(r))),
+      return [panel(P.costHeading, [h('p', { class: 'note' }, P.costNote(doc)), asOf('cost_benefit_summary'), sumTable(rows.filter((r) => !dev(r))),
         weeks ? h('details', { class: 'history' }, h('summary', null, P.costByWeek), table([
           { label: P.colWeek, sort: (r) => r.week, cell: (r) => fmtWeekStart(r.week) },
           col(STRINGS.colEvalRuns, 'run_count', n, true),

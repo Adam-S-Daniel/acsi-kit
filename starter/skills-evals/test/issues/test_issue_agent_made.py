@@ -108,12 +108,33 @@ class AgentMadeTests(unittest.TestCase):
         r.commit({"plugins/p/skills/alpha-skill/SKILL.md": "a\n"}, PERSON, "2026-09-02T00:00:00Z",
                  "Add alpha\n\nCo-Authored-By: Claude Example <noreply@anthropic.com>\n")
         r.commit({"plugins/p/skills/beta-skill/SKILL.md": "b\n"}, BOT, "2026-11-01T00:00:00Z")
+        c = self.cause_repo = Repo(base / "cause")
+        c.commit({"a": "1"}, AGENT, "2026-11-10T00:00:00Z",
+                 "Plain\n\nCaptures: check plain\n")
+        c.commit({"b": "1"}, AGENT, "2026-11-11T00:00:00Z",
+                 "Asked\n\nCaptures: check asked-one asked\n")
+        # the cause trailers are read from the guidance and registry repos, so mirror them there
+        g.commit({"c": "1"}, AGENT, "2026-11-10T00:00:00Z", "Plain\n\nCaptures: check plain\n")
+        g.commit({"d": "1"}, AGENT, "2026-11-11T00:00:00Z",
+                 "Asked\n\nCaptures: check asked-one asked\n")
+        r.commit({"plugins/p/skills/memo/SKILL.md": "m\n"}, AGENT, "2026-11-12T00:00:00Z",
+                 "Memo\n\nCaptures: skill memo unasked memory\n")
+        c.commit({"e": "1"}, AGENT, "2026-11-12T00:00:00Z",
+                 "Memo\n\nCaptures: skill memo unasked memory\n")
         self.manifest = [{"id": "first-rule", "file": "agents-md/base.md"},
                          {"id": "turn-lessons", "file": "agents-md/base.md"}]
 
+    def build_causes(self, rows):
+        d = doc()
+        d["hooks"]["checks"] += [{"name": n, "where": "fleet", "verdict": None, "window_totals": {}}
+                                 for n in ("plain", "asked-one")]
+        d["skills"].append({"name": "memo", "registry": "reg", "verdict": None, "usage": {}})
+        return agent_made.build(d, self.guidance.path, {"reg": self.registry.path},
+                                self.manifest, rows, traced={})
+
     def build(self, guidance=True):
         return agent_made.build(doc(), self.guidance.path if guidance else None,
-                                {"reg": self.registry.path}, self.manifest)
+                                {"reg": self.registry.path}, self.manifest, traced={})
 
     def item(self, out, kind, ident):
         return next(i for i in out["items"] if i["kind"] == kind and i["id"] == ident)
@@ -156,6 +177,86 @@ class AgentMadeTests(unittest.TestCase):
         self.assertEqual(s["skill"]["agent_verdicts"], {"keep": 1})
         self.assertEqual(s["section"]["by_origin"]["agent"], 1)
 
+    def test_trailer_words_parse_and_old_trailers_still_do(self):
+        found = {k: v for k, v in agent_made.captures(self.cause_repo.path).items()}
+        self.assertEqual((found[("check", "plain")]["trigger"], found[("check", "plain")]["memory"]),
+                         (None, False))
+        self.assertEqual((found[("check", "asked-one")]["trigger"], found[("check", "asked-one")]["memory"]),
+                         ("asked", False))
+        self.assertEqual((found[("skill", "memo")]["trigger"], found[("skill", "memo")]["memory"]),
+                         ("unasked", True))
+
+    def test_trailer_with_a_carriage_return_still_parses(self):
+        self.assertEqual(agent_made._CAPTURES.findall("Captures: check foo\r\nCaptures: skill bar asked\r\n"),
+                         [("check", "foo", "", ""), ("skill", "bar", "asked", "")])
+
+    def test_trailer_trigger_and_source_on_agent_items(self):
+        out = self.build_causes([])
+        asked = self.item(out, "check", "asked-one")
+        self.assertEqual((asked["trigger"], asked["source"]), ("asked", "session"))
+        memo = self.item(out, "skill", "memo")
+        self.assertEqual((memo["trigger"], memo["source"]), ("unasked", "memory"))
+        plain = self.item(out, "check", "plain")
+        self.assertEqual((plain["trigger"], plain["source"]), (None, None))
+
+    def test_causes_row_applies_when_no_trailer_word(self):
+        out = self.build_causes([{"kind": "check", "id": "plain", "trigger": "approved",
+                                  "source": "memory"}])
+        row = self.item(out, "check", "plain")
+        self.assertEqual((row["trigger"], row["source"]), ("approved", "memory"))
+
+    def test_trailer_word_beats_the_row(self):
+        out = self.build_causes([{"kind": "check", "id": "asked-one", "trigger": "unasked",
+                                  "source": "memory"}])
+        row = self.item(out, "check", "asked-one")
+        self.assertEqual((row["trigger"], row["source"]), ("asked", "session"))
+
+    def test_non_agent_items_stay_null(self):
+        out = self.build_causes([{"kind": "check", "id": "old-check", "trigger": "asked",
+                                  "source": "session"},
+                                 {"kind": "skill", "id": "beta-skill", "trigger": "asked",
+                                  "source": "session"}])
+        for kind, ident in (("check", "old-check"), ("skill", "beta-skill")):
+            row = self.item(out, kind, ident)
+            self.assertEqual((row["trigger"], row["source"]), (None, None))
+        self.assertIsNone(self.item(out, "skill", "gamma-skill")["trigger"])  # unknown origin
+
+    def test_invalid_rows_are_skipped_without_error(self):
+        out = self.build_causes([
+            {"kind": "widget", "id": "plain", "trigger": "asked", "source": "session"},
+            {"kind": "check", "id": "plain", "trigger": "maybe", "source": "session"},
+            {"kind": "check", "id": "plain", "trigger": "asked", "source": "dream"},
+            "not a row", None])
+        self.assertEqual((self.item(out, "check", "plain")["trigger"],
+                          self.item(out, "check", "plain")["source"]), (None, None))
+
+    def test_summary_counts_triggers_and_memory(self):
+        s = self.build_causes([{"kind": "check", "id": "plain", "trigger": "approved",
+                                "source": "session"}])["summary"]
+        self.assertEqual(s["check"]["agent_triggers"],
+                         {"asked": 1, "approved": 1, "unasked": 0, "unknown": 1})
+        self.assertEqual(s["check"]["agent_from_memory"], 0)
+        self.assertEqual(s["skill"]["agent_triggers"],
+                         {"asked": 0, "approved": 0, "unasked": 1, "unknown": 1})
+        self.assertEqual(s["skill"]["agent_from_memory"], 1)
+        self.assertEqual(s["section"]["agent_triggers"],
+                         {"asked": 0, "approved": 0, "unasked": 0, "unknown": 1})
+
+    def test_the_causes_file_loads_and_a_missing_one_is_none(self):
+        import explorer_data
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "causes.yml"
+        self.assertIsNone(explorer_data.load_causes(path))
+        path.write_text("causes:\n  - {kind: check, id: x, trigger: asked, source: session}\n",
+                        encoding="utf-8")
+        self.assertEqual(explorer_data.load_causes(path),
+                         [{"kind": "check", "id": "x", "trigger": "asked", "source": "session"}])
+        rows = explorer_data.load_causes(ROOT / "evals" / "agent-made-causes.yml")
+        # Every checked-in row is valid: none is dropped by the reader.
+        self.assertTrue(rows)
+        self.assertEqual(len(agent_made._cause_rows(rows)), len(rows))
+
     def test_no_personal_data_in_output(self):
         text = json.dumps(self.build())
         for leak in ("Pat Example", "pat@example.com", "noreply@anthropic.com", "Captures"):
@@ -177,6 +278,89 @@ class AgentMadeTests(unittest.TestCase):
         self.assertTrue(agent_made.usable(self.guidance.path))
 
 
+    def floor(self) -> str:
+        return self.item(self.build(), "skill", "alpha-skill")["commit"]
+
+    def test_traced_origin_replaces_a_copy_floor(self):
+        row = {"registry": "reg", "skill": "alpha-skill", "floor": self.floor(),
+               "origin": "person", "created": "2026-03-01T00:00:00Z",
+               "repo": "example/older-registry", "commit": "abcdef012345"}
+        out = agent_made.build(doc(), self.guidance.path, {"reg": self.registry.path},
+                               self.manifest, traced={("reg", "alpha-skill"): row},
+                               public=frozenset({"example/older-registry"}))
+        alpha = self.item(out, "skill", "alpha-skill")
+        self.assertEqual((alpha["origin"], alpha["method"], alpha["commit"], alpha["repo"]),
+                         ("person", "traced", "abcdef012345", "example/older-registry"))
+        self.assertEqual((alpha["created"], alpha["under_rule"]), ("2026-03-01T00:00:00Z", False))
+        self.assertEqual(out["summary"]["skill"]["by_origin"]["person"], 1)
+
+    def test_traced_commit_in_a_private_repo_is_not_published(self):
+        row = {"registry": "reg", "skill": "alpha-skill", "floor": self.floor(),
+               "origin": "agent", "created": "2026-03-01T00:00:00Z",
+               "repo": "example/private-registry", "commit": "abcdef012345"}
+        out = agent_made.build(doc(), self.guidance.path, {"reg": self.registry.path},
+                               self.manifest, traced={("reg", "alpha-skill"): row},
+                               public=frozenset({"example/older-registry"}))
+        alpha = self.item(out, "skill", "alpha-skill")
+        self.assertEqual((alpha["origin"], alpha["method"], alpha["created"], alpha["commit"]),
+                         ("agent", "traced", "2026-03-01T00:00:00Z", None))
+        self.assertNotIn("repo", alpha)
+        self.assertNotIn("private-registry", json.dumps(out))
+
+    def test_publishing_refuses_an_agent_made_repo_that_is_not_public(self):
+        import explorer_data
+        item = {"kind": "skill", "id": "alpha-skill", "repo": "example/private-registry"}
+        doc_ = {"agent_made": {"items": [item]}}
+        with self.assertRaises(explorer_data.Refused):
+            explorer_data._finish_contract(doc_, frozenset({"example/older-registry"}))
+        explorer_data._finish_contract(doc_, frozenset({"example/private-registry"}))
+
+    def test_traced_row_with_no_history_is_unknown(self):
+        row = {"registry": "reg", "skill": "alpha-skill", "floor": self.floor(), "origin": None,
+               "created": None, "repo": "example/older-registry", "commit": "abcdef012345"}
+        out = agent_made.build(doc(), self.guidance.path, {"reg": self.registry.path},
+                               self.manifest, traced={("reg", "alpha-skill"): row})
+        alpha = self.item(out, "skill", "alpha-skill")
+        self.assertEqual((alpha["origin"], alpha["created"], alpha["under_rule"]), (None, None, None))
+        self.assertEqual(out["summary"]["skill"]["by_origin"]["unknown"], 2)
+
+    def test_traced_row_is_ignored_once_the_floor_moves(self):
+        row = {"registry": "reg", "skill": "alpha-skill", "floor": "0123456789ab",
+               "origin": "person", "created": "2026-03-01T00:00:00Z",
+               "repo": "example/older-registry", "commit": "abcdef012345"}
+        out = agent_made.build(doc(), self.guidance.path, {"reg": self.registry.path},
+                               self.manifest, traced={("reg", "alpha-skill"): row})
+        alpha = self.item(out, "skill", "alpha-skill")
+        self.assertEqual((alpha["origin"], alpha["method"]), ("agent", "first-add"))
+        self.assertNotIn("repo", alpha)
+
+    def test_traced_output_matches_the_schema(self):
+        import jsonschema
+        schema = json.loads((ROOT / "explorer" / "schema.json").read_text(encoding="utf-8"))
+        sub = {"$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": "#/$defs/agent_made"}
+        for origin, created in (("agent", "2026-03-01T00:00:00Z"), (None, None)):
+            row = {"registry": "reg", "skill": "alpha-skill", "floor": self.floor(),
+                   "origin": origin, "created": created,
+                   "repo": "example/older-registry", "commit": "abcdef012345"}
+            jsonschema.validate(agent_made.build(doc(), self.guidance.path,
+                                                 {"reg": self.registry.path}, self.manifest,
+                                                 traced={("reg", "alpha-skill"): row},
+                                                 public=frozenset({"example/older-registry"})), sub)
+
+    def test_the_repositorys_traced_origins_file_is_well_formed(self):
+        rows = agent_made.load_traced()
+        self.assertTrue(rows)
+        for (reg, skill), r in rows.items():
+            with self.subTest(skill=skill):
+                self.assertRegex(str(r["floor"]), r"^[0-9a-f]{12}$")
+                self.assertRegex(r["commit"], r"^[0-9a-f]{12}$")
+                self.assertRegex(r["repo"], r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
+                if r["origin"] is None:
+                    self.assertIsNone(r["created"])
+                else:
+                    self.assertRegex(r["created"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+                    self.assertLess(r["created"], "2026-09-24T22:23:59Z" if reg == "acsi-agentskills"
+                                    else "2026-05-27T17:02:40Z")
 
 DRAFT_GATE = ("skills-evals draft-gate bot", "skills-evals@users.noreply.github.com")
 IMPROVE_GATE = ("skills-evals improve-gate bot", "skills-evals@users.noreply.github.com")
@@ -268,7 +452,7 @@ class LoopBuildTests(unittest.TestCase):
 
     def build(self):
         return agent_made.build(self.doc, self.guidance.path, {"reg": self.registry.path},
-                                self.manifest)
+                                self.manifest, traced={})
 
     def item(self, out, kind, ident):
         return next(i for i in out["items"] if i["kind"] == kind and i["id"] == ident)

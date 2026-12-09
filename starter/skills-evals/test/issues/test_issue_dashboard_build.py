@@ -19,6 +19,7 @@ spec = importlib.util.spec_from_file_location("dashboard_build", DASH / "build.p
 build = importlib.util.module_from_spec(spec)
 sys.modules["dashboard_build"] = build
 spec.loader.exec_module(build)
+import allowance_points  # noqa: E402 - harness/, put on sys.path by the dashboard build's imports
 
 NOW = datetime(2026, 1, 6, 13, 0, tzinfo=timezone.utc)
 SITE = {"thread_url": "https://claude.ai/code/project/p?thread=", "thread_titles": {}}
@@ -87,6 +88,43 @@ class DashboardBuildTests(unittest.TestCase):
         # The bare run sits beside the newest paired run of the same test and model.
         self.assertEqual((bare[0]["with_share"], bare[0]["without_share"]), (0.9, 0.6))
         self.assertTrue(by_skill["writing-adrs"]["report_url"].startswith("https://example.com/r/routine-results/"))
+
+    def test_guidance_runs_under_results_are_read_once_and_only_when_asked(self):
+        # 2026-12-08: a section's "every scored run" table read routine-results/
+        # only, so 702 guidance rows were listed where the gate counted 1,207.
+        import eval_facts
+        one = {"objective_checks": [{"passed": True}, {"passed": True}], "models_used": ["claude-opus-9-9"],
+               "section": "links", "fixture_name": "handoff"}
+        def guidance_run(base):
+            write(base / "with_guidance_full" / "summary.json", {"arm": "with_guidance_full", **one})
+            write(base / "with_guidance_full_minus_section" / "summary.json",
+                  {"arm": "with_guidance_full_minus_section", **one,
+                   "objective_checks": [{"passed": True}, {"passed": False}]})
+            (base / "report.md").write_text("report")
+        guidance_run(self.results / "results" / "guidance" / "links" / "20260104T090000Z")
+        # A folder under results/ that is not a bare stamp is not a run.
+        guidance_run(self.results / "results" / "guidance" / "links" / "ts")
+        # A skill run under results/ is not read: only a guidance section's pair.
+        write(self.results / "results" / "writing-adrs" / "20260104T080000Z" / "with_skill" / "summary.json",
+              summary("with_skill", 9, 10))
+        def guided(on):
+            rows, _ = eval_facts.scored_runs(str(self.results), "https://example.com/r/", guidance_results=on)
+            return [r for r in rows if r["skill"] == "guidance/links"]
+        self.assertEqual(len(guided(False)), 1, "off by default: the dashboard's spend panel")
+        both = guided(True)
+        self.assertEqual([r["run_id"] for r in both], ["20260105T140000Z-cccccc", "20260104T090000Z"])
+        extra = both[1]
+        self.assertEqual((extra["fired_at"], extra["with_skill"], extra["without_skill"]),
+                         ("2026-01-04T09:00:00Z", 2, 1))
+        self.assertEqual(extra["report_url"],
+                         "https://example.com/r/results/guidance/links/20260104T090000Z/report.md")
+        rows, _ = eval_facts.scored_runs(str(self.results), "https://example.com/r/", guidance_results=True)
+        self.assertEqual(sorted(r["skill"] for r in rows), ["guidance/links", "guidance/links", "writing-adrs"])
+        # And a copy of a stamped results run inside routine-results is read once.
+        copy = self.results / "routine-results" / "20260104T090000Z-dddddd" / "guidance" / "links" / "20260104T090000Z"
+        guidance_run(copy)
+        self.assertEqual([r["run_id"] for r in guided(True)],
+                         ["20260105T140000Z-cccccc", "20260104T090000Z-dddddd"])
 
     def test_empty_results_get_placeholder_rows(self):
         empty = self.tmp / "empty"
@@ -312,13 +350,13 @@ class DashboardBuildTests(unittest.TestCase):
         import allowance_guard as g
         er = self.tmp / "er3"
         (er / "routine-results").mkdir(parents=True)
-        for now in [g.MANUAL_RESETS[0] + timedelta(hours=1), datetime(2026, 11, 12, 17, 0, tzinfo=timezone.utc),
+        for now in [g.account_week.manual_resets()[0] + timedelta(hours=1), datetime(2026, 11, 12, 17, 0, tzinfo=timezone.utc),
                     datetime(2026, 11, 9, 17, 0, tzinfo=timezone.utc)]:
             row = build.allowance(er, now)[0]
             reset = datetime.strptime(row["week_resets_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
             self.assertGreater(reset, now)
             self.assertLessEqual(reset - now, g.WINDOW)
-            self.assertEqual((reset - g.ACCOUNT_WEEK_RESET) % g.WINDOW, timedelta(0), "a scheduled Monday 17:00 UTC")
+            self.assertEqual((reset - g.account_week.anchor()) % g.WINDOW, timedelta(0), "a scheduled Monday 17:00 UTC")
 
     def test_class_the_spend_file_survives_the_ingest_gate_the_schema_and_the_public_export(self):
         """Every key build.py's spend output emits passes check_spend and $defs.spend_file and
@@ -568,7 +606,7 @@ class DashboardBuildTests(unittest.TestCase):
         return datetime(2026, 11, 5, 13, 0, tzinfo=timezone.utc)  # a Thursday, in the week of 2026-11-02
 
     def cb_starts(self):
-        return build.week_starts(build.COST_START, self.cb_now())
+        return build.week_starts(build.account_week.cost_start(), self.cb_now())
 
     def sample(self, at, cost, session="cse_s1", created="2026-10-25T17:00:00Z", updated=None, **kw):
         return {"v": 1, "at": at, "source": "refresh", "thread_id": "cmsg_thread0001", "session_id": session,
@@ -580,7 +618,7 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual([s.date().isoformat() for s in starts], ["2026-10-19", "2026-10-26", "2026-11-02"])
         self.assertEqual(build.week_of(datetime(2026, 10, 26, 16, 59, tzinfo=timezone.utc), starts), 0)
         self.assertEqual(build.week_of(datetime(2026, 10, 26, 17, 0, tzinfo=timezone.utc), starts), 1)
-        self.assertEqual(build.week_starts(build.COST_START, datetime(2026, 10, 1, tzinfo=timezone.utc)), [])
+        self.assertEqual(build.week_starts(build.account_week.cost_start(), datetime(2026, 10, 1, tzinfo=timezone.utc)), [])
 
     def test_session_spend_between_two_samples_splits_at_the_week_boundary(self):
         # $10 rose over 48 hours; 24 of them fall before Monday 2026-10-26 17:00.
@@ -955,8 +993,9 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual((doc["schema"], doc["generated_at"]), (1, "2026-10-30T12:00:00Z"))
         self.assertEqual([w["week"] for w in doc["weeks"]], ["2026-10-19", "2026-10-26"])
         for w in doc["weeks"]:
-            self.assertEqual(set(w), {"week", "eval_runs", "plan_meter_points", "run_usd", "scheduled_usd", "api_usd",
-                                      "run_points", "scheduled_points", "thread_spend_usd"})
+            self.assertEqual(set(w), {"week", "table", "eval_runs", "plan_meter_points", "run_usd", "scheduled_usd",
+                                      "api_usd", "run_points", "scheduled_points", "thread_spend_usd"})
+            self.assertEqual(w["table"], allowance_points.read_lock()["table"])
             self.assertIsInstance(w["eval_runs"], int)
         total = doc["total"]
         self.assertEqual(total["since"], "2026-10-19")
@@ -971,6 +1010,15 @@ class DashboardBuildTests(unittest.TestCase):
         write(tree / "spend" / "weekly.json", doc)
         got = explorer_public.build_spend(tree, True)
         self.assertEqual([w["week"] for w in got["weeks"]], ["2026-10-26", "2026-10-19"], "the public export reads it whole")
+
+    def test_plan_meter_points_is_marked_reference_only_where_it_is_published(self):
+        # 2026-12-08: published with no value for guidance runs and read by no page.
+        schema = json.loads((REPO / "explorer" / "schema.json").read_text(encoding="utf-8"))
+        for where in (schema["$defs"]["spend_week"]["properties"],
+                      schema["$defs"]["spend_file"]["properties"]["weeks"]["items"]["properties"]):
+            self.assertIn("Reference only", where["plan_meter_points"]["description"])
+        pages = "".join(p.read_text(encoding="utf-8") for p in (REPO / "explorer" / "src").rglob("*.js"))
+        self.assertNotIn("plan_meter_points", pages, "a page now reads it: drop the reference-only mark")
 
     def test_spend_carries_loop_jobs_only_with_a_fire_ledger(self):
         """--spend adds `loop_jobs` when ROUTINE_FIRES_LEDGER names a ledger (with --workflows-root), and omits it otherwise."""
@@ -1010,6 +1058,13 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual((w["plan_meter_points"], w["api_usd"], w["thread_spend_usd"], w["run_usd"], w["scheduled_usd"]),
                          (1.23456, 0.333333, 2.0000001, 0.1234567, 0.7654321))
         self.assertNotIn("cost_per_verdict", w)
+        # skills-evals#1274 W0 golden: the new `table` key is the only change to a week row, and
+        # it is the id evals/usage-weights.lock pins, read from it.
+        self.assertEqual(w["table"], allowance_points.read_lock()["table"])
+        self.assertEqual({k: v for k, v in w.items() if k != "table"},
+                         {"week": "2026-10-19", "eval_runs": 3, "plan_meter_points": 1.23456,
+                          "run_usd": 0.1234567, "scheduled_usd": 0.7654321, "api_usd": 0.333333,
+                          "run_points": None, "scheduled_points": None, "thread_spend_usd": 2.0000001})
         self.assertEqual(doc["total"]["cost_per_verdict"], 1 / 3)
         self.assertEqual(doc["plan"], "Example plan")
         self.assertNotIn("plan", build.spend_file(raw, NOW))

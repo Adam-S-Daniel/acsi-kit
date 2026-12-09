@@ -525,6 +525,26 @@ class TestRoute(Base):
                          ["DIGEST.md", "skill-writing-adrs__fixture-candidate.json"])
         self.assertEqual(ms.read_proposals(day), props)
 
+    def test_route_drops_stored_harness_and_reviewer_brief_records(self):
+        got = self.kinds([
+            rec("rule", SKILL, "<system-reminder> Always write the status line."),
+            rec("redirection", SKILL, "<wake id=1> No, wrong."),
+            rec("rule", GUIDE, "You are an adversarial reviewer. Your job is to BREAK the plan. Never skip."),
+        ])
+        self.assertEqual(got, set())
+        self.assertEqual(self.kinds([rec("rule", SKILL, "Always write the status line.")]),
+                         {("skill:writing-adrs", "skill-edit")})
+        self.assertEqual(ms.noise_reason("~/repos/x", "cli", "You are an adversarial reviewer. Break it."),
+                         "reviewer-brief")
+
+    def test_append_records_skips_ids_stored_in_any_day_file(self):
+        recs = self.lessons / "records"
+        old, new = rec("correction", SKILL), rec("correction", SKILL, "No, other.")
+        ms.append_records(recs / "2026-10-18.jsonl", [old])
+        self.assertEqual(ms.append_records(recs / "2026-10-19.jsonl", [old, new]), 1)
+        self.assertEqual(ms.append_records(recs / "2026-10-20.jsonl", [old, new]), 0)
+        self.assertFalse((recs / "2026-10-20.jsonl").exists())
+
     def test_route_cli_reads_all_records_and_dedupes(self):
         (self.lessons / "records").mkdir(parents=True)
         r = rec("correction", SKILL)

@@ -58,6 +58,7 @@ import eval_facts
 import improve_outcomes
 import loop_activity
 import skill_usage
+import spend_weeks
 import timeweeks  # harness/, put on sys.path by explorer_data's imports
 
 FLEET_OWNERS = ("example-adopter", "example-adopter-two")
@@ -65,6 +66,7 @@ PRIVATE_BUCKET = "private repos"
 GUIDANCE_REPO = "example-adopter/_agent-guidance"
 RUNNER_URL = f"https://github.com/{GUIDANCE_REPO}/blob/main/templates/agent-checks/agent-checks"
 CI_JOB_NAME = "agent-checks"
+DESCRIPTIONS_FILE = "descriptions.yml"
 REPO_LOCAL = "repo-local"
 REPO_RE = re.compile(r"(?P<owner>[A-Za-z0-9-]{1,39})/(?P<name>[A-Za-z0-9._-]{1,100})")
 _CHECK_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
@@ -210,7 +212,7 @@ def build_evals(tree: Path, report_base: str, skill_names: set, section_ids: set
     (skill vs no skill per model), `latest_summary`, `bare_runs` and
     `bare_summary`. A row whose subject is not listed is dropped before any
     summary is made, so a private run moves no number."""
-    rows, bare = eval_facts.scored_runs(str(tree), report_base)
+    rows, bare = eval_facts.scored_runs(str(tree), report_base, guidance_results=True)
 
     def listed(row) -> bool:
         skill = str(row.get("skill"))
@@ -251,6 +253,23 @@ def fleet_checks(agent_checks_dir: Path | None) -> list | None:
         return None
     return [{"name": i, "where": "fleet", "repo": None, "source_url": RUNNER_URL}
             for i in sorted(ids)]
+
+
+def check_descriptions(agent_checks_dir: Path | None) -> dict | None:
+    """`checks:` of descriptions.yml beside the runner (id -> one sentence),
+    keeping only non-empty string values under string ids. None when the file
+    is missing, unreadable or not a mapping with a `checks` mapping."""
+    if agent_checks_dir is None:
+        return None
+    try:
+        doc = yaml.safe_load((Path(agent_checks_dir) / DESCRIPTIONS_FILE).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return None
+    checks = doc.get("checks") if isinstance(doc, dict) else None
+    if not isinstance(checks, dict):
+        return None
+    return {k: v.strip() for k, v in checks.items()
+            if isinstance(k, str) and isinstance(v, str) and v.strip()}
 
 
 def fleet_check_ids(source: bytes) -> set | None:
@@ -409,6 +428,9 @@ def build_hooks(tree: Path, now: datetime, agent_checks_dir: Path | None,
     shown = len(private_seen) >= policy["min_private_repos"]
     if not shown:
         checks.pop((REPO_LOCAL, PRIVATE_BUCKET), None)
+    # The plain sentence for each check, from _agent-guidance's descriptions.yml
+    # (null for a check with no entry, or without a readable file).
+    descriptions = check_descriptions(agent_checks_dir) or {}
 
     def rows_of(cells: dict, hidden: bool = False) -> list:
         """The cells, newest first; the private bucket only when it is shown,
@@ -426,7 +448,8 @@ def build_hooks(tree: Path, now: datetime, agent_checks_dir: Path | None,
         # too: like `totals`, they are sums that name no repository. Leaving
         # it out read every block in a private repository as no block at all.
         every = rows_of(use.get(key, {}), hidden=True) if rows is not None else None
-        entry.update(use=mine, **verdict(every, start, policy))
+        entry.update(use=mine, description=descriptions.get(entry["name"]),
+                     **verdict(every, start, policy))
         entries.append(entry)
     out = {"window": {"weeks": policy["window_weeks"], "from": start,
                        "to": now.date().isoformat()},
@@ -540,7 +563,12 @@ def build_lesson_funnel(funnel_path: Path | None, lesson_issues_path: Path | Non
       * hook-proposal issues in skills-evals (`--lesson-funnel` `hook_proposals`):
         closed completed is a check, closed not planned or as a duplicate nothing;
       * lesson-check pull requests (`agent/lesson-check-<id>` in
-        _agent-guidance, `--lesson-funnel` `lesson_check_prs`): merged is a check;
+        _agent-guidance, `--lesson-funnel` `lesson_check_prs`): merged is a check
+        only when its row says `adds_check` (it changes the fleet check file);
+        merged without it only recorded "not checkable", so it is nothing, and
+        a merged row that does not say is unknown. A PR for a lesson that a
+        counted memory issue already carries (`memory-<issue>-<n>`) is not
+        counted again;
       * memory promotion issues: closed completed is a check when its target is
         `agent-checks`, else guidance;
       * new-skill drafts (`draft-skill/<subject>` pull requests, `--draft-prs`):
@@ -574,6 +602,9 @@ def build_lesson_funnel(funnel_path: Path | None, lesson_issues_path: Path | Non
             note("hook-proposal", _issue_outcome(row, "check"))
     else:
         missing.append("hook-proposal")
+    memory_numbers = {row["number"] for row in (issues or {}).get("memory") or []
+                      if isinstance(row, dict) and memory_issue(row) is not None
+                      and type(row.get("number")) is int}
     if funnel is not None and isinstance(funnel.get("lesson_check_prs"), list):
         seen = set()
         for row in funnel["lesson_check_prs"]:
@@ -584,7 +615,15 @@ def build_lesson_funnel(funnel_path: Path | None, lesson_issues_path: Path | Non
                     or type(row.get("merged")) is not bool):
                 continue
             seen.add(row["number"])
-            note("lesson-check", _pr_outcome("merged" if row["merged"] else row["state"], "check"))
+            memory = re.search(r"memory-(\d+)-", row["head"])
+            if memory and int(memory.group(1)) in memory_numbers:
+                continue  # counted once, as the memory issue it came from
+            if row["merged"]:
+                adds = row.get("adds_check")
+                note("lesson-check", "check" if adds is True else
+                     "nothing" if adds is False else "unknown")
+            else:
+                note("lesson-check", _pr_outcome(row["state"], "check"))
     else:
         missing.append("lesson-check")
     if issues is not None and isinstance(issues.get("memory"), list):
@@ -738,8 +777,12 @@ def build_activity(path: Path | None, public: frozenset | None, as_of: datetime,
 #: The one published shape of a spend week. `spend/weekly.json` (written by
 #: the dashboard refresh; explorer/schema.json `$defs.spend_file` documents
 #: it) may carry more; only these keys are copied.
-SPEND_WEEK_KEYS = ("week", "eval_runs", "plan_meter_points", "api_usd", "thread_spend_usd",
+SPEND_WEEK_KEYS = ("week", "table", "eval_runs", "plan_meter_points", "api_usd", "thread_spend_usd",
                    "run_usd", "scheduled_usd", "run_points", "scheduled_points", "plan")
+#: A weight table id (harness/allowance_points.py reads one from evals/usage-weights.lock);
+#: every spend week names the table its points figures are priced with. A copy of the ingest's
+#: SPEND_TABLE_RE; a test holds them equal.
+_TABLE_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]{0,63}")
 #: The one published shape of the since-the-start total (`total` in
 #: `spend/weekly.json`), the sentence "Since <date>: $X for N decided verdicts".
 #: `usd` is the system's use (eval runs, scheduled tasks, API credit);
@@ -754,11 +797,27 @@ SPEND_RATES_KEYS = ("eval_usd_per_point", "scheduled_task_usd_per_point", "threa
 _PLAN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,39}")
 
 
-def build_spend(tree: Path, enabled: bool) -> dict | None:
+def build_spend(tree: Path, enabled: bool, now: datetime | None = None,
+                budget: tuple | None = None) -> dict | None:
     """The document's `spend`: None unless `enabled` and `spend/weekly.json`
     is a schema 1 file with a `weeks` list. Each week copies SPEND_WEEK_KEYS
     only, numbers kept at full precision; a week with a bad value is dropped
-    whole, and `plan` falls back to the file's top-level `plan`."""
+    whole, and `plan` falls back to the file's top-level `plan`. Each week names the
+    weight table its points are priced with (`table`): the file's own, or the one
+    evals/usage-weights.lock pins for a row from before the key existed or one added here.
+
+    The eval columns are current to the last ingest, not to the daily refresh
+    (skills-evals#1265 section 4.7): with `now` and a results tree that has
+    `routine-results/`, each week's `eval_runs`, `run_points`, `run_usd` and
+    `api_usd` are recomputed from the tree by scripts/spend_weeks.py, the
+    function the refresh runs, and a week the file lacks (the current one,
+    until the next refresh) is added with its scheduled and development
+    columns null. `total` and `rates.eval_usd_per_point` follow from the
+    result. Scheduled and development columns, `plan_meter_points`,
+    `verdicts` and the scheduled totals stay the file's. `budget` is
+    spend_weeks.budget_rates' (legacy rate, scale), read from evals/budget.yml
+    when None; without it, `now` or `routine-results/` the file's eval
+    columns pass through unchanged."""
     if not enabled:
         return None
     doc = _read_json(tree / "spend" / "weekly.json")
@@ -773,15 +832,67 @@ def build_spend(tree: Path, enabled: bool) -> dict | None:
         plan = row.get("plan", default_plan)
         if plan is not None and not (isinstance(plan, str) and _PLAN_RE.fullmatch(plan)):
             continue
+        # A file written before skills-evals#1274 (W0) has no `table`: its points were priced with
+        # the one table the lock pins, the only one that has priced a stored figure.
+        table = row.get("table", None)
+        if table is None:
+            table = spend_weeks.points_table()
+        elif not (isinstance(table, str) and _TABLE_RE.fullmatch(table)):
+            continue
         runs = row.get("eval_runs")
-        keys = SPEND_WEEK_KEYS[2:-1]
+        keys = SPEND_WEEK_KEYS[3:-1]
         numbers = [row.get(k) for k in keys]
         if not (runs is None or _count(runs)) or not all(v is None or _number(v) for v in numbers):
             continue
-        weeks.append({"week": row["week"], "eval_runs": runs, **dict(zip(keys, numbers)), "plan": plan})
+        weeks.append({"week": row["week"], "table": table, "eval_runs": runs, **dict(zip(keys, numbers)),
+                      "plan": plan})
+    total = _spend_total(doc.get("total"))
+    rates = _spend_rates(doc.get("rates"))
+    fresh = _fresh_eval_weeks(tree, now, budget)
+    if fresh is not None:
+        eval_weeks, eval_rate = fresh
+        filed = {r["week"] for r in doc["weeks"] if isinstance(r, dict)}
+        for w in weeks:
+            w.update(eval_weeks.get(w["week"], {}))
+        for label, columns in eval_weeks.items():
+            if label not in filed:
+                weeks.append({"week": label, "table": spend_weeks.points_table(), "plan_meter_points": None,
+                              "thread_spend_usd": None, "scheduled_usd": None, "scheduled_points": None,
+                              "plan": default_plan, **columns})
+        if total is not None:
+            total = _fresh_total(total, eval_weeks)
+        rates = _spend_rates({**(doc["rates"] if isinstance(doc.get("rates"), dict) else {}),
+                              "eval_usd_per_point": eval_rate})
     weeks.sort(key=lambda w: w["week"], reverse=True)
-    return {"generated_at": _stamp(doc.get("generated_at")), "weeks": weeks,
-            "total": _spend_total(doc.get("total")), "rates": _spend_rates(doc.get("rates"))}
+    return {"generated_at": _stamp(doc.get("generated_at")), "weeks": weeks, "total": total, "rates": rates}
+
+
+def _fresh_eval_weeks(tree: Path, now: datetime | None, budget: tuple | None):
+    """(spend_weeks.eval_weeks' columns by week label, eval dollars per point), or None when they
+    cannot be recomputed: no `now` (or one before the first cost week), no `routine-results/` in the
+    tree, or no readable budget."""
+    if now is None or not (tree / "routine-results").is_dir():
+        return None
+    rates = budget or spend_weeks.budget_rates()
+    if rates is None:
+        return None
+    fresh = spend_weeks.eval_weeks(tree, now, *rates)
+    return fresh if fresh[0] else None
+
+
+def _fresh_total(total: dict, eval_weeks: dict) -> dict:
+    """`total` with its eval parts summed from the recomputed weeks, oldest first, and the system's
+    dollars and per-verdict cost made to agree: dollars are eval runs, scheduled tasks (the file's
+    total) and API credit, as dashboard/build.py cost_benefit adds them."""
+    ordered = [eval_weeks[k] for k in sorted(eval_weeks)]
+    run_usd = api_usd = run_points = 0
+    for w in ordered:
+        run_usd += w["run_usd"]
+        api_usd += w["api_usd"]
+        run_points += w["run_points"]
+    usd = run_usd + (total["scheduled_usd"] or 0) + api_usd
+    return {**total, "run_usd": run_usd, "api_usd": api_usd, "run_points": run_points, "usd": usd,
+            "cost_per_verdict": usd / total["verdicts"] if total["verdicts"] else None}
 
 
 def _spend_rates(raw) -> dict | None:

@@ -314,6 +314,49 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan["batch"]["outside"], 4)
         self.assertFalse(plan["batch"]["started"])
 
+    def test_a_just_improved_subject_is_re_tested_outside_the_batch(self):
+        # 2026-12-08: acsi-agentskills PR 141 merged Nov 10 and its first
+        # current-text run came Nov 24: a non-member waited for the next
+        # batch while rule C held its next improvement. Its re-test now
+        # passes the member filter until a with-arm run lands.
+        previous = record(1, [("skill", "in", 1), ("guidance", "g-in", 1)], started=NOW)
+        cells = [scell("in"), scell("improved"), scell("out"),
+                 gcell("g-in"), gcell("g-improved"), gcell("g-out")]
+        def skill(pause):
+            return {"improved": {"fixtures": 1, "holdout": "", "registry_ok": True,
+                                 "verdict": "insufficient", "pause": pause,
+                                 "evidence": {"headroom": None, "targets": []}}}
+        plan = self.plan(cells, previous, skills=skill(plan_week.REMEASURE_PAUSE),
+                         guidance={"g-improved": {
+                             "fixtures": 1, "holdout": "", "holdout_fixture": "", "row_ok": True,
+                             "verdict": "insufficient", "pause": plan_week.REMEASURE_PAUSE,
+                             "evidence": {"headroom": None, "targets": []}}})
+        planned = {f["fixture"] for f in plan["fires"]}
+        self.assertIn("evals/improved", planned)
+        self.assertIn("evals/guidance/g-improved/a", planned)
+        self.assertNotIn("evals/out", planned)
+        self.assertNotIn("evals/guidance/g-out/a", planned)
+        # Any other pause, or none, still waits for the batch.
+        plan = self.plan(cells, previous, skills=skill("an improve pull request is open"))
+        self.assertNotIn("evals/improved", {f["fixture"] for f in plan["fires"]})
+
+    def test_a_just_improved_subject_is_re_tested_ahead_of_high_stakes(self):
+        # skills-evals#1255: a merged improvement waited past the 7 days the
+        # improvement-retest-wait cross-check allows; when room fits one fire
+        # its re-test goes before even a high-stakes member's cell.
+        previous = record(1, [("skill", "in", 1)], started=NOW)
+        cells = [scell("in", stakes="high"), scell("improved")]
+        skills = {"improved": {"fixtures": 1, "holdout": "", "registry_ok": True,
+                               "verdict": "insufficient", "pause": plan_week.REMEASURE_PAUSE,
+                               "evidence": {"headroom": None, "targets": []}}}
+        plan = self.plan(cells, previous, skills=skills, room=0.05)
+        self.assertEqual([f["fixture"] for f in plan["fires"]], ["evals/improved"])
+        # Without the re-test pause, the high-stakes member goes first.
+        skills["improved"]["pause"] = None
+        both = record(1, [("skill", "in", 1), ("skill", "improved", 1)], started=NOW)
+        plan = self.plan(cells, both, skills=skills, room=0.05)
+        self.assertEqual([f["fixture"] for f in plan["fires"]], ["evals/in"])
+
     def test_every_guidance_member_is_in_the_focus(self):
         members = [("guidance", f"g{i}", 1) for i in range(4)]
         cells = [gcell(f"g{i}") for i in range(5)]

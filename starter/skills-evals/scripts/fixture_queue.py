@@ -5,7 +5,7 @@ benefits/impacts/instances of requesting harder fixtures, creating them from
 real fleet work when possible and putting those to use is tracked, acted on
 when broken, and included in the dashboard").
 
-  fixture_queue.py report --issues FILE --pulls FILE --repo DIR
+  fixture_queue.py report --issues FILE [--issues FILE] --pulls FILE --repo DIR
                           --results-tree DIR --now TIME --out FILE
                           [--guidance DIR]
   fixture_queue.py alerts --report FILE [--dry-run] [--run-url URL]
@@ -22,9 +22,14 @@ invented and which request it answers; the weekly schedule then runs it.
 `report` (`build_report`, pure: every input passed in, `now` included) reads:
 
 * `--issues`: the REST issue listing (`gh api --paginate --slurp`, a list
-  of pages or one list). A request is an issue github-actions[bot] opened
-  whose body holds a request marker line; its kind and subject come from
-  that line, validated, never from the title or the prose.
+  of pages or one list), given once per label listed: `agent-ready` and
+  `agent-working`, since the fleet worker swaps the first for the second
+  when it claims a request (2026-12-08: 1 open request shown, 17 real). An
+  issue in more than one listing counts once. A request is an issue
+  github-actions[bot] opened whose body holds a request marker line; its
+  kind and subject come from that line, validated, never from the title or
+  the prose. `claimed` is whether it carries `agent-working`; a claimed
+  request is never a stale-request finding (the worker has taken it).
 * `--pulls`: the REST pull request listing, the same shapes. A pull
   request belongs to a request when its body names it with `Refs` or a
   closing keyword (fixture_pr_gate's reference rule).
@@ -138,6 +143,9 @@ ALERT_LABEL = "half-built-or-broken"
 ALERT_LABELS = {ALERT_LABEL: ("b60205", "A half-built or broken feature (fleet health audit)")}
 #: An open alert issue with this label is never closed (the owner holds it).
 HOLD_LABEL = "on-hold"
+#: The label the fleet worker puts on a request it has claimed, in place of
+#: `agent-ready`.
+CLAIMED_LABEL = "agent-working"
 ALERT_PREFIX = "skills-evals/fixture-queue-"
 _ALERT_MARKER = re.compile(r"<!-- skills-evals:fixture-queue:(\S+) -->")
 _FINDING_ID = re.compile(re.escape(ALERT_PREFIX)
@@ -190,20 +198,26 @@ def flatten(listing) -> list:
 
 
 def requests_of(issues: list) -> list:
-    """[{issue, kind, subject, state, opened_at, closed_at}] for every
-    request issue, by number."""
+    """[{issue, kind, subject, state, claimed, opened_at, closed_at}] for
+    every request issue, by number; an issue listed twice counts once."""
     out = []
+    seen: set = set()
     for issue in issues:
         number = issue.get("number")
         if "pull_request" in issue or type(number) is not int or number < 1 \
+                or number in seen \
                 or (issue.get("user") or {}).get("login") != retire_skill.ISSUE_AUTHOR \
                 or issue.get("state") not in ("open", "closed"):
             continue
         for line in (issue.get("body") or "").splitlines():
             match = _REQUEST_MARKER.fullmatch(line.strip())
             if match and _SUBJECT.fullmatch(match.group(2)):
+                labels = {lab.get("name") if isinstance(lab, dict) else lab
+                          for lab in issue.get("labels") or []}
+                seen.add(number)
                 out.append({"issue": number, "kind": match.group(1), "subject": match.group(2),
-                            "state": issue["state"], "opened_at": _time(issue.get("created_at")),
+                            "state": issue["state"], "claimed": CLAIMED_LABEL in labels,
+                            "opened_at": _time(issue.get("created_at")),
                             "closed_at": _time(issue.get("closed_at"))})
                 break
     return sorted(out, key=lambda r: r["issue"])
@@ -365,7 +379,8 @@ def build_report(issues: list, pulls: list, fixtures: list, runs: dict, by_run: 
         rows = linked.get(request["issue"], [])
         request["prs"] = [{k: v for k, v in row.items() if not k.startswith("_")}
                           for row in rows]
-        if request["state"] == "open" and _older(request["opened_at"], now, STALE_REQUEST_DAYS) \
+        if request["state"] == "open" and not request["claimed"] \
+                and _older(request["opened_at"], now, STALE_REQUEST_DAYS) \
                 and not any(row["state"] in ("open", "merged") for row in rows):
             findings.append(finding("stale-request", request["issue"], request["subject"],
                                     f"{REPO_URL}/issues/{request['issue']}"))
@@ -402,6 +417,7 @@ def build_report(issues: list, pulls: list, fixtures: list, runs: dict, by_run: 
     merged = {n for n, (row, _s) in seen_prs.items() if row["state"] == "merged"}
     totals = {
         "requests_open": sum(r["state"] == "open" for r in requests),
+        "requests_claimed": sum(r["state"] == "open" and r["claimed"] for r in requests),
         "requests_closed": sum(r["state"] == "closed" for r in requests),
         "prs_merged": len(merged),
         "fixtures_real_work": sum(f["origin_kind"] == "real-work" for f in out_fixtures),
@@ -589,7 +605,8 @@ def report_main(args) -> int:
         now = datetime.fromisoformat(args.now.replace("Z", "+00:00"))
         if now.tzinfo is None:
             raise QueueError("--now has no time zone")
-        issues, pulls = flatten(_load(args.issues)), flatten(_load(args.pulls))
+        issues = [i for path in args.issues for i in flatten(_load(path))]
+        pulls = flatten(_load(args.pulls))
         runs, by_run = fixture_runs(args.results_tree, args.repo / "evals",
                                     now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
         held = (plan_week.guidance_skipped(args.guidance) or frozenset()) \
@@ -653,7 +670,8 @@ def main(argv: list | None = None, *, gh=retire_skill.default_gh, out=sys.stdout
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     r = sub.add_parser("report")
-    r.add_argument("--issues", type=Path, required=True)
+    r.add_argument("--issues", type=Path, required=True, action="append",
+                   help="an issue listing; once per label listed")
     r.add_argument("--pulls", type=Path, required=True)
     r.add_argument("--repo", type=Path, required=True)
     r.add_argument("--results-tree", type=Path, required=True)

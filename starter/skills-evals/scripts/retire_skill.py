@@ -2861,7 +2861,7 @@ GUIDANCE_PR_URL_RE = re.compile(rf"https://github\.com/{re.escape(GUIDANCE_REPO)
 
 #: Said when a removal waits for the weekly guidance merge window (ADR 0017).
 WINDOW_CLOSED = ("no removal pull request is opened: the weekly guidance merge window "
-                 "(_agent-guidance ADR 0039) is closed; the schedule's Monday pass inside "
+                 "(_agent-guidance ADR 0039) is closed; the Monday pass or an ingest inside "
                  "it opens it")
 
 
@@ -4069,7 +4069,8 @@ def main(argv: list | None = None, *, env=None, gh=default_gh, push=None,
         run_url = (f"https://github.com/{EVALS_REPO}/actions/runs/{env['GITHUB_RUN_ID']}")
     try:
         if not args.dry_run:
-            check_event(env, WITHDRAW_EVENTS if args.withdraw_stale else ("schedule",))
+            check_event(env, WITHDRAW_EVENTS
+                        if args.withdraw_stale or args.target == "guidance" else ("schedule",))
         if args.withdraw_stale:
             return withdraw_main(args, env, gh, registry_gh, run_url, out, delete)
         if args.date is not None and not DATE_RE.fullmatch(args.date):

@@ -49,21 +49,6 @@ export function useGlossVoice(v) {
 useGlossVoice('owner');
 export const GLOSS_MISSING = 'A plain-language description of this section has not been written yet.';
 
-/* What each git hook check enforces, keyed by its id in _agent-guidance's
-   templates/agent-checks/agent-checks (the refusal message is its full
-   documentation). */
-export const HOOK_GLOSSES = {
-  'dated-phrasing': 'Warns, and never refuses, when Markdown that agents load as instructions holds dated history or phrasing relative to a migration.',
-  'persistent-delete': 'Refuses a push that deletes a persistent/* branch, which outlives its pull requests and holds data such as results and usage records.',
-  'pr-tldr': 'In CI, fails a pull request whose description does not open with a TLDR heading and text under it.',
-  'push-to-default': 'Refuses a push straight to a default branch, which takes changes only through pull requests.',
-  'rules-dir': 'Refuses path-scoped rules files (.claude/rules/), which only one tool reads; the rule belongs in AGENTS.md, a skill or a check.',
-  'secret-file': 'Refuses a file that looks like a secret or credential file, because git history in a public repo is public.',
-  'skill-shell': 'Refuses a skill line that would run a shell command the moment the skill loads, before anyone reads it.',
-  'staged-index': 'Refuses a push while staged changes sit in no commit, so a commit a hook refused cannot slip out with the one before it.',
-  'repo-local': 'Runs a repo\'s own checks (.agent-checks/local.sh) and refuses when they do.'
-};
-
 /* One definition per term the page uses, so each concept has one word and one
    meaning. `label` is the term as the page words it; `text` is what the
    definition box says. Keyed by the id `defn()` takes. */

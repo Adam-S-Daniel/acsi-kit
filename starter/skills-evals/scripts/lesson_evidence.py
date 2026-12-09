@@ -25,7 +25,7 @@ schema is skipped. The callers keep only names they would publish anyway
 The other kinds have other readers: `new-skill` is scripts/draft_new_skill.py's,
 `agent-check` _agent-guidance's fleet worker's (its ADR 0027), and
 `memory-note` and `guidance-edit` belong to _agent-guidance's memory
-curation, which does not read them yet (#657).
+curation, which reads them (its step 3b, #435).
 """
 
 from __future__ import annotations

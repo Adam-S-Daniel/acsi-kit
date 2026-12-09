@@ -2,7 +2,7 @@
    effects, shared by both entries. */
 import { SCHEMA_VERSION, WINDOW_WEEKS, MIN_PAIRED_RUNS, HELPS_MIN_GAIN, WORSE_TOLERANCE } from '../core/rules.js';
 import { STRINGS, useVoice } from '../core/strings.js';
-import { GLOSSES, GLOSS_MISSING, HOOK_GLOSSES } from '../core/glosses.js';
+import { GLOSSES, GLOSS_MISSING } from '../core/glosses.js';
 import { clean, githubLink, friendlyModel, fmtDay, fmtDateTime, fmtCount, wordsFor } from '../core/format.js';
 import { validateDoc } from '../core/validate.js';
 import { VERDICT_CHIPS, poolRuns, chipFor, sentenceFor, weeklyGains, gainPer100Words, hasRegression, sectionSpread, weekPairs } from '../core/stats.js';
@@ -39,7 +39,7 @@ export const EXPORTS = {
   allowedDataUrl, dataUrlFromSearch, cacheBust, validateDoc, loadData,
   poolRuns, chipFor, sentenceFor, weeklyGains, sectionSpread, weekPairs, sectionSpreadChart, weekPairsChart, gainPer100Words, hasRegression, hasAlone, legendFor, subjectPage, weekChart, weekScale, hookNext,
   skillItems, sectionItems, wholeGuidance, lessonTitle, lessonItem, lessonIssue, lessonsView, buildPage, renderRoute, buildFailure, confidenceView, clipName, h, textOf, findAll, toDom,
-  useVoice, HOOK_GLOSSES, parseRoute, hashFor, groupOf, GROUPS, hookItems, hookWeeks, hookTile, cloudCounted, checkWeeks,
+  useVoice, parseRoute, hashFor, groupOf, GROUPS, hookItems, hookWeeks, hookTile, cloudCounted, checkWeeks,
   fixtureQueue, searchItems, filterItems, runsOf, LOOP_TITLE,
   trendingRows, trendingView, changeNodes, firesFigures, firesNode, asOfLine, skillStateCounts, stateBar, term, defn, closeDef, installDefs, fmt2, fmtSigned2, roundDecimals
 };

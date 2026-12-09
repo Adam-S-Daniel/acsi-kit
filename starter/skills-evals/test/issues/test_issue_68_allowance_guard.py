@@ -1228,11 +1228,13 @@ class PaceRoomTests(unittest.TestCase):
 
     def test_the_newest_snapshot_wins(self):
         # The newest sits in the earlier run directory and between two older
-        # readings, so neither file nor list order decides.
+        # readings, so neither file nor list order decides. The week's meter
+        # only rises, so the older readings are below it (a lower one would be
+        # a reset the calendar lacks: UnlistedResetTests).
         self.metered([snapshot(0.10, at=NOW - timedelta(hours=3)),
                       snapshot(0.50, at=NOW - timedelta(minutes=30)),
                       snapshot(0.20, at=NOW - timedelta(hours=2))])
-        self.metered([snapshot(0.05, at=NOW - timedelta(hours=1))],
+        self.metered([snapshot(0.30, at=NOW - timedelta(hours=1))],
                      stamp="20261020T120000Z", suffix="d4e5f6")
         state = self.state()
         self.assertAlmostEqual(state["account_used"], 0.50, places=12)
@@ -1982,7 +1984,7 @@ class WeekWindowTests(unittest.TestCase):
 
     def test_a_manual_reset_restarts_the_window_until_the_next_monday(self):
         reset = self.at(2026, 11, 4, 18, 15)
-        self.assertIn(reset, guard.MANUAL_RESETS)
+        self.assertIn(reset, guard.account_week.manual_resets())
         cases = {
             self.at(2026, 11, 4, 18, 14, 59): self.at(2026, 11, 2, 17, 0),
             reset: reset,

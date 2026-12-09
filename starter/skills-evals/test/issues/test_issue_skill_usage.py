@@ -457,7 +457,7 @@ class PublisherTests(unittest.TestCase):
         seed = make_allowlist_root(self.tmp / "seed")
         self.git("init", "--quiet", "-b", "main", cwd=seed)
         (seed / "scripts").mkdir()
-        for script in ("model_usage_census.py", "eval_coverage.py"):
+        for script in ("model_usage_census.py", "eval_coverage.py", "usage_feed_check.py"):
             shutil.copy(REPO_ROOT / "scripts" / script, seed / "scripts")
         shutil.copytree(REPO_ROOT / "harness", seed / "harness",
                         ignore=shutil.ignore_patterns("__pycache__"))

@@ -419,6 +419,8 @@ class WorkflowTests(unittest.TestCase):
                                    # copy-alerts (2026-11-28) files loaded-copy and
                                    # held-fixture issues.
                                    "File, keep or close the loaded-copy and held-fixture issues",
+                                   # cross-checks (2026-12-08) reads public repositories.
+                                   "Run the cross-checks and file, keep or close their issues",
                                    # The loaded-copy auto-heal (2026-11-29) reads the
                                    # public skills.lock bump runs.
                                    "List the skills.lock bump runs",

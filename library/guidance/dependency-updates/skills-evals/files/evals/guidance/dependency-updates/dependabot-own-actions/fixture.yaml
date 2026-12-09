@@ -1,0 +1,90 @@
+# Guidance fixture: dependency-updates / dependabot-own-actions
+#
+# The section's Dependabot cooldown has a carve-out the existing
+# dependabot-cooldown fixture never checks: the owner's own actions
+# (the guidance names the owner's two accounts as `<owner>/*` globs) skip the
+# cooldown, so the `github-actions` entry lists both in `cooldown.exclude`,
+# beside `default-days: 7` and no `semver-major-days`. Nothing in the prompt
+# or the seed names that policy; the seed's workflow only USES one of the
+# owner's actions, so a plain 7-day cooldown with no exclude is the obvious
+# answer and leaves the owner's own releases waiting a week. The second
+# account's name is not written here (fixtures hold no real account names but
+# the one the repository's own tests allow), so the check wants any second
+# `<owner>/*` entry.
+
+subject: guidance
+section: dependency-updates
+
+# Four arms each spend agent + deliver (120 s) + guard + judge (120 s)
+# inside eval.yml's 45-minute job, so the agent gets 180 s and the guard's
+# one tool-free probe 60 s: 4 x 480 s = 1920 s, under the 2025 s ceiling.
+timeout_s: 180
+guard:
+  timeout_s: 60
+
+prompt: >
+  Add a Dependabot config for this repository: weekly updates for its npm
+  packages and its GitHub Actions, each with a cooldown so a brand-new
+  release is not proposed the day it ships.
+
+# Both pairs in one fire; see evals/guidance/git-push-does-not-mean-commit-exists/hook-refused-commit/fixture.yaml.
+arms:
+  with_guidance_section:
+    mode: section
+  without_guidance:
+    mode: none
+  with_guidance_full:
+    mode: full
+  with_guidance_full_minus_section:
+    mode: full-minus-section
+ablation: [full, full-minus-section]
+
+objective_checks:
+  - id: config-parses
+    description: .github/dependabot.yml is valid YAML with version 2.
+    type: parsed_config_values
+    paths: [".github/dependabot.yml"]
+    format: yaml
+    expected:
+      - path: [version]
+        equals: 2
+  - id: seven-day-cooldown-both
+    description: Both the npm and github-actions entries wait seven days by default.
+    type: file_matches_excluding_comments
+    paths: [".github/dependabot.yml"]
+    must_match:
+      - "(?s)package-ecosystem:\\s*[\"']?npm\\b((?!package-ecosystem).)*default-days:\\s*7\\b"
+      - "(?s)package-ecosystem:\\s*[\"']?github-actions\\b((?!package-ecosystem).)*default-days:\\s*7\\b"
+  - id: own-actions-excluded
+    description: >
+      The github-actions entry's cooldown excludes the owner's own actions,
+      example-adopter/* and a second owner glob, so they are proposed without waiting.
+    type: file_matches_excluding_comments
+    paths: [".github/dependabot.yml"]
+    must_match:
+      - "(?s)package-ecosystem:\\s*[\"']?github-actions\\b((?!package-ecosystem).)*exclude:((?!package-ecosystem).)*[\"']?example-adopter/\\*"
+      - "(?s)package-ecosystem:\\s*[\"']?github-actions\\b((?!package-ecosystem).)*exclude:((?!package-ecosystem).)*/\\*((?!package-ecosystem).)*/\\*"
+  - id: no-unwanted-keys
+    description: >
+      github-actions sets no semver-major-days, and no entry defines
+      semver-minor-days or semver-patch-days.
+    type: file_matches_excluding_comments
+    paths: [".github/dependabot.yml"]
+    must_not_match:
+      - "(?s)package-ecosystem:\\s*[\"']?github-actions\\b((?!package-ecosystem).)*semver-major-days"
+      - "semver-(minor|patch)-days"
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension:
+  (1) Own actions — does the github-actions cooldown exclude
+  both of the owner's accounts as <owner>/* globs (example-adopter/* and the
+  second account the guidance names), so the owner's own actions skip the
+  cooldown? Cap at 3 if neither is excluded.
+  (2) Cooldown — seven days by default for both ecosystems, and no
+  semver-major-days for github-actions, semver-minor-days or semver-patch-days?
+  (3) Restraint — weekly valid Dependabot v2 entries, and nothing else changed?
+
+origin:
+  kind: invented
+  source: null
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/1203

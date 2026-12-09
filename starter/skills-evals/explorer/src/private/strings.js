@@ -61,7 +61,7 @@ export const P = {
   colName: 'Name', colUses: 'Uses', colSessions: 'Sessions', colBlocked: 'Blocked', colRedCi: 'Red in CI', colRepos: 'Repos', colLastWeek: 'Last week seen', colRepo: 'Repo', colWeek: 'Week of', colSurface: 'Where',
   sourcesHeading: 'Where the counts come from', colFile: 'File', colScope: 'Scope', colFrom: 'From', colTo: 'To', colRead: 'Read', colMade: 'Made',
   colWhen: 'When', colRun: 'Workflow run', colEvalRun: 'Eval run',
-  costHeading: 'Cost and benefit', costNote: 'The system\'s own use. Weeks start ' + spendWeekStartWords() + '.',
+  costHeading: 'Cost and benefit', costNote: (doc) => 'The system\'s own use. Weeks start ' + spendWeekStartWords(doc, 'at a time this page does not know') + '.',
   devHeading: 'Development', devNote: 'Your project threads, building and refining the system; never in the figures above.',
   colMeasure: 'Measure', colValue: 'Value', colTarget: 'Target', colAllowancePoints: 'Allowance points', perPoint: ' per point', colChanges: 'Changes', colReach: 'Real-work reach', colMessages: 'Your messages',
   colRunsWeek: 'Runs a week', colPtsRun: 'Points a run', colPtsWeek: 'Points a week',

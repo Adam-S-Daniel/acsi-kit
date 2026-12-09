@@ -33,8 +33,16 @@ export const utcDayStartWords = () => {
   return clock(s) + ' ' + ZONE_ABBR + before(s) + (d ? paren(clock(d)) : '');
 };
 
-/* "Monday at noon ET (1 PM during daylight saving time)": when a spend week starts (Monday 17:00 UTC). */
-export const spendWeekStartWords = () => {
-  const [s, d] = seasons(17);
+/* "Monday at noon ET (1 PM during daylight saving time)": when a spend week starts, read from the data document's
+   calendar (its anchor: Monday 17:00 UTC today), never a hard-coded hour. A document without a calendar has no
+   boundary: `unknown`. */
+export const spendWeekStartWords = (doc, unknown) => {
+  const c = doc && doc.calendar;
+  const at = c && typeof c.anchor === 'string' ? Date.parse(c.anchor) : NaN;
+  if (Number.isNaN(at)) return unknown;
+  const dayMs = 864e5, inDay = ((at % dayMs) + dayMs) % dayMs;
+  // The anchor's own weekday, carried to the probe Mondays (day 0 of the week is a Monday there).
+  const shift = ((new Date(at).getUTCDay() + 6) % 7) * dayMs;
+  const [s, d] = seasons((inDay + shift) / 36e5);
   return fmt(s, { weekday: 'long' }) + ' at ' + clock(s) + ' ' + ZONE_ABBR + (d ? paren(clock(d)) : '');
 };

@@ -506,7 +506,8 @@ class HookTests(unittest.TestCase):
         self.assertEqual(sorted((r["kind"], r["name"]) for r in doc["rows"]),
                          [("guidance", "unknown"), ("hook", "all"),
                           ("hook", "workflow-path-audit"), ("listing", "unknown"),
-                          ("skill", "workflow-path-audit")])
+                          ("skill", "workflow-path-audit"),
+                          ("skill-surface", "other"), ("skill-surface-raw", "other")])
         self.assertEqual(census.skill_usage.weight(doc, "workflow-path-audit", NOW), 1)
         kinds = [json.loads(line)["kind"]
                  for line in events.read_text(encoding="utf-8").splitlines()]
@@ -687,6 +688,93 @@ class PrivatePublishTests(unittest.TestCase):
                          f"usage census: private events not published ({step})")
         self.assertEqual(self.events_head(), before_events)
         self.assertNotEqual(self.head(), before_public)
+
+    def mirror_path(self):
+        return self.tmp / "mirror.git"
+
+    def mirror_fetch(self):
+        """What wsl-automation's census wrapper does: a no-prune bare mirror."""
+        mirror = self.mirror_path()
+        if not mirror.exists():
+            self.git("init", "--bare", "--quiet", str(mirror))
+        self.git("fetch", "--quiet", self.events_url(),
+                 "+refs/heads/persistent/*:refs/heads/persistent/*", cwd=mirror)
+
+    def mirror_holds(self):
+        return subprocess.run(["git", "rev-parse", "--verify", "-q", self.EVENTS],
+                              cwd=self.mirror_path(), capture_output=True,
+                              text=True, check=False).stdout.strip()
+
+    def test_a_first_run_with_an_empty_mirror_still_creates_the_branch(self):
+        self.git("init", "--bare", "--quiet", str(self.mirror_path()))
+        self.env["USAGE_EVENTS_MIRROR"] = str(self.mirror_path())
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("private events: 2 new of 2, branch created", proc.stdout)
+        self.assertNotEqual(self.events_head(), "")
+
+    def test_a_normal_run_with_a_mirror_holding_the_branch_publishes(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        self.mirror_fetch()
+        self.env["USAGE_EVENTS_MIRROR"] = str(self.mirror_path())
+        write_transcript(self.projects / "-home-example-proj" / "t.jsonl",
+                         [skill_call("finding-unknowns", "toolu_09",
+                                     when="2026-09-02T10:00:00Z")])
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("private events: 1 new of 3", proc.stdout)
+        self.assertNotIn("branch created", proc.stdout)
+
+    def test_a_branch_gone_from_the_remote_but_held_by_the_mirror_is_not_recreated(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        self.mirror_fetch()
+        held = self.mirror_holds()
+        self.assertNotEqual(held, "")
+        self.git("branch", "-D", self.EVENTS, cwd=self.events_origin())
+        self.env["USAGE_EVENTS_MIRROR"] = str(self.mirror_path())
+        public_before = self.head()
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(self.events_head(), "")  # no orphan was created
+        self.assertEqual(self.mirror_holds(), held)
+        self.assertIn("usage census: private events not published (branch vanished "
+                      "from the remote; the mirror still holds it, not re-creating)",
+                      proc.stderr)
+        self.assertNotIn("branch created", proc.stdout)
+        # Handled as any failed fetch: the previous public cloud rows are
+        # carried forward, and the public half is not blocked.
+        self.assertIn("cloud: not read", proc.stdout)
+        self.assertIn("skill copies: carried forward", proc.stdout)
+        self.assertIn("; private events: not published", proc.stdout)
+        self.assertEqual(self.head(), public_before)  # nothing had changed to publish
+        for forbidden in (str(self.tmp), census.machine_name()):
+            self.assertNotIn(forbidden, proc.stdout + proc.stderr)
+
+    def test_a_vanished_branch_is_recreated_when_either_setting_is_unset(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        self.mirror_fetch()
+        self.git("branch", "-D", self.EVENTS, cwd=self.events_origin())
+        # No mirror: today's behavior, the branch is re-created.
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("branch created", proc.stdout)
+
+    def test_a_mirror_without_an_explicit_events_url_is_ignored(self):
+        # The guard needs both settings from the environment; the script's
+        # built-in default URL does not count. The default address is rewritten
+        # to the scratch remote, so nothing leaves the machine.
+        self.assertEqual(self.run_script().returncode, 0)
+        self.mirror_fetch()
+        self.git("branch", "-D", self.EVENTS, cwd=self.events_origin())
+        default = "https://github.com/example-adopter/acsi-agentskills-private.git"
+        self.env.pop("USAGE_EVENTS_URL")
+        self.env.update(
+            USAGE_EVENTS_MIRROR=str(self.mirror_path()), GIT_CONFIG_COUNT="1",
+            GIT_CONFIG_KEY_0=f"url.{(self.tmp / 'events.git').as_uri()}.insteadOf",
+            GIT_CONFIG_VALUE_0=default)
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("branch created", proc.stdout)
 
     def test_an_existing_branch_is_kept_and_lessons_is_never_touched(self):
         self.seed_events_branch()

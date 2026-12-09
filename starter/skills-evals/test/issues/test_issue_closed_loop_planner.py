@@ -666,10 +666,10 @@ class BandTests(unittest.TestCase):
                   "private": skill(registry_ok=False)}
         plan = plan_week.build_plan(ctx(skills=skills, room=1.0), NOW)
         self.assertEqual([f["skill"] for f in plan["fires"]], ["ok"])
+        # Every skill here is kept (`skill`'s default): "few" still gets its
+        # fixture request, and "few-flat" and "flat" get no harder-fixture one.
         self.assertEqual(sorted((w["kind"], w["skill"], w["change_type"]) for w in plan["work"]),
-                         [("needs-fixtures", "few", "fixture"),
-                          ("needs-harder-fixtures", "few-flat", "fixture"),
-                          ("needs-harder-fixtures", "flat", "fixture")])
+                         [("needs-fixtures", "few", "fixture")])
         status = plan["skills"]
         self.assertEqual(status["paused"]["reasons"], ["cooling down after a rejection"])
         self.assertIn("owned by retirement (retire-pending)", status["retiring"]["reasons"])
@@ -677,14 +677,51 @@ class BandTests(unittest.TestCase):
         self.assertIn("no train headroom", status["flat"]["reasons"])
 
     def test_a_skill_above_ninety_percent_wants_harder_fixtures_not_an_edit(self):
-        skills = {"high": skill(headroom=0.05), "eligible": skill(headroom=0.3),
+        skills = {"high": skill(headroom=0.05, verdict="insufficient"),
+                  "eligible": skill(headroom=0.3),
                   "retiring": skill(headroom=0.05, verdict="retire"),
                   "private": skill(headroom=0.05, registry_ok=False)}
-        plan = plan_week.build_plan(ctx(skills=skills, room=1.0), NOW)
-        self.assertEqual([f["skill"] for f in plan["fires"]], ["eligible"])
-        self.assertEqual(plan["work"], [{
+        fires, work, *_ = plan_week.improve_items(ctx(skills=skills, room=1.0), NOW)
+        self.assertEqual([f["skill"] for f in fires], ["eligible"])
+        self.assertEqual(work, [{
             "kind": "needs-harder-fixtures", "change_type": "fixture", "skill": "high",
             "fixtures": 4, "headroom": 0.05, "route": "issue"}])
+
+    def test_an_undecided_skill_at_the_ceiling_gets_its_harder_fixture_request(self):
+        # End to end through the throttle: rule 2 files it, since no cell can
+        # still move the verdict.
+        skills = {"high": skill(headroom=0.05, verdict="insufficient")}
+        cells = [{**cell("evals/high/a", "heavy", "ceiling"), "verdict": "insufficient"}]
+        plan = plan_week.build_plan(ctx(skills=skills, cells=cells, room=1.0), NOW)
+        self.assertEqual([(w["kind"], w["skill"]) for w in plan["work"]
+                          if w["kind"] in plan_week.FIXTURE_REQUESTS],
+                         [("needs-harder-fixtures", "high")])
+        self.assertEqual(plan["fixture_throttle"], [])
+        # While the fixture built for it waits for the schedule, it is withheld.
+        skills["high"]["awaiting_schedule"] = ["evals/high/new"]
+        plan = plan_week.build_plan(ctx(skills=skills, cells=cells, room=1.0), NOW)
+        self.assertEqual([w for w in plan["work"] if w["kind"] in plan_week.FIXTURE_REQUESTS], [])
+        self.assertEqual([(w["kind"], w["skill"]) for w in plan["fixture_throttle"]],
+                         [("needs-harder-fixtures", "high")])
+
+    def test_a_kept_skill_gets_no_harder_fixture_request(self):
+        # No band fires a new fixture's cell once its subject is kept, so the
+        # fixture would never be scored and the request could never be met.
+        # `needs-fixtures` stays: the fixture count alone meets it.
+        skills = {"high": skill(headroom=0.05), "few-flat": skill(fixtures=1, headroom=0.05),
+                  "few": skill(fixtures=2, headroom=0.5),
+                  "undecided": skill(headroom=0.05, verdict="insufficient")}
+        _, work, status, *_ = plan_week.improve_items(ctx(skills=skills, room=1.0), NOW)
+        self.assertEqual(sorted((w["kind"], w["skill"]) for w in work),
+                         [("needs-fixtures", "few"), ("needs-harder-fixtures", "undecided")])
+        self.assertIn("no train headroom", status["high"]["reasons"])
+        # The gate document's verdict is the one the cells carry: it decides.
+        gated = ctx(skills=skills, room=1.0,
+                    gate_verdicts={"high": "insufficient", "undecided": "keep"})
+        _, work, *_ = plan_week.improve_items(gated, NOW)
+        self.assertEqual(sorted((w["kind"], w["skill"]) for w in work),
+                         [("needs-fixtures", "few"), ("needs-harder-fixtures", "few-flat"),
+                          ("needs-harder-fixtures", "high")])
 
     def test_skill_usage_weight_orders_improvements_unknown_is_neutral(self):
         skills = {"a": skill(headroom=0.5), "b": skill(headroom=0.3), "c": skill(headroom=0.2),
@@ -1536,14 +1573,14 @@ class ImproveValueTests(unittest.TestCase):
                       "pending": gsection(verdict="retire-pending", headroom=0.01),
                       "blank": gsection(headroom=None)},
             guidance_use=10.0, room=1.0), NOW)
+        # "flat" is kept (`gsection`'s default): no harder-fixture request.
         by_section = {w["section"]: w for w in plan["work"]}
-        self.assertEqual(sorted(by_section), ["few", "flat"])
+        self.assertEqual(sorted(by_section), ["few"])
         self.assertEqual((by_section["few"]["kind"], by_section["few"]["skill"],
                           by_section["few"]["fixtures"], by_section["few"]["headroom"]),
                          ("needs-fixtures", "", 2, 0.5))
-        self.assertEqual((by_section["flat"]["kind"], by_section["flat"]["skill"]),
-                         ("needs-harder-fixtures", ""))
         status = plan["guidance"]
+        self.assertIn("no train headroom", status["flat"]["reasons"])
         self.assertEqual(status["few"]["reasons"], ["2 fixture(s), under 4"])
         self.assertIn("owned by retirement (retire)", status["retiring"]["reasons"])
         self.assertIn("no train headroom", status["blank"]["reasons"])
@@ -1553,16 +1590,31 @@ class ImproveValueTests(unittest.TestCase):
     def test_an_out_of_scope_section_gets_no_fixture_work(self):
         # Its cells are held (`scope_holds`), so a new fixture would never
         # run; a paused section still gets one (skills-evals#862).
-        sections = {"lang": gsection(headroom=0.05), "few": gsection(fixtures=2, headroom=0.5),
-                    "paused": {**gsection(headroom=0.05), "pause": "an attempt is in flight"}}
-        plan = plan_week.build_plan(ctx(
+        sections = {"lang": gsection(headroom=0.05, verdict="insufficient"),
+                    "few": gsection(fixtures=2, headroom=0.5),
+                    "paused": {**gsection(headroom=0.05, verdict="insufficient"),
+                               "pause": "an attempt is in flight"}}
+        _, work, _, gstatus, _ = plan_week.improve_items(ctx(
             guidance=sections, guidance_skipped=frozenset({"lang", "few"}),
             guidance_use=10.0, room=1.0), NOW)
-        self.assertEqual([(w["kind"], w["section"]) for w in plan["work"]],
+        self.assertEqual([(w["kind"], w["section"]) for w in work],
                          [("needs-harder-fixtures", "paused")])
-        self.assertEqual(sorted(plan["guidance"]), ["few", "lang", "paused"])
-        plan = plan_week.build_plan(ctx(guidance=sections, guidance_use=10.0, room=1.0), NOW)
-        self.assertEqual(sorted(w["section"] for w in plan["work"]), ["few", "lang", "paused"])
+        self.assertEqual(sorted(gstatus), ["few", "lang", "paused"])
+        _, work, *_ = plan_week.improve_items(
+            ctx(guidance=sections, guidance_use=10.0, room=1.0), NOW)
+        self.assertEqual(sorted(w["section"] for w in work), ["few", "lang", "paused"])
+
+    def test_a_kept_section_gets_no_harder_fixture_request(self):
+        # As for a kept skill: its new fixture's cell would never be fired.
+        sections = {"flat": gsection(headroom=0.05),
+                    "few-flat": gsection(fixtures=2, headroom=0.05),
+                    "few": gsection(fixtures=2, headroom=0.5),
+                    "undecided": gsection(headroom=0.05, verdict="insufficient")}
+        _, work, _, gstatus, _ = plan_week.improve_items(
+            ctx(guidance=sections, guidance_use=10.0, room=1.0), NOW)
+        self.assertEqual(sorted((w["kind"], w["section"]) for w in work),
+                         [("needs-fixtures", "few"), ("needs-harder-fixtures", "undecided")])
+        self.assertIn("no train headroom", gstatus["flat"]["reasons"])
 
     def test_a_tracked_section_with_no_fixtures_asks_for_its_first(self):
         plan = plan_week.build_plan(ctx(

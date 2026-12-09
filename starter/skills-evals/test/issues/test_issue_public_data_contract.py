@@ -32,9 +32,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "test" / "issues"))
 
 import eval_facts  # noqa: E402
+import spend_weeks  # noqa: E402
+import allowance_points  # noqa: E402 - harness/, on sys.path through spend_weeks
 import explorer_data  # noqa: E402
 import explorer_public as pub  # noqa: E402
 from test_issue_72_explorer_data import AS_OF, SHA_A, SHA_B, Tree  # noqa: E402
+from test_issue_spend_weeks import add_routine_runs  # noqa: E402
 
 WORKFLOW = ROOT / ".github" / "workflows" / "explorer-data.yml"
 NOW = datetime(2026, 10, 31, 21, 0, tzinfo=timezone.utc)
@@ -266,6 +269,35 @@ class HookUseTests(unittest.TestCase):
     def check(self, hooks, name, repo=None):
         return next(c for c in hooks["checks"] if c["name"] == name and c["repo"] == repo)
 
+    def test_descriptions_come_from_descriptions_yml_and_default_to_null(self):
+        write(self.t.root / "ac" / "descriptions.yml",
+              "checks:\n  rules-dir: Refuses a rules directory.\n  secret-file: 7\n"
+              "  lesson-alpha: ''\n  repo-local: Runs the repo's own checks.\n")
+        h = self.hooks([hook_row("2026-10-26", "repo-local", "example-adopter/open-one", 1, 0)])
+        self.assertEqual(self.check(h, "rules-dir")["description"], "Refuses a rules directory.")
+        self.assertIsNone(self.check(h, "secret-file")["description"])   # not a string
+        self.assertIsNone(self.check(h, "lesson-alpha")["description"])  # empty
+        self.assertIsNone(self.check(h, "lesson-beta")["description"])   # no entry
+
+    def test_repo_local_rows_take_the_repo_local_description(self):
+        write(self.t.root / "ac" / "descriptions.yml", "checks:\n  repo-local: Runs the repo's own checks.\n")
+        write(self.t.root / "one" / ".agent-checks" / "local.sh", "true\n")
+        write(self.t.tree / "usage" / "weekly-local.json", usage_file([]))
+        h = pub.build_hooks(self.t.tree, NOW, self.t.root / "ac",
+                            {"example-adopter/open-one": self.t.root / "one"}, PUBLIC, POLICY)
+        self.assertEqual(self.check(h, "repo-local", "example-adopter/open-one")["description"],
+                         "Runs the repo's own checks.")
+
+    def test_a_missing_or_unreadable_descriptions_file_gives_null_everywhere(self):
+        h = self.hooks([])
+        self.assertTrue(h["checks"])
+        self.assertTrue(all(c["description"] is None for c in h["checks"]))
+        for body in ("checks: [1, 2]\n", "- not a mapping\n", "checks: {a: b\n"):
+            write(self.t.root / "ac" / "descriptions.yml", body)
+            self.assertIsNone(pub.check_descriptions(self.t.root / "ac"), body)
+            self.assertTrue(all(c["description"] is None for c in self.hooks([])["checks"]))
+        self.assertIsNone(pub.check_descriptions(None))
+
     def test_use_is_summed_per_week_surface_and_repository(self):
         h = self.hooks([hook_row("2026-10-26", "rules-dir", "example-adopter/open-one", 5, 1),
                         hook_row("2026-10-26", "rules-dir", "example-adopter/open-one", 2, 0),
@@ -436,9 +468,17 @@ class LessonFunnelTests(unittest.TestCase):
                 {"number": 5, "state": "closed", "labels": [{"name": "hook-proposal"}],
                  "pull_request": True}],
             "lesson_check_prs": [
-                {"head": "agent/lesson-check-one", "number": 10, "state": "closed", "merged": True},
+                {"head": "agent/lesson-check-one", "number": 10, "state": "closed", "merged": True,
+                 "adds_check": True},
                 {"head": "agent/lesson-check-two", "number": 11, "state": "closed", "merged": False},
-                {"head": "feature/other", "number": 12, "state": "closed", "merged": True}]})
+                {"head": "feature/other", "number": 12, "state": "closed", "merged": True},
+                # Only recorded "not checkable"; unknown (no field); and a PR for a
+                # lesson its memory issue (#20) already counts.
+                {"head": "agent/lesson-check-three", "number": 13, "state": "closed", "merged": True,
+                 "adds_check": False},
+                {"head": "agent/lesson-check-four", "number": 14, "state": "closed", "merged": True},
+                {"head": "agent/lesson-check-memory-20-1", "number": 15, "state": "closed",
+                 "merged": True, "adds_check": True}]})
         self.issues = write(self.t.root / "issues.json", {
             "memory": [
                 {"repo": "example-adopter/open-one", "number": 20, "state": "closed",
@@ -474,7 +514,8 @@ class LessonFunnelTests(unittest.TestCase):
         by = f["by_source"]
         self.assertEqual({k: v for k, v in by["hook-proposal"].items() if v},
                          {"check": 1, "nothing": 1, "open": 1})
-        self.assertEqual({k: v for k, v in by["lesson-check"].items() if v}, {"check": 1, "nothing": 1})
+        self.assertEqual({k: v for k, v in by["lesson-check"].items() if v},
+                         {"check": 1, "nothing": 2, "unknown": 1})
         # The private repository's memory issue is not counted.
         self.assertEqual({k: v for k, v in by["memory"].items() if v}, {"guidance": 1, "check": 1})
         self.assertEqual({k: v for k, v in by["draft-skill"].items() if v}, {"skill": 1, "open": 1})
@@ -482,7 +523,7 @@ class LessonFunnelTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in by["skill-proposal"].items() if v},
                          {"nothing": 1, "unknown": 1})
         self.assertEqual((f["check"], f["skill"], f["guidance"], f["nothing"], f["open"], f["unknown"]),
-                         (3, 1, 1, 3, 2, 1))
+                         (3, 1, 1, 4, 2, 2))
         self.assertEqual(f["sources_missing"], [])
 
     def test_a_missing_source_is_named_and_none_at_all_is_unknown(self):
@@ -670,16 +711,47 @@ class SpendTests(unittest.TestCase):
     def test_weekly_totals_only_when_included(self):
         spend = pub.build_spend(self.t.tree, True)
         self.assertEqual(spend["generated_at"], "2026-10-31T12:00:00Z")
+        # skills-evals#1274 W0 golden: the figures are what they were; each week gained its `table`,
+        # the one evals/usage-weights.lock pins for a row (these two) that the file gave none.
+        table = spend_weeks.points_table()
+        self.assertEqual(table, allowance_points.read_lock()["table"])
         self.assertEqual(spend["weeks"], [
-            {"week": "2026-10-26", "eval_runs": 3, "plan_meter_points": 1, "api_usd": 0,
+            {"week": "2026-10-26", "table": table, "eval_runs": 3, "plan_meter_points": 1, "api_usd": 0,
              "thread_spend_usd": 2, "run_usd": 1.5, "scheduled_usd": None, "run_points": 0.75,
              "scheduled_points": None, "plan": "Pro"},
-            {"week": "2026-10-19", "eval_runs": 12, "plan_meter_points": 30.5, "api_usd": 4.25,
+            {"week": "2026-10-19", "table": table, "eval_runs": 12, "plan_meter_points": 30.5, "api_usd": 4.25,
              "thread_spend_usd": 18.123456789, "run_usd": None, "scheduled_usd": None, "run_points": None,
              "scheduled_points": None, "plan": "Max 20x"}])
         self.assertIsNone(spend["total"], "a file without a total publishes none")
         self.assertNotIn("invented", json.dumps(spend))
         self.assertNotIn("thread-0001", json.dumps(spend))
+
+    def test_a_week_keeps_the_table_the_file_names_and_a_malformed_one_drops_the_week(self):
+        rows = [{"week": "2026-10-19", "table": "atlas-2026-10-29", "eval_runs": 1},
+                {"week": "2026-10-26", "table": "../x", "eval_runs": 2},
+                {"week": "2026-11-02", "table": 7, "eval_runs": 3},
+                {"week": "2026-11-09", "eval_runs": 4}]
+        write(self.t.tree / "spend" / "weekly.json", {**self.FILE, "weeks": rows})
+        weeks = pub.build_spend(self.t.tree, True)["weeks"]
+        self.assertEqual([(w["week"], w["table"]) for w in weeks],
+                         [("2026-11-09", spend_weeks.points_table()), ("2026-10-19", "atlas-2026-10-29")])
+
+    def test_the_eval_columns_are_pinned_to_the_recomputation_from_the_results_tree(self):
+        # With a clock and the tree's routine-results/, the eval columns are the recomputation's, not the
+        # file's (skills-evals#1265 section 4.7); the file's other columns stay.
+        add_routine_runs(self.t.tree)
+        now = datetime(2026, 11, 5, 12, 0, tzinfo=timezone.utc)
+        spend = pub.build_spend(self.t.tree, True, now)
+        fresh, _rate = spend_weeks.eval_weeks(self.t.tree, now, *spend_weeks.budget_rates())
+        by_week = {w["week"]: w for w in spend["weeks"]}
+        self.assertEqual(sorted(by_week), ["2026-10-19", "2026-10-26", "2026-11-02"])
+        for label, columns in fresh.items():
+            self.assertEqual({k: by_week[label][k] for k in ("eval_runs", "run_points", "run_usd", "api_usd")},
+                             columns, label)
+        self.assertEqual(by_week["2026-10-19"]["thread_spend_usd"], 18.123456789)
+        self.assertEqual(by_week["2026-10-19"]["plan_meter_points"], 30.5)
+        self.assertEqual(by_week["2026-10-26"]["plan"], "Pro")
+        self.assertIsNone(by_week["2026-11-02"]["thread_spend_usd"])
 
     def test_excluded_or_missing_is_null(self):
         self.assertIsNone(pub.build_spend(self.t.tree, False))

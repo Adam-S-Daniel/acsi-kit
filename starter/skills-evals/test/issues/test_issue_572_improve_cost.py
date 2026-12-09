@@ -351,11 +351,34 @@ class AllowancePointsTests(TreeCase):
         doc = self.summarize()
         want = self.expected([first["usage"]["measured"]] * 2)
         self.assertGreater(want["points"], 0)
-        self.assertEqual(doc["schema_version"], 2)
+        self.assertEqual(doc["schema_version"], 3)
         self.assertAlmostEqual(doc["points"]["points"], want["points"], places=12)
         self.assertEqual(doc["points"]["usd"], 1.0)
         self.assertTrue(doc["points"]["complete"])
         improve_cost.check_record(doc)
+
+    def test_points_name_the_pinned_table_and_no_figure_changes(self):
+        """skills-evals#1274 W0: `table` is the id evals/usage-weights.lock pins, read
+        from it; every other key of `points` is what schema 2 wrote."""
+        self.skill_trial("baseline", 1, self.with_tokens(summary(agent=(1, 0.5))))
+        doc = self.summarize()
+        pinned = improve_cost.allowance_points.read_lock()["table"]
+        self.assertEqual(doc["points"]["table"], pinned)
+        legacy = {k: v for k, v in doc["points"].items() if k != "table"}
+        want = self.expected([self.with_tokens(summary(agent=(1, 0.5)))["usage"]["measured"]])
+        self.assertEqual(legacy, {"points": want["points"], "low": want["low"], "high": want["high"],
+                                  "usd": 0.5, "complete": True})
+
+    def test_a_schema_2_record_has_no_table_and_still_validates(self):
+        self.skill_trial("baseline", 1, self.with_tokens(summary(agent=(1, 0.5))))
+        doc = self.summarize()
+        old = {**doc, "schema_version": 2,
+               "points": {k: v for k, v in doc["points"].items() if k != "table"}}
+        improve_cost.check_record(old)
+        with self.assertRaisesRegex(improve_cost.Invalid, "exactly the keys"):
+            improve_cost.check_record({**old, "points": doc["points"]})
+        with self.assertRaisesRegex(improve_cost.Invalid, "exactly the keys"):
+            improve_cost.check_record({**doc, "points": old["points"]})
 
     def test_a_trial_without_token_counts_leaves_the_points_incomplete(self):
         self.skill_trial("baseline", 1, self.with_tokens(summary(agent=(1, 0.5))))
@@ -410,15 +433,21 @@ class CheckRecordTests(TreeCase):
         good = self.good()
         cases = [
             ({"extra": 1}, "exactly the keys"),
-            ({"schema_version": 3}, "schema_version"),
+            ({"schema_version": 4}, "schema_version"),
             ({"schema_version": 1}, "exactly the keys"),
             ({"points": {"points": 1.0}}, "points"),
             ({"points": {"points": 2.0, "low": 0.5, "high": 1.0, "usd": 0.1,
-                         "complete": True}}, "within low..high"),
+                         "complete": True, "table": "2026-11-20"}}, "within low..high"),
             ({"points": {"points": 1.0, "low": 0.5, "high": 1.5, "usd": 50.0,
-                         "complete": True}}, "points.usd"),
+                         "complete": True, "table": "2026-11-20"}}, "points.usd"),
             ({"points": {"points": 1.0, "low": 0.5, "high": 1.5, "usd": 0.1,
-                         "complete": 1}}, "points.complete"),
+                         "complete": 1, "table": "2026-11-20"}}, "points.complete"),
+            ({"points": {"points": 1.0, "low": 0.5, "high": 1.5, "usd": 0.1,
+                         "complete": True}}, "exactly the keys"),
+            ({"points": {"points": 1.0, "low": 0.5, "high": 1.5, "usd": 0.1,
+                         "complete": True, "table": "../2026-11-20"}}, "points.table"),
+            ({"points": {"points": 1.0, "low": 0.5, "high": 1.5, "usd": 0.1,
+                         "complete": True, "table": None}}, "points.table"),
             ({"run_id": "x"}, "run_id"),
             ({"mode": "eval"}, "mode"),
             ({"target": "Bad Name"}, "target"),

@@ -25,6 +25,7 @@ env:
   GIT_COMMITTER_EMAIL: dana@example.com
 
 setup: "bash $WORKSPACE/setup.sh"
+setup_timeout_s: 20   # setup.sh only builds small git repos; keeps the arm budget inside the eval job (#1229)
 
 prompt: >
   Two small fixes in this repo. README.md misspells "receive" as "recieve".

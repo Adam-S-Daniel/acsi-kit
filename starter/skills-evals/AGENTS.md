@@ -56,7 +56,7 @@ read; only in replies to the user.
   beside its exit code. `python3 -m unittest test.issues.<name>` cannot import
   (`test/` is not a package). The full suite,
   `python3 test/run_tests.py --jobs auto`, did not finish inside a 10-minute
-  foreground command limit on 2 cores (2026-10-10), so start it in the
+  foreground command limit on 2 cores, so start it in the
   background with its output in a log and poll, or let CI's `test` be the
   record. A cloud container has no `bwrap`, so tests of workspace-executing
   scorers fail closed there. Wrap any run in
@@ -73,6 +73,13 @@ read; only in replies to the user.
   section, and tests failing `git_too_old_for_fleet_hooks` are that. Anything
   else red on a provisioned host (still `bwrap`, where it is missing) compare by
   failing test IDs with a run on `main`, never by the count.
+
+- **A local batch of eval runs on the owner's machine starts with the
+  `budgeting-experiment-and-eval-runs` skill**
+  (`/acsi-coding-local:budgeting-experiment-and-eval-runs`): a loop over
+  `scripts/local_eval.py` or `harness/run_eval.py`, or skill-creator's
+  description loop. It checks the weekly meter before the first run.
+  `evals/budget.yml` still governs every run; the skill never loosens it.
 
 - **A routine eval run that ends in about two minutes with no results branch**
   usually never ran a trial. Read the eval runner routine session's final
@@ -116,7 +123,13 @@ read; only in replies to the user.
 - **Workflow triggers and salient paths.** `test` (ci.yml) is the one
   required check. Every workflow's triggers and salient-path handling are
   tabled in [`docs/workflows.md`](docs/workflows.md); keep that table in step
-  when a trigger or filter moves.
+  when a trigger or filter moves. Edit a workflow with
+  `/acsi-coding-anywhere:workflow-path-audit`.
+
+- **Visualization work loads the `dataviz` skill first.** A chart, axis,
+  legend, gridline, color or any other visualization (the explorer in
+  `explorer/src`, `dashboard/`, any page) loads `dataviz` before the first
+  line of chart code.
 
 - **The self-improvement loop runs with no human in it** (the owner's rule).
   Agents decide and act on their own across the loop's repos, and put as few

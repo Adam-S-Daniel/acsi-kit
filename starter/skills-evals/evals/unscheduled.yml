@@ -40,11 +40,7 @@ fixtures:
     reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling."
   - path: evals/github-actions-repo-settings/scratch-repo-partial-manage
     reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling."
-  - path: evals/skills-doctor/bucketed-account-store
-    reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/github-actions-repo-settings/drift-diagnosis
-    reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
-  - path: evals/skills-doctor/personal-copy-outranks-repo
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/fan-out-triage/keyword-lookalikes
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
@@ -63,8 +59,6 @@ fixtures:
   - path: evals/fan-out-triage/indirect-surfaces
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/red-ci-example-site-a-ai/release-bump-blocked
-    reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
-  - path: evals/skills-doctor/laptop-double-delivery
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/tool-powershell/spaced-path-silent-exit
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."

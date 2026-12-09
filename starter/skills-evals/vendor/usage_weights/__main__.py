@@ -1,4 +1,4 @@
-"""python -m usage_weights estimate|tables"""
+"""python -m usage_weights estimate|tables|vectors"""
 from __future__ import annotations
 
 import argparse
@@ -8,6 +8,7 @@ import sys
 
 from .estimate import estimate
 from .table import list_tables, load_table
+from .vectors import run_vectors
 
 
 class _Parser(argparse.ArgumentParser):
@@ -38,10 +39,22 @@ def main(argv=None) -> int:
     est.add_argument("--on-unknown", choices=("error", "skip"), default="error")
     est.add_argument("file")
     sub.add_parser("tables", help="list packaged table ids")
+    vec = sub.add_parser("vectors", help="run the packaged test vectors; exit 1 on any mismatch")
+    vec.add_argument("file", nargs="?", default="v1", help="packaged vector id or path (default v1)")
     args = ap.parse_args(argv)
     if args.cmd == "tables":
         print("\n".join(list_tables()))
         return 0
+    if args.cmd == "vectors":
+        try:
+            count, failures = run_vectors(args.file)
+        except (ValueError, OSError) as e:
+            print(f"usage_weights: {e}", file=sys.stderr)
+            return 2
+        for cid, why in failures:
+            print(f"FAIL {cid}: {why}", file=sys.stderr)
+        print(f"{count - len(failures)} of {count} vectors pass" + (f"; failing: {', '.join(c for c, _ in failures)}" if failures else ""))
+        return 1 if failures else 0
     try:
         table = load_table(args.table)
         result = estimate(_read_records(args.file), table, args.meter, args.on_unknown)

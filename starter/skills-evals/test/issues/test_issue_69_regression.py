@@ -722,6 +722,50 @@ class IssueTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(self.kinds(gh).count(("issue", "create")), 2, path)
 
+    def removed(self, skills=(), sections=(), present=()) -> str:
+        path = self.dir / "explorer-removed.json"
+        path.write_text(json.dumps({
+            "skills": [{"name": n, "verdict": "insufficient"} for n in present],
+            "removed_skills": [{"name": n, "registry": "acsi-agentskills", "date": "2026-11-12"}
+                               for n in skills],
+            "guidance": {"sections": [], "removed": [{"id": n, "date": "2026-11-12"}
+                                                     for n in sections]}}))
+        return str(path)
+
+    def test_a_removed_subjects_issue_closes_with_a_comment_saying_so(self):
+        # 2026-12-08: #997 (debug-github-workflows, removed 2026-11-12) stayed
+        # open: a removed skill has no explorer entry, so the decided rule
+        # never reached it, and no new run will ever measure it.
+        gh = FakeGh([record(7, "<!-- skills-evals:regression:alpha -->\nold\n"),
+                     record(8, "<!-- skills-evals:regression:gone-skill -->\nold\n"),
+                     record(9, "<!-- skills-evals:regression:guidance:gamma -->\nold\n")])
+        path = self.removed(skills=["alpha", "gone-skill"], sections=["gamma"])
+        code, _out, err = self.main(gh, "--verdicts", path)
+        self.assertEqual((code, err), (0, ""))
+        for number in ("7", "8", "9"):
+            mine = [(a, s) for a, s in gh.writes if a[2] == number]
+            self.assertEqual([a[:2] for a, _ in mine], [["issue", "comment"], ["issue", "close"]],
+                             number)
+            self.assertIn("has been removed", mine[0][1])
+            self.assertEqual(mine[1][0][-2:], ["--reason", "not planned"])
+        # The removed skill gets no new issue; the section that is not removed still does.
+        self.assertEqual(self.kinds(gh).count(("issue", "create")), 1)
+
+    def test_a_restored_skill_or_an_unreadable_document_is_not_removed(self):
+        gh = FakeGh([record(7, "<!-- skills-evals:regression:alpha -->\nold\n")])
+        path = self.removed(skills=["alpha"], present=["alpha"])
+        self.main(gh, "--verdicts", path)
+        self.assertEqual([a[:2] for a, _ in gh.writes if a[2] == "7"], [["issue", "edit"]])
+        self.assertEqual(regression_issue.removed_subjects(None), set())
+        bad = self.dir / "bad.json"
+        bad.write_text("[1]")
+        self.assertEqual(regression_issue.removed_subjects(str(bad)), set())
+        # A removed subject without an open issue and outside the document adds no action.
+        gh = FakeGh()
+        _code, out, _err = self.main(gh, "--verdicts", self.removed(skills=["gone-skill"]),
+                                     "--dry-run")
+        self.assertNotIn("gone-skill", [a["id"] for a in json.loads(out)["actions"]])
+
     def test_markers_never_collide_across_subjects(self):
         both = [record(1, "<!-- skills-evals:regression:alpha -->\n"),
                 record(2, "<!-- skills-evals:regression:guidance:alpha -->\n")]
@@ -944,9 +988,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.doc["permissions"], {})
 
     def test_runs_from_main_on_schedule_and_dispatch(self):
-        self.assertEqual(self.job["if"], "github.ref == 'refs/heads/main'")
+        # Not the ingest backstop (#1244): only the retirement job answers it.
+        self.assertEqual(self.job["if"], "github.ref == 'refs/heads/main' "
+                         "&& github.event_name != 'workflow_run'")
         self.assertNotIn("needs", self.job)
-        self.assertEqual(set(self.doc[True]), {"schedule", "workflow_dispatch"})
+        self.assertEqual(set(self.doc[True]), {"schedule", "workflow_run", "workflow_dispatch"})
 
     def test_no_interpolation_in_run_and_every_action_is_locked(self):
         for step in self.job["steps"]:

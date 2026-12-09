@@ -27,6 +27,7 @@ harness/
   run_propagation.py       # runner: Tier-2 propagation arms
   roster.py                # model roster: availability + usage -> arms/judge/preflight
   timeweeks.py             # ISO-week arithmetic shared by the roster and the census
+  account_week.py          # the account's allowance week (evals/account-week.yml), read by the guard, the forecast, the dashboard and the explorer's data
   skill_usage.py           # usage/weekly-local.json: its schema, and per-skill weight for the planner
   scorers/
     objective.py           # scriptable assertions on the output workspace
@@ -125,6 +126,7 @@ evals/
     fixture.yaml           # tagged verifier exit, structural refs, caller set, replay restraint
     seed/                  # older consumer pins and fixed platform release machinery
   sync-cc-settings-between-wsl-and-windows/  # reviewed trigger-eval-set.json only, no fixture yet
+  budgeting-experiment-and-eval-runs/  # reviewed trigger-eval-set.json only, no fixture yet
   skills-doctor/           # A/B eval, Class B: diagnose what a session is
     bucketed-account-store/ # actually being delivered, when the account store
       fixture.yaml         # is bucketed per account and its copy of a skill is
@@ -212,8 +214,10 @@ scripts/
   build_rules.py           # writes docs/rules.md and docs/rules.json from the policy YAMLs
   check_rule_restatements.py  # fails on a rule value restated elsewhere that disagrees
   forecast_catch_up.py     # eval catch-up time and weekly keep-up cost, from the planner's own per-cell projection;
-                           # measured rates averaged over the basis window in evals/forecast.yml
+                           # measured rates averaged over the basis window in evals/forecast.yml,
+                           # its old edge faded (ADR 0018)
   automatic_spend.py       # scheduled and event-fired jobs (tasks, workflows, workstation tasks) -> meter spend by category (evals/automatic-spend.yml)
+  cross_checks.py          # daily: each entry of evals/cross-checks.yml compares a measurement with a second source, one issue per failing check
 docs/
   rules.md, rules.json     # the keep, remove, pause and re-check rules, generated from the policy YAMLs
   forecasts/               # dated catch-up forecasts: measured assumptions and the report each run produced

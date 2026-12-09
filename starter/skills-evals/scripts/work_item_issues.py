@@ -66,6 +66,26 @@ need and `<!-- skills-evals:needs-trigger-set:<skill> -->` for a trigger set. On
   fixture need the throttle           none: `withheld` keeps the issue open,
   withheld (`withheld`)               however the plan order shifts the allowance
   any issue labeled agent-working     never closed
+  fixture or trigger-set need still   add-ready-label: `agent-ready` goes back
+  listed, open issue carrying         on. The fleet worker's stale-claims.js
+  neither agent-ready nor             (_agent-guidance) releases a claim whose
+  agent-working                       Refs PR merged by removing agent-working
+                                      and NOT adding agent-ready, so the worker
+                                      takes a still-standing need again only
+                                      after this sweep judged it. Also left
+                                      alone: `agent-blocked`, `needs-thread`
+                                      and `on-hold`, which keep the worker
+                                      away; and a need the throttle withholds
+                                      (not listed: plan_week.py withholds a
+                                      request while the fixture last built
+                                      for it is unscheduled or, on an
+                                      undecided subject, unmeasured, and
+                                      lists no harder-fixture request for a
+                                      kept subject, whose new fixture is
+                                      never run). A need no
+                                      longer listed takes the close rows above
+                                      once agent-working is gone. An issue
+                                      without a `labels` list is left as is
   trigger set no longer listed,       close-issue when the trigger lane judged
   open issue                          that skill (`subjects.triggers`), by the
                                       same rule
@@ -114,6 +134,11 @@ KINDS = ("fixture-broken", "routine-outage", *READY_KINDS)
 _MARKER = re.compile(r"<!-- skills-evals:(" + "|".join(KINDS) + r"):(\S+) -->")
 #: The label the fleet worker's issue pass works (agent-issue-worker.md).
 READY_LABEL = "agent-ready"
+#: Labels that keep an issue away from the worker: it takes none of them
+#: (agent-issue-worker.md, step 2, skips agent-working and agent-blocked;
+#: on-hold is the owner's pause; needs-thread waits on a person), so
+#: `agent-ready` is never added to one.
+NOT_READY_LABELS = frozenset({"agent-working", "agent-blocked", "needs-thread", "on-hold"})
 #: Each label this script may put on an issue: (color, description), used
 #: only to create a missing label; an existing one is never edited.
 LABELS = {
@@ -391,6 +416,8 @@ def labels_of(action: dict) -> list:
         return [READY_LABEL, action["kind"]]
     if action["action"] == "add-label":
         return [action["kind"]]
+    if action["action"] == "add-ready-label":
+        return [READY_LABEL]
     return []
 
 
@@ -460,6 +487,7 @@ def plan(items: dict, issues: list, run_url: str | None) -> list:
             listed[(item["kind"], key_of(item))] = item
     existing = open_issues(issues)
     actions = []
+    ready = []
     for (kind, key), item in sorted(listed.items()):
         found = existing.get((kind, key))
         action = {"kind": kind, "key": key, "issue": found["number"] if found else None,
@@ -477,6 +505,12 @@ def plan(items: dict, issues: list, run_url: str | None) -> list:
                 else:
                     action.update(action="refresh-body", body=body,
                                   reason="the issue's instructions are out of date")
+            labels = found.get("labels")
+            if labels is not None and READY_LABEL not in labels \
+                    and not NOT_READY_LABELS.intersection(labels):
+                ready.append({"kind": kind, "key": key, "issue": found["number"],
+                              "action": "add-ready-label",
+                              "reason": "the need still stands and no worker holds it"})
         actions.append(action)
 
     for (kind, key), found in sorted(existing.items()):
@@ -505,7 +539,9 @@ def plan(items: dict, issues: list, run_url: str | None) -> list:
                    "or it is used more often, retiring or out of scope")
         elif kind in FIXTURE_NEEDS:
             why = ("the plan no longer lists this need: the subject has the fixtures "
-                   "and headroom it needed, or it is retiring, paused or out of scope")
+                   "and headroom it needed, or it is kept (a kept subject's new fixture "
+                   "is never run, so it gets no harder-fixture request), retiring, "
+                   "paused or out of scope")
         elif kind == "routine-outage":
             why = "the routine is delivering again"
         else:
@@ -515,6 +551,7 @@ def plan(items: dict, issues: list, run_url: str | None) -> list:
                         "action": "close-issue", "reason": why,
                         "comment": f"The weekly sweep no longer lists this: {why}. Closing."
                                    + (f"\n\n{RUN_PREFIX}{run_url}" if run_url else "")})
+    actions.extend(ready)
     closing = {a["issue"] for a in actions if a["action"] == "close-issue"}
     for (kind, key), found in sorted(existing.items()):
         if kind in READY_KINDS and found["number"] not in closing \
@@ -532,6 +569,8 @@ def commands(action: dict) -> list:
                  *label, "--body-file", "-"]]
     if action["action"] == "add-label":
         return [["gh", "issue", "edit", issue, "-R", EVALS_REPO, "--add-label", action["kind"]]]
+    if action["action"] == "add-ready-label":
+        return [["gh", "issue", "edit", issue, "-R", EVALS_REPO, "--add-label", READY_LABEL]]
     if action["action"] == "refresh-body":
         return [["gh", "issue", "edit", issue, "-R", EVALS_REPO, "--body-file", "-"]]
     if action["action"] == "close-issue":

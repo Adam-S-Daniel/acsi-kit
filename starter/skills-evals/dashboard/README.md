@@ -245,8 +245,8 @@ credential into a dump.
 ## Cost and benefit
 
 `build.py` writes two datasets for the Spend and use group's cost panel. A week runs Monday
-17:00 UTC to the next Monday and is labeled by its start date; the first is set by
-`COST_START`.
+17:00 UTC to the next Monday and is labeled by its start date; the first is
+`cost_start` in `evals/account-week.yml` (read through `harness/account_week.py`).
 
 - `cost_benefit_weeks`: per week, plan eval runs (`run_count`, `run_points_est` from their
   dollars at the eval rate, and `run_meter_points`, the meter's own movement during skill eval
@@ -291,7 +291,12 @@ say so. `scripts/explorer_public.py` never copies it either. No
 session or thread row goes in. At `spend/weekly.json` on the results branch,
 `scripts/explorer_public.py` copies it into the public document's `spend` (when
 `evals/public-export.yml` sets `include_spend`), and the public Spend and use group
-shows it. A document without `spend` hides that panel.
+shows it. A document without `spend` hides that panel. The eval columns of each week
+(`eval_runs`, `run_points`, `run_usd`, `api_usd`) come from `scripts/spend_weeks.py`, which this
+build and the explorer data build both run: the file is the daily snapshot, and the explorer
+recomputes those four columns (and `total` and `rates.eval_usd_per_point` with them) from the
+results tree at each ingest, adding the current week with its scheduled and development columns
+null until the next refresh.
 
 The Changes group's fixture requests come from `fixture_queue` in the `explorer`
 dataset (all issue and PR numbers are in skills-evals); no separate dataset
@@ -342,6 +347,9 @@ to the public document, and `rates`: eval and scheduled-task dollars over their 
 points (measured, for reference) and the development rate. `explorer/src/core/points.js`
 shows a week or total's own points and converts a single run's dollars with the measured
 rate, the only figure the explorer document holds in dollars.
+
+Each week row also carries `table`, the id of the weight table its points are priced with
+(`evals/usage-weights.lock`; [ADR 0019](../docs/decisions/0019-allowance-weights-are-dated-data-and-every-stored-figure-names-its-table.md)).
 
 ## What stays hand-maintained, and why
 

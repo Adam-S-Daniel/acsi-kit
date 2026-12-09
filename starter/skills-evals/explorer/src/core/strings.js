@@ -27,7 +27,7 @@ function buildStrings(you) {
   weekOf: (start) => 'week of ' + start,
   utcNote: dayNote('Days and weeks on this page are counted in UTC, so a day here starts at '),
   utcNoteSpend: dayNote('Hook and eval-run days and weeks on this page are counted in UTC, so a day there starts at '),
-  spendWeeksNote: (list) => 'Spend weeks start ' + spendWeekStartWords() + ': ' + list + '.',
+  spendWeeksNote: (list, doc) => 'Spend weeks start ' + spendWeekStartWords(doc, 'at a time this page does not know') + ': ' + list + '.',
   showAll: (n) => 'Show all ' + n,
   showFewer: (n) => 'Show first ' + n,
   /* A fold's summary while it is open (foldSummary). */
@@ -283,8 +283,8 @@ function buildStrings(you) {
   rosterEmpty: 'No models are listed yet.',
 
   coverageHeading: 'Coverage', coverageLists: 'Show the lists',
-  coverageIntroSkills: 'Which skills have an eval, which are left out on purpose, and which still need one.',
-  coverageIntroGuidance: 'Which sections have an eval, which are left out on purpose, and which still need one.',
+  coverageIntroSkills: 'Which skills have an eval, which are left out, and which need one.',
+  coverageIntroGuidance: 'Which sections have an eval, which are left out, and which need one.',
   covered: 'Evaluated',
   skipped: 'Left out on purpose',
   gap: 'Not yet evaluated',
@@ -297,7 +297,7 @@ function buildStrings(you) {
   alertsNoneOther: 'No other open alerts.',
   alertKinds: { regression: 'Trending toward removal', retire: 'Suggested for removal', retired: 'Removed',
     'not-schedulable': 'Not being evaluated', 'context-drift': 'Context out of date',
-    'loaded-copy': 'Sessions load an old copy' },
+    'loaded-copy': 'Sessions load an old copy', 'guidance-version': 'Old guidance' },
   // A regression alert on a target the loop has already decided: the scores
   // fell, but the decision is still the loop's verdict, not a trend to removal.
   alertRegressionDecided: 'Score fell, verdict stands',
@@ -322,6 +322,7 @@ function buildStrings(you) {
   trendingIssue: (n) => n ? 'Issue #' + n : 'Details',
   // Numbers are rounded to 2 decimals by the caller, never here.
   trendOnFixture: 'On eval ',
+  alertPair: { alone: 'Section alone. ', in_situ: 'With the rest of the guidance. ' },
   trendKindNoun: { skill: 'skill', guidance: 'section' },
   // Sentence pieces for a "Trending toward removal" row. The caller formats
   // every number and builds the sentence, so a term can be a button.
@@ -608,8 +609,14 @@ function buildStrings(you) {
   agentMadeNote: (since) => 'Targets by who made them: an agent, the loop or a person. "After the rule" counts agent-made ones from ' + since + ' on, when the guidance began asking agents for them.',
   agentMadeKinds: { check: 'Git hook checks', skill: 'Skills', section: 'Guidance sections' },
   agentMadeKind: { check: 'Check', skill: 'Skill', section: 'Section' },
-  colTotal: 'Total', colByAgents: 'By agents', colByLoop: 'By the loop', colLoopEdits: 'Loop edits', colByPeople: 'By people', colAfterRule: 'After the rule', colAgentImpact: 'Impact of agent-made', colMade: 'Made', colImpact: 'Impact',
-  agentMadeImpact: { check: (runs, blocked) => runs + (runs === '1' ? ' run, ' : ' runs, ') + blocked + ' blocked', skill: (uses) => uses + (uses === '1' ? ' use' : ' uses'), section: () => '' },
+  colTotal: 'Total', colAsked: 'Asked by you', colApproved: 'You approved', colUnasked: 'Agent unasked', colUnclassified: 'Not yet classified', colFromMemory: 'From memory', colCause: 'Cause',
+  agentCause: { asked: 'Asked', approved: 'Approved', unasked: 'Unasked', session: 'session', memory: 'memory' },
+  colByLoop: 'By the loop', colLoopEdits: 'Loop edits', colByPeople: 'By people', colAfterRule: 'After the rule', colAgentImpact: 'Impact of agent-made', colMade: 'Made', colImpact: 'Impact',
+  /* `checks` is the summed line over every agent-made check: one hook run runs
+     each check, so the sum counts check executions, not hook runs (2026-12-08:
+     89,119 were labeled runs). */
+  agentMadeImpact: { check: (runs, blocked) => runs + (runs === '1' ? ' run, ' : ' runs, ') + blocked + ' blocked',
+    checks: (n, blocked) => n + (n === '1' ? ' check execution, ' : ' check executions, ') + blocked + ' blocked', skill: (uses) => uses + (uses === '1' ? ' use' : ' uses'), section: () => '' },
   agentVerdicts: { retire: 'Decided: remove', 'retire-pending': 'Removal pending', retired: 'Removed' },
   colUnknown: 'Unknown', agentMadeOlder: (n) => 'Older targets (' + n + ')',
   agentMadeVerdicts: (list) => list ? 'verdicts: ' + list : 'no verdicts yet',
@@ -618,7 +625,7 @@ function buildStrings(you) {
   impactUseChecks: 'Real-work use by git hook check',
   impactSpend: 'Spend',
   impactSpendTotal: (since, pts, evals, sched, schedFrom, api, verdicts, each, apiEach) => 'Since ' + since + ': ' + pts + ' (eval runs ' + evals + ', scheduled tasks ' + sched + (schedFrom ? ' from ' + schedFrom : '') + ') and ' + api + ' API credit for ' + verdicts + ' decided verdicts, ' + each + ' and ' + apiEach + ' each.',
-  impactSpendNote: 'The system\'s own use. Allowance spend is in approximate points (≈; hover for the rate); API credit in dollars.',
+  impactSpendNote: 'The system\'s own use. Allowance spend is in approximate points (≈; hover for the rate); API credit in dollars. Eval runs and API credit are counted at each ingest of results; scheduled tasks and development come from the daily refresh, so a week it has not reached yet reads no value for them. An eval run is counted whole in the week it fired, so a run that straddles a week start can put the eval figure about a point away from the AI Usage dashboard\'s, which counts each hour of the run in its own week.',
   spendTests: 'Eval runs', spendScheduled: 'Scheduled tasks', spendApi: 'API credit', spendTotal: 'Allowance total',
   spendDev: (weeks, since) => 'Development (project threads building the system), apart from all of the above: ' + weeks + (since ? '; ' + since + ' in all' : '') + '.',
   spendWeekHead: (which, start) => (which === 'this' ? 'This week' : which === 'last' ? 'Last week' : start),

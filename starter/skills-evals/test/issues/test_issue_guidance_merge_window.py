@@ -305,6 +305,42 @@ class WorkflowTests(unittest.TestCase):
                     m.replace(hour=int(hour), minute=int(minute)), w) for m in MONDAYS))
         self.assertEqual(inside, [True])
 
+    def test_skill_coverage_has_an_ingest_backstop_gated_on_the_window(self):
+        # #1244: the Monday cron lagged out of the window three weeks running.
+        doc = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "skill-coverage.yml")
+                             .read_text(encoding="utf-8"))
+        on = doc.get("on", doc.get(True))
+        ingest = yaml.safe_load((REPO_ROOT / ".github" / "workflows"
+                                 / "routine-eval-ingest.yml").read_text(encoding="utf-8"))
+        self.assertEqual(on["workflow_run"],
+                         {"workflows": [ingest["name"]], "types": ["completed"]})
+        self.assertNotIn("paths", on["workflow_run"])
+        jobs = doc["jobs"]
+        window = next(s for s in jobs["window"]["steps"] if s.get("id") == "window")
+        self.assertIn("window_open", window["run"])
+        self.assertEqual(jobs["window"]["outputs"], {"open": "${{ steps.window.outputs.open }}"})
+        retirement = jobs["retirement"]
+        self.assertIn("window", retirement["needs"])
+        self.assertIn("needs.window.outputs.open == 'true'", retirement["if"])
+        self.assertIn("github.event_name == 'schedule'", retirement["if"])
+        # Only the retirement job answers the backstop; no job has a concurrency group.
+        for name in ("census", "regression"):
+            self.assertIn("github.event_name != 'workflow_run'", jobs[name]["if"])
+        for job in jobs.values():
+            self.assertNotIn("concurrency", job)
+        # A skill removal is never opened by the backstop, a guidance one may be.
+        steps = {s["name"]: s for s in retirement["steps"] if "name" in s}
+        self.assertIn("github.event_name == 'schedule'",
+                      steps["Act on the skill retirement verdict"]["if"])
+        self.assertNotIn("github.event_name",
+                         steps["Act on the guidance retirement verdict"]["if"])
+
+    def test_the_guidance_target_acts_on_an_ingest_run_but_a_skill_removal_does_not(self):
+        env = {"GITHUB_EVENT_NAME": "workflow_run"}
+        rs.check_event(env, rs.WITHDRAW_EVENTS)
+        with self.assertRaises(rs.RetireError):
+            rs.check_event(env, ("schedule",))
+
     def test_runs_are_serialized_never_cancelled(self):
         # Ingest runs arrive minutes apart inside the window; a later run must
         # wait for an earlier one rather than list a pull request it already

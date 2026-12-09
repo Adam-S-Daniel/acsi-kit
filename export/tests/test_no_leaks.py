@@ -64,6 +64,13 @@ ALLOWED: dict[str, dict[str, int]] = {
     # email.
     "starter/skills-evals/test/issues/test_issue_real_work_scaffold.py": {"email": 1},
     "starter/skills-evals/test/issues/test_issue_repo_tests.py": {"email": 1},
+    # skills-evals: the Claude Code CLI's built-in plugin store file for the
+    # agents-md plugin (the harness, its cross-check notes and the arm-hardening
+    # tests name it). Its `@` and `disk.txt` suffix read as an address; it is a
+    # file name, not an email.
+    "starter/skills-evals/evals/cross-checks.yml": {"email": 1},
+    "starter/skills-evals/harness/run_eval.py": {"email": 1},
+    "starter/skills-evals/test/issues/test_issue_arm_hardening.py": {"email": 3},
     # agentskills: an ssh remote (user `git`) on the reserved `.invalid`
     # domain, the input of a URL-rewrite test. It is a git remote, not an
     # email.

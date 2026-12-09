@@ -3494,3 +3494,23 @@ Reverse: revert this round's commit and re-run the export.
 - No new skill or guidance section.
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 30 (2026-12-09): `skills-evals` to its head, with the usage feed port's pinned copy left out
+
+`skills-evals` moves from `f797736` to `2aa7f4c`: the usage feed publisher and its check (#1277), the account week and the guard's unlisted-reset handling (#1276), the Explorer's zone module (#1275), spend week rows that name their table (#1278), and the changes since the round 28 pin. Nothing else moves; `_agent-guidance` and the other sources stay at their pins.
+
+- **Excluded:** `test/fixtures/ports/usage-feed/` and `test/issues/test_issue_usage_feed.py`. The folder is the pinned schema and fixtures of the owner's usage dashboard feed port, and every test in the module reads it. The substitution rules rewrite the fixtures' invented session id (it reads as a token), so the copy would no longer match the port, and an adopter has no dashboard reading the feed. The block's builder and checker (`harness/usage_feed.py`, `scripts/usage_feed_check.py`) ship whole, since `harness/run_eval.py` imports them. The exclude lands with this pin because an exclude that matches nothing fails the export. `test/fixtures/ports/meter-latest/` ships as exported.
+- **Dropped:** the `removed_tests.txt` line for `test_test_canary_is_not_said_to_be_covered_by_the_propagation_arms`, which the source deleted (the line named a test that no longer exists, and a removal that matches nothing fails the export).
+- **New substitution:** the name of the session miner's stored-record filter function in `scripts/mine_sessions.py` spelled the owner's first name; the rule gives it the owner wording (`_is_not_the_owner`), in that file only.
+- **Leak scan allowances:** the harness, its cross-check notes and the arm-hardening tests name the CLI's plugin store file for the agents-md plugin, whose `@` reads as an email address. `export/tests/test_no_leaks.py` lists the five hits by file.
+- **No change needed:** `standing_budget.py` still matches, because the substitution rule that renames the budget test to `test_the_committed_budget_is_the_standing_cap` runs before the patch. The dashboard build test's "Waiting on the owner" edit still matches.
+- `library/` follows the new pin: the dependency-updates guidance item gains its `dependabot-own-actions` fixture and a changed scheduled-rows fragment, and the subagent-delegation and `disarm-inherited-reach` fixtures change. The export does not check `library/` in CI (its check leaves out the private source), so this round was written by exporting every public source and writing `library/`.
+- `doc_regions.py --check`: every region current. `doc_review.py` listed pages for the workflow, README and budget comment changes; none states anything that became wrong (the budget change is a reworded comment, and the standing values stay 30 and 80).
+- No shipped `.ps1` changed. No new skill or guidance section.
+
+| Source | Before | After |
+|---|---|---|
+| skills-evals | `f797736bcb27` | `2aa7f4c9437c` |
+| others | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.

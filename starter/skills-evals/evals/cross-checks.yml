@@ -1,0 +1,206 @@
+# Cross-checks (judgment sweep, 2026-12-08): one entry per problem the owner found by
+# hand that a second source would have shown. scripts/cross_checks.py runs them
+# daily from explorer-data.yml; test/issues/test_issue_cross_checks.py replays
+# each entry's `caught:` case on a synthetic fixture and holds the entry to it.
+#
+# Every entry has: id (lowercase slug), kind, description, caught (case, ref: a
+# URL or a repo file, date), since (the day the entry was added), and the
+# parameters of its kind. Kinds and value specs are in the script's docstring.
+#   agree     left, right (value specs) with left_as/right_as: number (default) | count | sum | set, tolerance
+#             {absolute, relative}, relation: equal (default) | subset
+#   nonzero   days, and timestamps (+ min_count) or items + counted
+#   no_repeat days, and issues {repos, labels_any, labels_none, body_regex},
+#             arm_errors {runs} or missing_evidence {runs}
+# Only public sources: the explorer document, files on persistent/eval-results
+# and GitHub reads of public repositories. Never write a rule's number from
+# docs/rules.md here; link the page.
+checks:
+  - id: fixture-queue-open-count
+    kind: agree
+    description: >-
+      The explorer's open fixture requests must equal the open skills-evals
+      issues that carry a needs-fixtures, needs-harder-fixtures or needs-trigger-set marker,
+      whichever of agent-ready or agent-working they hold (a trigger-set request
+      is one too).
+    caught:
+      case: >-
+        The queue listed only agent-ready issues, so a request the fleet worker
+        claimed vanished: 1 open shown on Dec 8 against 17 real.
+      ref: https://github.com/example-adopter/skills-evals/blob/main/.github/workflows/explorer-data.yml
+      date: 2026-12-08
+    since: 2026-12-08
+    left:
+      explorer: fixture_queue.totals.requests_open
+    right:
+      issues:
+        repo: example-adopter/skills-evals
+        state: open
+        body_regex: '<!-- skills-evals:needs-(?:harder-)?(?:fixtures|trigger-set):'
+    right_as: count
+
+  - id: guidance-run-rows
+    kind: agree
+    description: >-
+      The explorer's scored-run rows for guidance sections must match the runs
+      the sections themselves list (a few per cent apart is the two ways of
+      counting a run stored twice).
+    caught:
+      case: >-
+        The Every scored run table read only routine-results: 702 guidance rows
+        against 1,207 in the sections.
+      ref: https://github.com/example-adopter/skills-evals/blob/main/scripts/eval_facts.py
+      date: 2026-12-08
+    since: 2026-12-08
+    left:
+      explorer: evals.runs[skill^=guidance/]
+    left_as: count
+    right:
+      explorer: guidance.sections[].runs[]
+    right_as: count
+    tolerance:
+      relative: 0.05
+
+  - id: regression-issue-unlisted-subject
+    kind: agree
+    description: >-
+      Every open regression issue must name a skill or guidance section the
+      explorer still lists; one for a removed subject can never close.
+    caught:
+      case: >-
+        Regression issue 997 stayed open from Nov 13 for debug-github-workflows,
+        removed on Nov 12.
+      ref: https://github.com/Adam-S-Daniel/skills-evals/issues/997
+      date: 2026-11-13
+    since: 2026-12-08
+    relation: subset
+    left:
+      issues:
+        repo: example-adopter/skills-evals
+        state: open
+        capture: '<!-- skills-evals:regression:(?:guidance:)?([^\s:]+) -->'
+    left_as: set
+    right:
+      - explorer: skills[].name
+      - explorer: guidance.sections[].id
+    right_as: set
+
+  - id: improvement-retest-wait
+    kind: nonzero
+    description: >-
+      A merged skill improvement must get a run of its new text within a week.
+    caught:
+      case: >-
+        acsi-agentskills pull request 141 merged Nov 10 and got its first
+        current-text run Nov 24.
+      ref: https://github.com/Adam-S-Daniel/adam-agentskills/pull/141
+      date: 2026-11-24
+    since: 2026-12-08
+    days: 7
+    items:
+      pulls:
+        repo: example-adopter/acsi-agentskills
+        state: closed
+        head_prefix: eval-improve/
+      key_regex: '^eval-improve/([^/]+)'
+    counted:
+      explorer: skills[]
+      key: name
+      times: runs[].at
+
+  - id: arm-error-on-every-arm
+    kind: no_repeat
+    description: >-
+      The newest eval runs must not all end in one harness error on every arm
+      (a CLI release that renames a file the guard watches).
+    caught:
+      case: >-
+        CLI 2.1.339 wrote plugins/store/cc-plugin-agents-md@disk.txt and every
+        arm of both runs on Dec 7 and Dec 8 ended agent_wrote_agent_config.
+      ref: https://github.com/example-adopter/skills-evals/blob/main/harness/run_eval.py
+      date: 2026-12-08
+    since: 2026-12-08
+    days: 0.5
+    arm_errors:
+      runs: 2
+
+  - id: lesson-funnel-vs-ledger
+    kind: agree
+    description: >-
+      The lesson funnel's count of lessons turned into checks must equal the
+      ledger's added rows.
+    caught:
+      case: >-
+        The funnel read 4 checks (docs-only pull requests counted) while the
+        ledger held 1 added row.
+      ref: https://github.com/example-adopter/_agent-guidance/blob/main/docs/agent-checks-lessons.md
+      date: 2026-12-08
+    since: 2026-12-08
+    left:
+      - explorer: lesson_funnel.by_source.lesson-check.check
+      - explorer: lesson_funnel.by_source.memory.check
+    left_as: sum
+    right:
+      file:
+        repo: example-adopter/_agent-guidance
+        path: docs/agent-checks-lessons.md
+        regex: '^\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*added\s*\|'
+    right_as: count
+
+  - id: spend-weekly-fresh
+    kind: nonzero
+    description: >-
+      The spend record on the results branch must have been rewritten in the
+      last three days.
+    caught:
+      case: >-
+        The dashboard refresh task was paused, spend/weekly.json went stale and
+        the loop guard refused every fire with no alert.
+      ref: https://claude.ai/code/project/chan_017VB8JkXZhWtV9XFe5WpQnY?thread=cmsg_017VB8JkXZhWtV9XFe5WpQnYGsgwqRFNR4ejYNAGtM1gzf
+      date: 2026-11-23
+    since: 2026-12-08
+    days: 3
+    timestamps:
+      results:
+        file: spend/weekly.json
+        path: generated_at
+
+  - id: agent-ready-issue-unworked
+    kind: no_repeat
+    description: >-
+      An agent-ready issue nobody has claimed, blocked or held must not wait
+      more than a week.
+    caught:
+      case: >-
+        The fleet worker's maintenance runs skipped the whole issue pass and
+        left agent-ready issues unworked.
+      ref: https://github.com/Adam-S-Daniel/_agent-guidance/issues/603
+      date: 2026-11-18
+    since: 2026-12-08
+    days: 7
+    issues:
+      repos:
+        - example-adopter/skills-evals
+        - example-adopter/_agent-guidance
+      labels_any: [agent-ready]
+      labels_none: [on-hold, agent-working, agent-blocked, needs-thread]
+      body_not_regex: 'Finding-ID: skills-evals/cross-check-'
+
+  - id: evidence-file-never-written
+    kind: no_repeat
+    description: >-
+      No fixture may report the same evidence file missing (`no such file:`)
+      in every with and without arm of its newest runs at its current content:
+      that is a workspace that was never built, not a task too hard for both
+      arms.
+    caught:
+      case: >-
+        Guidance arms without a context never ran the fixture's setup, so
+        eight fixtures scored against a workspace with no .remote/ stand-in
+        for five weeks; seven never passed a check in 140 arm runs and were
+        parked as floors.
+      ref: https://github.com/Adam-S-Daniel/skills-evals/issues/1229
+      date: 2026-12-07
+    since: 2026-12-08
+    days: 2
+    missing_evidence:
+      runs: 8

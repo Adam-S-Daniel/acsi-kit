@@ -168,7 +168,7 @@ class ReportTests(unittest.TestCase):
         first = rep["requests"][0]
         self.assertEqual(first, {"issue": 1, "kind": "needs-harder-fixtures",
                                  "subject": "writing-adrs", "state": "closed",
-                                 "opened_at": iso(1), "closed_at": iso(8),
+                                 "claimed": False, "opened_at": iso(1), "closed_at": iso(8),
                                  "prs": [{"number": 101, "state": "merged",
                                           "merged_at": iso(7), "auto_merge": False}]})
         self.assertEqual([p["number"] for p in rep["requests"][1]["prs"]],
@@ -196,7 +196,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(by["evals/guidance/example-section/fx"]["subject"],
                          "guidance/example-section")
         self.assertEqual(self.report["totals"], {
-            "requests_open": 3, "requests_closed": 1, "prs_merged": 1,
+            "requests_open": 3, "requests_claimed": 0, "requests_closed": 1, "prs_merged": 1,
             "fixtures_real_work": 1, "fixtures_invented": 3, "fixture_runs": 1,
             "cost_points": 0.25, "cost_usd": 1.5})
 
@@ -325,6 +325,46 @@ class ReportTests(unittest.TestCase):
         pulls = [*self.pulls, pull(107, 3, state="closed", opened=4)]
         ids = [f["finding_id"] for f in self.w.report(self.issues, pulls)["findings"]]
         self.assertIn("skills-evals/fixture-queue-stale-request-3", ids)
+
+    def test_a_claimed_request_is_listed_once_and_never_stale(self):
+        # 2026-12-08: the fleet worker swaps `agent-ready` for `agent-working`
+        # when it claims a request, and the explorer showed 1 open request of
+        # 17. The claimed listing is read too; an issue in both counts once.
+        claimed = request(8, kind="needs-fixtures", key="quiet-skill", opened=2,
+                          labels=[{"name": "agent-working"}, {"name": "needs-fixtures"}])
+        rep = self.w.report([*self.issues, claimed, dict(claimed)], self.pulls)
+        rows = [r for r in rep["requests"] if r["issue"] == 8]
+        self.assertEqual(len(rows), 1)
+        self.assertIs(rows[0]["claimed"], True)
+        self.assertEqual((rep["totals"]["requests_open"], rep["totals"]["requests_claimed"]),
+                         (4, 1))
+        ids = [f["finding_id"] for f in rep["findings"]]
+        self.assertNotIn("skills-evals/fixture-queue-stale-request-8", ids)
+        # The same request unclaimed, 18 days old with no PR, is stale.
+        rep = self.w.report([*self.issues, request(8, kind="needs-fixtures", key="quiet-skill",
+                                                   opened=2)], self.pulls)
+        self.assertIn("skills-evals/fixture-queue-stale-request-8",
+                      [f["finding_id"] for f in rep["findings"]])
+
+    def test_the_cli_reads_one_listing_per_label(self):
+        files = self.w.tree.root
+        claimed = request(8, kind="needs-fixtures", key="quiet-skill", opened=2,
+                          labels=[{"name": "agent-working"}])
+        (files / "ready.json").write_text(json.dumps([self.issues]))
+        (files / "claimed.json").write_text(json.dumps([[claimed, self.issues[1]]]))
+        (files / "pulls.json").write_text(json.dumps(self.pulls))
+        out = files / "two.json"
+        import contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(fq.main(["report", "--issues", str(files / "ready.json"),
+                                      "--issues", str(files / "claimed.json"),
+                                      "--pulls", str(files / "pulls.json"),
+                                      "--repo", str(self.w.repo.root),
+                                      "--results-tree", str(self.w.tree.tree),
+                                      "--now", "2026-11-20T12:00:00Z", "--out", str(out)]), 0)
+        got = json.loads(out.read_text())
+        self.assertEqual([r["issue"] for r in got["requests"]], [1, 2, 3, 4, 8])
+        self.assertEqual([r["issue"] for r in got["requests"] if r["claimed"]], [8])
 
     def test_unknown_cost_is_null_never_a_guess(self):
         # No estimate file for the run: unknown.
@@ -560,6 +600,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("set -e", run)
         self.assertEqual(run.strip().splitlines()[-1], "exit 0")
         self.assertIn("issues?state=all&labels=agent-ready", run)
+        # A claimed request carries agent-working instead (2026-12-08).
+        self.assertIn("issues?state=all&labels=agent-working", run)
         self.assertIn("pulls?state=all", run)
         printing = [line.strip() for line in run.splitlines()
                     if line.strip().split(" ", 1)[0] in ("echo", "cat", "printf", "jq")]
@@ -570,6 +612,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("env", step)
         self.assertEqual(step["id"], "queue")
         self.assertIn("scripts/fixture_queue.py report", step["run"])
+        for listing in ("queue-issues.json", "queue-issues-claimed.json"):
+            self.assertIn(f'--issues "$RUNNER_TEMP/{listing}"', step["run"])
         self.assertIn('--now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"', step["run"])
         names = list(self.steps)
         self.assertLess(names.index("List the fixture requests and their pull requests"),
@@ -595,7 +639,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("concurrency", job)
         writers = [name for name, j in self.wf["jobs"].items()
                    if (j.get("permissions") or {}).get("issues") == "write"]
-        self.assertEqual(writers, ["queue-alerts", "copy-alerts"])
+        self.assertEqual(writers, ["queue-alerts", "copy-alerts", "cross-checks"])
         checkout = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@"))
         self.assertIs(checkout["with"]["persist-credentials"], False)
         run = next(s for s in job["steps"] if "fixture_queue.py alerts" in s.get("run", ""))

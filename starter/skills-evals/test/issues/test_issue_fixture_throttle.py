@@ -42,6 +42,11 @@ def ctx(verdicts=None, cells=(), allowance=None, costs=COSTS, guidance=None):
             "batch_policy": POLICY, "batch_pair_costs": costs, "fixture_allowance": allowance}
 
 
+def self_parked(skill):
+    """One counted cell, parked at the ceiling: rule 2 files the request."""
+    return [cell("ceiling", skill)]
+
+
 def reasons(withheld):
     return [(w["kind"], w["skill"] or w["section"]) for w in withheld]
 
@@ -53,6 +58,72 @@ class KeptSubjectTests(unittest.TestCase):
         kept, withheld = plan_week.throttle_fixture_work(
             ctx({"a": "keep"}, allowance=0.0), work)
         self.assertEqual((kept, withheld), (work, []))
+
+    def test_a_keep_subjects_new_fixture_is_not_fired_even_in_a_recheck_window(self):
+        # The premise behind `improve_items` listing no harder-fixture request
+        # for a kept subject: its new fixture's cell has no newest run, so it
+        # is never due and no band fires it, even while a sibling cell's
+        # re-check window is open. If this changes, revisit that rule.
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 8, tzinfo=timezone.utc)
+        base = {"skill": "k", "model": "heavy", "verdict": "keep", "with_runs": 0,
+                "without_runs": 0, "newest": None, "usd_per_fire": None, "empty_fires": 0}
+        cells = [{**base, "fixture": "evals/k/new", "class": "missing"},
+                 {**base, "fixture": "evals/k/old", "class": "benefit", "with_runs": 9,
+                  "without_runs": 9, "newest": "20260101T000000Z",
+                  "recheck": {"due": "20261101T000000Z"}}]
+        plan = plan_week.build_plan(
+            {"policy": {}, "reservation": 0.035, "overrun": 0.005, "improve_charge": 0.10,
+             "room": 1.0, "points_per_usd": None, "model_weights": {"heavy": 1.0},
+             "removal_prs": [], "cells": cells, "skills": {}, "lessons": []}, now)
+        self.assertEqual([f["fixture"] for f in plan["fires"]], ["evals/k/old"])
+
+    def test_a_fixture_not_yet_scheduled_withholds_its_skills_requests(self):
+        # A skill fixture lands in evals/unscheduled.yml; until the supply
+        # job schedules it the plan neither counts it nor sees a cell for
+        # it, so it would list the same need again.
+        work = [item("needs-fixtures", "a"), item("needs-harder-fixtures", "b"),
+                item("needs-fixtures", section="a")]
+        base = ctx({"a": "keep", "b": "insufficient"}, self_parked("b"),
+                   guidance={"a": {"verdict": "keep"}})
+        base["skills"] = {"a": {"awaiting_schedule": ["evals/a/new"]},
+                          "b": {"awaiting_schedule": ["evals/b/new"]}}
+        kept, withheld = plan_week.throttle_fixture_work(base, work)
+        self.assertEqual((kept, reasons(withheld)),
+                         (work[2:], [("needs-fixtures", "a"), ("needs-harder-fixtures", "b")]))
+        self.assertIn("not on the schedule yet", withheld[0]["reason"])
+        base["skills"] = {"a": {"awaiting_schedule": []}, "b": {}}
+        self.assertEqual(plan_week.throttle_fixture_work(base, work), (work, []))
+
+    def test_awaiting_schedule_lists_request_built_isolation_rows_only(self):
+        import draft_new_skill
+        import fixture_pr_gate
+        origin = {"kind": "invented", "source": None,
+                  "request": f"{fixture_pr_gate.REQUEST_PREFIX}12"}
+        self.assertIsNone(fixture_pr_gate.origin_problem(origin))
+        isolation = draft_new_skill.ISOLATION_REASON
+        with tempfile.TemporaryDirectory() as tmp:
+            evals = Path(tmp) / "evals"
+            evals.mkdir()
+            self.assertEqual(plan_week.awaiting_schedule(evals), {})
+            for path, doc in (("a/new", {"skill": "a", "origin": origin}),
+                              ("a/old", {"skill": "a"}),
+                              ("a/paused", {"skill": "a", "origin": origin}),
+                              ("b", {"skill": "b", "origin": origin})):
+                (evals / path).mkdir(parents=True)
+                (evals / path / "fixture.yaml").write_text(yaml.safe_dump(doc), encoding="utf-8")
+            rows = [{"path": "evals/a/new", "reason": isolation},
+                    {"path": "evals/a/old", "reason": isolation},      # no origin: no alert
+                    {"path": "evals/a/paused", "reason": "Auto scope (zero-use): paused."},
+                    {"path": "evals/a/gone", "reason": isolation},     # not on main
+                    {"path": "evals/b", "reason": isolation}]
+            (evals / "unscheduled.yml").write_text(
+                yaml.safe_dump({"fixtures": rows}), encoding="utf-8")
+            self.assertEqual(plan_week.awaiting_schedule(evals),
+                             {"a": ["evals/a/new"], "b": ["evals/b"]})
+            (evals / "unscheduled.yml").write_text("fixtures: [oops]\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                plan_week.awaiting_schedule(evals)
 
     def test_other_work_items_pass_through(self):
         work = [{"kind": "needs-trigger-set", "skill": "a"}]
