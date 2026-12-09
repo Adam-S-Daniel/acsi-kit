@@ -30,6 +30,18 @@ not take (nothing is written when nothing is held), which
 export/resync_stale_fix.py compares with an open fix pull request's pins. When
 $GITHUB_OUTPUT is set it gets `held_back=<names>` and `all_held=true|false`.
 
+The trials run export/tests only, never the starters' own suites
+(export/run_suites.py), so a source change that breaks only a starter suite
+is not held back: it reaches the re-sync pull request, whose required
+`starter-suites` check fails, and that pull request waits for a fix. The
+suites stay out on purpose. Each needs the environment ci.yml builds (Python
+3.12, Node, yq, bubblewrap, unprivileged user namespaces, bundler, and pip
+pins that differ per trial), and each takes about six minutes, while this job
+may run up to one trial per moved source plus two. Keep the starter-side
+assumptions in the manifests reading their starter's own files (a version
+read from its requirements-dev.txt, not a literal; acsi-kit#166), so a
+re-pin cannot break a suite that export/tests does not see.
+
 Exits 0 whenever the run completed, even if every source was held back; 2 on a
 bad argument or manifest, 1 on any other internal error.
 """
