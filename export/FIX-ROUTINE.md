@@ -64,6 +64,16 @@ to them, comment on them, or open pull requests on them.
    - A new owner URL in a test (`https://github.com/<owner>/...`) is kept
      as a citation, so the renames miss it: add an `edits` entry that splits
      the literal, as earlier rounds did.
+   - The source owner's time zone (`America/New_York`) in a file that
+     `export/tests/test_time_zone_shipped.py` flags: adopters live in any
+     zone, so the kit never ships it as a setting, and this is not a
+     question for the owner. Add an edit that writes `UTC`, the kit's
+     neutral zone. If adopters must set that zone themselves, also add the
+     file to `bootstrap/lib/time_zone.py`'s targets so setup writes their
+     `TIME_ZONE`. If the file serves only the source owner (an experiment
+     on his own sessions), leave it out of the export instead. Add an
+     allowlist entry only for prose or a test that uses the zone as an
+     example.
 5. **Pages.** The hand-written pages under `docs/` describe the starters,
    and tests in `export/tests` enforce that, so a source change can be held
    back even when the export is fine. Run

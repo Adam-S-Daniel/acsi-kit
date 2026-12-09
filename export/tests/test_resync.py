@@ -310,6 +310,9 @@ def test_the_fix_routine_stops_on_a_fire_the_resync_did_not_send():
     # A stop because a fix is open names that pull request, so the owner's
     # notification links it.
     assert "gives its full URL" in guide
+    # The owner's zone is never his decision to make per round: the guide
+    # says how to neutralize it (owner, 2026-12-09).
+    assert "test_time_zone_shipped.py" in guide and "not a\n     question for the owner" in guide
 
 
 def test_runs_queue_so_two_cannot_both_fire_the_routine():
