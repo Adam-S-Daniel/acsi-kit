@@ -16,6 +16,12 @@ starter/ from the manifests as they stand and runs export/tests:
 3. the sources that passed, together; if that still fails, every source is
    held back (an interaction failure) and starter/ goes back to HEAD.
 
+It runs export/tests only, never the starter suites: those are slow (three
+legs of 6 to 14 minutes) and need the runner setup ci.yml does, and a trial
+runs once per moved source. The re-sync pull request's required
+`starter-suites` check catches a source that breaks one (MAINTAINING.md,
+Hold-back).
+
 The tree is left in the final state: manifests and starter/ for the pins kept.
 A pin is restored by rewriting only the sha text, at the positions
 resync.sha_spans reports, so a restored manifest is byte for byte its old self.

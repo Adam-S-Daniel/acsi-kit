@@ -52,6 +52,16 @@ never into the issue or pull request, because this repo is public. A held
 source needs an `edits` entry or patch that follows its change, and then it
 re-pins on the next run.
 
+The hold-back runs `export/tests` only, not the starter suites. Those take
+6 to 14 minutes per leg across three legs and need yq, bubblewrap and
+unprivileged user namespaces, and the hold-back runs up to one trial per
+moved source plus two, so running them there would multiply the re-sync's
+time several times over. The re-sync pull request's required
+`starter-suites` check runs them instead: a source that passes the hold-back
+but breaks a starter suite shows up as that check failing on the pull
+request, which then waits for a fix like any other red pull request
+(acsi-kit#166).
+
 **Fix routine.** A held source also fires a Claude cloud routine that
 follows the change and pushes a `resync-fix/` branch
 ([`export/FIX-ROUTINE.md`](export/FIX-ROUTINE.md) is its guide). It fires at
