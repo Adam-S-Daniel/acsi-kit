@@ -10,10 +10,14 @@
 #      --recorded (the ref .github/kit-version holds on _agent-guidance's
 #      default branch: the kit version the adopter last took up);
 #   2. for each fleet repo that exists (kit_tree names its starter folder),
-#      runs this folder's copy-starter.sh, unchanged: it opens or refreshes
-#      one pull request on starter/<folder> for the files the repo lacks, and
-#      refuses, naming each path, when a file already there differs from the
-#      starter's. A refusal is reported in the issue; nothing is forced;
+#      runs this folder's copy-starter.sh --missing-only: it opens or
+#      refreshes one pull request on starter/<folder> holding only the files
+#      the repo lacks, and never changes a file the repo has edited (a
+#      README.md still byte for byte the one create-repos.sh wrote is
+#      refreshed, as copy-starter.sh documents). Each file that
+#      differs from the starter is listed in the issue to merge by hand,
+#      except the ones the fleet owns or regenerates (owned_path), which
+#      always differ and are only counted;
 #   3. opens or refreshes one pull request on kit-update/record that writes
 #      --ref to .github/kit-version in _agent-guidance. Merging it is the
 #      adopter's "I have taken this version up": the next run is then a no-op;
@@ -90,8 +94,21 @@ if [ -z "${KIT_GIT_EMAIL:-}" ]; then
 fi
 
 # ---- 2. each repo's starter pull request
+# Files the fleet owns or regenerates, each at one exact path: skills.lock,
+# .github/workflows/actions.lock, and at the repo root package-lock.json,
+# README.md, AGENTS.md, repos.yml and fleet.yml. Each repo's copy differs from
+# the starter by design, so listing them would bury the real differences. A
+# lockfile deeper in the tree (a test fixture, an eval seed, a hook's
+# package-lock.json) is the kit's own and is listed like any other file.
+owned_path() {
+  case $1 in
+    skills.lock | .github/workflows/actions.lock | package-lock.json) return 0 ;;
+    README.md | AGENTS.md | repos.yml | fleet.yml) return 0 ;;
+  esac
+  return 1
+}
 LINES=()
-copy_args=(--config "$CONFIG")
+copy_args=(--config "$CONFIG" --missing-only)
 [ "$DRY_RUN" = 0 ] || copy_args+=(--dry-run)
 for repo in "${FLEET_REPOS[@]}"; do
   tree=$(kit_tree "$repo") || continue
@@ -104,19 +121,25 @@ for repo in "${FLEET_REPOS[@]}"; do
   bash "$HERE/copy-starter.sh" "${copy_args[@]}" "$KIT/starter/$tree" "$CFG_OWNER/$repo" >"$BOOT_WORK/copy.out" 2>"$BOOT_WORK/copy.err" || rc=$?
   url=$(grep -oE 'https://[^[:space:]]+/pull/[0-9]+' "$BOOT_WORK/copy.out" | tail -n 1 || true)
   if [ "$rc" != 0 ]; then
-    refused=$(sed -n 's/^REFUSED: \(.*\) exists on .* and differs from the starter$/\1/p' "$BOOT_WORK/copy.err" | head -n 50)
-    if [ -n "$refused" ]; then
-      n=$(wc -l <<<"$refused" | tr -d ' ')
-      LINES+=("- \`$repo\`: not updated. $n file(s) differ from the starter, and the updater never overwrites a file: $(sed 's/.*/`&`/' <<<"$refused" | paste -sd, - | sed 's/,/, /g'). Compare each with \`$KIT_REPO\`'s \`starter/$tree\`, merge by hand, or run \`bash bootstrap/copy-starter.sh --dry-run starter/$tree $CFG_OWNER/$repo\` from an updated kit clone.")
-    else
-      LINES+=("- \`$repo\`: the updater stopped: $(grep -m1 '^ERROR: ' "$BOOT_WORK/copy.err" | sed 's/^ERROR: //' || echo "see this run's log")")
-    fi
+    LINES+=("- \`$repo\`: the updater stopped: $(grep -m1 '^ERROR: ' "$BOOT_WORK/copy.err" | sed 's/^ERROR: //' || echo "see this run's log")")
     warn "$repo: copy-starter.sh exited $rc"
-  elif [ -n "$url" ]; then
-    LINES+=("- \`$repo\`: starter pull request: $url")
-  else
-    LINES+=("- \`$repo\`: nothing new to copy")
+    continue
   fi
+  differs=$(sed -n 's/^DIFFERS: \(.*\) exists on .* and differs from the starter$/\1/p' "$BOOT_WORK/copy.err")
+  listed=() owned=0
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    if owned_path "$p"; then owned=$((owned + 1)); else listed+=("$p"); fi
+  done <<<"$differs"
+  line="- \`$repo\`: "
+  if [ -n "$url" ]; then line+="starter pull request: $url"; else line+="nothing new to copy"; fi
+  if [ ${#listed[@]} -gt 0 ]; then
+    line+=". ${#listed[@]} file(s) differ from the starter and are never overwritten; compare each with \`$KIT_REPO\`'s \`starter/$tree\` and merge by hand: $(printf '`%s`\n' "${listed[@]:0:50}" | paste -sd, - | sed 's/,/, /g')"
+  fi
+  if [ "$owned" -gt 0 ]; then
+    line+=". $owned file(s) the fleet owns or regenerates differ as expected and are not listed"
+  fi
+  LINES+=("$line")
 done
 
 # ---- 3. the record pull request
@@ -155,7 +178,7 @@ Run these from your kit clone, in order. Each is safe to repeat.
 3. GitHub Apps: compare each App's permissions on its settings page with the kit's [Apps table](https://github.com/$KIT_REPO/blob/$REF/docs/settings-and-apps.md); no script can read them. \`bash bootstrap/verify.sh --only installs\` names an installation that is missing a repo. A workflow cannot read or change either; edit them on each App's settings page and accept new permissions on its installation.
 4. New secrets or variables the newer kit needs: \`bash bootstrap/set-secrets.sh\` and \`bash bootstrap/create-environments.sh\` name what is missing.
 5. claude.ai routines and local scheduled tasks: the kit's [routines guide](https://github.com/$KIT_REPO/blob/$REF/docs/routines.md) and \`bash bootstrap/install-machine.sh\`.
-6. Any file listed as not updated above: merge it by hand.
+6. Any file listed above as differing from the starter: merge it by hand.
 7. Merge the record pull request.
 
 <sub>Filed by the kit-update workflow (docs/kit-updates.md in the kit). It refreshes this issue each week while a newer kit exists and closes it once the record pull request is merged.</sub>

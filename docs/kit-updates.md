@@ -11,11 +11,16 @@ Each Tuesday it:
 
 1. finds the kit's newest release tag and compares it with the version your fleet
    recorded in `.github/kit-version`;
-2. when the kit is newer, runs the kit's own `copy-starter.sh` for each of your
-   fleet repos that exists: one starter pull request per repo (branch
-   `starter/<folder>`, reused when open) holding the files the repo lacks. A
-   file that already exists and differs is refused, named in the issue, and left
-   alone;
+2. when the kit is newer, runs the kit's own `copy-starter.sh --missing-only` for
+   each of your fleet repos that exists: one starter pull request per repo
+   (branch `starter/<folder>`, reused when open) holding the files the repo
+   lacks, plus a `README.md` still exactly as the kit's setup wrote it. A file
+   that already exists and differs is never touched. The issue names it, so you
+   can merge it by hand, except the files your fleet owns or regenerates
+   (`skills.lock`, `.github/workflows/actions.lock`, and the root
+   `package-lock.json`, `README.md`, `AGENTS.md`, `repos.yml` and `fleet.yml`),
+   which always differ and are only counted. A lockfile deeper in the tree is
+   the kit's own, so it is listed;
 3. opens one pull request on `kit-update/record` that writes the new version to
    `.github/kit-version`. Merging it means "I have taken this version up";
 4. files one issue, labeled `kit-update`, or refreshes the open one, listing each
@@ -76,8 +81,9 @@ succeeds. `KIT_URL` (default [the kit's own repo](https://github.com/Adam-S-Dani
 
 ## What it cannot do
 
-- Overwrite a file you changed. `copy-starter.sh` refuses it, and so does the
-  workflow: the issue lists the paths. Merge them by hand.
+- Overwrite a file you changed. The workflow copies only files the repo lacks,
+  and the issue lists the files that differ (apart from the ones your fleet owns
+  or regenerates). Merge them by hand.
 - Anything on your computer, or on claude.ai, or in an App's settings. GitHub's
   API does not let a workflow read or change App installations either.
 - Merge the pull requests, or turn on auto-merge: GitHub's REST API has no call

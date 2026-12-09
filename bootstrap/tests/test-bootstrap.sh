@@ -1256,6 +1256,9 @@ run bash "$B/copy-starter.sh" --config "$CFGP" starter/repo-settings "other-owne
 assert_eq "copy-starter refuses a repo of another owner" "$rc" 1
 before=$(git --git-dir="$T/remotes/$O/repo-settings.git" for-each-ref | wc -l)
 n=$(log_lines "$GH_LOG")
+run bash "$B/copy-starter.sh" --config "$CFGP" --missing-only --force starter/repo-settings "$O/repo-settings"; rc=$?
+assert_eq "copy-starter refuses --missing-only with --force" "$rc" 1
+assert "the refusal names both flags" has "$ERR" "--missing-only and --force cannot be combined"
 run bash "$B/copy-starter.sh" --config "$CFGP" --dry-run starter/repo-settings "$O/repo-settings"; rc=$?
 assert_eq "copy-starter dry run exits 0" "$rc" 0
 assert_eq "copy-starter dry run pushes nothing" "$(git --git-dir="$T/remotes/$O/repo-settings.git" for-each-ref | wc -l)" "$before"
@@ -1347,6 +1350,12 @@ printf 'mine\n' > "$w/README.md"; git -C "$w" commit -qam "my README" && git -C 
 run bash "$B/copy-starter.sh" --config "$CFGP" starter/agent-skills-private "$O/acsi-agentskills-private"; rc=$?
 assert_eq "a differing file is refused" "$rc" 1
 assert "the refused path is listed" has "$ERR" "REFUSED: README.md exists on main"
+n=$(log_lines "$GH_LOG")
+run bash "$B/copy-starter.sh" --config "$CFGP" --missing-only starter/agent-skills-private "$O/acsi-agentskills-private"; rc=$?
+assert_eq "--missing-only does not refuse a differing file" "$rc" 0
+assert "--missing-only lists the differing path" has "$ERR" "DIFFERS: README.md exists on main and differs from the starter"
+assert_not "--missing-only prints no REFUSED line" has "$ERR" "REFUSED:"
+assert_eq "--missing-only with nothing new opens nothing" "$(since "$n")" 0
 
 # ======================================================== add-content.sh
 export GH_STUB_GIT_REMOTES="$T/remotes"
@@ -2909,17 +2918,33 @@ assert_eq "a rerun pushes nothing new" "$(kg _agent-guidance for-each-ref refs/h
 assert_eq "a rerun opens no second pull request" "$(jq -c '.prs' "$KU/gh.json")" "$prs"
 assert_eq "a rerun leaves one issue" "$(jq '.repos["kuowner/_agent-guidance"].issues | length' "$KU/gh.json")" 1
 
-# A file the repo changed after taking the starter is reported, never overwritten.
+# A repo that took the starter, then changed a fleet-owned file (README.md,
+# skills.lock), changed a file of its own (.gitignore), and lacks one starter
+# file (NOTICE): the starter pull request holds only NOTICE, and the issue
+# lists .gitignore to merge by hand and only counts the owned files.
 merge_ku() { git --git-dir="$T/remotes/$KO/$1.git" update-ref refs/heads/main "refs/heads/$2"; }
 merge_ku repo-settings starter/repo-settings
+kg repo-settings update-ref -d refs/heads/starter/repo-settings   # GitHub deletes a merged pull request's branch
 w="$T/tmp/ku-edit"; git clone -q "$BOOTSTRAP_GIT_BASE/$KO/repo-settings.git" "$w"
-printf 'edited by hand\n' > "$w/README.md"; git -C "$w" commit -qam "my README" && git -C "$w" push -q origin HEAD:main; rm -rf "$w"
+printf 'edited by hand\n' > "$w/README.md"; printf 'edited by hand\n' > "$w/skills.lock"; printf 'edited by hand\n' > "$w/.gitignore"
+printf '{}\n' > "$w/.githooks/dated-phrasing/package-lock.json"   # a nested lockfile is the kit's, not the fleet's
+git -C "$w" rm -q NOTICE
+git -C "$w" commit -qam "my files" && git -C "$w" push -q origin HEAD:main; rm -rf "$w"
 kuo --ref v1.3.0 --recorded v1.2.0; rc=$?
-assert_eq "kit-update with a refusal still exits 0" "$rc" 0
+assert_eq "kit-update with differing files still exits 0" "$rc" 0
 ku_issue_body > "$KU/issue.md"
-assert "the issue names the refused file" has "$KU/issue.md" '`repo-settings`: not updated. 1 file(s) differ from the starter'
+assert_eq "the starter branch adds to main only the missing file" "$(kg repo-settings diff --name-only main...starter/repo-settings)" NOTICE
+assert_eq "the starter branch adds the missing file" "$(kg repo-settings diff --name-status main...starter/repo-settings | cut -f1)" A
+assert "the issue links the starter pull request" has "$KU/issue.md" "\`repo-settings\`: starter pull request: https://github.com/$KO/repo-settings/pull/"
+assert "the issue lists the differing files of the repo's own" has "$KU/issue.md" '2 file(s) differ from the starter and are never overwritten'
+assert "the issue names the differing .gitignore" has "$KU/issue.md" '`.gitignore`'
+assert "the issue names the nested lockfile, which the kit maintains" has "$KU/issue.md" '`.githooks/dated-phrasing/package-lock.json`'
+assert_not "the issue does not list the owned README.md" has "$KU/issue.md" '`README.md`'
+assert_not "the issue does not list the owned skills.lock" has "$KU/issue.md" '`skills.lock`'
+assert "the issue counts the owned files it left out" has "$KU/issue.md" '2 file(s) the fleet owns or regenerates differ as expected and are not listed'
+assert_eq "the differing file is untouched on main" "$(kg repo-settings show main:.gitignore)" "edited by hand"
+assert_eq "the owned README.md is untouched on main" "$(kg repo-settings show main:README.md)" "edited by hand"
 assert "the issue links what changed in the kit" has "$KU/issue.md" 'compare/v1.2.0...v1.3.0'
-assert_eq "the refused file is untouched" "$(kg repo-settings show main:README.md)" "edited by hand"
 assert "the issue is refreshed to the newer version" has "$KU/gh.json" 'Kit update available: v1.3.0'
 assert_eq "the refreshed issue is still the only one" "$(jq '.repos["kuowner/_agent-guidance"].issues | length' "$KU/gh.json")" 1
 assert_eq "the record branch moves on to the newer version" "$(kg _agent-guidance show kit-update/record:.github/kit-version)" v1.3.0
