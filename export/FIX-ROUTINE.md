@@ -153,7 +153,7 @@ contents.
 
 ## Limits
 
-No subagents. Work within about 80 tool calls. If you near the limit before
+No subagents. Work within about 200 tool calls. If you near the limit before
 the tests pass, do not throw the work away: commit what you have and push it
 as step 8 says, with a title that starts `Partial:` and a body that lists
 what is done, which tests still fail, and what is left. The pull request it
