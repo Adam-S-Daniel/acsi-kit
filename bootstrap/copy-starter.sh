@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# copy-starter.sh [--config fleet.env] [--dry-run] [--force] <starter-subdir> <owner/repo>
+# copy-starter.sh [--config fleet.env] [--dry-run] [--force | --missing-only] <starter-subdir> <owner/repo>
 #
 # Copies one exported starter tree (for example starter/agent-guidance, the
 # export of _agent-guidance) into your repo through a pull request:
@@ -40,7 +40,11 @@
 #   3. clones <owner/repo> and refuses, listing the paths, when a file
 #      already on the default branch differs from the starter's, unless
 #      --force. The one exception is a README.md that is still byte for byte
-#      the one create-repos.sh wrote (it ends with a marker line);
+#      the one create-repos.sh wrote (it ends with a marker line). With
+#      --missing-only it does not refuse: it copies only the files the repo
+#      lacks (and that README.md), lists each differing file on stderr as
+#      `DIFFERS: <path> exists on <branch> and differs from the starter`, and
+#      exits 0. kit-update.sh uses it, since a repo's own files differ by design;
 #   4. commits on branch starter/<folder name>, pushes it without force
 #      (never the default branch), checks the commit is on the remote branch
 #      with git merge-base --is-ancestor, and opens a pull request with gh.
@@ -59,17 +63,19 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib/pr.sh
 . "$HERE/lib/pr.sh"
 
-FORCE=0
+FORCE=0 MISSING_ONLY=0
 parse_common_args "$@"
 set -- "${REST_ARGS[@]}"
 POS=()
 while [ $# -gt 0 ]; do
   case $1 in
     --force) FORCE=1; shift ;;
+    --missing-only) MISSING_ONLY=1; shift ;;
     -*) die "unknown option: $1" ;;
     *) POS+=("$1"); shift ;;
   esac
 done
+[ "$FORCE$MISSING_ONLY" != 11 ] || die "--missing-only and --force cannot be combined"
 [ ${#POS[@]} = 2 ] || { usage; die "give a starter folder and an owner/repo"; }
 SRC=${POS[0]} REPO=${POS[1]}
 require_tools git jq python3 "$GH"
@@ -175,7 +181,10 @@ done < <(find "$W/stage" \( -type f -o -type l \) -print0 | sort -z)
 
 [ ${#SAME[@]} = 0 ] || skip "$REPO already has ${#SAME[@]} of the starter's files, identical"
 if [ ${#CONFLICT[@]} -gt 0 ]; then
-  if [ "$FORCE" = 1 ]; then
+  if [ "$MISSING_ONLY" = 1 ]; then
+    for p in "${CONFLICT[@]}"; do printf 'DIFFERS: %s exists on %s and differs from the starter\n' "$p" "$DEFAULT" >&2; done
+    CONFLICT=()
+  elif [ "$FORCE" = 1 ]; then
     for p in "${CONFLICT[@]}"; do warn "--force: replacing $p, which differs on $DEFAULT"; done
   else
     for p in "${CONFLICT[@]}"; do printf 'REFUSED: %s exists on %s and differs from the starter\n' "$p" "$DEFAULT" >&2; done
