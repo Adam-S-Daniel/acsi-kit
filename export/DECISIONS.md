@@ -3484,14 +3484,13 @@ Reverse: revert this round's commit and re-run the export.
 
 ## Re-pin round 29 (2026-12-09): `wsl-automation`, with the loop status publisher left out
 
-`wsl-automation` moves from `7e7707d` to the head of its pull request that adds an opt-in "Loop Status Publish" task (`scripts/publish-loop-status.sh`, registered only with `register-tasks.ps1 -EnableLoopStatusTask`). The task writes the status file the source owner's AI Usage dashboard collector reads, by running a script of the owner's skills-evals loop. An adopter has neither, so it is left out like the task health publish.
+`wsl-automation` moves from `7e7707d` to the head of its pull requests that add an optional "Loop Status Publish" task (`scripts/publish-loop-status.sh`, registered by its own script `scripts/register-loop-status-task.ps1`, per user and without an elevated prompt). The task writes the status file the source owner's AI Usage dashboard collector reads, by running a script of the owner's skills-evals loop. An adopter has neither, so it is left out like the task health publish.
 
-- **Excluded:** `scripts/publish-loop-status.sh` and `tests/publish-loop-status.test.sh`.
-- **`patches/wsl-automation/tasks_installer.py`:** the function loses the task's help, its two parameters (`-LoopStatusTaskName`, `-EnableLoopStatusTask`), its registration block and its summary line, and the wrapper loses the switch. The patch's leftover check now also refuses any mention of the task.
-- **`patches/wsl-automation/pester_tests.py`:** the source's "the loop status task is opt-in" Context and the Describe that reads `register-tasks.ps1` for the switch go; the bootstrap coverage test's discovery and counts are matched on the source's new text.
-- **`patches/wsl-automation/docs.py`:** the README's loop status section and its two table rows go.
+- **Excluded:** `scripts/publish-loop-status.sh`, `tests/publish-loop-status.test.sh`, `scripts/register-loop-status-task.ps1` and `tests/LoopStatusTask.Tests.ps1`.
+- **No patch to the task installer or its tests:** `register-tasks.ps1`, `Set-WslAutomationScheduledTasks.ps1` and `tests/Tasks.Tests.ps1` do not know the task, so `patches/wsl-automation/tasks_installer.py` and `pester_tests.py` are unchanged.
+- **`patches/wsl-automation/docs.py`:** the README's loop status section, its two table rows go (the install steps are replaced wholesale, so the line that points at the section goes with them).
 - **Manifest edits:** the ShellCheck list and the Linux-job step block in `ci.yml` name the new files in their old text, and `config/settings.env.example` loses the task's optional keys block (their only reader is the excluded script).
-- **Not changed for adopters:** the exported `register-tasks.ps1`, `Set-WslAutomationScheduledTasks.ps1` (apart from a comment the source reworded), `settings.env.example` and README equal what the starter already had. The source's other changes since the pin (#141, #142, #143: `AGENTS.md`, an evidence note, the dated-phrasing hook, `skills.lock` and that comment) ship as exported.
+- **Not changed for adopters:** the exported `register-tasks.ps1`, `Set-WslAutomationScheduledTasks.ps1` (apart from a comment the source reworded), `settings.env.example` and README equal what the starter already had. The source's other changes since the pin (#141, #142, #143: `AGENTS.md`, an evidence note, the dated-phrasing hook, `skills.lock` and that comment; #144: the census script's optional usage-events mirror, with its README text, settings keys and test) ship as exported.
 - No new skill or guidance section.
 
 Reverse: revert this round's commit and re-run the export.

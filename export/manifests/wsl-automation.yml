@@ -16,7 +16,7 @@
 repo: wsl-automation
 kit_name: wsl-automation
 source: wsl-automation
-source_sha: 617d110ed612224a02bb70ae3463626e3fb09684
+source_sha: df1c1a21b7fdc656981683949df32e4e90dc4402
 # Its sync-delivered files (AGENTS.md managed half, the fleet payload mirror,
 # the agent-checks runner) are rebuilt from the exported _agent-guidance.
 after: [_agent-guidance]
@@ -72,8 +72,10 @@ exclude:
   # ---- the loop status publisher: it feeds the source owner's AI Usage dashboard
   # collector, which adopters do not have, and runs a script of the owner's
   # skills-evals loop.
-  - {path: scripts/publish-loop-status.sh, why: "Owner-only (feeds the source owner's AI Usage collector from skills-evals' loop_status.py, which adopters do not run); its task is opt-in in register-tasks.ps1 and is cut with it."}
+  - {path: scripts/publish-loop-status.sh, why: "Owner-only (feeds the source owner's AI Usage collector from skills-evals' loop_status.py, which adopters do not run); its task has its own registration script, which is left out too."}
   - {path: tests/publish-loop-status.test.sh, why: Owner-only (tests publish-loop-status.sh).}
+  - {path: scripts/register-loop-status-task.ps1, why: Owner-only (registers the loop status task for the source owner's workstation; register-tasks.ps1 does not know it, so nothing else changes).}
+  - {path: tests/LoopStatusTask.Tests.ps1, why: Owner-only (tests register-loop-status-task.ps1).}
   # ---- X9/X10, re-pin round 9: the Claude settings sync runs the
   # `sync-cc-settings-between-wsl-and-windows` skill from the owner's
   # registry, which the kit leaves out (X9), so the task has nothing to run.
@@ -242,7 +244,7 @@ edits:
     new: ""
     why: X10. The task health publish is left out (DECISIONS "Re-pin (2026-11-03)").
   - path: config/settings.env.example
-    old: "# Optional. Used only by the 'Loop Status Publish' task (scripts/publish-loop-status.sh),\n# which register-tasks.ps1 registers only with -EnableLoopStatusTask: leave these\n# commented out unless you enable that task (it also needs SKILLS_EVALS_URL above).\n# With the task enabled, a missing one makes the task exit 2 and name the key.\n# The folder the status job keeps its own working files in (its checkouts and forecast).\n# LOOP_STATUS_WORK_DIR=~/.local/state/example-loop-status/work\n# The folder the AI Usage collector exports meter-latest.json to.\n# LOOP_STATUS_EXPORT_DIR=/mnt/c/Users/example-user/ai-usage/export\n# The status file it writes (the AI Usage collector reads this file).\n# LOOP_STATUS_OUTPUT=/mnt/c/Users/example-user/ai-usage/loop-status.json\n# The meter history CSV the loop forecast measures other usage from.\n# LOOP_STATUS_METER_HISTORY=/mnt/c/Users/example-user/ai-usage/meter-history.csv\n\n"
+    old: "# Optional. Used only by the 'Loop Status Publish' task (scripts/publish-loop-status.sh),\n# which only scripts/register-loop-status-task.ps1 registers (register-tasks.ps1 does\n# not): leave these commented out unless you enable that task (it also needs\n# SKILLS_EVALS_URL above).\n# With the task enabled, a missing one makes the task exit 2 and name the key.\n# The folder the status job keeps its own working files in (its checkouts and forecast).\n# LOOP_STATUS_WORK_DIR=~/.local/state/example-loop-status/work\n# The folder the AI Usage collector exports meter-latest.json to.\n# LOOP_STATUS_EXPORT_DIR=/mnt/c/Users/example-user/ai-usage/export\n# The status file it writes (the AI Usage collector reads this file).\n# LOOP_STATUS_OUTPUT=/mnt/c/Users/example-user/ai-usage/loop-status.json\n# The meter history CSV the loop forecast measures other usage from.\n# LOOP_STATUS_METER_HISTORY=/mnt/c/Users/example-user/ai-usage/meter-history.csv\n\n"
     new: ""
     why: >-
       The loop status publisher is owner-only (it feeds the source owner's AI

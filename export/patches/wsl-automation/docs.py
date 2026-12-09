@@ -23,7 +23,7 @@ guard runs only in the keeper) or the task health publish go. A short section on
 
 The loop status publish (opt-in, owner-only: it feeds the source owner's AI Usage
 dashboard from a skills-evals script) is left out with its script, so its README
-rows and section go.
+rows and section go (the install steps are replaced wholesale).
 
 Re-pin round 9 (DECISIONS "Re-pin round 9"): the WSL memory log ships, in both
 files. The Claude settings sync is left out (X9: it runs a skill of the owner's
@@ -423,13 +423,13 @@ def readme(text: str, where: str) -> str:
     # table rows and its section go.
     text = T.sub_once(
         text,
-        "| Bash in WSL: loop status (every 5 minutes, opt-in) | `scripts/update-task-checkout.sh` | at most every 4 minutes | 120 s overall |\n",
+        "| Bash in WSL: loop status (every 5 minutes, own registration script) | `scripts/update-task-checkout.sh` | at most every 4 minutes | 120 s overall |\n",
         "",
         where,
     )
     text = T.sub_once(
         text,
-        "| `LOOP_STATUS_WORK_DIR`, `LOOP_STATUS_EXPORT_DIR`, `LOOP_STATUS_OUTPUT`, `LOOP_STATUS_METER_HISTORY` | Loop status publish, only if you enable it with `-EnableLoopStatusTask` (its work folder, the folder holding `meter-latest.json`, the status file it writes, the meter history CSV); it also uses `SKILLS_EVALS_URL` |\n",
+        "| `LOOP_STATUS_WORK_DIR`, `LOOP_STATUS_EXPORT_DIR`, `LOOP_STATUS_OUTPUT`, `LOOP_STATUS_METER_HISTORY` | Loop status publish, only if you register it with `register-loop-status-task.ps1` (its work folder, the folder holding `meter-latest.json`, the status file it writes, the meter history CSV); it also uses `SKILLS_EVALS_URL` |\n",
         "",
         where,
     )

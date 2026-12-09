@@ -30,11 +30,6 @@ with the keeper).
 register-tasks.ps1, the thin elevated wrapper, follows the function's
 parameters.
 
-The loop status publish (opt-in, owner-only: it feeds the source owner's AI Usage
-dashboard from a skills-evals script) is left out with its script, so its help,
-parameters, block and summary line go from the function, and its switch and help
-from the wrapper.
-
 All text added here is ASCII (AGENTS.md: "Keep the PowerShell sources
 ASCII-only"); the patch checks it.
 """
@@ -137,11 +132,6 @@ MINER_PARAMS = """    .PARAMETER SessionMinerTaskName
 """
 MEMORY_TIME_OLD = "        to '13:47', an hour after the session miner so the two never overlap.\n"
 MEMORY_TIME_NEW = "        to '13:47', clear of every other task's time.\n"
-LOOP_HELP_START = "    .PARAMETER LoopStatusTaskName\n"
-LOOP_PARAMS = "        [string]$LoopStatusTaskName = 'Loop Status Publish',\n\n        [switch]$EnableLoopStatusTask,\n\n"
-LOOP_BLOCK_START = "    # --- Loop status publish: every 5 minutes, wsl.exe as the action, opt-in ------\n"
-LOOP_SUMMARY_START = "    if ($EnableLoopStatusTask) {\n        Write-Information"
-LOOP_SUMMARY_END = "    Write-Information -MessageData \"Task health task"
 HEALTH_HELP_START = "    .PARAMETER TaskHealthTaskName\n"
 HEALTH_HELP_END = "    .PARAMETER DockerWatchdogTaskName\n"
 CLAUDE_SYNC_HELP_START = "    .PARAMETER ClaudeSettingsSyncTaskName\n"
@@ -379,12 +369,6 @@ def _function(text: str, where: str) -> str:
     text = T.sub_once(text, CENSUS_TIME_OLD, CENSUS_TIME_NEW, where)
     text = T.replace_between(text, MINER_HELP_START, MINER_HELP_END, MINER_PARAMS, where)
     text = T.sub_once(text, MEMORY_TIME_OLD, MEMORY_TIME_NEW, where)
-    # The opt-in loop status task and its script are left out: its help, parameters, block and
-    # summary line go before the task health ones, which follow them in the source.
-    text = T.replace_between(text, LOOP_HELP_START, HEALTH_HELP_START, "", where)
-    text = T.sub_once(text, LOOP_PARAMS, "", where)
-    text = T.replace_between(text, LOOP_BLOCK_START, HEALTH_BLOCK_START, "", where)
-    text = T.replace_between(text, LOOP_SUMMARY_START, LOOP_SUMMARY_END, "", where)
     text = T.replace_between(text, HEALTH_HELP_START, HEALTH_HELP_END, "", where)
     text = T.replace_between(text, CLAUDE_SYNC_HELP_START, CLAUDE_SYNC_HELP_END, "", where)
     text = T.replace_between(text, CODEX_ENABLE_HELP_START, CODEX_ENABLE_HELP_END, CODEX_ENABLE_HELP_NEW, where)
@@ -420,8 +404,7 @@ def _function(text: str, where: str) -> str:
     text = T.sub_once(text, HEALTH_SUMMARY, "", where)
     for gone in ("BackupDir", "ResticRepoDir", "KeeperTaskName", "LauncherTaskName", "WtPath", "restic", "the keeper", "keeper task", "keeperTrigger",
                  "TaskHealth", "task-health", "task health", "keeper trigger", "Keeper", "NoCodexRemoteControl", "codexLauncher",
-                 "ClaudeSettingsSync", "sync-claude-settings", "Claude settings", "Claude Settings",
-                 "LoopStatus", "loop-status", "loop status", "Loop Status"):
+                 "ClaudeSettingsSync", "sync-claude-settings", "Claude settings", "Claude Settings"):
         if gone in text:
             raise T.PatchError(f"{where}: {gone!r} is still mentioned")
     return text
@@ -574,13 +557,11 @@ def _wrapper(text: str, where: str) -> str:
     text = T.sub_once(text, WRAPPER_DEFAULTS_OLD, WRAPPER_DEFAULTS_NEW, where)
     text = T.sub_once(text, WRAPPER_HEALTH_DEFAULTS_OLD, WRAPPER_HEALTH_DEFAULTS_NEW, where)
     text = T.sub_once(text, WRAPPER_CLAUDE_PARAMS, "", where)
-    text = T.sub_once(text, "    [switch]$EnableLoopStatusTask,\n\n", "", where)
     text = T.sub_once(text, WRAPPER_PWSH_COMMENT_OLD, WRAPPER_PWSH_COMMENT_NEW, where)
     text = T.replace_between(text, WRAPPER_CALL_START, WRAPPER_CALL_END, WRAPPER_CALL_NEW, where)
     for gone in ("BackupDir", "ResticRepoDir", "KeeperTaskName", "restic", "the keeper", "keeper task",
                  "TaskHealth", "task-health", "task health", "NoCodexRemoteControl", "Keeper",
-                 "ClaudeSettingsSync", "sync-claude-settings", "Claude settings", "Claude Settings",
-                 "LoopStatus", "loop-status", "loop status", "Loop Status"):
+                 "ClaudeSettingsSync", "sync-claude-settings", "Claude settings", "Claude Settings"):
         if gone in text:
             raise T.PatchError(f"{where}: {gone!r} is still mentioned")
     return text
