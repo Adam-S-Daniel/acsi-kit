@@ -201,7 +201,10 @@ jobs:
 
       # The Python pins agent-skills' and repo-settings' suites check for
       # (their manifests' `needs`). These two install serially, here, before
-      # any suite starts; skills-evals' setup installs its own pins, which
+      # any suite starts. Both pin PyYAML and the later install wins, so
+      # agent-skills goes last: its setup asserts the version its own
+      # requirements-dev.txt pins, and repo-settings' setup checks none
+      # (acsi-kit#166). skills-evals' setup installs its own pins, which
       # differ (markdown-it-py), into a virtual environment that run_suites.py
       # creates for that suite alone (its manifest's `venv: true`).
       # skills-evals' real-work fixture gems need the bundler version their
@@ -210,8 +213,8 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet --ignore-installed PyYAML -r starter/agent-skills/requirements-dev.txt
           python3 -m pip install --quiet --ignore-installed PyYAML -r starter/repo-settings/requirements-dev.txt
+          python3 -m pip install --quiet --ignore-installed PyYAML -r starter/agent-skills/requirements-dev.txt
           sudo gem install bundler --version 4.0.10 --no-document
 
       - name: Run the starter suites

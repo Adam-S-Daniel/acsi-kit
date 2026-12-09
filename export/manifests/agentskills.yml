@@ -546,11 +546,13 @@ regenerate:
 # nullglob (ci.yml carries the same edit). The setup probe runs the python3
 # the command runs, with -P (no cwd on sys.path) rather than -I: -I also drops
 # the user site, so it checked other packages than the suite imports, and a
-# user-site install of the pins (pip --user) always failed the probe.
+# user-site install of the pins (pip --user) always failed the probe. The
+# PyYAML version it expects is read from requirements-dev.txt, so a re-pin
+# that moves it needs no edit here (acsi-kit#166).
 suite:
   git_init: true
   setup: >-
-    python3 -P -c 'import yaml, markdown_it, bashlex, jsonschema, xdist; assert yaml.__version__ == "6.0.3", yaml.__version__';
+    python3 -P -c 'import re, yaml, markdown_it, bashlex, jsonschema, xdist; want = re.search(r"(?mi)^pyyaml==(\S+)", open("requirements-dev.txt").read()).group(1); assert yaml.__version__ == want, (yaml.__version__, want)';
     if [ "$(id -u)" = 0 ]; then chmod o+rx "$PWD" "$(dirname "$PWD")"; fi
   command: shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto -p no:cacheprovider
   needs: >-
