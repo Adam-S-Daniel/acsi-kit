@@ -17,12 +17,14 @@ to them, comment on them, or open pull requests on them.
 
 ## Steps
 
-1. **Branch.** From `origin/main`, create `resync-fix/<UTC date>`, for
-   example `resync-fix/2026-11-13`. If an open pull request already comes
-   from a `resync-fix/` branch, stop and end with a message saying a fix is
-   already open. (The daily re-sync closes such a pull request first when a
-   held source's head has moved past its pins, so one still open when you
-   start follows the current heads.)
+1. **Branch.** If the fire's message has no `Held back:` line, the daily
+   re-sync did not start you: stop and end with one line saying so. Otherwise,
+   from `origin/main`, create `resync-fix/<UTC date>`, for example
+   `resync-fix/2026-11-13`. If an open pull request already comes from a
+   `resync-fix/` branch, stop and end with a message that gives its full URL
+   and whether its required checks passed, failed or are still running. (The
+   daily re-sync closes such a pull request, before it fires you, when a held
+   source's head has moved past its pins. You cannot close one yourself.)
 2. **Move the pins.** Run `python3 export/resync.py --owner <owner>`.
    It moves every public source to its head, not only the held ones, so the
    fix covers whatever else moved since.

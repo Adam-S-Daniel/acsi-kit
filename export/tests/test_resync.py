@@ -299,6 +299,19 @@ def test_the_fix_routine_guide_names_the_branch_prefix_the_workflow_watches():
     assert "resync-fix/" in guide
 
 
+def test_the_fix_routine_stops_on_a_fire_the_resync_did_not_send():
+    # A scheduled or blind fire carries no message; the guide keys on the
+    # line the fire step always sends, so the two must name the same text.
+    _, job = _job()
+    run = _step(job, "Fire the fix routine")["run"]
+    guide = (EXPORT_DIR / "FIX-ROUTINE.md").read_text(encoding="utf-8")
+    assert '"\\nHeld back: "' in run
+    assert "no `Held back:` line" in guide
+    # A stop because a fix is open names that pull request, so the owner's
+    # notification links it.
+    assert "gives its full URL" in guide
+
+
 def test_runs_queue_so_two_cannot_both_fire_the_routine():
     doc, _ = _job()
     assert doc["concurrency"] == {"group": "resync", "cancel-in-progress": False}
