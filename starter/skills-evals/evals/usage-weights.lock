@@ -1,36 +1,48 @@
 # The pinned release of the usage-weights package vendored under
-# vendor/usage_weights/, and the one weight table every allowance estimate in
-# this repo uses. harness/allowance_points.py reads this file and nothing else
-# names a table: no reader has a default and none follows "latest". A missing
-# or unreadable lock, a missing `table`, or a vendored file whose sha256 differs
-# from the one below stops the reader with a message that names the problem
+# vendor/usage_weights/, and the weight tables every allowance estimate in
+# this repo may use. harness/allowance_points.py reads this file and nothing
+# else names a table: no reader has a default and none follows "latest". A
+# missing or unreadable lock, a missing `tables`, an accepted id the vendored
+# index does not list, or a vendored file whose sha256 differs from the one
+# below stops the reader with a message that names the problem
 # (test/issues/test_issue_usage_weights.py recomputes every checksum).
 #
+# `tables` lists the weight table ids this checkout accepts. The vendored
+# data/index.json says which of them prices an instant: the newest whose
+# `effective` has passed (current), or the one in force when a run fired
+# (as charged), skills-evals#1274 section 4.2. An id the index lists and this
+# list does not is not used here, so a pin bump that adds an id to `tables` is
+# the adoption, visible in the diff.
+#
 # To move to a new release: copy its usage_weights/ package (and LICENSE)
-# over vendor/usage_weights/, set `commit`, `tag` and `table`, and rewrite
+# over vendor/usage_weights/, set `commit`, `tag` and `tables`, and rewrite
 # `files`.
 # A new table is a spending decision (it changes what every run is charged).
 
 # The source repository and the commit the vendored files were copied from
-# (version 0.2.0, which adds delta_bounds and the shared test vectors; it has
-# no tag). The commit is what is pinned; a tag, when a release has one, names
-# it for people.
+# (version 0.3.0, which adds the table index and table_for; it has no tag).
+# The commit is what is pinned; a tag, when a release has one, names it for
+# people.
 repo: example-adopter/claude-plan-usage-estimator
-commit: bc07345119bdf051e1840c41902d6dcfa4a4cba0
+commit: 9fb48c5f48e78b2991f2a319a39b2cb3338e6669
 tag: null
 
-table: "2026-11-20"
+tables:
+  - "2026-11-20"
 
 files:
   usage_weights/LICENSE: c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
-  usage_weights/__init__.py: 127b9310bfcacc5570f07dd1c925ddc9beefd36da2f94ffa8b9f53a7264fa34b
-  usage_weights/__main__.py: 40b57e5767a90f7d4df763e78edef3f0ef52809c5d1471bed50b6b8174d34e24
+  usage_weights/__init__.py: 0e9e69bc8fd0c6a59fbcb4568e6cc7836f6d191e530bd1a19ac61ae7775380de
+  usage_weights/__main__.py: 1adcb44f142639e2726f27dbdc0125ce8b1baecb73b16f14e7bb39a6827ff6bf
+  usage_weights/data/index.json: ee33867fe58b2db7eef49cb1c71c0edd9685eec31fceb1e37daf391703a4e4c2
   usage_weights/data/prices/2026-11-20.json: a936df15625c3b82ad4d794529a7dec6745b83236e89469c81b4290971b4b742
   usage_weights/data/vectors/v1.json: 727c1a395bfb86d4c6e06c310a4487df48137ca000b75f1a63881fa6889bb9f4
+  usage_weights/data/vectors/v2.json: e187842333edb2df09ac0bd1f4bc3be48049cf93e5572fe3cd8cb1d8d5333b3f
   usage_weights/data/weights/2026-11-20.json: 89c138959fa40c5aebadacdd8569ef51912f26b16c2e88f620dbcc814d754dd3
   usage_weights/data/weights/atlas-2026-10-29.json: f9fd670949573c08accf01ca74121e46f5349d89aef4331ca1d06d86f54f4923
   usage_weights/estimate.py: 5cc4dca28de3b328cdb6ddbe8a2e18426be59f1405cfb061399be043c304aa67
+  usage_weights/index.py: e91e53d42a9c7d6009db910878fcdae6b4c7a3151e4b3587eb42254a6f43eb5b
   usage_weights/meter.py: 5d4df589cbb261869658f7bc22c22d668a643ca1f5f52a69b1a19eaf704c3ca2
   usage_weights/records.py: f30ffbeb146601f33e04664af71d9e934668a7867661f01d353a2d3b436c80cc
   usage_weights/table.py: 3a212b3d78bc9998f4c6deeb6537377646fe26c94593659f3e2c5cdcbe87e0db
-  usage_weights/vectors.py: bc73ce3f3412fe112898226ba624385f583e6d58e7844a8a4df966bf9b518a45
+  usage_weights/vectors.py: 34a0502167a5083580348a0fdf75b11f3926736fc095ba0e67d2729a9347ef70

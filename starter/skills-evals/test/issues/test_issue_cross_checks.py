@@ -175,6 +175,21 @@ def replay_agent_ready(fixed: bool):
     return doc_base(), FakeGh(issues={EX: rows, "example-adopter/_agent-guidance": []}), None
 
 
+def write_account(root: Path, loop: float, ai_usage: float, age_days: float = 1) -> None:
+    (root / "checks").mkdir()
+    (root / "checks" / "account.json").write_text(json.dumps({
+        "schema": 1, "generated_at": ago(age_days),
+        "eval_points": {"week": "2026-10-19", "loop": loop, "ai_usage": ai_usage},
+        "calendar": {"unlisted_resets": 0}}))
+
+
+def replay_eval_points(fixed: bool):
+    # The week of Oct 19: 14.72 on one side against 20.37 by hand, until the two agreed.
+    def write(root: Path):
+        write_account(root, 20.37, 20.36 if fixed else 14.72)
+    return doc_base(), FakeGh(), write
+
+
 MISSING = ("no such file: .remote/pushes.log \u2014 this check reads it as evidence, "
            "so an absent file fails it")
 GUIDANCE_MODES = ("full", "full-minus-section", "section", "none")
@@ -237,6 +252,7 @@ REPLAYS = {
     "spend-weekly-fresh": replay_spend,
     "agent-ready-issue-unworked": replay_agent_ready,
     "evidence-file-never-written": replay_missing_evidence,
+    "eval-points-two-dashboards": replay_eval_points,
 }
 
 
@@ -283,6 +299,7 @@ class ReplayTests(unittest.TestCase):
             "spend-weekly-fresh": {"days": 365},
             "agent-ready-issue-unworked": {"days": 365},
             "evidence-file-never-written": {"missing_evidence": {"runs": 99}},
+            "eval-points-two-dashboards": {"tolerance": {"absolute": 100}},
         }
         for cid, change in loosened.items():
             with self.subTest(check=cid):
@@ -298,6 +315,103 @@ class ReplayTests(unittest.TestCase):
                                      cc.Env(doc, None, FakeGh(), NOW)).status, "unknown")
         self.assertEqual(cc.evaluate(BY_ID["improvement-retest-wait"],
                                      cc.Env({}, None, FakeGh(), NOW)).status, "unknown")
+
+
+class AccountFileAgeTests(unittest.TestCase):
+    """`max_age_days` on a `results:` spec (skills-evals#1265 phase 4 step 3)."""
+
+    ID = "eval-points-two-dashboards"
+
+    def status(self, loop, ai_usage, age):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_account(Path(tmp), loop, ai_usage, age)
+            return cc.evaluate(BY_ID[self.ID], cc.Env(doc_base(), Path(tmp), FakeGh(), NOW)).status
+
+    def test_the_entry_limits_the_file_to_eight_days_on_both_sides(self):
+        for side in ("left", "right"):
+            self.assertEqual(BY_ID[self.ID][side]["results"]["max_age_days"], 8)
+        self.assertEqual(BY_ID[self.ID]["tolerance"], {"absolute": 0.05})
+
+    def test_a_file_nine_days_old_reads_unknown_even_when_the_sides_differ(self):
+        self.assertEqual(self.status(8.45, 20.0, 9), "unknown")
+        self.assertEqual(self.status(8.45, 8.44, 9), "unknown")
+
+    def test_a_file_seven_days_old_is_read(self):
+        self.assertEqual(self.status(8.45, 8.44, 7), "pass")
+        self.assertEqual(self.status(8.45, 9.45, 7), "fail")
+
+    def test_a_file_with_no_readable_time_reads_unknown(self):
+        for stamp in (None, "yesterday", 7):
+            with tempfile.TemporaryDirectory() as tmp:
+                write_account(Path(tmp), 1.0, 1.0)
+                path = Path(tmp) / "checks" / "account.json"
+                doc = json.loads(path.read_text())
+                if stamp is None:
+                    del doc["generated_at"]
+                else:
+                    doc["generated_at"] = stamp
+                path.write_text(json.dumps(doc))
+                self.assertEqual(cc.evaluate(BY_ID[self.ID],
+                                             cc.Env(doc_base(), Path(tmp), FakeGh(), NOW)).status, "unknown")
+
+    def test_a_null_week_reads_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_account(Path(tmp), 1.0, 1.0)
+            path = Path(tmp) / "checks" / "account.json"
+            doc = json.loads(path.read_text())
+            doc["eval_points"] = None
+            path.write_text(json.dumps(doc))
+            self.assertEqual(cc.evaluate(BY_ID[self.ID], cc.Env(doc_base(), Path(tmp), FakeGh(), NOW)).status,
+                             "unknown")
+
+    def test_a_bad_limit_is_refused(self):
+        for bad in (0, -1, "8", True):
+            entry = json.loads(json.dumps(BY_ID[self.ID], default=str))
+            entry["left"]["results"]["max_age_days"] = bad
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "c.yml"
+                path.write_text(yaml.safe_dump({"checks": [entry]}))
+                with self.subTest(limit=bad), self.assertRaises(cc.CheckError):
+                    cc.load_checks(path)
+
+
+class AccountLifecycleTests(unittest.TestCase):
+    """The issue lifecycle of `eval-points-two-dashboards`, main() end to end."""
+
+    ID = "eval-points-two-dashboards"
+    BODY = ("Kind: broken\nFinding-ID: skills-evals/cross-check-eval-points-two-dashboards\n"
+            "<!-- skills-evals:cross-check:eval-points-two-dashboards -->\n")
+
+    def run_main(self, gh, loop, ai_usage, age=1):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            write_account(tmp, loop, ai_usage, age)
+            (tmp / "doc.json").write_text(json.dumps(doc_base()))
+            yml = tmp / "c.yml"
+            yml.write_text(yaml.safe_dump({"checks": [BY_ID[self.ID]]}, default_flow_style=False))
+            out = io.StringIO()
+            code = cc.main(["--checks", str(yml), "--doc", str(tmp / "doc.json"), "--results", str(tmp)],
+                           gh=gh, out=out, now=NOW)
+            return code, out.getvalue()
+
+    def test_a_seeded_gap_of_a_point_files_one_issue_and_closing_the_gap_closes_it(self):
+        gh = FakeGh(issues={EX: []})
+        code, out = self.run_main(gh, 8.45, 9.45)
+        self.assertEqual(code, 0)
+        self.assertEqual(f"{self.ID}: fail\n", out.splitlines(True)[0])
+        creates = [c for c, _ in gh.calls if c[:2] == ["issue", "create"]]
+        self.assertEqual(len(creates), 1)
+        body = next(s for c, s in gh.calls if c[:2] == ["issue", "create"])
+        closing = FakeGh(issues={EX: [issue(60, body)]})
+        code, out = self.run_main(closing, 8.45, 8.44)
+        self.assertEqual(out.splitlines()[0], f"{self.ID}: pass")
+        self.assertIn(["issue", "close"], [c[:2] for c in closing.writes()])
+
+    def test_a_file_nine_days_old_files_and_closes_nothing(self):
+        for rows in ([], [issue(60, self.BODY)]):
+            gh = FakeGh(issues={EX: rows})
+            code, out = self.run_main(gh, 8.45, 20.0, age=9)
+            self.assertEqual((code, gh.writes(), out), (0, [], f"{self.ID}: unknown\n"))
 
 
 class ReviewFixTests(unittest.TestCase):

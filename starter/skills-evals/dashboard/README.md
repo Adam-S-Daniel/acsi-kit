@@ -351,6 +351,39 @@ rate, the only figure the explorer document holds in dollars.
 Each week row also carries `table`, the id of the weight table its points are priced with
 (`evals/usage-weights.lock`; [ADR 0019](../docs/decisions/0019-allowance-weights-are-dated-data-and-every-stored-figure-names-its-table.md)).
 
+### Locked weeks
+
+A past week is locked once (skills-evals#1274, W4): its row in `spend/weekly.json` gets a
+`locked_at` stamp, and from then on nothing moves it, whether a later table, a pooled rate, a code
+change or a late result. `scripts/spend_weeks.py` holds the rule. A week is locked at the first
+refresh after it ended 7 days ago, when no eval fire of it still waits for ingest, and after 14 days
+regardless. The refresh learns what waits from the `explorer` document's `fires_without_results`
+(the successful eval fires of its last 14 days that no results came back for, as sweeps): a week
+with no sweep in it, in a window that reaches the week's first day, has nothing waiting; a missing
+block, a window that misses the week or a sweep in the week means a fire may wait, so the week
+locks at 14 days. No older record of fires exists.
+
+`build.py` reads the locked rows of `--results`' `spend/weekly.json` (the results branch's file),
+writes each back unchanged (its own `table` and stamp included), and takes the week's columns for
+the dashboard's week rows, the totals and the thread rate from the row, so a refresh recomputes none of them for a
+locked week. Only the display rates (`rates`) still pool every run, and the development points of a
+locked week follow the current thread rate, since no column of the row holds them. The explorer data
+build (`spend_weeks.eval_weeks`) takes a locked week's four eval columns from its row too. The ingest
+rejects a spend file that changes or drops a locked row of the file on the results branch
+(`validate --results-ref`, and again in `place`); `locked_at` is not published in the explorer
+document.
+
+A degraded refresh locks nothing: with no session cost samples, no fire ledger or no
+`routine-results/` in `--results`, no new week is stamped, and it locks at the next healthy refresh
+(a week already locked stays so). The gate and the refresh share one test of a locked row
+(`ingest_routine_results.is_locked_row`: a UTC stamp and a number in each figure column), and the
+gate refuses a row that has a stamp without them.
+
+**Recovery.** If a wrong figure was ever locked, the gate will not let a refresh correct it. Edit
+that week's row in `spend/weekly.json` directly on `persistent/eval-results` (the owner's own commit
+to that branch, which the spend gate does not judge; keep `locked_at`), and the next refresh copies
+the corrected row. To unlock a week, delete its `locked_at` the same way.
+
 ## What stays hand-maintained, and why
 
 Everything else comes from a read. These lists are in `config/` because no

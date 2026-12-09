@@ -362,7 +362,7 @@ class AllowancePointsTests(TreeCase):
         from it; every other key of `points` is what schema 2 wrote."""
         self.skill_trial("baseline", 1, self.with_tokens(summary(agent=(1, 0.5))))
         doc = self.summarize()
-        pinned = improve_cost.allowance_points.read_lock()["table"]
+        pinned = improve_cost.allowance_points.read_lock()["tables"][0]
         self.assertEqual(doc["points"]["table"], pinned)
         legacy = {k: v for k, v in doc["points"].items() if k != "table"}
         want = self.expected([self.with_tokens(summary(agent=(1, 0.5)))["usage"]["measured"]])

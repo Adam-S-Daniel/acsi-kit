@@ -995,7 +995,7 @@ class DashboardBuildTests(unittest.TestCase):
         for w in doc["weeks"]:
             self.assertEqual(set(w), {"week", "table", "eval_runs", "plan_meter_points", "run_usd", "scheduled_usd",
                                       "api_usd", "run_points", "scheduled_points", "thread_spend_usd"})
-            self.assertEqual(w["table"], allowance_points.read_lock()["table"])
+            self.assertEqual(w["table"], allowance_points.read_lock()["tables"][0])
             self.assertIsInstance(w["eval_runs"], int)
         total = doc["total"]
         self.assertEqual(total["since"], "2026-10-19")
@@ -1010,6 +1010,66 @@ class DashboardBuildTests(unittest.TestCase):
         write(tree / "spend" / "weekly.json", doc)
         got = explorer_public.build_spend(tree, True)
         self.assertEqual([w["week"] for w in got["weeks"]], ["2026-10-26", "2026-10-19"], "the public export reads it whole")
+
+    def test_a_locked_week_on_the_results_branch_is_copied_by_the_refresh_and_its_figures_feed_the_pages(self):
+        """skills-evals#1274 W4: `--results`' spend/weekly.json holds a locked row; the refresh writes it
+        back unchanged, the dashboard's week rows and totals use its figures, and an open week that
+        is due is stamped once."""
+        locked = {"week": "2026-10-19", "table": "atlas-2026-10-29", "eval_runs": 7, "plan_meter_points": 4.0,
+                  "run_usd": 12.0, "scheduled_usd": 3.0, "api_usd": 1.5, "run_points": 123.456789,
+                  "scheduled_points": 2.5, "thread_spend_usd": 6.0, "plan": "Example plan",
+                  "locked_at": "2026-11-09T17:00:00Z"}
+        write(self.results / "spend" / "weekly.json", {"schema": 1, "generated_at": "2026-11-09T17:00:00Z", "weeks": [locked]})
+        now = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
+        spend, out = self.tmp / "weekly.json", self.tmp / "ds"
+        # A healthy refresh has session costs and the fire ledger; without either it locks nothing.
+        inputs = self.tmp / "inputs"
+        shutil.copytree(DASH / "inputs.example", inputs)
+        sample = {"at": "2026-10-28T10:00:00Z", "session_id": "s1", "cost_usd": 2.0,
+                  "created_at": "2026-10-28T09:00:00Z", "updated_at": "2026-10-28T10:00:00Z"}
+        (inputs / "session_costs.jsonl").write_text(json.dumps(sample) + "\n")
+        ledger = self.tmp / "routine-fires.jsonl"
+        ledger.write_text(json.dumps({"trigger_id": "trig_example_worker", "fired_at": "2026-10-29T12:00:00Z",
+                                      "total_cost_usd": 1.0, "last_served_model": "model-a"}) + "\n")
+        wf = self.tmp / "roots" / "_agent-guidance" / ".github" / "workflows"
+        wf.mkdir(parents=True)
+        (wf / "fleet-worker-fire.yml").write_text("on:\n  schedule:\n    - cron: '0 */6 * * *'\njobs: {}\n")
+        args = ["--results", str(self.results), "--inputs", str(inputs), "--config", str(DASH / "config.example"),
+                "--out", str(out), "--now", now.isoformat(), "--spend", str(spend),
+                "--workflows-root", str(self.tmp / "roots")]
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"ROUTINE_FIRES_LEDGER": str(ledger)}):
+            build.main(args)
+        doc = json.loads(spend.read_text())
+        rows = {w["week"]: w for w in doc["weeks"]}
+        self.assertEqual(rows["2026-10-19"], locked, "copied unchanged, its own table and stamp included")
+        # The weeks the refresh adds are stamped once, with this refresh's time, and name the pin's table.
+        stamped = {w["week"] for w in doc["weeks"] if w.get("locked_at") == "2026-12-16T12:00:00Z"}
+        self.assertEqual(stamped, {"2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"})
+        self.assertEqual({rows[k]["table"] for k in stamped}, {allowance_points.read_lock()["tables"][0]})
+        self.assertNotIn("locked_at", rows["2026-12-14"])
+        # The same refresh with no fire ledger (a degraded one) stamps no new week, and still copies the locked row.
+        degraded = self.tmp / "degraded.json"
+        with mock.patch.dict(os.environ, {}):
+            os.environ.pop("ROUTINE_FIRES_LEDGER", None)
+            build.main([*args[:args.index("--spend")], "--spend", str(degraded)])
+        again = {w["week"]: w for w in json.loads(degraded.read_text())["weeks"]}
+        self.assertEqual({k for k, w in again.items() if "locked_at" in w}, {"2026-10-19"})
+        self.assertEqual(again["2026-10-19"], locked)
+        weeks = {w["week"]: w for w in json.loads((out / "cost_benefit_weeks.json").read_text())}
+        self.assertEqual((weeks["2026-10-19"]["run_count"], weeks["2026-10-19"]["run_points_est"],
+                          weeks["2026-10-19"]["api_usd"], weeks["2026-10-19"]["dev_usd"]), (7, 123.46, 1.5, 6.0))
+        self.assertAlmostEqual(doc["total"]["run_points"], sum(w["run_points"] for w in doc["weeks"]))
+        self.assertGreaterEqual(doc["total"]["run_points"], 123.456789)
+        # The file passes the gate and the schema, and the gate keeps the locked row.
+        sys.path.insert(0, str(REPO / "scripts"))
+        import ingest_routine_results as ingest
+        import jsonschema
+        schema = json.loads((REPO / "explorer" / "schema.json").read_text())
+        jsonschema.validate(doc, schema["$defs"]["spend_file"], cls=jsonschema.validators.validator_for(schema))
+        ingest.check_spend(doc, spend.read_text(), "built spend file")
+        ingest.check_locked_kept(json.dumps({"weeks": [locked]}).encode(), spend.read_bytes(), "built spend file")
 
     def test_plan_meter_points_is_marked_reference_only_where_it_is_published(self):
         # 2026-12-08: published with no value for guidance runs and read by no page.
@@ -1060,7 +1120,7 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertNotIn("cost_per_verdict", w)
         # skills-evals#1274 W0 golden: the new `table` key is the only change to a week row, and
         # it is the id evals/usage-weights.lock pins, read from it.
-        self.assertEqual(w["table"], allowance_points.read_lock()["table"])
+        self.assertEqual(w["table"], allowance_points.read_lock()["tables"][0])
         self.assertEqual({k: v for k, v in w.items() if k != "table"},
                          {"week": "2026-10-19", "eval_runs": 3, "plan_meter_points": 1.23456,
                           "run_usd": 0.1234567, "scheduled_usd": 0.7654321, "api_usd": 0.333333,

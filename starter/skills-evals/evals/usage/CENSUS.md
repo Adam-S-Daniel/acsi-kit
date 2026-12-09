@@ -579,6 +579,21 @@ private repository: branch `persistent/usage-events` of
   naming the step and nothing else, and the script exits 1 after the public
   census has been published.
 
+## Account checks (`checks/account.json`)
+
+Optional, owner machine only (skills-evals#1265 phase 4, #1274 W5). With both `ACCOUNT_EXPORT_DIR` (the folder AI Usage
+writes `usage-hourly.json` to) and `ACCOUNT_FEED_NAME` (the name of the export's feed that holds this loop's eval runs)
+set, the script runs `scripts/account_checks.py` and publishes `checks/account.json` in the same commit as the census.
+Either unset (every kit adopter): the summary line says `account checks: skipped (<name> not set)`, nothing runs and the
+file is never written. Numbers and one week label only: the newest complete cost week's eval points from the loop's own
+`usage.measured` against AI Usage's figure for the same hours (`eval_points`), the count of pressed resets the calendar
+does not list (`calendar.unlisted_resets`, last 28 days of the meter history on the private branch), and two ratios of
+the meter's rise to the logged points on a rolling window, for the account (7 days) and for the hours in which eval runs
+are at least 80% of the logged points (28 days). The ratios are information only: nothing applies one. The file is
+published when a figure changes (`generated_at` ignored) or when the published copy is 6 days old. A failure of the step
+prints one line to stderr, never blocks the census, and makes the exit code 1. `evals/cross-checks.yml`'s
+`eval-points-two-dashboards` compares the two eval figures daily and reads `unknown` when the file is over 8 days old.
+
 ## Weekly review of blocked hook runs
 
 `scripts/hook_block_report.py` reads the private events and the two public

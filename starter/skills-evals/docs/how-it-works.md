@@ -151,10 +151,19 @@ role's per-model counts (`usage.measured.<role>.models`: input, output, cache
 read and cache write tokens) with the dated weight table that
 [`evals/usage-weights.lock`](../evals/usage-weights.lock) pins. The table and
 its estimate function are the usage-weights package, vendored under
-`vendor/usage_weights/`; the lock names its release, the table id and a
-sha256 for every vendored file, and every reader stops with a message naming
-the problem when the lock is missing or a file does not match it. Nothing
-names a table anywhere else, and nothing follows "latest".
+`vendor/usage_weights/`; the lock names its release, the table ids this
+checkout accepts and a sha256 for every vendored file, and every reader stops
+with a message naming the problem when the lock is missing or a file does not
+match it. Nothing names a table anywhere else, and nothing follows "latest".
+The vendored index (`data/index.json`) chooses the table by time, and there are
+two ways to price ([#1274](https://github.com/Adam-S-Daniel/skills-evals/issues/1274),
+section 4.2). *As charged* is the table in force when a run fired: the weekly
+spend figures and the guard's window use it, so a table added later never
+changes an earlier week. *Current* is the newest accepted table whose
+`effective` has passed: the guard's mean fire cost, the planner, the forecast,
+the scheduled tasks' cost per fire and allowance per verdict use it, so
+figures that look forward or compare weeks share one table. With one table in
+the index the two are the same.
 
 The table was measured on this account on two controlled quiet nights
 (2026-11-19 and 2026-11-20). Each weight carries a low and high, so every

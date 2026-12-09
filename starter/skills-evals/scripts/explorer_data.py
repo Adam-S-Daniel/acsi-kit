@@ -216,8 +216,10 @@ check catalog, its weekly use with non-public repositories folded into one
 bucket, and a verdict from evals/hook-policy.yml), `lesson_funnel` (lessons
 by outcome), `activity` (pull requests, open issues and workflow runs in the
 fleet owners' public repositories, `--activity`, named only when
-`--public-repos` reads them `private: false`) and `spend` (weekly totals,
-only with evals/public-export.yml `include_spend: true`). `finish` also
+`--public-repos` reads them `private: false`), `spend` (weekly totals,
+only with evals/public-export.yml `include_spend: true`) and `account` (the
+two ratios of meter rise to logged points and the unlisted pressed reset
+count of `checks/account.json`, under the same flag). `finish` also
 refuses any session, thread, message or trigger id anywhere, a repository in
 `activity` or `hooks` that is not on the visibility list, and any row of a
 new section with a field outside its key set.
@@ -2564,6 +2566,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
         "fixture_queue": fixture_queue, "lessons": lesson_doc, "usage": usage_window,
         "evals": evals_doc, "hooks": hooks, "lesson_funnel": funnel, "activity": activity_doc,
         "spend": explorer_public.build_spend(tree, spend, now),
+        "account": explorer_public.build_account(tree, spend),
         # The account week (evals/account-week.yml): the page labels spend weeks from it.
         "calendar": account_week.document()}
 
@@ -2715,6 +2718,9 @@ def _finish_contract(doc: dict, public: frozenset) -> None:
             _exact([spend["total"]], pub.SPEND_TOTAL_KEYS, "the spend total")
         if spend["rates"] is not None:
             _exact([spend["rates"]], pub.SPEND_RATES_KEYS, "the spend rates")
+    account = doc.get("account")
+    if account is not None and set(account) != set(pub.ACCOUNT_KEYS):
+        raise Refused("account carries a field it may not publish")
     funnel = doc.get("lesson_funnel")
     if funnel is not None:
         counts = [v for k, v in funnel.items() if k in pub.OUTCOMES] + [

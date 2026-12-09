@@ -65,9 +65,10 @@ class LockTests(TmpCase):
 
     def test_the_committed_lock_matches_every_vendored_file(self):
         lock = ap.read_lock()
-        self.assertEqual(lock["table"], "2026-11-20")
+        self.assertEqual(lock["tables"], ["2026-11-20"])
         self.assertIn("usage_weights/data/weights/2026-11-20.json", lock["files"])
-        self.assertEqual(ap.table()["id"], lock["table"])
+        self.assertEqual(ap.table()["id"], lock["tables"][0])
+        self.assertEqual(ap.table(table_id="2026-11-20")["id"], "2026-11-20")
 
     def test_the_committed_lock_pins_the_source_repository_commit(self):
         lock = ap.read_lock()
@@ -77,8 +78,7 @@ class LockTests(TmpCase):
 
     def test_a_short_commit_or_a_bare_repo_name_is_refused(self):
         for old, new, named in (
-                ("commit: bc07345119bdf051e1840c41902d6dcfa4a4cba0", "commit: 990850e",
-                 "`commit`"),
+                (f"commit: {ap.read_lock()['commit']}", "commit: 990850e", "`commit`"),
                 ("repo: example-adopter/claude-plan-usage-estimator",
                  "repo: claude-plan-usage-estimator", "`repo`")):
             with self.subTest(named=named):
@@ -91,7 +91,7 @@ class LockTests(TmpCase):
 
     def test_a_changed_byte_is_refused_naming_the_file(self):
         lock, vendor = mimic_vendor(self.tmp)
-        self.assertEqual(ap.read_lock(lock, vendor)["table"], "2026-11-20")
+        self.assertEqual(ap.read_lock(lock, vendor)["tables"], ["2026-11-20"])
         target = vendor / "usage_weights" / "estimate.py"
         data = bytearray(target.read_bytes())
         data[0] ^= 1
@@ -105,13 +105,34 @@ class LockTests(TmpCase):
         with self.assertRaises(ap.LockError):
             ap.read_lock(self.tmp / "absent.lock", vendor)
 
-    def test_a_lock_without_a_table_is_refused(self):
+    def test_a_lock_without_tables_is_refused(self):
         lock, vendor = mimic_vendor(self.tmp)
-        lines = [line for line in lock.read_text(encoding="utf-8").splitlines()
-                 if not line.startswith("table:")]
-        lock.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        text = lock.read_text(encoding="utf-8")
+        lock.write_text(text.replace('tables:\n  - "2026-11-20"\n', ""), encoding="utf-8")
         with self.assertRaisesRegex(ap.LockError, "keys"):
             ap.read_lock(lock, vendor)
+
+    def test_the_old_one_table_shape_is_refused(self):
+        lock, vendor = mimic_vendor(self.tmp)
+        text = lock.read_text(encoding="utf-8")
+        lock.write_text(text.replace('tables:\n  - "2026-11-20"\n', 'table: "2026-11-20"\n'),
+                        encoding="utf-8")
+        with self.assertRaisesRegex(ap.LockError, "keys"):
+            ap.read_lock(lock, vendor)
+
+    def test_tables_must_be_a_list_of_distinct_ids_each_vendored(self):
+        for name, replacement in (("empty", "tables: []\n"),
+                                  ("a bare id", 'tables: "2026-11-20"\n'),
+                                  ("a repeat", 'tables: ["2026-11-20", "2026-11-20"]\n'),
+                                  ("a path", 'tables: ["../x"]\n'),
+                                  ("not vendored", 'tables: ["2026-11-20", "2027-01-04"]\n')):
+            with self.subTest(name):
+                lock, vendor = mimic_vendor(self.tmp / name.replace(" ", "-"))
+                text = lock.read_text(encoding="utf-8")
+                lock.write_text(text.replace('tables:\n  - "2026-11-20"\n', replacement),
+                                encoding="utf-8")
+                with self.assertRaises(ap.LockError):
+                    ap.read_lock(lock, vendor)
 
     def test_a_vendored_file_the_lock_does_not_name_is_refused(self):
         lock, vendor = mimic_vendor(self.tmp)

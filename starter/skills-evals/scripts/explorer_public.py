@@ -42,6 +42,10 @@ field again before the document is written.
   * `spend`: weekly totals from `spend/weekly.json`, only with
     `include_spend: true` (SPEND_WEEK_KEYS; never a per-session or per-thread
     row).
+  * `account`: the two ratios of meter rise to logged points and the count of
+    unlisted pressed resets from `checks/account.json`
+    (scripts/account_checks.py), only with `include_spend: true`; the week's
+    two point figures are not copied (ACCOUNT_KEYS).
 """
 
 from __future__ import annotations
@@ -58,6 +62,7 @@ import eval_facts
 import improve_outcomes
 import loop_activity
 import skill_usage
+import account_checks
 import spend_weeks
 import timeweeks  # harness/, put on sys.path by explorer_data's imports
 
@@ -803,14 +808,15 @@ def build_spend(tree: Path, enabled: bool, now: datetime | None = None,
     is a schema 1 file with a `weeks` list. Each week copies SPEND_WEEK_KEYS
     only, numbers kept at full precision; a week with a bad value is dropped
     whole, and `plan` falls back to the file's top-level `plan`. Each week names the
-    weight table its points are priced with (`table`): the file's own, or the one
-    evals/usage-weights.lock pins for a row from before the key existed or one added here.
+    weight table its points are priced with (`table`): the file's own, or the one in force that week
+    (spend_weeks.week_table) for a row from before the key existed or one added here.
 
     The eval columns are current to the last ingest, not to the daily refresh
     (skills-evals#1265 section 4.7): with `now` and a results tree that has
     `routine-results/`, each week's `eval_runs`, `run_points`, `run_usd` and
     `api_usd` are recomputed from the tree by scripts/spend_weeks.py, the
-    function the refresh runs, and a week the file lacks (the current one,
+    function the refresh runs (a locked week, one whose row carries `locked_at`,
+    keeps its row's columns; `locked_at` is not published), and a week the file lacks (the current one,
     until the next refresh) is added with its scheduled and development
     columns null. `total` and `rates.eval_usd_per_point` follow from the
     result. Scheduled and development columns, `plan_meter_points`,
@@ -832,11 +838,11 @@ def build_spend(tree: Path, enabled: bool, now: datetime | None = None,
         plan = row.get("plan", default_plan)
         if plan is not None and not (isinstance(plan, str) and _PLAN_RE.fullmatch(plan)):
             continue
-        # A file written before skills-evals#1274 (W0) has no `table`: its points were priced with
-        # the one table the lock pins, the only one that has priced a stored figure.
+        # A file written before skills-evals#1274 (W0) has no `table`: its points were priced as
+        # charged, with the table in force that week (spend_weeks.week_table).
         table = row.get("table", None)
         if table is None:
-            table = spend_weeks.points_table()
+            table = spend_weeks.week_table(spend_weeks.label_start(row["week"]), now)
         elif not (isinstance(table, str) and _TABLE_RE.fullmatch(table)):
             continue
         runs = row.get("eval_runs")
@@ -856,7 +862,8 @@ def build_spend(tree: Path, enabled: bool, now: datetime | None = None,
             w.update(eval_weeks.get(w["week"], {}))
         for label, columns in eval_weeks.items():
             if label not in filed:
-                weeks.append({"week": label, "table": spend_weeks.points_table(), "plan_meter_points": None,
+                weeks.append({"week": label, "table": spend_weeks.week_table(spend_weeks.label_start(label), now),
+                              "plan_meter_points": None,
                               "thread_spend_usd": None, "scheduled_usd": None, "scheduled_points": None,
                               "plan": default_plan, **columns})
         if total is not None:
@@ -893,6 +900,25 @@ def _fresh_total(total: dict, eval_weeks: dict) -> dict:
     usd = run_usd + (total["scheduled_usd"] or 0) + api_usd
     return {**total, "run_usd": run_usd, "api_usd": api_usd, "run_points": run_points, "usd": usd,
             "cost_per_verdict": usd / total["verdicts"] if total["verdicts"] else None}
+
+
+#: What the document's `account` copies of `checks/account.json`: the ratios and the count.
+#: The week's two point figures (`eval_points`) are the account's own totals and stay out.
+ACCOUNT_KEYS = ("generated_at", "account_ratio", "loop_ratio", "unlisted_resets")
+
+
+def build_account(tree: Path, enabled: bool) -> dict | None:
+    """The document's `account`: None unless `enabled` and `checks/account.json`
+    is a file account_checks.problems passes. Only ACCOUNT_KEYS are copied, the
+    numbers at full precision; the count and the ratios are null when the
+    file says it could not work them out."""
+    if not enabled:
+        return None
+    doc = _read_json(tree / "checks" / "account.json")
+    if account_checks.problems(doc):
+        return None
+    return {"generated_at": doc["generated_at"], "account_ratio": doc["account_ratio"],
+            "loop_ratio": doc["loop_ratio"], "unlisted_resets": doc["calendar"]["unlisted_resets"]}
 
 
 def _spend_rates(raw) -> dict | None:

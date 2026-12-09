@@ -1345,6 +1345,22 @@ await test('R3: the dashboard runtime keeps no loop_* dataset, gate, cleanup or 
   const defined = Object.keys(JSON.parse(fs.readFileSync(DATASETS, 'utf8')));
   for (const gone of ['cleanup', 'decisions', 'gate', 'loop_stages', 'loop_grid', 'loop_lanes', 'loop_gaps']) ok(!defined.includes(gone), gone);
 });
+await test('the account checks show one line for each ratio and one for the unlisted resets, and none without the data', () => {
+  const weeks = [{ week: '2026-11-09', eval_runs: 3, plan_meter_points: 1, api_usd: 1, thread_spend_usd: 1, run_usd: 1, run_points: 2 }];
+  const account = { generated_at: '2026-11-12T01:00:00Z', unlisted_resets: 1,
+    account_ratio: { days: 7, low: 0.8123, high: 0.9} ,
+    loop_ratio: { days: 28, points: 31.5, low: null, high: null } };
+  const t = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks }, account }), { name: 'spend', id: null }, {}));
+  ok(t.includes('account, 7 days: 0.81 to 0.90.'), 'the whole account line: ' + t.slice(0, 900));
+  ok(t.includes('loop hours, 28 days: too little, 32 points of rise.'), 'the loop line says too little rise and shows its points');
+  ok(t.includes('Unlisted pressed resets, 4 weeks: 1.'), 'the count');
+  const none = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks }, account: null }), { name: 'spend', id: null }, {}));
+  ok(!none.includes('Rise per logged point') && !none.includes('Unlisted pressed resets'), 'no account section, no lines');
+  const old = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks } }), { name: 'spend', id: null }, {}));
+  ok(!old.includes('Unlisted pressed resets'), 'a document from before the section shows none');
+  const unknown = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks }, account: { ...account, unlisted_resets: null } }), { name: 'spend', id: null }, {}));
+  ok(unknown.includes('Unlisted pressed resets, 4 weeks: unknown.'), 'an unknown count reads unknown, not zero');
+});
 await test('recommendation 6: spend shows this week and last week side by side in estimated points, with week starts in Eastern time and the share that bought nothing', () => {
   const weeks = [{ week: '2026-11-02', eval_runs: 5, plan_meter_points: 2, api_usd: 200, thread_spend_usd: 4000, run_usd: 900, run_points: 1800 },
     { week: '2026-11-09', eval_runs: 3, plan_meter_points: 1, api_usd: 14.41, thread_spend_usd: 340, run_usd: 90, scheduled_usd: 68, run_points: 180, scheduled_points: 34 },

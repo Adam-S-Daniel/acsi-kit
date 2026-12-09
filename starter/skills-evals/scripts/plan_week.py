@@ -3454,9 +3454,13 @@ def model_weights(tree: Path, models: list) -> dict:
     return {model: count / total for model, count in counts.items()}
 
 
-def points_per_usd(tree: Path, gates_doc: dict, limits: dict) -> float | None:
+def points_per_usd(tree: Path, gates_doc: dict, limits: dict,
+                   table_id: str | None = None) -> float | None:
     """Measured allowance points per agent dollar over the ingested routine
-    runs that have both a measured delta and a known cost."""
+    runs that have both a measured delta and a known cost. It prices every
+    fire the plan weighs (`fire_cost`), so it looks forward: each run is priced
+    at `table_id`, the current table without it, not at the table in force
+    when it fired."""
     usd: dict = {}
     for verdict in gates_doc["skills"].values():
         for cell in verdict.get("cells", []):
@@ -3468,7 +3472,7 @@ def points_per_usd(tree: Path, gates_doc: dict, limits: dict) -> float | None:
                         usd[parts[1]] = usd.get(parts[1], 0.0) + run["cost_usd"]
     points = spent = 0.0
     for run_id, dollars in sorted(usd.items()):
-        cost = guard.measured_cost(tree / guard.DEST_ROOT / run_id, limits)
+        cost = guard.measured_cost(tree / guard.DEST_ROOT / run_id, limits, table_id)
         if cost is not None and dollars > 0:
             points += cost
             spent += dollars
@@ -4562,7 +4566,8 @@ def gather(args, now: datetime) -> dict:
                 "cap", "improve_charge", "improve_by_kind", "improve_in_flight")},
             # One eval fire may go only to bring a newer reading.
             "refresh": guard.fits(state) < 1 and guard.refresh(state),
-            "points_per_usd": points_per_usd(args.results_tree, gates_doc, limits),
+            "points_per_usd": points_per_usd(args.results_tree, gates_doc, limits,
+                                             guard.allowance_points.current_table(now)),
             "model_weights": model_weights(args.results_tree, gates_doc["roster_models"]),
             # PAIR FIRES: a pair's models, in this order.
             "roster_models": list(gates_doc["roster_models"]),

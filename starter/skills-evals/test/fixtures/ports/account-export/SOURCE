@@ -1,0 +1,10 @@
+Pinned copy of the account export port's schema and fixtures (version 1).
+
+repo:    example-adopter/ai-usage-dashboard
+commit:  4f00d9f5063fd7bddad21772c46b8df8f0ea1ccb (main, the merge of pull request 128)
+paths:   tests/fixtures/ports/account-export/ (every file in this folder except this one, unedited)
+page:    docs/ports/account-export.md at that commit, sha256 e9ef6f11155a4a9a79f072baa14c05123ddcfe55377e400478c6305790b1177a
+         (the rules scripts/account_checks.py reads are in its docstring, written from that page)
+
+Nothing here is imported from, or changed for, the other repository: to move the pin, copy
+the folder again from a newer commit and change the commit above in the same change.

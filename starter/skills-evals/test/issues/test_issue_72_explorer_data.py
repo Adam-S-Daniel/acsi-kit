@@ -159,10 +159,10 @@ class ShapeAndMathTests(unittest.TestCase):
     def test_top_level_keys_and_types(self):
         d = self.doc
         # No `broken_unknown`: #544's alert is retired (#559).
-        # The public data contract adds evals, hooks, lesson_funnel, activity and
-        # spend, keeping schema_version 1
+        # The public data contract adds evals, hooks, lesson_funnel, activity,
+        # spend and account, keeping schema_version 1
         # (test_issue_public_data_contract.py covers them).
-        self.assertEqual(sorted(d), ["activity", "alerts", "calendar", "context_drift_held", "context_drift_unknown",
+        self.assertEqual(sorted(d), ["account", "activity", "alerts", "calendar", "context_drift_held", "context_drift_unknown",
                                      "coverage", "discarded_runs", "evals", "fires_without_results",
                                      "fixture_queue", "generated_at",
                                      "guidance", "guidance_versions", "hooks", "lesson_funnel", "lessons",

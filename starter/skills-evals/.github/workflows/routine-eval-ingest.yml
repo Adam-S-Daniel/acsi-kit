@@ -60,6 +60,10 @@ name: Ingest routine eval results
 #   field), then written to `spend/weekly.json`; latest `generated_at` wins
 #   (`place --kind spend` reports `stale=true` for an older file and the run
 #   succeeds). It wakes explorer-data.yml like the other kinds.
+#   Locked weeks are written once (skills-evals#1274, W4): the results branch is
+#   fetched into `refs/ingest/results` and `validate --results-ref` rejects a
+#   spend file that changes or drops a week row carrying `locked_at` there;
+#   `place` checks the same against the tree it is about to write.
 # * `workflow_dispatch` re-ingests a branch by name (for a missed or failed
 #   run); only the default branch's copy may run, as for the fire workflow.
 
@@ -134,6 +138,14 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin "+refs/heads/${BRANCH}:refs/ingest/source"
 
+      - name: Fetch the results branch for the locked-week check
+        if: steps.resolve.outputs.kind == 'spend'
+        working-directory: skills-evals
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin \
+            "+refs/heads/persistent/eval-results:refs/ingest/results"
+
       - name: Validate and stage the results
         id: validate
         working-directory: skills-evals
@@ -141,12 +153,14 @@ jobs:
           BRANCH: ${{ steps.resolve.outputs.branch }}
           SHA: ${{ steps.resolve.outputs.sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RESULTS_REF: ${{ steps.resolve.outputs.kind == 'spend' && 'refs/ingest/results' || '' }}
         run: |
           set -euo pipefail
           python3 scripts/ingest_routine_results.py validate \
             --repo . --base "refs/remotes/origin/${DEFAULT_BRANCH}" \
             --source refs/ingest/source --branch "$BRANCH" \
             --expect-sha "$SHA" --out "$RUNNER_TEMP/staged" \
+            ${RESULTS_REF:+--results-ref "$RESULTS_REF"} \
             > "$RUNNER_TEMP/validate.out"
           cat "$RUNNER_TEMP/validate.out" >> "$GITHUB_OUTPUT"
 

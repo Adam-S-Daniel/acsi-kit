@@ -110,6 +110,11 @@ const weekWhich = (w, refMs, doc) => {
   return refMs >= from && refMs < from + WEEK_MS ? 'this' : refMs - WEEK_MS >= from && refMs - WEEK_MS < from + WEEK_MS ? 'last' : '';
 };
 
+/* The account checks (checks/account.json), one line for each ratio and one for the pressed resets the calendar
+   lacks; information only, applied to no figure. A document without them shows none. */
+const accountLines = (a) => (a ? [['account', a.account_ratio], ['loop hours', a.loop_ratio]].map(([what, r]) => h('p', { class: 'note' }, STRINGS.accountRatio(what, r)))
+  .concat(h('p', { class: 'note' }, STRINGS.accountResets(a.unlisted_resets))) : []);
+
 /* One panel for the loop's money: this week and last week side by side, the
    share of eval run spend that bought nothing, and every week below. */
 function spendView(doc, refMs) {
@@ -122,6 +127,7 @@ function spendView(doc, refMs) {
   const rows = [{ label: STRINGS.spendTests, k: 'evals' }, { label: STRINGS.spendScheduled, k: 'sched' }, { label: STRINGS.spendTotal, k: 'total' }, { label: STRINGS.spendApi, k: 'api' }];
   const which = (w) => (weekWhich(w.week, refMs, doc) === 'this' ? 'this week' : weekWhich(w.week, refMs, doc) === 'last' ? 'last week' : fmtWeekStart(w.week, refMs));
   return [h('p', { class: 'note' }, STRINGS.impactSpendNote), two.length ? h('p', { class: 'note' }, STRINGS.spendWeeksNote(two.map((w) => which(w) + ' from ' + weekStart(w.week, doc)).join(', '), doc)) : null, s.generated_at ? srcLineFor(doc, 'spend') : null,
+    ...accountLines(doc.account),
     two.length ? table([{ label: '', cell: (r) => r.label }].concat(two.map((w) => ({ label: STRINGS.spendWeekHead(weekWhich(w.week, refMs, doc), fmtWeekStart(w.week, refMs)), num: true,
       cell: (r) => cell(w, r.k) }))), rows) : null,
     share ? h('p', null, STRINGS.spendNoUse(Math.round(share.share * 100) + '%', spendText(share.noUse, 'eval'), spendText(share.total, 'eval'), share.top.map(([name, cost]) => name + ' (' + spendText(cost, 'eval') + ')').join(' and ')),
