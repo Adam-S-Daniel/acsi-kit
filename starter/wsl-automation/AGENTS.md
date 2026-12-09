@@ -43,6 +43,8 @@ read; only in replies to the user.
 
 <!-- Add your repo-specific agent guidance below this line -->
 
+- Adding a workflow, changing a workflow's steps or triggers, or moving a file a workflow depends on: run `/acsi-coding-anywhere:workflow-path-audit` first, and keep each `pull_request`/`push` workflow's salient-path filter (and any table of them in this file) current.
+
 ### There is no WSL lifecycle event to trigger on
 
 An event-driven trigger ("run a job when WSL stops") was ruled out
@@ -188,7 +190,7 @@ is specific to this repo:
   investigate and to export what a re-registration will replace.
 - **The line to hand over is the installer, as the README's step 3 gives it:**
   from an elevated PowerShell 7.6+ prompt in the Windows checkout
-  (`C:\repos\example-adopter\wsl-automation`),
+  (`<drive>:\repos\<owner>\wsl-automation`),
   `.\scripts\register-tasks.ps1` —
   re-running it updates the existing tasks in place.
 
