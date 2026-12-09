@@ -647,7 +647,8 @@ def run_start(run_dir: Path) -> datetime | None:
 
 
 def measured_usd_per_point(results_tree: Path, legacy_rate, scale=1,
-                           since: datetime | None = None, weight=None) -> dict | None:
+                           since: datetime | None = None, weight=None,
+                           table_id: str | None = None) -> dict | None:
     """Eval dollars per allowance point measured on the ingested runs under
     `results_tree`: each routine run's trial `usage.measured` blocks priced
     from token counts by type (`allowance_points.estimate_blocks`, as
@@ -659,7 +660,9 @@ def measured_usd_per_point(results_tree: Path, legacy_rate, scale=1,
     own week. With `since` (the basis window's start) only runs started then
     or later count, and with `weight` (a run's start to its weight in the
     faded basis window, `basis_weight`) each run's dollars and points count
-    for that weight. None when no run is priced wholly from tokens."""
+    for that weight. None when no run is priced wholly from tokens. Every run
+    is priced at `table_id`, the current table without it: the forecast
+    compares runs of different weeks, so they share one table."""
     usd = points = low = high = 0.0
     runs = 0
     for run_dir in allowance_guard.all_runs(results_tree):
@@ -681,7 +684,8 @@ def measured_usd_per_point(results_tree: Path, legacy_rate, scale=1,
                 blocks.append(measured)
         if not blocks:
             continue
-        found = allowance_points.estimate_blocks(blocks, legacy_rate, scale=scale)
+        found = allowance_points.estimate_blocks(blocks, legacy_rate, scale=scale,
+                                                 table_id=table_id)
         if not (found["complete"] and found["roles_from_tokens"]) or found["points"] <= 0:
             continue
         usd += share * sum(float(block[role]["cost_usd"]) for block in blocks
@@ -1071,7 +1075,7 @@ def _iso(text: str) -> datetime:
 
 
 def eval_run_points(results_tree: Path, legacy_usd_per_point=None, scale=1,
-                    routine_points: float = 0.0) -> list:
+                    routine_points: float = 0.0, table_id: str | None = None) -> list:
     """(start time, meter points) of each routine eval run, from its run id
     (YYYYMMDDTHHMMSSZ-...): what the guard charges it
     (allowance_guard.run_points, priced from token counts by type, plus
@@ -1083,14 +1087,18 @@ def eval_run_points(results_tree: Path, legacy_usd_per_point=None, scale=1,
 
     Without the routine session the forecast took that use for other use:
     5.7 of the 12.4 eval points in the week of 2026-11-23, most of it early
-    in the week, where the pace-hold replay finds the evals' room."""
+    in the week, where the pace-hold replay finds the evals' room.
+
+    The forecast looks forward and compares weeks, so every run is priced at
+    `table_id`, the current table without it, not the table in force when it
+    fired (skills-evals#1274 section 4.2)."""
     out = []
     for run_dir in allowance_guard.all_runs(results_tree):
         when = run_start(run_dir)
         if when is None:
             continue
         if legacy_usd_per_point is not None:
-            found = allowance_guard.run_points(run_dir, legacy_usd_per_point, scale)
+            found = allowance_guard.run_points(run_dir, legacy_usd_per_point, scale, table_id)
             if found and found["from_tokens"]:
                 out.append((when, float(found["points"]) + routine_points))
                 continue
@@ -1139,7 +1147,8 @@ def improve_points_per_week(results_tree: Path, limits: dict, now: datetime,
     seen here: the guard charges it the unit charge from the fire ledger.
     Faded over `fade` days, each record counts for its age's weight
     (`basis_weight`) and the days covered are the weight summed over them."""
-    unit = allowance_guard.improve_charge(results_tree, limits)
+    unit = allowance_guard.improve_charge(results_tree, limits,
+                                          allowance_points.current_table(now))
     since = now - timedelta(days=days + fade / 2)
     first = max(since, IMPROVE_RECORDS_SINCE)
     covered = (now - first) / timedelta(days=1) if fade <= 0 else \
@@ -1289,8 +1298,9 @@ def main(argv: list | None = None) -> int:
     curves = None
     routine_points, sources["eval_routine_points_per_run"] = routine_charge(
         args.results_tree, now, budget)
+    current = allowance_points.current_table(now)
     runs = eval_run_points(args.results_tree, budget["legacy_usd_per_point"],
-                           budget.get("allowance_scale", 1), routine_points)
+                           budget.get("allowance_scale", 1), routine_points, current)
     if args.meter_history:
         readings = [(_iso(r["ts_utc"]), float(r["percent"]))
                     for r in csv.DictReader(args.meter_history.open(encoding="utf-8"))
@@ -1315,7 +1325,7 @@ def main(argv: list | None = None) -> int:
                    measured_usd_per_point(args.results_tree, budget["legacy_usd_per_point"],
                                           budget.get("allowance_scale", 1), reach,
                                           lambda t: basis_weight((now - t) / timedelta(days=1),
-                                                                 basis["days"], fade)),
+                                                                 basis["days"], fade), current),
                    curves, improve)
     if automatic is not None and "non_eval_points_per_week" not in assumptions:
         if assumptions.get("interactive_points_per_week") is not None:

@@ -42,6 +42,12 @@ one week's sanctioned push to the next):
     a window reset, a run of one agent call, an unreadable summary). Every
     summary of one run_eval invocation carries the same run-level block, so
     an invocation is counted once however many summaries it wrote.
+    Two ways to price (skills-evals#1274, section 4.2): the window charges a
+    run at the table in force when it fired (`run_table`, as charged), so a
+    table added later never changes what an earlier run was charged; the mean
+    fire cost below (`eval_fire_cost`, `improve_charge`) prices every run at the
+    current table, the newest accepted one whose `effective` has passed. With
+    one table in the index the two are the same.
   * pending: successful runs of routine-eval-fire.yml in the window that
     have no ingested results yet. One younger than `PENDING_FULL_HOLD` (90
     minutes) is reserved at `per_run_cap + per_run_overrun`; an older one is
@@ -463,7 +469,8 @@ def _load_summary(path: Path):
         return None
 
 
-def _own_points_cost(measured: list, limits: dict) -> float | None:
+def _own_points_cost(measured: list, limits: dict,
+                     table_id: str | None = None) -> float | None:
     """The charge from an invocation's own calls, or None when it cannot be
     made: its trial summaries' `usage.measured` blocks priced from their
     token counts by type (harness/allowance_points.py, the table
@@ -477,26 +484,33 @@ def _own_points_cost(measured: list, limits: dict) -> float | None:
     routine session that ran the eval is not in the blocks; it is small
     beside the runs (evals/budget.yml, `per_run_overrun`). None when no
     trial block records a call, or some role has neither tokens nor
-    dollars: nothing of the run's own was priced."""
+    dollars: nothing of the run's own was priced.
+
+    `table_id` is the weight table that prices the blocks: the window's charge
+    names the table in force when the run fired (`run_table`, as charged), a
+    forward-looking mean the current one (None; module docstring, "Two ways to
+    price")."""
     estimate = allowance_points.estimate_blocks(
         measured, limits.get(budget_file.LEGACY_RATE),
-        scale=budget_file.allowance_scale(limits))
+        scale=budget_file.allowance_scale(limits), table_id=table_id)
     if estimate["unpriced_roles"] or not (estimate["roles_from_tokens"]
                                           or estimate["legacy_roles"]):
         return None
     return estimate["points"] / 100
 
 
-def _invocation_cost(usage, limits: dict, measured: list = ()) -> float:
+def _invocation_cost(usage, limits: dict, measured: list = (),
+                     table_id: str | None = None) -> float:
     """One run_eval invocation's charge from its run-level `usage` block and
     its trial summaries' `usage.measured` blocks."""
-    return _invocation_charge(usage, limits, measured)[0]
+    return _invocation_charge(usage, limits, measured, table_id)[0]
 
 
-def _invocation_charge(usage, limits: dict, measured: list = ()) -> tuple[float, bool]:
+def _invocation_charge(usage, limits: dict, measured: list = (),
+                       table_id: str | None = None) -> tuple[float, bool]:
     """(`_invocation_cost`, whether it was priced from the invocation's own
     calls, so with no `per_run_overrun` in it)."""
-    own = _own_points_cost(list(measured), limits)
+    own = _own_points_cost(list(measured), limits, table_id)
     if own is not None:
         return own, True
     return _fallback_cost(usage, limits), False
@@ -530,10 +544,22 @@ def _add_invocation(blocks: dict, usage: dict) -> None:
         entry[1].append(measured)
 
 
+def run_table(run_dir: Path) -> str | None:
+    """The weight table in force when an ingested routine run fired (its run id's
+    stamp): the one that prices what the run is charged and what the pages
+    report for its week (`allowance_points.charged_table`, "as charged"). None
+    for a directory with no run id, which is then priced at the current
+    table."""
+    match = RUN_ID_RE.fullmatch(run_dir.name)
+    return None if match is None else allowance_points.charged_table(
+        _parse_stamp(match.group("stamp")))
+
+
 def run_cost(run_dir: Path, limits: dict) -> float:
     """What one ingested routine run is charged: the sum over its run_eval
     invocations (one run-level block each, however many summaries carry it),
-    or the full reservation when nothing in it can be read."""
+    or the full reservation when nothing in it can be read. Priced as
+    charged, at the table in force when the run fired (`run_table`)."""
     reserve = budget_file.run_reservation(limits)
     blocks = {}
     for path in _summary_paths(run_dir):
@@ -547,15 +573,15 @@ def run_cost(run_dir: Path, limits: dict) -> float:
         _add_invocation(blocks, usage)
     if not blocks:
         return reserve
-    return _with_routine(blocks, limits)
+    return _with_routine(blocks, limits, run_table(run_dir))
 
 
-def _with_routine(blocks: dict, limits: dict) -> float:
+def _with_routine(blocks: dict, limits: dict, table_id: str | None = None) -> float:
     """The invocations' charges summed, plus the eval routine session's
     per-run charge (`ROUTINE_CHARGE`, else `per_run_overrun`) once when every
     invocation was priced from its own calls: otherwise some invocation
     already carries `per_run_overrun`, which covers the session."""
-    charges = [_invocation_charge(usage, limits, measured)
+    charges = [_invocation_charge(usage, limits, measured, table_id)
                for usage, measured in blocks.values()]
     total = sum(cost for cost, _ in charges)
     if all(own for _, own in charges):
@@ -573,10 +599,11 @@ def _unmeasured(usage) -> bool:
         or not math.isfinite(moved) or week.get("window_reset") is not False
 
 
-def measured_cost(run_dir: Path, limits: dict) -> float | None:
+def measured_cost(run_dir: Path, limits: dict, table_id: str | None = None) -> float | None:
     """`run_cost` of one ingested run when every invocation in it carries a
     measured weekly delta, else None: the runs a historical cost is taken
-    from."""
+    from. For a figure that looks forward or compares runs, so priced at
+    `table_id`, the current table without it (not the run's own)."""
     blocks = {}
     for path in _summary_paths(run_dir):
         summary = _load_summary(path)
@@ -586,10 +613,11 @@ def measured_cost(run_dir: Path, limits: dict) -> float | None:
         _add_invocation(blocks, usage)
     if not blocks:
         return None
-    return _with_routine(blocks, limits)
+    return _with_routine(blocks, limits, table_id)
 
 
-def run_points(run_dir: Path, legacy_usd_per_point, scale=1) -> dict | None:
+def run_points(run_dir: Path, legacy_usd_per_point, scale=1,
+               table_id: str | None = None) -> dict | None:
     """What the pages show one ingested routine run used of the weekly
     allowance: `points` (all-models meter, percent of the week), the sum of
     its trial summaries' `usage.measured` blocks priced from token counts by
@@ -597,7 +625,11 @@ def run_points(run_dir: Path, legacy_usd_per_point, scale=1) -> dict | None:
     the `usd` those blocks record and whether every role was priced from
     tokens (`from_tokens`). None when a summary cannot be read or some role
     has neither tokens nor dollars: the caller then prices the run another
-    way, never as zero."""
+    way, never as zero.
+
+    `table_id` is the table that prices the run: `run_table(run_dir)` for a
+    figure reported by week (as charged), None for the current table, for a
+    forward-looking figure."""
     blocks = []
     for path in _summary_paths(run_dir):
         summary = _load_summary(path)
@@ -609,7 +641,8 @@ def run_points(run_dir: Path, legacy_usd_per_point, scale=1) -> dict | None:
             blocks.append(measured)
     if not blocks:
         return None
-    estimate = allowance_points.estimate_blocks(blocks, legacy_usd_per_point, scale=scale)
+    estimate = allowance_points.estimate_blocks(blocks, legacy_usd_per_point, scale=scale,
+                                                table_id=table_id)
     if estimate["unpriced_roles"] or not (estimate["roles_from_tokens"]
                                           or estimate["legacy_roles"]):
         return None
@@ -695,18 +728,21 @@ def all_runs(tree: Path) -> list[Path]:
             and run_dir.is_dir()]
 
 
-def eval_fire_cost(tree: Path, limits: dict) -> float:
+def eval_fire_cost(tree: Path, limits: dict, table_id: str | None = None) -> float:
     """The mean measured cost of one ingested eval run, any age, at most one
-    reservation; the reservation when no run is measured."""
+    reservation; the reservation when no run is measured. A forward-looking
+    figure: every run is priced at `table_id`, the current table without it,
+    so the mean compares runs of different weeks at one table."""
     reserve = budget_file.run_reservation(limits)
-    costs = [cost for cost in (measured_cost(run_dir, limits) for run_dir in all_runs(tree))
+    costs = [cost for cost in (measured_cost(run_dir, limits, table_id)
+                               for run_dir in all_runs(tree))
              if cost is not None]
     if not costs:
         return reserve
     return min(reserve, sum(costs) / len(costs))
 
 
-def improve_charge(tree: Path, limits: dict) -> float:
+def improve_charge(tree: Path, limits: dict, table_id: str | None = None) -> float:
     """What one improve fire is charged, for the whole window.
 
     The fallback for a fire with no cost record. `eval_fire_cost` is the mean
@@ -715,7 +751,7 @@ def improve_charge(tree: Path, limits: dict) -> float:
     (2026-12-08): matching each kind's own mean would lower the
     guidance-improve charge (guidance runs measured about 0.00092 against
     0.00106 for skill runs), and the spend guard is the owner's to loosen."""
-    return IMPROVE_FIRE_UNITS * eval_fire_cost(tree, limits)
+    return IMPROVE_FIRE_UNITS * eval_fire_cost(tree, limits, table_id)
 
 
 def improve_records(tree: Path) -> list[dict]:
@@ -787,6 +823,13 @@ def record_charge(record: dict, limits: dict, unit_charge: float) -> float | Non
         rest = max(0.0, dollars - tokens["usd"])
         if rest > EPSILON and rate is None:
             return None
+    if rate is not None:
+        # As charged: the rate of the table that priced the record, or for one with no
+        # table (no tokens, or schema 2) the table in force when its run id was stamped.
+        table_id = (tokens or {}).get("table") or allowance_points.charged_table(
+            _parse_stamp(record["run_id"][:16]))
+        rate = allowance_points.record_rate(rate, table_id)
+    if tokens is not None:
         # The record's points and the legacy rate are Ultra-table points.
         charge = (tokens["points"] + (rest / rate if rest > EPSILON else 0.0)) \
             * scale / 100
@@ -1310,7 +1353,7 @@ def account(tree: Path, limits: dict, now: datetime,
         if _parse_stamp(RUN_ID_RE.fullmatch(run_dir.name).group("stamp"))
         >= held_since)
     recent = max(0, min(fires_24h - recent_runs, unresulted))
-    charge = improve_charge(tree, limits)
+    charge = improve_charge(tree, limits, allowance_points.current_table(now))
     room, used, elapsed = pace(runs, limits, now)
     # What `used` holds beyond the reading itself (`reset_carry`), so a text
     # can say so instead of showing the sum as a reading.

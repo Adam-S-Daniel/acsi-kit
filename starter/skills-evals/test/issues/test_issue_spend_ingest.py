@@ -20,6 +20,9 @@ tests in test_issue_routine_eval_ingest.py:
     is ever a spend name, and back;
   * `place --kind spend` replaces an older file, keeps a newer one
     (`stale=true`, exit 0) and refuses a non-file destination;
+  * a locked week is written once (skills-evals#1274, W4): a week row that carries `locked_at` on the
+    results branch must come back exactly as it is there, from `validate_spend` (with the results ref,
+    which the workflow always gives) and again from `place`;
   * the signal workflow is a filtered push with no reach that no other push
     workflow shares, the ingest listens for it, and the ingest wakes
     explorer-data.yml, whose builder reads the placed file.
@@ -287,7 +290,9 @@ class SpendBranchTests(GitCase):
         self.assertEqual(ingest.PLAN_RE.pattern, explorer_public._PLAN_RE.pattern)
         # The ingest still accepts the retired per-verdict week field, so a file
         # from a dashboard build older than the total is not rejected.
-        self.assertEqual(ingest.SPEND_WEEK_KEYS, set(explorer_public.SPEND_WEEK_KEYS) | {"cost_per_verdict"})
+        # `locked_at` is the refresh's own bookkeeping (skills-evals#1274, W4), not published.
+        self.assertEqual(ingest.SPEND_WEEK_KEYS,
+                         set(explorer_public.SPEND_WEEK_KEYS) | {"cost_per_verdict", "locked_at"})
         self.assertEqual(ingest.SPEND_TOTAL_KEYS, set(explorer_public.SPEND_TOTAL_KEYS))
         self.assertEqual(ingest.SPEND_TABLE_RE.pattern, explorer_public._TABLE_RE.pattern)
         schema = json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]["spend_file"]
@@ -386,6 +391,246 @@ class SpendResolveAndPlaceTests(unittest.TestCase):
         self.assertEqual(built["weeks"][0]["run_usd"], 1.3333333333333333)
         self.assertEqual(built["weeks"][1]["plan"], "Max 20x")
         self.assertIsNone(explorer_public.build_spend(tree, False))
+
+
+LOCKED_AT = "2026-11-09T17:00:00Z"
+#: What a locked row holds besides its week, table and stamp (is_locked_row's numbers).
+FIGURES = {"eval_runs": 1, "plan_meter_points": 0.5, "run_usd": 1.0, "run_points": 2.0, "api_usd": 0,
+           "thread_spend_usd": 3.0, "scheduled_usd": None, "scheduled_points": None}
+
+
+def locked_doc(**changes) -> dict:
+    """A results-branch file with its first week locked and its second open."""
+    doc = spend_doc(**changes)
+    doc["weeks"][0] = {**doc["weeks"][0], **FIGURES, "locked_at": LOCKED_AT, "run_usd": 1.25, "run_points": 7.5}
+    return doc
+
+
+class LockedWeekGateTests(GitCase):
+    """The write-once rule at the gate (skills-evals#1274, W4, section 4.3): `validate_spend` compares the
+    pushed file with the one on the results branch and rejects a locked row that differs or is missing."""
+
+    RESULTS = "results"
+
+    def setUp(self):
+        super().setUp()
+        self.git("checkout", "-q", "main")
+        self.git("checkout", "-q", "-b", SPEND_BRANCH)
+
+    def validate_spend(self):
+        return ingest.validate_spend(str(self.repo), "main", SPEND_BRANCH, SPEND_BRANCH, None,
+                                     self.tmp / "staged", SCHEMA)
+
+    def results_has(self, doc=None, *, raw: bytes | None = None, path=ingest.SPEND_SOURCE):
+        """A results branch (a ref in the scratch repository) holding `doc` at the spend path, then back
+        on the spend branch."""
+        self.git("checkout", "-q", "main")
+        self.git("checkout", "-q", "-B", self.RESULTS)
+        self.commit({path: raw if raw is not None else spend_bytes(doc)})
+        self.git("checkout", "-q", "main")
+        self.git("checkout", "-q", "-B", SPEND_BRANCH)
+
+    def validate_against_results(self, ref=RESULTS):
+        return ingest.validate_spend(str(self.repo), "main", SPEND_BRANCH, SPEND_BRANCH, None,
+                                     self.tmp / "staged", SCHEMA, results_ref=ref)
+
+    def assertLockedRejected(self, pushed: dict, pattern="written once", day="2026-10-26"):
+        self.commit({ingest.SPEND_SOURCE: spend_bytes(pushed)})
+        with self.assertRaisesRegex(ingest.Rejected, pattern) as caught:
+            self.validate_against_results()
+        self.assertIn(day, str(caught.exception))
+        self.assertNotIn(MARKER, str(caught.exception))
+        staged = self.tmp / "staged"
+        self.assertFalse(staged.exists() and any(p.is_file() for p in staged.rglob("*")), "a rejection stages nothing")
+
+    def test_a_file_that_keeps_the_locked_row_is_accepted_whatever_else_changes(self):
+        there = locked_doc()
+        self.results_has(there)
+        pushed = locked_doc(generated_at="2026-11-10T12:00:00Z", total={"since": "2026-10-26", "verdicts": 3})
+        # The open week moves, a week is added and a later one locks; the first row is as it was.
+        pushed["weeks"][1] = {**pushed["weeks"][1], "eval_runs": 99, "api_usd": 1234.5}
+        pushed["weeks"].append({"week": "2026-11-09", "table": "2026-11-20", **FIGURES, "locked_at": LOCKED_AT})
+        self.commit({ingest.SPEND_SOURCE: spend_bytes(pushed)})
+        self.assertEqual(self.validate_against_results()["files"], "1")
+
+    def test_a_locked_row_that_differs_is_rejected_whichever_part_of_it_changed(self):
+        self.results_has(locked_doc())
+        for label, change in (("a figure", {"api_usd": 40.126}),
+                              ("the table", {"table": "atlas-2026-10-29"}),
+                              ("the stamp", {"locked_at": "2026-11-10T17:00:00Z"}),
+                              ("the lock removed", {"locked_at": None}),
+                              ("a key added", {"thread_spend_usd": 1.0, "cost_per_verdict": 2.0}),
+                              ("a figure's type", {"eval_runs": 12.0})):
+            with self.subTest(label):
+                self.git("checkout", "-q", "main")
+                self.git("checkout", "-q", "-B", SPEND_BRANCH)
+                pushed = locked_doc()
+                week = {**pushed["weeks"][0], **change}
+                pushed["weeks"][0] = {k: v for k, v in week.items() if not (v is None and k == "locked_at")}
+                self.assertLockedRejected(pushed, day="2026-10-26")
+
+    def test_a_locked_row_that_is_missing_is_rejected(self):
+        self.results_has(locked_doc())
+        pushed = locked_doc()
+        pushed["weeks"] = pushed["weeks"][1:]
+        self.assertLockedRejected(pushed)
+
+    def test_a_locked_row_moved_to_another_week_or_given_a_second_copy_is_rejected(self):
+        self.results_has(locked_doc())
+        pushed = locked_doc()
+        pushed["weeks"][0] = {**pushed["weeks"][0], "week": "2026-11-09"}
+        self.assertLockedRejected(pushed)
+
+    def test_an_open_week_there_is_free_to_change_or_go(self):
+        there = spend_doc()  # no row is locked
+        self.results_has(there)
+        pushed = spend_doc()
+        pushed["weeks"] = [{**pushed["weeks"][0], **FIGURES, "locked_at": LOCKED_AT}]
+        self.commit({ingest.SPEND_SOURCE: spend_bytes(pushed)})
+        self.assertEqual(self.validate_against_results()["files"], "1")
+
+    def test_a_row_with_a_stamp_but_a_missing_or_non_numeric_figure_is_never_accepted(self):
+        """The gate and the refresh share one test of a locked row (`is_locked_row`), so a row the
+        refresh could not read as locked cannot land and stall every later push."""
+        for label, change in (("run_usd null", {"run_usd": None}), ("run_points missing", {"run_points": ...}),
+                              ("eval_runs a string", {"eval_runs": "3"}), ("api_usd true", {"api_usd": True}),
+                              ("thread_spend_usd null", {"thread_spend_usd": None}),
+                              ("plan_meter_points missing", {"plan_meter_points": ...}),
+                              ("scheduled_usd a string", {"scheduled_usd": "1"})):
+            with self.subTest(label):
+                self.git("checkout", "-q", "main")
+                self.git("checkout", "-q", "-B", SPEND_BRANCH)
+                pushed = spend_doc()
+                row = {**pushed["weeks"][0], **FIGURES, "locked_at": LOCKED_AT}
+                for key, value in change.items():
+                    if value is ...:
+                        del row[key]
+                    else:
+                        row[key] = value
+                pushed["weeks"][0] = row
+                self.commit({ingest.SPEND_SOURCE: spend_bytes(pushed)})
+                with self.assertRaisesRegex(ingest.Rejected, "complete locked row|does not match"):
+                    self.validate_spend()
+        # The same row whole, and with null scheduled columns, is a locked row for both sides.
+        row = {"week": "2026-10-26", "table": "2026-11-20", **FIGURES, "locked_at": LOCKED_AT}
+        self.assertTrue(ingest.is_locked_row(row))
+        self.assertTrue(ingest.is_locked_row({**row, "scheduled_usd": 1.5, "scheduled_points": 2}))
+        self.assertFalse(ingest.is_locked_row({k: v for k, v in row.items() if k != "locked_at"}))
+        self.assertFalse(ingest.is_locked_row({**row, "locked_at": "2026-11-09"}))
+        self.assertFalse(ingest.is_locked_row({**row, "run_usd": float("nan")}))
+        self.assertFalse(ingest.is_locked_row("a row"))
+
+    def test_a_results_branch_with_no_spend_file_locks_nothing(self):
+        self.results_has(raw=b"{}\n", path="README.md")
+        self.commit({ingest.SPEND_SOURCE: spend_bytes(spend_doc())})
+        self.assertEqual(self.validate_against_results()["files"], "1")
+
+    def test_a_results_ref_that_cannot_be_read_is_a_rejection_never_a_pass(self):
+        self.commit({ingest.SPEND_SOURCE: spend_bytes(spend_doc())})
+        with self.assertRaisesRegex(ingest.Rejected, "rev-parse failed"):
+            self.validate_against_results(ref="refs/ingest/no-such-ref")
+        # A results file that is not JSON cannot be compared, so it does not pass either.
+        self.results_has(raw=b"not json")
+        self.commit({ingest.SPEND_SOURCE: spend_bytes(spend_doc())})
+        with self.assertRaisesRegex(ingest.Rejected, "cannot compare"):
+            self.validate_against_results()
+
+    def test_without_a_results_ref_the_check_is_off_and_the_cli_flag_turns_it_on(self):
+        # The command line reads main's own schema, so the scratch repository carries it.
+        self.git("checkout", "-q", "main")
+        self.commit({"explorer/schema.json": SCHEMA.read_bytes()})
+        self.git("checkout", "-q", "-B", SPEND_BRANCH)
+        self.results_has(locked_doc())
+        pushed = locked_doc()
+        pushed["weeks"] = pushed["weeks"][1:]
+        self.commit({ingest.SPEND_SOURCE: spend_bytes(pushed)})
+        self.assertEqual(self.validate_spend()["files"], "1")
+        argv = ["validate", "--repo", str(self.repo), "--base", "main", "--source", SPEND_BRANCH,
+                "--branch", SPEND_BRANCH, "--out", str(self.tmp / "cli-staged")]
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            self.assertEqual(ingest.main([*argv, "--results-ref", self.RESULTS]), 1)
+        self.assertIn("rejected:", err.getvalue())
+        self.assertIn("2026-10-26", err.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(ingest.main(argv), 0)
+        self.assertIn("kind=spend", out.getvalue())
+
+    def test_a_stamp_that_is_not_a_utc_second_is_rejected_on_any_branch(self):
+        for stamp in ("2026-11-09", "yesterday", "2026-11-09T17:00:00+00:00", 1.0, ""):
+            with self.subTest(stamp=stamp):
+                self.git("checkout", "-q", "main")
+                self.git("checkout", "-q", "-B", SPEND_BRANCH)
+                pushed = spend_doc()
+                pushed["weeks"][0] = {**pushed["weeks"][0], "locked_at": stamp}
+                self.commit({ingest.SPEND_SOURCE: spend_bytes(pushed)})
+                with self.assertRaises(ingest.Rejected):
+                    self.validate_spend()
+
+
+class LockedWeekPlaceTests(unittest.TestCase):
+    """`place --kind spend` keeps the locked rows of the file it replaces, on the tree it is about to write."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    stage = SpendResolveAndPlaceTests.stage
+    place = SpendResolveAndPlaceTests.place
+
+    def test_a_replacement_that_edits_or_drops_a_locked_row_writes_nothing(self):
+        tree = self.tmp / "tree"
+        there = locked_doc(generated_at="2026-11-04T12:00:00Z")
+        self.assertEqual(self.place(self.stage(there), tree)[0], 0)
+        target = tree / ingest.SPEND_DEST
+        for label, mutate in (("edited", lambda d: d["weeks"][0].update(eval_runs=13)),
+                              ("dropped", lambda d: d["weeks"].pop(0))):
+            with self.subTest(label):
+                newer = locked_doc(generated_at="2026-11-05T12:00:00Z")
+                mutate(newer)
+                shutil.rmtree(self.tmp / "staged", ignore_errors=True)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code, _ = self.place(self.stage(newer), tree)
+                self.assertEqual(code, 1)
+                self.assertEqual(target.read_bytes(), spend_bytes(there), "the file is untouched")
+        # A newer file that keeps it replaces the file; an older one is still stale, not an error.
+        newer = locked_doc(generated_at="2026-11-05T12:00:00Z")
+        newer["weeks"][1] = {**newer["weeks"][1], "eval_runs": 5}
+        shutil.rmtree(self.tmp / "staged", ignore_errors=True)
+        code, lines = self.place(self.stage(newer), tree)
+        self.assertEqual((code, "changed=true" in lines), (0, True))
+        older = locked_doc(generated_at="2026-11-01T00:00:00Z")
+        older["weeks"].pop(0)
+        shutil.rmtree(self.tmp / "staged", ignore_errors=True)
+        code, lines = self.place(self.stage(older), tree)
+        self.assertEqual((code, "stale=true" in lines), (0, True))
+        self.assertEqual(target.read_bytes(), spend_bytes(newer))
+
+
+class LockedWeekWorkflowTests(unittest.TestCase):
+    """The ingest workflow always gives the gate the results branch for a spend branch, and only then."""
+
+    def steps(self):
+        return {s.get("name"): s for s in load(INGEST)["jobs"]["ingest"]["steps"]}
+
+    def test_a_spend_branch_is_validated_against_a_fetched_results_branch(self):
+        doc = load(INGEST)
+        names = [s.get("name") for s in doc["jobs"]["ingest"]["steps"]]
+        steps = self.steps()
+        fetch = steps["Fetch the results branch for the locked-week check"]
+        validate = steps["Validate and stage the results"]
+        self.assertLess(names.index(fetch["name"]), names.index(validate["name"]))
+        self.assertEqual(fetch["if"], "steps.resolve.outputs.kind == 'spend'")
+        self.assertIn('"+refs/heads/persistent/eval-results:refs/ingest/results"', fetch["run"])
+        self.assertIn("RESULTS_REF", validate["env"])
+        self.assertIn("kind == 'spend'", validate["env"]["RESULTS_REF"])
+        self.assertIn("refs/ingest/results", validate["env"]["RESULTS_REF"])
+        self.assertIn('${RESULTS_REF:+--results-ref "$RESULTS_REF"}', validate["run"])
+        # Neither value is interpolated into a run block.
+        for step in (fetch, validate):
+            self.assertNotIn("${{", step["run"])
 
 
 def fires(branches, branch) -> bool:

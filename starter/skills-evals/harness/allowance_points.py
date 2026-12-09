@@ -2,10 +2,32 @@
 
 The one adapter between this repo and the vendored usage-weights package
 (`vendor/usage_weights/`). `evals/usage-weights.lock` names the release and the
-weight table; this module reads it, checks every vendored file against its
-sha256, loads the table once, and prices the token counts `harness/run_eval.py`
-records per role (`usage.measured.<role>`: `models` per model id, and the
-5-minute/1-hour cache-write split in `cache_creation`).
+weight tables this checkout accepts; this module reads it, checks every
+vendored file against its sha256, loads each table once, and prices the token
+counts `harness/run_eval.py` records per role (`usage.measured.<role>`:
+`models` per model id, and the 5-minute/1-hour cache-write split in
+`cache_creation`).
+
+A table is chosen by time (skills-evals#1274, section 4.2): the vendored
+`data/index.json` lists the tables in order of `effective`, and this module's
+view of it holds only the ids the lock accepts. There are two ways to price,
+and a caller says which it wants by the table id it passes (`table_id`):
+
+  * *As charged*: `charged_table(instant)`, the table in force when the work
+    happened (a run's fire time). Everything that reports spend by week, and
+    the guard's window, price this way, so a table added later never changes
+    an earlier week.
+  * *Current*: `current_table(now)`, the newest accepted table whose
+    `effective` has passed (no `table_id`: the same, read at the clock). Everything
+    that looks forward or compares across weeks (the guard's mean fire cost, the
+    planner, the forecast, cost per verdict, the value score) prices this way.
+
+With one table in the index the two are the same. A role priced from its
+dollars uses the rate of the table that prices it (`rate_for`): the caller's
+`legacy_usd_per_point` for the newest accepted table, whose rate
+`evals/budget.yml` holds (a test ties the two), the index's own rate for an
+older one, so an earlier week keeps its figures when a later table changes the
+rate.
 
 A point is 1% of the account's own weekly allowance on one meter. The
 vendored table was measured on one Ultra account, so it gives Ultra points;
@@ -31,9 +53,11 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import json
 import math
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -52,7 +76,7 @@ TOKEN_NAMES = (("input_tokens", "input"), ("output_tokens", "output"),
 CACHE_TOTAL = "cache_creation_input_tokens"
 CACHE_SPLIT = (("ephemeral_5m_input_tokens", "cache_write_5m"),
                ("ephemeral_1h_input_tokens", "cache_write_1h"))
-LOCK_KEYS = ("repo", "commit", "tag", "table", "files")
+LOCK_KEYS = ("repo", "commit", "tag", "tables", "files")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
@@ -86,9 +110,11 @@ def read_lock(path: Path | None = None, vendor: Path | None = None) -> dict:
         raise LockError(f"{path.name} `commit` must be the release's full 40-hex commit")
     if lock["tag"] is not None and not isinstance(lock["tag"], str):
         raise LockError(f"{path.name} `tag` must be the release tag or null")
-    table = lock["table"]
-    if not isinstance(table, str) or not table or "/" in table or "\\" in table:
-        raise LockError(f"{path.name} `table` must name one packaged weight table id")
+    tables = lock["tables"]
+    if not isinstance(tables, list) or not tables or len(set(map(str, tables))) != len(tables) \
+            or any(not isinstance(t, str) or not t or "/" in t or "\\" in t for t in tables):
+        raise LockError(f"{path.name} `tables` must list the accepted weight table ids, "
+                        "each once")
     files = lock["files"]
     if not isinstance(files, dict) or not files:
         raise LockError(f"{path.name} `files` must map each vendored file to its sha256")
@@ -103,27 +129,132 @@ def read_lock(path: Path | None = None, vendor: Path | None = None) -> dict:
         actual = hashlib.sha256((vendor / name).read_bytes()).hexdigest()
         if actual != digest:
             raise LockError(f"vendored {name} does not match its sha256 in {path.name}")
-    if f"usage_weights/data/weights/{table}.json" not in files:
-        raise LockError(f"{path.name} names table {table!r}, which is not vendored")
+    for table in tables:
+        if f"usage_weights/data/weights/{table}.json" not in files:
+            raise LockError(f"{path.name} accepts table {table!r}, which is not vendored")
     return lock
 
 
+#: Where the package's code is imported from: this repo's own `vendor/`, never `VENDOR`, which a test
+#: may point at a temporary copy whose data it edits. Importing from a copy that is later deleted
+#: would leave `usage_weights` pointing at files that are gone.
+PACKAGE_PATH = ROOT / "vendor"
+
+
 def _package():
-    if str(VENDOR) not in sys.path:
-        sys.path.insert(0, str(VENDOR))
+    if str(PACKAGE_PATH) not in sys.path:
+        sys.path.insert(0, str(PACKAGE_PATH))
     import usage_weights  # noqa: PLC0415 (vendored, path set above)
     return usage_weights
 
 
+def _lock_path(path) -> str:
+    return str(Path(path) if path is not None else DEFAULT_LOCK)
+
+
 @functools.lru_cache(maxsize=None)
-def _locked_table(path: str, vendor: str) -> dict:
+def _accepted_index(path: str, vendor: str) -> dict:
+    """The vendored index (`data/index.json`, schema 1) held to the ids the lock
+    accepts, in the package's own shape: the entries of every accepted table in
+    order of `effective`. An accepted id the index does not list is refused; an
+    indexed id the lock does not accept prices nothing here."""
     lock = read_lock(Path(path), Path(vendor))
-    return _package().load_table(lock["table"])
+    name = Path(path).name
+    try:
+        doc = json.loads((Path(vendor) / "usage_weights" / "data" / "index.json")
+                         .read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise LockError("vendored usage_weights/data/index.json could not be read") from None
+    try:
+        _package().validate_index(doc, check_ids=False)
+    except ValueError as error:
+        raise LockError(f"vendored usage_weights/data/index.json is not sound: {error}") from None
+    entries = [entry for entry in doc["tables"] if entry["id"] in lock["tables"]]
+    missing = sorted(set(lock["tables"]) - {entry["id"] for entry in entries})
+    if missing:
+        raise LockError(f"{name} accepts {missing}, which the vendored index does not list")
+    return {"schema": doc["schema"], "tables": entries}
 
 
-def table(path: Path | None = None) -> dict:
-    """The locked weight table, loaded once per process."""
-    return _locked_table(str(Path(path) if path is not None else DEFAULT_LOCK), str(VENDOR))
+def table_index(lock: Path | None = None) -> dict:
+    """The accepted tables, as an index document (`{"schema": 1, "tables":
+    [{"id", "effective", "usd_per_point"}, ...]}`), in order of `effective`."""
+    return _accepted_index(_lock_path(lock), str(VENDOR))
+
+
+def charged_table(instant, lock: Path | None = None, index: dict | None = None) -> str:
+    """As charged: the id of the accepted table in force at `instant` (an aware
+    datetime or an ISO 8601 string with its zone; the package's `table_for`),
+    for work that happened then: a run's fire time. ValueError before the first
+    table's `effective`. `index`, an index document, stands in for the accepted
+    tables (the shared test vectors carry their own)."""
+    return _package().table_for(instant, table_index(lock) if index is None else index)
+
+
+def current_table(now=None, lock: Path | None = None) -> str:
+    """Current: the id of the newest accepted table whose `effective` has passed at
+    `now` (default: the clock), for a figure that looks forward or compares
+    across weeks."""
+    return charged_table(datetime.now(timezone.utc) if now is None else now, lock)
+
+
+def rate_for(table_id: str, lock: Path | None = None) -> float:
+    """Dollars per point the index sets for an accepted table, for a record with
+    no token counts."""
+    for entry in table_index(lock)["tables"]:
+        if entry["id"] == table_id:
+            return float(entry["usd_per_point"])
+    raise LockError(f"table {table_id!r} is not an accepted table")
+
+
+def newest_table(lock: Path | None = None) -> str:
+    """The id of the last accepted table, whether or not its `effective` has
+    passed: the one whose rate `evals/budget.yml` holds."""
+    return table_index(lock)["tables"][-1]["id"]
+
+
+def table_rate(rate: float, table_id: str, lock: Path | None = None) -> float:
+    """The dollars per point that price a record with no token counts at
+    `table_id`, given `rate`, the budget's `legacy_usd_per_point`: `rate`
+    itself for the newest accepted table (`evals/budget.yml` holds its rate, and
+    a test ties the two), the index's rate for an older one, so that a week
+    priced at an older table keeps its figures when a later table sets a new
+    rate. A table the lock does not accept leaves `rate` as it is."""
+    try:
+        return rate if table_id == newest_table(lock) else rate_for(table_id, lock)
+    except LockError:
+        return rate
+
+
+def record_rate(rate: float, table_id: str, lock: Path | None = None) -> float:
+    """The dollars per point for a stored record's dollars-only part, from the
+    table that priced it (or was in force when it ran): the lower of `rate`, the
+    budget's `legacy_usd_per_point`, and the index's rate for the table. The
+    budget can raise a charge (a lower rate) but never lower one below the
+    index, so accepting a table with a higher rate before its `effective` date
+    cannot charge an earlier record fewer points. A table the lock does not
+    accept leaves `rate` as it is."""
+    try:
+        return min(rate, rate_for(table_id, lock))
+    except LockError:
+        return rate
+
+
+@functools.lru_cache(maxsize=None)
+def _locked_table(path: str, vendor: str, table_id: str) -> dict:
+    lock = read_lock(Path(path), Path(vendor))
+    if table_id not in lock["tables"]:
+        raise LockError(f"table {table_id!r} is not one {Path(path).name} accepts "
+                        f"({lock['tables']})")
+    return _package().load_table(
+        Path(vendor) / "usage_weights" / "data" / "weights" / f"{table_id}.json")
+
+
+def table(path: Path | None = None, table_id: str | None = None) -> dict:
+    """The weight table `table_id` names (an accepted id), or the current one
+    without it, loaded once per process."""
+    return _locked_table(_lock_path(path), str(VENDOR),
+                         table_id if table_id is not None else current_table(None, path))
 
 
 def role_records(block) -> list[dict] | None:
@@ -165,7 +296,7 @@ def _zero() -> dict:
 
 
 def estimate_blocks(blocks, legacy_usd_per_point=None, lock: Path | None = None,
-                    scale=1) -> dict:
+                    scale=1, table_id: str | None = None) -> dict:
     """The allowance estimate of a list of `usage.measured` blocks (one per
     trial, each with its `agent`, `judge` and `guard` roles), as
     `usage.allowance_estimate`.
@@ -179,15 +310,23 @@ def estimate_blocks(blocks, legacy_usd_per_point=None, lock: Path | None = None,
 
     `scale` (finite, above 0) multiplies every points figure, converting the
     table's Ultra points to the account's own plan week; `legacy_usd` is
-    dollars and is not scaled."""
+    dollars and is not scaled.
+
+    `table_id` names the accepted table that prices the blocks: the caller's
+    choice of as charged (`charged_table`) or current (`current_table`, which
+    is also what no `table_id` means). `legacy_usd_per_point` is the rate of the
+    newest accepted table (`rate_for`); an older table prices its dollars at
+    the index's rate for it."""
     if isinstance(scale, bool) or not _number(scale) or not math.isfinite(scale) \
             or scale <= 0:
         raise ValueError("scale must be a finite number above 0")
-    weights = table(lock)
+    weights = table(lock, table_id)
     package = _package()
     known = {m for meter in weights["meters"].values() for m in meter["models"]}
     rate = legacy_usd_per_point if _number(legacy_usd_per_point) \
         and legacy_usd_per_point > 0 else None
+    if rate is not None:
+        rate = table_rate(rate, weights["id"], lock)
     records, legacy_usd, legacy_roles, unpriced, priced = [], 0.0, 0, 0, 0
 
     def legacy(usd) -> None:
@@ -232,14 +371,15 @@ def estimate_blocks(blocks, legacy_usd_per_point=None, lock: Path | None = None,
             "complete": legacy_roles == 0 and unpriced == 0}
 
 
-def entry_points(model: str, tokens: dict, lock: Path | None = None) -> float | None:
+def entry_points(model: str, tokens: dict, lock: Path | None = None,
+                 table_id: str | None = None) -> float | None:
     """The unscaled all-models points of one model's token counts (the
     package's names: input, output, cache_read, cache_write_5m,
-    cache_write_1h, cache_write), at the locked table; None when the table
-    has no weights for the model. The usage feed's `publisher.token_points`
-    is the sum of this over a block's entries, so a reader on the same table
-    can check its own sum against it."""
-    weights = table(lock)
+    cache_write_1h, cache_write), at the table `table_id` names (the current
+    one without it); None when the table has no weights for the model. The
+    usage feed's `publisher.token_points` is the sum of this over a block's
+    entries, so a reader on the same table can check its own sum against it."""
+    weights = table(lock, table_id)
     package = _package()
     known = {m for meter in weights["meters"].values() for m in meter["models"]}
     if package.records.resolve_model(model, known) is None:
@@ -284,11 +424,11 @@ def week_range(before, after, reader: str = CLI) -> tuple[float, float]:
 
 
 def estimate_session(models, usd=None, legacy_usd_per_point=None,
-                     lock: Path | None = None, scale=1) -> dict:
+                     lock: Path | None = None, scale=1, table_id: str | None = None) -> dict:
     """The allowance estimate of one session's calls (a scheduled-task fire
     in the fire ledger): `models` is its per-model token counts, in
     `usage.measured.<role>.models`' shape, and `usd` its dollars, which price
     it at `legacy_usd_per_point` when the token counts are missing. Same
     result as `estimate_blocks` (`scale` included); with neither, `unpriced_roles` is 1."""
     block = {"calls": 1, "models": models, "cost_usd": usd}
-    return estimate_blocks([{"agent": block}], legacy_usd_per_point, lock, scale)
+    return estimate_blocks([{"agent": block}], legacy_usd_per_point, lock, scale, table_id)

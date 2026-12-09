@@ -6,6 +6,7 @@
 # Every entry has: id (lowercase slug), kind, description, caught (case, ref: a
 # URL or a repo file, date), since (the day the entry was added), and the
 # parameters of its kind. Kinds and value specs are in the script's docstring.
+#   (a `results:` value spec may carry max_age_days: a file whose `generated_at` is older reads unknown)
 #   agree     left, right (value specs) with left_as/right_as: number (default) | count | sum | set, tolerance
 #             {absolute, relative}, relation: equal (default) | subset
 #   nonzero   days, and timestamps (+ min_count) or items + counted
@@ -204,3 +205,30 @@ checks:
     days: 2
     missing_evidence:
       runs: 8
+
+  - id: eval-points-two-dashboards
+    kind: agree
+    description: >-
+      The newest complete week's eval points the loop works out from its own
+      runs must equal what AI Usage files for the same hours (checks/account.json,
+      written daily by the workstation's usage census). A file older than eight
+      days reads unknown, so a workstation that is off files and closes nothing.
+    caught:
+      case: >-
+        The week of Oct 19 read 14.72 points on one dashboard against 20.37 by
+        hand on Dec 8, until AIU#120 priced calls on models its table lacked.
+      ref: https://github.com/Adam-S-Daniel/ai-usage-dashboard/pull/120
+      date: 2026-12-08
+    since: 2026-12-09
+    left:
+      results:
+        file: checks/account.json
+        path: eval_points.loop
+        max_age_days: 8
+    right:
+      results:
+        file: checks/account.json
+        path: eval_points.ai_usage
+        max_age_days: 8
+    tolerance:
+      absolute: 0.05

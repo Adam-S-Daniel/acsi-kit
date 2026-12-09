@@ -2,9 +2,11 @@
 through this repo's adapters, and the one `delta_bounds` call behind every
 meter-range reader.
 
-`vendor/usage_weights/data/vectors/v1.json` ships inside the pinned package
-(`evals/usage-weights.lock`). `reading_bounds` and `delta_bounds` go through
-the adapters in `harness/allowance_points.py` (`reading_range`, `delta_range`);
+`vendor/usage_weights/data/vectors/v1.json` and `v2.json` ship inside the pinned
+package (`evals/usage-weights.lock`). `reading_bounds` and `delta_bounds` go
+through the adapters in `harness/allowance_points.py` (`reading_range`,
+`delta_range`), and v2's `table_for` through `allowance_points.charged_table`
+over the index document each case carries;
 the functions this repo has no adapter for (`tokens_from_usage`,
 `resolve_model`, `estimate`, `api_usd`) go to the vendored package itself,
 because `role_records` and `estimate_blocks` take run summaries, not the
@@ -33,7 +35,9 @@ import eval_facts  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
 import run_costs  # noqa: E402
 
-VECTORS = ROOT / "vendor" / "usage_weights" / "data" / "vectors" / "v1.json"
+VECTORS_DIR = ROOT / "vendor" / "usage_weights" / "data" / "vectors"
+VECTORS = VECTORS_DIR / "v1.json"
+VECTORS_V2 = VECTORS_DIR / "v2.json"
 REL_TOL = 1e-9
 ABS_TOL = 1e-12
 
@@ -74,6 +78,7 @@ def adapters() -> dict:
             i.get("on_unknown", "error")),
         "api_usd": lambda i: package.api_usd(
             i["records"], package.table.load_prices(i["prices"]), i.get("on_unknown", "error")),
+        "table_for": lambda i: ap.charged_table(i["instant"], index=i["index"]),
     }
 
 
@@ -133,6 +138,45 @@ class VectorTests(unittest.TestCase):
         for fn in ("reading_bounds", "delta_bounds"):
             readers = {c["input"]["reader"] for c in self.doc["cases"] if c["fn"] == fn}
             self.assertTrue({ap.CLI, ap.USAGE_ENDPOINT} <= readers, fn)
+
+
+class TableForVectorTests(unittest.TestCase):
+    """v2: `table_for`, through this repo's adapter."""
+
+    @classmethod
+    def setUpClass(cls):
+        ap.read_lock()
+        cls.doc = json.loads(VECTORS_V2.read_text(encoding="utf-8"))
+        cls.functions = adapters()
+
+    def test_the_vector_file_is_the_shape_this_test_reads(self):
+        self.assertEqual(self.doc["schema"], 1)
+        self.assertEqual(self.doc["version"], 2)
+        ids = [case["id"] for case in self.doc["cases"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertGreaterEqual(len(ids), 20)
+        for case in self.doc["cases"]:
+            self.assertEqual(set(case), {"id", "fn", "input", "expect"}, case["id"])
+            self.assertEqual(case["fn"], "table_for", case["id"])
+
+    def test_every_vector_matches_this_repos_adapter(self):
+        for case in self.doc["cases"]:
+            with self.subTest(vector=case["id"]):
+                self.assertIsNone(mismatch(case, self.functions), case["id"])
+
+    def test_the_committed_index_answers_every_instant_on_record_with_its_one_table(self):
+        for instant in ("2025-01-01T00:00:00Z", "2026-10-19T17:00:00Z", "2026-12-09T12:00:00Z",
+                        "2040-01-01T00:00:00Z", "2026-12-09T07:00:00-05:00"):
+            self.assertEqual(ap.charged_table(instant), "2026-11-20", instant)
+            self.assertEqual(ap.current_table(instant), "2026-11-20", instant)
+
+    def test_a_wrong_expectation_fails_naming_the_vector(self):
+        case = next(c for c in self.doc["cases"] if c["expect"] == "t2")
+        wrong = {**case, "expect": "t1"}
+        self.assertIn("expected", mismatch(wrong, self.functions))
+        with self.assertRaises(AssertionError) as raised:
+            self.assertIsNone(mismatch(wrong, self.functions), wrong["id"])
+        self.assertIn(wrong["id"], str(raised.exception))
 
 
 class DeltaRangeUnchangedTests(unittest.TestCase):

@@ -80,7 +80,9 @@ per_run_overrun: 0.0005
 # table does not price). Night 1 (2026-11-19) measured the eval mix at $17.15
 # a point on Opus 5.5 and $12.35 on Sonnet 5.5; this is the lower, so a call
 # with no tokens is never charged less than it may have used. Not a fraction
-# of the week like the keys above: dollars per point.
+# of the week like the keys above: dollars per point. It is the rate the
+# usage-weights index sets for the newest table the lock accepts (a test holds
+# the two equal); an older table keeps the index's rate for it.
 legacy_usd_per_point: 12.35
 
 # 80 points: once the account's own weekly meter reads this high, a run stops

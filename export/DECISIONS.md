@@ -3514,3 +3514,20 @@ Reverse: revert this round's commit and re-run the export.
 | others | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 31 (2026-12-09): `skills-evals` and `wsl-automation` to their heads
+
+`skills-evals` moves from `2aa7f4c` to `4cb3172`: locked spend weeks (#1280), the account checks and the Explorer's account section (#1281), and the pricing modes with the usage-weights table index (#1282). `wsl-automation` moves from `df1c1a2` to `48575e6`: the usage census publishes `checks/account.json` when `ACCOUNT_EXPORT_DIR` and `ACCOUNT_FEED_NAME` are both set (#146, #148).
+
+- **Removed tests:** two tests of `test_issue_account_checks.py` (`SharingTests`) read the usage feed port's pinned fixtures, which round 30 left out, so `removed_tests.txt` lists them. The rest of the module and the new `test_issue_pricing_modes.py` ship as exported.
+- **Ingest workflow:** `routine-eval-ingest.yml` gains #1280's fetch of the results branch and its `--results-ref` argument as exported; no substitution was needed (`persistent/eval-results` is a fleet-wide branch name the starter already uses), and it only acts on a spend branch.
+- **Inert without settings:** the census's account checks run only with both `ACCOUNT_EXPORT_DIR` and `ACCOUNT_FEED_NAME` set (no default for either; the example file ships them commented out), so an adopter sees no change until they set both. The new account scripts and fixtures ship, but nothing runs them otherwise.
+- **No change needed:** every manifest edit and patch still matches exactly once. `library/` is unchanged by this pin (written by exporting every public source). No shipped `.ps1` changed. No new skill or guidance section.
+
+| Source | Before | After |
+|---|---|---|
+| skills-evals | `2aa7f4c9437c` | `4cb31725841d` |
+| wsl-automation | `df1c1a21b7fd` | `48575e6e4b01` |
+| others | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.

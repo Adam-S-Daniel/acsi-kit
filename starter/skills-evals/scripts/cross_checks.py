@@ -263,8 +263,10 @@ def issue_matches(row: dict, spec: dict) -> bool:
 
 def values(spec, env: Env) -> list:
     """A value spec's values. A list of specs concatenates. One mapping holds
-    exactly one source: `explorer: <path>`; `results: {file, path}` (a JSON file
-    in the results checkout); `issues: {repo, state, labels_any, labels_none,
+    exactly one source: `explorer: <path>`; `results: {file, path, max_age_days}` (a JSON
+    file in the results checkout; with the optional `max_age_days`, the file's own
+    top-level `generated_at` must be no older than that, else the check reads
+    `unknown`: a workstation that is off must file and close nothing); `issues: {repo, state, labels_any, labels_none,
     body_regex, capture}` (the issue numbers, or, with `capture`, the first group
     of each match in each body); `file: {repo, path, regex}` (every match of the
     multiline regex in a file of a public repository)."""
@@ -281,6 +283,11 @@ def values(spec, env: Env) -> list:
             data = json.loads(target.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise Unreadable("a results file is unreadable") from exc
+        days = spec["results"].get("max_age_days")
+        if days is not None:
+            stamped = parse_time(data.get("generated_at") if isinstance(data, dict) else None)
+            if stamped < env.now - dt.timedelta(days=float(days)):
+                raise Unreadable("a results file is older than its limit")
         return select(data, spec["results"]["path"])
     if "issues" in spec:
         one = spec["issues"]
@@ -551,6 +558,9 @@ def _spec_ok(spec, cid) -> None:
         _need(isinstance(spec["results"], dict) and _PATH.fullmatch(str(spec["results"].get("file")))
               and ".." not in spec["results"]["file"] and spec["results"].get("path"),
               cid, "results needs a file and a path")
+        age = spec["results"].get("max_age_days")
+        _need(age is None or (isinstance(age, (int, float)) and not isinstance(age, bool) and age > 0),
+              cid, "results max_age_days is a number above 0")
     if "file" in spec:
         one = spec["file"]
         _need(isinstance(one, dict) and _REPO.fullmatch(str(one.get("repo")))

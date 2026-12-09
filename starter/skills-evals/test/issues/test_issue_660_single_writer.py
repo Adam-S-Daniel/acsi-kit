@@ -58,9 +58,15 @@ def git_add_paths(script: str) -> list[str]:
         lexer.whitespace_split = True
         tokens = list(lexer)
         for i in range(len(tokens) - 1):
-            if tokens[i] != "git" or tokens[i + 1] != "add":
+            if tokens[i] != "git":
                 continue
-            for token in tokens[i + 2:]:
+            # Global options before the subcommand: `git -C <dir> add`, `git -c <k=v> add`.
+            j = i + 1
+            while j < len(tokens) - 1 and tokens[j] in ("-C", "-c"):
+                j += 2
+            if tokens[j] != "add":
+                continue
+            for token in tokens[j + 1:]:
                 if token in SEPARATORS:
                     break
                 if not token.startswith("-"):
@@ -166,11 +172,11 @@ def ingest_spend_writes() -> set[str]:
     return {_module_constant(SCRIPTS / "ingest_routine_results.py", "SPEND_DEST")}
 
 
-def explorer_spend_read() -> str:
-    """The results-tree path explorer_public.build_spend joins with `/`."""
+def explorer_spend_read(name: str = "build_spend") -> str:
+    """The results-tree path explorer_public.<name> joins with `/`."""
     tree = ast.parse((SCRIPTS / "explorer_public.py").read_text(encoding="utf-8"))
     function = next(node for node in ast.walk(tree)
-                    if isinstance(node, ast.FunctionDef) and node.name == "build_spend")
+                    if isinstance(node, ast.FunctionDef) and node.name == name)
     for node in ast.walk(function):
         if isinstance(node, ast.Call) and _call_name(node) == "_read_json":
             parts = []
@@ -185,9 +191,19 @@ def explorer_spend_read() -> str:
     raise AssertionError("build_spend reads no file")
 
 
+def census_writes() -> set[str]:
+    """The results-branch paths scripts/publish_usage_census.sh adds: the
+    `git -C "$tmp/results" add` lines, read with `git_add_paths` (its other
+    `git add`s are in the private events clone)."""
+    script = (SCRIPTS / "publish_usage_census.sh").read_text(encoding="utf-8")
+    lines = [line for line in script.replace("\\\n", " ").splitlines() if '"$tmp/results" add' in line]
+    return {path for path in git_add_paths("\n".join(lines)) if _is_file_path(path)}
+
+
 def all_writers() -> dict[str, set[str]]:
     return {**workflow_writers(), "scripts/scaffold_skill_gaps.py": scaffold_writes(),
-            "routine-eval-ingest.yml:ingest (spend)": ingest_spend_writes()}
+            "routine-eval-ingest.yml:ingest (spend)": ingest_spend_writes(),
+            "scripts/publish_usage_census.sh": census_writes()}
 
 
 class SingleWriterTests(unittest.TestCase):
@@ -229,6 +245,20 @@ class SingleWriterTests(unittest.TestCase):
         # Negative control: a second writer of the file reads as a clash.
         self.assertTrue(any(_overlaps(a, "spend/*.json")
                             for a in writers["routine-eval-ingest.yml:ingest (spend)"]))
+
+    def test_the_census_script_is_the_one_writer_of_the_usage_and_account_files(self):
+        writers = all_writers()
+        self.assertEqual(writers["scripts/publish_usage_census.sh"],
+                         {"usage/latest.json", "usage/weekly-local.json", "checks/account.json"})
+        for path in ("usage/latest.json", "usage/weekly-local.json", "checks/account.json"):
+            owners = [name for name, paths in writers.items()
+                      if any(_overlaps(a, path) for a in paths)]
+            self.assertEqual(owners, ["scripts/publish_usage_census.sh"], path)
+        self.assertEqual(explorer_spend_read("build_account"), "checks/account.json")
+
+    def test_git_add_parsing_reads_a_global_option_before_the_subcommand(self):
+        self.assertEqual(git_add_paths('git -C "$dir" add -A\ngit -c a=b -C x add one.json two.json'),
+                         ["one.json", "two.json"])
 
     def test_the_overlap_check_can_fail(self):
         # Negative control: the pre-#660 publisher line must read as a clash.

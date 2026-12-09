@@ -42,7 +42,7 @@ import json
 import math
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness"))
@@ -233,8 +233,12 @@ def rows(runs: dict, evals: Path | None = None) -> list[dict]:
         stop = usage.get("budget_stop")
         fixture = ";".join(sorted(f for f in run["fixtures"] if f))
         span = _meter_range(week)
-        found = allowance_points.estimate_blocks(run["measured"], legacy, scale=scale) \
-            if run["measured"] else None
+        # As charged: the table in force when the run fired.
+        found = allowance_points.estimate_blocks(
+            run["measured"], legacy, scale=scale,
+            table_id=allowance_points.charged_table(
+                datetime.strptime(stamp.group(0), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc))
+            if stamp else None) if run["measured"] else None
         if found and not (found["roles_from_tokens"] or found["legacy_roles"]):
             found = None
         out.append({

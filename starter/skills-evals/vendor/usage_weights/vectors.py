@@ -16,6 +16,7 @@ import os
 from importlib import resources
 
 from .estimate import api_usd, estimate
+from .index import table_for
 from .meter import delta_bounds, reading_bounds
 from .records import resolve_model, tokens_from_usage
 from .table import load_prices, load_table
@@ -41,6 +42,7 @@ FUNCTIONS = {
     "reading_bounds": lambda i: reading_bounds(i["percent"], i["reader"]),
     "delta_bounds": lambda i: delta_bounds(i["before"], i["after"], i["reader"]),
     "api_usd": _api_usd,
+    "table_for": lambda i: table_for(i["instant"], i["index"]),
 }
 
 

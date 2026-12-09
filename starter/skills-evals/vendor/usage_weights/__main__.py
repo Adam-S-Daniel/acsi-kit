@@ -8,7 +8,7 @@ import sys
 
 from .estimate import estimate
 from .table import list_tables, load_table
-from .vectors import run_vectors
+from .vectors import packaged_vectors, run_vectors
 
 
 class _Parser(argparse.ArgumentParser):
@@ -40,14 +40,18 @@ def main(argv=None) -> int:
     est.add_argument("file")
     sub.add_parser("tables", help="list packaged table ids")
     vec = sub.add_parser("vectors", help="run the packaged test vectors; exit 1 on any mismatch")
-    vec.add_argument("file", nargs="?", default="v1", help="packaged vector id or path (default v1)")
+    vec.add_argument("file", nargs="?", help="packaged vector id or path (default: every packaged file)")
     args = ap.parse_args(argv)
     if args.cmd == "tables":
         print("\n".join(list_tables()))
         return 0
     if args.cmd == "vectors":
         try:
-            count, failures = run_vectors(args.file)
+            count, failures = 0, []
+            for name in [args.file] if args.file else packaged_vectors():
+                n, bad = run_vectors(name)
+                count += n
+                failures += bad
         except (ValueError, OSError) as e:
             print(f"usage_weights: {e}", file=sys.stderr)
             return 2
