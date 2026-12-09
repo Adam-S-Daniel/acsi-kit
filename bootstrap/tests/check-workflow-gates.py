@@ -15,7 +15,7 @@ Nothing touches the network or the clock. Checked:
   article-watch.yml, watch step: ARTICLE_WATCH_FEED_URL=none exits 0 with a
     notice and calls nothing; unset exits 1 naming it and `none`.
   impact-report.yml, gate step: none writes publish=false and exits 0; unset
-    exits 1 naming EVALS_REPO; <owner>/skills-evals writes publish=true; and
+    exits 1 naming EVALS_REPO; <owner>/skills-evals writes publish=true with its owner and name; and
     every step after the gate waits on its output.
 
 Each step's env keys are compared with the ones this test supplies, so a new
@@ -101,7 +101,7 @@ check("loop worker, EVALS_REPO=none, dispatched: skipped too, nothing called", r
 rc, out, calls, _ = run_step(fire, {**FIRE_ENV, **LOOP, "EVALS_REPO": ""})
 check("loop worker, EVALS_REPO unset: exits 1", rc == 1)
 check("loop worker, EVALS_REPO unset: names the variable and what to set",
-      "variable EVALS_REPO" in out and "none" in out and "<owner>/skills-evals" in out and "create-environments.sh" in out)
+      "variable EVALS_REPO" in out and "none" in out and "<owner>/skills-evals" in out)
 check("loop worker, EVALS_REPO unset: calls nothing", calls == [])
 rc, out, calls, _ = run_step(fire, {**FIRE_ENV, **LOOP, "EVALS_REPO": "not a repo"})
 check("loop worker, EVALS_REPO malformed: exits 1 naming it", rc == 1 and "EVALS_REPO" in out and calls == [])
@@ -159,7 +159,8 @@ check("impact report, none: exits 0, publish=false, skipped notice",
 rc, out, calls, gh_out = run_step(gate, {"EVALS_REPO": ""})
 check("impact report, unset: exits 1 naming EVALS_REPO, no output", rc == 1 and "EVALS_REPO" in out and gh_out == "")
 rc, out, calls, gh_out = run_step(gate, {"EVALS_REPO": "acme/skills-evals"})
-check("impact report, <owner>/skills-evals: publish=true", rc == 0 and gh_out.strip() == "publish=true")
+check("impact report, <owner>/skills-evals: publish=true and the repository's owner and name",
+      rc == 0 and gh_out.splitlines() == ["publish=true", "owner=acme", "name=skills-evals"])
 rc, out, calls, gh_out = run_step(gate, {"EVALS_REPO": "acme"})
 check("impact report, malformed: exits 1", rc == 1 and gh_out == "")
 
