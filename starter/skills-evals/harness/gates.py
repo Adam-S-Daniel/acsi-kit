@@ -310,8 +310,10 @@ guidance cell's removal; a run skipped as anomalous does, as for a skill.
     that helps today keeps at its cap whatever the older rests showed.
     Each route's `keep_tests` p is doubled for the same reason. A cell with
     no older pair in its window (ONE REST, the pooled adversarial round
-    4's M2) is classified exactly as a `current` cell: one keep route at
-    the full keep alpha, and `rest_guard` null.
+    4's M2) is classified exactly as a `current` cell: one keep route, and
+    `rest_guard` null. Its keep route runs at the full keep alpha, except
+    under THE STANDING KEEP, where it runs at half (THE SINGLE-REST KEEP,
+    below) and its p is doubled.
   * THE STALE KEEP (the pooled adversarial rounds 2 and 3): a keep the
     pooled test made is NOT final. If the removal (below) decides at any
     pair, before or after it, the cell is `no-benefit`; and at the current
@@ -341,6 +343,26 @@ guidance cell's removal; a run skipped as anomalous does, as for a skill.
     was made beside, not today's, with the re-check bounding how stale it
     gets. (Known limit, as for a provisional keep: a harm decision alone does
     not override it; the remove test's null is the easier one to reject.)
+  * THE SINGLE-REST KEEP (#1248, ADR 0014's 2026-12-09 addendum; the owner
+    chose the stricter test that day): under THE STANDING KEEP, a ONE REST
+    cell's keep test runs at half the keep alpha, the alpha each pooled
+    route uses, and a keep it makes records its crossing (the cell's
+    `single_rest_keep`: the pair, the alpha, the rest). When a second rest
+    appears, `_single_rest_keep` classifies the window up to its first
+    usable pair beside another rest as ONE REST did, and a `benefit` there
+    is a standing keep (`rest_guard.single_rest_keep`; its route
+    `objective-single-rest` in `keep_tests`, p doubled) and counts among
+    the keep's confirmations. Those pairs all predate the second rest, so no
+    later pair moves it; the current-rest removal still overrides it. The
+    cell's keep error stays within its keep alpha: the single-rest test bets
+    over the pooled window's first pairs exactly as the pooled test does, at
+    the same alpha, so it crosses only where the pooled test's wealth
+    crossed (Ville's bound holds for the whole wealth process, wherever the
+    pair floor lets it count), and the cell's keep is still two tests at
+    half the keep alpha each. Known limit: a single-rest keep made
+    only under THE CAP EXTENSION (past the policy's cap) beside a first rest
+    that is now an older one is not carried, since an older rest's window
+    keeps the policy's cap.
 
 THE RE-CHECK WINDOW (the owner, 2026-11-15; `recheck_window`, on in both blocks
 of evals/gate-policy.yml). Before it, a keep was final once its keep test
@@ -1273,6 +1295,40 @@ def _plain_check_id(key: str) -> str:
     return value if isinstance(value, str) else key
 
 
+def _single_rest_keep(window: list, window_keys: list, usable_keys: list, policy: dict,
+                      family: int, bet_prior: dict | None, min_pairs: int) -> dict | None:
+    """THE SINGLE-REST KEEP (#1248) of a pooled cell under THE STANDING KEEP:
+    the keep its first rest's pairs made while they were its only usable
+    pairs (ONE REST), or None. The cell's window up to its first usable pair
+    beside another rest is classified as ONE REST classified it then, at
+    half the keep alpha (the alpha each pooled route uses); a `benefit`
+    there is a keep that was made, and is returned as {"at": its usable pair
+    (1-based, the same pair in the pooled cell's usable order), "alpha": the
+    alpha it crossed at, "rest": the rest it was made beside, "p": its keep
+    test's p (doubled, as each route's is), "log_wealth": its keep test's
+    log wealth on that p's scale}. Every pair it reads predates the second
+    rest, so later pairs never change it; THE STANDING KEEP's removal guard
+    still overrides it."""
+    if not usable_keys:
+        return None
+    first = usable_keys[0]
+    prefix = []
+    for pair, key in zip(window, window_keys):
+        usable = all(r["numbers"]["run_mean"] is not None for r in pair)
+        if usable and key != first:
+            break
+        if key == first:
+            prefix.append(pair)
+    era = _classify(prefix, policy, family, bet_prior,
+                    {"keys": [first] * len(prefix), "current": first,
+                     "min_pairs": min_pairs, "keep_stands": True})
+    record = era.get("single_rest_keep")
+    if era["class"] != "benefit" or not isinstance(record, dict):
+        return None
+    route = era["keep_tests"][0]
+    return {**record, "p": route["p"], "log_wealth": route["log_wealth"]}
+
+
 def _classify(pairs: list, policy: dict, family: int = 1,
               bet_prior: dict | None = None, rest: dict | None = None) -> dict:
     """Rules 1 to 8 of the module docstring (A CELL'S CLASS), over a cell's
@@ -1347,13 +1403,19 @@ def _classify(pairs: list, policy: dict, family: int = 1,
             usable.append((w, o))
             usable_current.append(c)
             usable_keys.append(k)
+    # THE SINGLE-REST KEEP (#1248): the rest a ONE REST cell's pairs sit
+    # beside, under THE STANDING KEEP; None otherwise.
+    single_rest = None
     if rest is not None and all(usable_current):
         # ONE REST (the pooled adversarial round 4's M2): with no older
         # USABLE pair in the window (the round 5 review's m2: an older pair
         # with no run mean adds nothing), pooling has nothing to add, and
         # two keep routes would split the keep alpha over the same test. The
         # cell is classified exactly as a `current` cell (`rest_guard` stays
-        # null, every keep is final).
+        # null, every keep is final), except that under THE STANDING KEEP
+        # its keep test runs at half the keep alpha (THE SINGLE-REST KEEP).
+        if rest.get("keep_stands") and usable_keys:
+            single_rest = usable_keys[0]
         rest = None
     ds = differences(usable)
     if not ds:
@@ -1361,11 +1423,20 @@ def _classify(pairs: list, policy: dict, family: int = 1,
     # Pooled, the keep is two tests, the pooled one and one over the current
     # rest alone, each at half the cell's keep alpha (Bonferroni), so the
     # cell still keeps at its share of `benefit_confidence`.
-    route_alpha = keep_alpha if rest is None else keep_alpha / 2
+    # THE SINGLE-REST KEEP (the owner, 2026-12-09): under THE STANDING KEEP a
+    # ONE REST cell's keep test runs at the same half alpha, so the keep it
+    # makes, carried across a second rest, adds no error to the two routes.
+    route_alpha = keep_alpha if rest is None and single_rest is None else keep_alpha / 2
     objective = sequence_block(ds, margin, route_alpha, remove_alpha, bet_prior)
     out["objective"] = objective
-    out["keep_tests"] = [{"route": "objective", "p": objective["keep_p"],
-                          "log_wealth": objective["keep_log_wealth"]}]
+    if single_rest is None:
+        out["keep_tests"] = [{"route": "objective", "p": objective["keep_p"],
+                              "log_wealth": objective["keep_log_wealth"]}]
+    else:
+        # Doubled, as each pooled route's is, so `1 - m x min p` still reads
+        # the cell's keep level.
+        out["keep_tests"] = [{"route": "objective", "p": min(1.0, 2 * objective["keep_p"]),
+                              "log_wealth": objective["keep_log_wealth"] - math.log(2)}]
     # The judge is reported, never decides (2026-11-03): a removal it had to
     # agree to was blocked for good wherever its call was skipped (the
     # review's M2), and its keep route was a second family member.
@@ -1654,11 +1725,28 @@ def _classify(pairs: list, policy: dict, family: int = 1,
                                              or current_keep <= remove_decided)
         standing = [current_keep] if final else []
         removed = remove_decided is not None
+        single = _single_rest_keep(window, window_keys, usable_keys, policy, family,
+                                   bet_prior, rest["min_pairs"]) if stands else None
+        single_keep = single["at"] if single is not None else None
         if stands and pooled_keep is not None and not removed:
             # THE STANDING KEEP: neither provisional nor lapsing at the cap.
             # A removal on the current rest's evidence still overrides it,
             # which a re-check's pairs can bring.
             final = True
+        if single_keep is not None and not removed:
+            # THE SINGLE-REST KEEP (#1248): a keep made while the cell's
+            # pairs sat beside one rest (ONE REST, at half the keep alpha,
+            # as each route here) is a standing keep too, so a second rest does not withdraw it.
+            # A removal on the current rest's evidence still overrides it.
+            final = True
+            standing.append(single_keep)
+        if stands:
+            out["rest_guard"]["single_rest_keep"] = single
+            if single is not None:
+                out["keep_tests"].append(
+                    {"route": "objective-single-rest",
+                     "p": single["p"] if not removed else 1.0,
+                     "log_wealth": single["log_wealth"] if not removed else None})
         if stands:
             out["rest_guard"]["keep_stands"] = True
             if final:
@@ -1670,7 +1758,8 @@ def _classify(pairs: list, policy: dict, family: int = 1,
                 # never moves it back (the review's round 2 blocker).
                 # Reporting only: the keep is decided above; THE RE-CHECK
                 # WINDOW times its re-check from it (`classify_cell`).
-                confirmed = [k for k in (pooled_keep, current_keep) if k is not None]
+                confirmed = [k for k in (pooled_keep, current_keep, single_keep)
+                             if k is not None]
                 for key in dict.fromkeys(usable_keys):
                     own = [i + 1 for i, k in enumerate(usable_keys) if k == key]
                     hit = first_crossing(keep_wealth(differences(
@@ -1703,6 +1792,10 @@ def _classify(pairs: list, policy: dict, family: int = 1,
             " (a pooled keep, not final: a removal on the current rest's evidence "
             "overrides it, and it lapses at the current rest's cap, unless the current "
             "rest's own keep test rejects first)")
+        if final and keep_at is not None and keep_at == single_keep \
+                and keep_at not in (current_keep, pooled_keep):
+            provisional = (" (made while the cell's pairs sat beside one rest, at half "
+                           "the keep alpha as each route: it stands as a standing keep)")
         if lapsed:
             # Round 4's m(d): every class a lapsed cell ends in says so.
             plain_done = done
@@ -1714,6 +1807,12 @@ def _classify(pairs: list, policy: dict, family: int = 1,
     else:
         keeps = keep_at is not None and (remove_decided is None or keep_at <= remove_decided)
         provisional = ""
+        if single_rest is not None:
+            # THE SINGLE-REST KEEP's record: the pair it crossed at, the
+            # alpha it crossed at and the rest it was made beside, which a
+            # second rest carries as a standing keep (`_single_rest_keep`).
+            out["single_rest_keep"] = {"at": keep_at, "alpha": route_alpha,
+                                       "rest": single_rest} if keeps else None
     if keeps:
         return done("benefit", f"the keep test rejected at pair {keep_at}: confident at "
                     f"{policy['benefit_confidence']:.0%} across the subject's {family} "
@@ -2592,8 +2691,16 @@ def pool_cells(runs: list, skill: str, models: list, expected: dict,
                "with_context": with_context, "without_context": without_context}
         for model in models:
             stamps = sorted(r["timestamp"] for r in mine if r["model"] == model)
+            # Output only (#1249): runs on this model at another known
+            # fixture digest, when no run of the fixture on any model is at
+            # today's, so the reason can name a re-pin (a fixture digest
+            # change) as the cause.
+            at_pin = any(r["fixture_digest"] == fdig for r in mine)
+            repinned = 0 if fdig is None or at_pin else sum(
+                1 for r in mine if r["model"] == model and r["fixture_digest"] is not None
+                and r["fixture_digest"] != fdig)
             cells[(fixture, model)] = {
-                "key": key, "on_model": len(stamps),
+                "key": key, "on_model": len(stamps), "repinned_runs": repinned,
                 "newest_on_model": stamps[-1] if stamps else None,
                 "run_stamps_on_model": stamps,
                 "with": [r for r in current_with if r["model"] == model
@@ -2691,8 +2798,14 @@ def retirement(index: dict, models: list, skill: str, policy: dict,
         if not pool["on_model"]:
             cell = {"class": "missing", "reason": "no run on this model"}
         elif missing:
+            cause = ""
+            if pool.get("repinned_runs") and set(missing) <= {"with_context",
+                                                               "without_context"}:
+                cause = (" (the fixture's digest changed, by a re-pin or an edit to "
+                         f"the fixture: this model's {pool['repinned_runs']} run(s) are all "
+                         "at an earlier fixture digest, which no longer pools)")
             cell = {"class": "insufficient",
-                    "reason": f"pooling key incomplete: {', '.join(missing)}"}
+                    "reason": f"pooling key incomplete: {', '.join(missing)}{cause}"}
             ledger += [[r, "discarded", "content_unknown"] for r in runs]
         else:
             carried = any(r["judge_carried"] for r in runs)

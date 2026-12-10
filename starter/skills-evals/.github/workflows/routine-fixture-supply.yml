@@ -49,8 +49,10 @@ name: Fixture supply
 #   whose context drifted (explorer's `context-drift`, #545) is re-pinned to
 #   its context repository's HEAD, but only when its evidence is free
 #   (`explorer_data.drift_evidence`): no run at its current pin, or the
-#   newest is past the re-check age, and its skill is not in the open batch.
-#   Otherwise the pin holds, because a re-pin restarts the fixture's runs.
+#   newest is past the re-check age, its skill is not in the open batch, and
+#   no current keep rests on it (#1249: a kept fixture's re-check runs at its
+#   own pin). Otherwise the pin holds, because a re-pin restarts the
+#   fixture's runs.
 #   The committed budget stays; a fixture the re-measured context no longer
 #   fits is not re-pinned, and gets one `Re-pin needs a budget raise` issue
 #   (opened with the workflow's own token, `issues: write`, unless one with
@@ -209,7 +211,7 @@ jobs:
             esac
             body="$RUNNER_TEMP/issue.md"
             {
-              echo "The context repository of \`${path}\` has drifted (explorer's \`context-drift\` alert, #545), and the fixture's evidence is free: it has no run at its current pin, or its newest is past the re-check age, and its skill is not in the open batch. So \`scripts/repin_drifted_fixtures.py\` would re-pin it, but the re-measured larger arm exceeds the committed \`context.budget\`."
+              echo "The context repository of \`${path}\` has drifted (explorer's \`context-drift\` alert, #545), and the fixture's evidence is free: it has no run at its current pin, or its newest is past the re-check age, its skill is not in the open batch, and no current keep rests on it. So \`scripts/repin_drifted_fixtures.py\` would re-pin it, but the re-measured larger arm exceeds the committed \`context.budget\`."
               echo
               echo "To close this: a person or agent raises the budget (ADR 0012, \"Context budgets\": the larger arm's bytes plus 25%), updates \`MEASURED\` and \`REMEASURED\` in \`test/issues/test_issue_371_scheduled_fixtures.py\`, then re-pins with \`scripts/repin_drifted_fixtures.py\`."
               echo
@@ -330,7 +332,7 @@ jobs:
               echo
             fi
             if [ "$REPINNED" != 0 ]; then
-              echo "Re-pinned (\`scripts/repin_drifted_fixtures.py\`): each one's context repository moved on, and its evidence was not in use: no ingested run at its old pin was newer than the re-check age, and its skill is in no open batch. Each fixture's runs at the old pin no longer pool, which is intended, because no verdict or open batch was using them. The committed budgets are unchanged."
+              echo "Re-pinned (\`scripts/repin_drifted_fixtures.py\`): each one's context repository moved on, and its evidence was not in use: no ingested run at its old pin was newer than the re-check age, no current keep rested on it, and its skill is in no open batch. Each fixture's runs at the old pin no longer pool, which is intended, because no verdict or open batch was using them. The committed budgets are unchanged."
               echo
               for path in $REPINNED_FIXTURES; do
                 echo "- \`${path}\`"

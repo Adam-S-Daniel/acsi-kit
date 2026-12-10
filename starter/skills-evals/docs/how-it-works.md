@@ -1448,15 +1448,24 @@ and the same job still contextualizes drafted fixtures.
    automatically only when the evidence would restart anyway.
    `explorer_data.drift_evidence` calls a drifted fixture *held* when it has
    runs at its current pin newer than the re-check age (`recheck_weeks`, or
-   `recheck_weeks_high` for a high-stakes skill), its skill is in the open batch, or its digest cannot
-   be measured; a held fixture raises no alert and is counted in the
+   `recheck_weeks_high` for a high-stakes skill), its skill is in the open batch, its digest cannot
+   be measured, or a current keep rests on it at its current pin, whatever
+   the age of its runs. The last is the owner's 2026-12-09 call (#1249): the
+   re-check rule ([`docs/rules.md`](rules.md), "The re-check window") beats
+   the re-pin rule, since a keep due a re-check is re-tested on pairs made at
+   its own pin, and a re-pin would withdraw it before any exist (it did to
+   `disarm-inherited-reach` on 2026-12-02). A kept fixture's pin therefore
+   holds until its keep is withdrawn. A held fixture raises no alert and is counted in the
    document's `context_drift_held`. Otherwise it is *free*: it alerts, and
    the same daily job's `scripts/repin_drifted_fixtures.py` points its
    `context.revision` and `guidance_revision` at the context repository's
    HEAD, in the same pull request. The committed budget stays; a fixture the
    re-measured context no longer fits is left alone, and the job opens one
    `Re-pin needs a budget raise` issue for it. `explorer_data.py
-   context-drift-report` shows each fixture's `evidence`.
+   context-drift-report` shows each fixture's `evidence` (pass it the
+   `--registry` checkouts, or no keep is found). A cell that a re-pin or an
+   edit emptied reads "pooling key incomplete" with the cause named: its
+   runs are all at an earlier fixture digest.
 
 Known gaps: no workflow runs a draft's agent arms (`--allow-draft`), and a
 real-work fixture needs a subject (`--skill`) that the fire's eval mode does

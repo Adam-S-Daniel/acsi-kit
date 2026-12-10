@@ -62,7 +62,10 @@
 #   keep_stands_until_recheck  true: a pooled keep made beside an older
 #                          rest stands until its re-check or an edit to its
 #                          own section (the owner, 2026-11-15); false: it waits for
-#                          the current rest and lapses at its cap.
+#                          the current rest and lapses at its cap. True also
+#                          keep-tests a cell with one rest at the half alpha
+#                          each pooled route uses, so its keep carries when a
+#                          second rest appears (the owner, 2026-12-09, #1248).
 skills:
   objective_margin: 0.15
   judge_margin: 1.5

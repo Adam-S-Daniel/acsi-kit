@@ -67,6 +67,7 @@ a page.
 | [0049](0049-code-quality-comes-from-managed-linters-not-codeql.md) | Code quality comes from centrally managed linters, not CodeQL's quality suite |
 | [0050](0050-agent-checks-lints-in-two-tiers.md) | agent-checks lints every changed file in two tiers: a few errors refuse, the rest warn |
 | [0052](0052-the-stub-points-at-the-contributor-file-which-holds-the-owner-fallback.md) | The stub points at the contributor file, which holds the owner fallback |
+| [0053](0053-agents-create-delete-and-attach-repos-to-scheduled-tasks.md) | Agents create, delete and attach repos to scheduled tasks, and laptop sessions are pre-approved |
 
 ## Format
 

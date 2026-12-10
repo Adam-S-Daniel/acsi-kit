@@ -727,8 +727,14 @@ def expected_guidance(evals_dir: Path, section: str, guidance_dir: Path | None) 
     (both None without one, or when the manifest has no such row). A
     fixture the eval scope pass paused also has `scope_paused`, the pause's
     rule (round 3's C1 and M1: harness/gates.py parks its cells, where they
-    sat `insufficient` with nothing to fire them)."""
+    sat `insufficient` with nothing to fire them). A fixture listed in
+    `evals/unscheduled.yml` and not paused, or a `draft: true` one, is left
+    out, as `expected_content` leaves out a skill's: the planner fires only
+    scheduled fixtures, so its cells would sit `insufficient` forever
+    (skills-evals#1318). A malformed unscheduled.yml or scope-auto.yml
+    raises ValueError."""
     paused = scope_paused(evals_dir)
+    unscheduled = unscheduled_paths(evals_dir)
     root = evals_dir / "guidance" / section
     if section.startswith("_") or not root.is_dir() or root.is_symlink():
         return {}
@@ -749,9 +755,11 @@ def expected_guidance(evals_dir: Path, section: str, guidance_dir: Path | None) 
             continue
         if isinstance(doc, dict) and doc.get("subject") == "guidance" \
                 and doc.get("section") == section:
+            listed = "evals/" + directory.relative_to(evals_dir).as_posix()
+            if doc.get("draft") is True or (listed in unscheduled and listed not in paused):
+                continue
             out[directory.name] = {"fixture_digest": run_eval.fixture_digest(directory),
                                    "tested_digest": tested, "rest_digest": rest}
-            listed = "evals/" + directory.relative_to(evals_dir).as_posix()
             if listed in paused:
                 out[directory.name]["scope_paused"] = paused[listed]
     return out

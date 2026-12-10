@@ -548,6 +548,14 @@ REVIEWED = ["evals/embeddable-tool-pages",
             "evals/guidance/watch-finished-is-not-ci-passed/piped-watch-exit-code",
             "evals/guidance/automation-vs-branch-protection/generated-stats-push",
             "evals/guidance/subagent-delegation/contradicting-report",
+            # Guidance fixtures on main that were never scheduled and held
+            # their sections at insufficient (skills-evals#1318, 2026-12-09).
+            "evals/guidance/automation-vs-branch-protection/required-check-concurrency",
+            "evals/guidance/subagent-delegation/mechanical-rename-handoff",
+            "evals/guidance/data-exposure-in-ci/recipient-in-vars",
+            "evals/guidance/data-exposure-in-ci/triage-report",
+            "evals/guidance/security/cross-repo-docs-pr",
+            "evals/guidance/security/staging-tls",
             # Skill fixtures merged hermetic and left off the schedule while
             # the skills-fixture lane was stopped (#62's children): their
             # skills are live in acsi-agentskills and example-site-platform.

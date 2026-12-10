@@ -1140,9 +1140,12 @@ def keep_progress(cell: dict, level: float) -> float:
     (`keep_tests`, each p doubled, the pooled route's 1 until the current
     rest's pair floor), as the explorer reads it; a provisional keep's
     pooled route is left out, since that keep is not final (the pooled
-    adversarial round 4's m(c))."""
+    adversarial round 4's m(c)). A one-rest cell under THE STANDING KEEP
+    (its `single_rest_keep` key) reads its keep route the same way: it keeps
+    at half the keep alpha, and its route's p is doubled (#1248)."""
     tests = cell.get("keep_tests")
-    if isinstance(cell.get("rest_guard"), dict) and isinstance(tests, list):
+    if (isinstance(cell.get("rest_guard"), dict) or "single_rest_keep" in cell) \
+            and isinstance(tests, list):
         ps = [t["p"] for t in tests if isinstance(t, dict)
               and isinstance(t.get("p"), (int, float))
               and not (cell.get("provisional_keep") and t.get("route") == "objective")]

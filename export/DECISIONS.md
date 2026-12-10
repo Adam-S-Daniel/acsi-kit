@@ -3561,3 +3561,23 @@ Reverse: revert this round's commit and re-run the export.
 | agentskills-private | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 33 (2026-12-10): `_agent-guidance`, `agentskills` and `skills-evals` to their heads
+
+`_agent-guidance` moves from `58d363e` to `ac2556b`, `agentskills` from `30bd7f5` to `767eae0` and `skills-evals` from `62f82e6` to `28f10b6`. `repo-settings` and `wsl-automation` are unchanged. `agentskills-private` stays at its pin. The daily re-sync held `skills-evals` back (https://github.com/Adam-S-Daniel/acsi-kit/issues/182), so this round follows it by the fix routine's steps (`export/FIX-ROUTINE.md`).
+
+- **`skills-evals`, the reviewed schedule list grew:** `test_issue_scheduled_fixtures.py` gained six guidance fixtures in its `REVIEWED` list (never scheduled, now reviewed). The kit replaces that whole list with the example checkout's schedule, so the old text of that retarget in `patches/skills-evals/retargets.txt` lists the six new entries and the replacement is unchanged. Nothing of the six ships.
+- **`_agent-guidance`:** the fleet worker routine page, the eval-coverage list, the agents-create-delete-and-attach ADR (0053) and the vendored fleet files follow the source as exported; no edit or patch needed a change.
+- **`agentskills`:** its `AGENTS.md` follows the source as exported.
+- `doc_regions.py --write` rewrote no region. `doc_review.py` listed pages for these changes; none states anything that became wrong.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `58d363ec25cd` | `ac2556bb6f96` |
+| agentskills | `30bd7f530b50` | `767eae0979ad` |
+| skills-evals | `62f82e691fc6` | `28f10b68fd7c` |
+| repo-settings | unchanged | unchanged |
+| wsl-automation | unchanged | unchanged |
+| agentskills-private | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.

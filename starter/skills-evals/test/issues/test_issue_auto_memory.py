@@ -36,6 +36,7 @@ from scorers import judge  # noqa: E402
 FLAG = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
 TTL = "CLAUDE_CODE_PROMPT_CACHE_TTL"
 SUBAGENT = "CLAUDE_CODE_SUBAGENT_MODEL"
+BYTECODE = "PYTHONDONTWRITEBYTECODE"  # #1323
 
 STAND_IN = f"""#!{sys.executable}
 import json, os, pathlib
@@ -130,13 +131,13 @@ class AutoMemoryIsOffForEverySession(unittest.TestCase):
 
 class ForcedEnvIsSetNotInherited(unittest.TestCase):
     def test_the_forced_value_is_the_cli_off_switch(self):
-        self.assertEqual(guidance.CLI_FORCED_ENV, {FLAG: "1"})
+        self.assertEqual(guidance.CLI_FORCED_ENV, {FLAG: "1", BYTECODE: "1"})
 
     def test_cli_child_env_overrides_and_copies(self):
         parent = {"PATH": "/bin", FLAG: "0", TTL: "1h"}
         env = guidance.cli_child_env(parent)
         # the cache TTL is the lane-aware policy's (test_issue_cache_ttl.py)
-        self.assertEqual(env, {"PATH": "/bin", FLAG: "1", TTL: "1h",
+        self.assertEqual(env, {"PATH": "/bin", FLAG: "1", BYTECODE: "1", TTL: "1h",
                                "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL": "1h"})
         self.assertEqual(parent[FLAG], "0")
 

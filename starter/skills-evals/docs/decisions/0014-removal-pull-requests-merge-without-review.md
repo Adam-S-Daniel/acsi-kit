@@ -1831,3 +1831,81 @@ week, more than the rest of the keep-up together.
   age bounds how stale that claim can get.
 - Switch back with `false`, which restores the 2026-11-07 rule exactly. A
   test pins that.
+
+## Addendum (2026-12-09): a single-rest keep stands, and a kept fixture's pin holds
+
+The owner picked the Nov 15 rule for both on 2026-12-09 ("Go with your picks"):
+a keep stands until its re-check decides. Two paths still withdrew a keep
+before any re-check pair existed.
+
+- **A keep made beside a single rest is a standing keep (#1248).** With
+  every usable pair beside one rest, a pooled cell was classified as a
+  `current` cell (ONE REST): one keep route at the full keep alpha,
+  `rest_guard` null, nothing recorded. When a second rest appeared, the
+  cell split into the two half-alpha routes, neither of which had crossed,
+  and the keep went to `insufficient` (lockfile-repo x Sonnet, kept at pair
+  12 on Nov 22, insufficient on Nov 23 on the same twelve pairs, kept again
+  on Nov 24).
+- **The owner chose the stricter single-rest test (2026-12-09, decision card
+  "Accept up to double the keep error so single-rest keeps carry over?").**
+  Carrying a keep made at the full keep alpha would have let the cell's
+  keep error reach twice the keep alpha; he declined that. Decided: under
+  `keep_stands_until_recheck`, `harness/gates.py` (THE SINGLE-REST KEEP)
+  keep-tests a ONE REST cell at the same half alpha each pooled route uses
+  once a second rest exists, reports its route's p doubled as theirs is,
+  and records a keep it makes in the cell's `single_rest_keep` (the pair,
+  the alpha it crossed at, the rest it was made beside). When a second rest
+  appears, `_single_rest_keep` classifies the window up to its first usable
+  pair beside another rest the same way; a `benefit` there is a standing
+  keep, recorded in `rest_guard.single_rest_keep`, reported as the keep
+  route `objective-single-rest`, and counted among the keep's
+  confirmations, so its re-check age does not restart. Its pairs all
+  predate the second rest, so later pairs cannot move it.
+- **The level is unchanged.** The single-rest test bets over the pooled
+  window's first pairs exactly as the pooled test does, at the same alpha,
+  so it keeps only where the pooled test's wealth crossed that alpha by the
+  same pair. Ville's bound covers the whole wealth process wherever the pair
+  floor lets it count, so the single-rest keep is no event outside the two
+  routes', and the cell's keep error stays within its keep alpha
+  ([`docs/rules.md`](../rules.md)). What the carry adds is the pair floor:
+  a ONE REST cell has none, so a keep made beside one rest before it held
+  the floor's pairs stands instead of waiting for a rest to hold them.
+- **The cost.** A ONE REST cell takes more pairs to keep than it did at the
+  full keep alpha, and a cell that cleared only the full keep alpha is not
+  a keep: the Nov 22 lockfile-repo keep would not have been made, so there
+  is no keep-to-`insufficient` flip to withdraw. With the setting off, ONE
+  REST keeps at the full keep alpha as before, and that flip can still
+  happen.
+- **Kept: the removal guard.** A removal decided on the current rest's
+  evidence overrides a single-rest keep as it overrides any standing keep;
+  the route then reports p = 1.
+- **Known limit.** A single-rest keep made only under the cap extension,
+  past the policy's cap, beside a first rest that is now an older one, is
+  not carried: an older rest's window keeps the policy's cap.
+- **A visible change to existing cells.** A keep that the pooled routes
+  made later, after the floor, is now dated from its earlier single-rest
+  crossing (`decided_at`, so RUN UTILITY's decisive pairs and decision day
+  move earlier), while `keep_since` stays the newest confirmation. ONE REST
+  cells under the setting that kept between half and the full keep alpha
+  return to undecided and are fired again.
+- **The re-check rule beats the re-pin rule (#1249).** The Nov 13 re-pin
+  rule re-pinned a drifted fixture once its newest run passed the re-check
+  age, which is exactly when a keep falls due, so the re-pin erased
+  `disarm-inherited-reach`'s keep on 2026-12-02 before any re-check pair
+  existed. Decided: `scripts/explorer_data.py` `drift_evidence` calls a
+  fixture *held* whenever a current keep rests on it at its current pin
+  (`kept_fixtures`: a `benefit` cell, or a `benefit` the scope pass
+  paused), whatever its runs' age, and `scripts/repin_drifted_fixtures.py`
+  computes the gates to know it. A kept fixture's pin therefore holds until
+  its keep is withdrawn; its drift is counted as held, not alerted. A
+  person can still re-pin it by hand. The re-pinner refuses to run when a
+  `--registry` checkout is missing, since no keep could be found without
+  it.
+- **The reason names the cause.** A skill cell whose runs on its model are
+  all at an earlier fixture digest reads "pooling key incomplete: ... (the
+  fixture's digest changed, by a re-pin or an edit to the fixture ...)".
+- Rules themselves: [`docs/rules.md`](../rules.md), "Guidance only" and
+  "The re-check window"; its "Guidance only" sentence already says a keep
+  made beside an earlier rest stands. The held pin is a re-pin rule, not a
+  keep rule, so it lives in `docs/how-it-works.md` item 4 and here. No
+  threshold in `evals/*-policy.yml` changes.

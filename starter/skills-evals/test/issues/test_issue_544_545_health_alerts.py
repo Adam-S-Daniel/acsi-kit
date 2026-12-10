@@ -344,9 +344,38 @@ class EvidenceTests(unittest.TestCase):
         return {"skill": "subj", "fixture": None, "fixture_digest": self.DIGEST,
                 "timestamp": stamp, **extra}
 
-    def evidence(self, runs, batch=(), level="normal", digest=DIGEST, entry=None):
+    def evidence(self, runs, batch=(), level="normal", digest=DIGEST, entry=None,
+                 kept=frozenset()):
         return explorer_data.drift_evidence(entry or self.ENTRY, runs, set(batch), level,
-                                            NOW, digest)
+                                            NOW, digest, kept)
+
+    def test_a_kept_fixture_is_held_past_the_recheck_age(self):
+        # #1249 (the owner, 2026-12-09): the re-check rule beats the re-pin rule.
+        # A keep due a re-check is re-tested at its own pin, so the pin holds
+        # however old its newest run is.
+        old = [self.run_at("20260801T000000Z")]
+        self.assertEqual(self.evidence(old), "free")
+        kept = frozenset({("subj", "", self.DIGEST)})
+        self.assertEqual(self.evidence(old, kept=kept), "held")
+        self.assertEqual(self.evidence([], kept=kept), "held")
+        # Only a keep at this pin holds it.
+        self.assertEqual(self.evidence(old, kept=frozenset({("subj", "", "e" * 64)})), "free")
+        self.assertEqual(self.evidence(old, kept=frozenset({("other", "", self.DIGEST)})),
+                         "free")
+
+    def test_kept_fixtures_reads_the_benefit_cells_of_a_gates_document(self):
+        def cell(cls, fixture=None, digest="f1", **extra):
+            return {"fixture": fixture, "model": "m", "class": cls,
+                    "key": {"fixture_digest": digest}, **extra}
+        doc = {"skills": {
+            "a": {"cells": [cell("benefit"), cell("no-benefit", "two")]},
+            "b": {"cells": [cell("paused", "one", class_before_pause="benefit"),
+                            cell("paused", "two", class_before_pause="insufficient"),
+                            cell("benefit", "three", digest=None)]},
+            "c": {"cells": [cell("insufficient")]}}}
+        self.assertEqual(explorer_data.kept_fixtures(doc),
+                         frozenset({("a", "", "f1"), ("b", "one", "f1")}))
+        self.assertEqual(explorer_data.kept_fixtures(None), frozenset())
 
     def test_no_run_at_the_current_pin_is_free(self):
         self.assertEqual(self.evidence([]), "free")
