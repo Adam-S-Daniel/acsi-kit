@@ -145,7 +145,7 @@ jobs:
       # branch's exact-pinned lockfile in evals/browser-testing/seed, never
       # from the scaffold, and no install script runs.
       - name: Set up Node for the checker parse
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
 

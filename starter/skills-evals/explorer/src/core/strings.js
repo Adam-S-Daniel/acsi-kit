@@ -355,6 +355,8 @@ function buildStrings(you) {
   lessonSeen: (n) => n + (n === 1 ? ' time' : ' times'),
   lessonDraft: (n) => 'Draft #' + n,
   lessonDraftStates: { open: 'open', merged: 'merged', closed: 'closed' },
+  // Decisions no pull request records (explorer_data.DRAFT_DECISION_STATES).
+  lessonDraftDecisions: { rejected: 'Draft rejected', 'family-closed': 'Related drafts rejected' },
   lessonNotDrafted: 'The daily drafter takes the eligible proposal with the most evidence; some are skipped for good (sent to a git hook check, already covered, or rejected).',
   lessonWaiting: { 'skill-edit': 'Queued for the loop: raises this skill\'s priority for an eval run', 'guidance-edit': 'Waiting for ' + W.obj + ' to propose the edit',
     'fixture-candidate': 'Queued for the loop: it may become an eval' },

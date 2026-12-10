@@ -38,6 +38,8 @@ export function lessonItem(raw) {
   if (d && typeof d === 'object' && Number.isInteger(d.number) && d.number > 0
       && has(STRINGS.lessonDraftStates, d.state) && githubLink(d.url)) {
     draft = { number: d.number, state: d.state, url: githubLink(d.url) };
+  } else if (d && Object.hasOwn(STRINGS.lessonDraftDecisions, d.state) && Object.keys(d).length === 1) {
+    draft = { state: d.state };
   }
   const sources = Array.isArray(raw.sources) ? raw.sources.filter((x) => typeof x === 'string'
     && has(STRINGS.lessonSurfaces, x)) : null;
@@ -63,6 +65,7 @@ export function lessonSource(it) {
 export function lessonStatus(it) {
   if (it.kind !== 'new-skill') return STRINGS.lessonWaiting[it.kind];
   if (!it.draft) return STRINGS.lessonNotDrafted;
+  if (!it.draft.url) return STRINGS.lessonDraftDecisions[it.draft.state];
   return [link(it.draft.url, STRINGS.lessonDraft(it.draft.number)), ' (' + STRINGS.lessonDraftStates[it.draft.state] + ')'];
 }
 

@@ -886,7 +886,8 @@
       "not-schedulable",
       "context-drift",
       "loaded-copy",
-      "guidance-version"
+      "guidance-version",
+      "dead-check"
      ]
     },
     "subject": {
@@ -2650,6 +2651,21 @@
         "number",
         "state",
         "url"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "state": {
+         "enum": [
+          "rejected",
+          "family-closed"
+         ]
+        }
+       },
+       "required": [
+        "state"
        ],
        "additionalProperties": false
       },
