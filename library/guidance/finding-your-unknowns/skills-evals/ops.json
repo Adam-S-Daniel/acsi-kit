@@ -1,6 +1,11 @@
 {
   "ops": [
     {
+      "op": "append-lines",
+      "file": "evals/unscheduled.yml",
+      "fragment": "unscheduled-rows.yml"
+    },
+    {
       "op": "insert-method",
       "file": "test/issues/test_issue_124_guidance_gates.py",
       "class": "FifthBatchFixtureTests",

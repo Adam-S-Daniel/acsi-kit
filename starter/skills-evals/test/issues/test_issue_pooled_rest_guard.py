@@ -473,7 +473,11 @@ class StandingKeepTests(unittest.TestCase):
         guard = cell["rest_guard"]
         self.assertIs(guard["keep_stands"], True)
         withs = sorted((r for r in runs if r["role"] == "with"), key=lambda r: r["timestamp"])
+        # The pooled keep's pair. The single-rest keep (#1248) crossed at the
+        # same pair: it bets over the same first pairs at the same alpha.
         self.assertEqual(guard["keep_since"], withs[cell["decided_at"] - 1]["timestamp"])
+        self.assertEqual(cell["decided_at"], guard["pooled_keep_at"])
+        self.assertEqual(cell["decided_at"], guard["single_rest_keep"]["at"])
         # Off, neither field is reported.
         self.assertNotIn("keep_since", cell_of(runs + strat(MAIN, FLAT[:6], FLAT[:6], start=20))
                          ["rest_guard"])
@@ -536,6 +540,201 @@ class StandingKeepTests(unittest.TestCase):
         for name, runs in cases.items():
             with self.subTest(name):
                 self.assertEqual(cell_of(runs, off), cell_of(runs))
+
+
+#: skills-evals#1248's shape: twelve pairs whose keep test crosses the full
+#: keep alpha at pair 12 beside one rest, but not half of it.
+EDGE_WITH = [(100,) * 3, (80,) * 3, (100,) * 3, (90,) * 3, (100,) * 3, (90,) * 3,
+             (100,) * 3, (70,) * 3, (90,) * 3, (90,) * 3, (70,) * 3, (90,) * 3]
+EDGE_WITHOUT = [(70,) * 3, (70,) * 3, (60,) * 3, (70,) * 3, (90,) * 3, (70,) * 3,
+                (60,) * 3, (90,) * 3, (50,) * 3, (70,) * 3, (70,) * 3, (60,) * 3]
+#: A pair floor above GAIN's crossing (pair 9), so a pooled keep waits for
+#: a rest to hold that many pairs and only the single-rest keep is made at 9.
+STANDS_TEN = {**STANDS, "rest_guard_min_pairs": 10}
+
+
+class SingleRestKeepTests(unittest.TestCase):
+    """THE SINGLE-REST KEEP (skills-evals#1248, ADR 0014's 2026-12-09
+    addendum, the owner's stricter test): under THE STANDING KEEP a cell whose
+    pairs all sit beside one rest is keep-tested at the half alpha each
+    pooled route uses, records the crossing, and a second rest does not
+    withdraw it."""
+
+    def test_a_one_rest_cell_keeps_at_half_the_keep_alpha(self):
+        # lockfile-repo x Sonnet's twelve pairs cleared the full keep alpha
+        # on Nov 22; under the stricter test they are not a keep at all, so
+        # the Nov 23 keep-to-insufficient flip has nothing to withdraw.
+        one = cell_of(strat(MAIN, EDGE_WITH, EDGE_WITHOUT), STANDS)
+        self.assertEqual(one["class"], "insufficient", one["reason"])
+        self.assertIsNone(one["single_rest_keep"])
+        self.assertIsNone(one["rest_guard"])
+        two = cell_of(strat(OLD, EDGE_WITH, EDGE_WITHOUT), STANDS)
+        self.assertEqual(two["class"], "insufficient", two["reason"])
+        self.assertIsNone(two["rest_guard"]["single_rest_keep"])
+        # More pairs beside the one rest reach the half alpha: a keep.
+        more = cell_of(strat(MAIN, EDGE_WITH * 2, EDGE_WITHOUT * 2), STANDS)
+        self.assertEqual(more["class"], "benefit", more["reason"])
+        self.assertEqual(more["single_rest_keep"],
+                         {"at": more["decided_at"], "rest": MAIN,
+                          "alpha": (1 - STANDS["benefit_confidence"]) / 2})
+        self.assertEqual(more["keep_tests"][0]["p"],
+                         min(1.0, 2 * more["objective"]["keep_p"]))
+        # Off, ONE REST is a `current` cell at the full keep alpha, unchanged.
+        off = cell_of(strat(MAIN, EDGE_WITH, EDGE_WITHOUT), POOLED)
+        self.assertEqual((off["class"], off["decided_at"]), ("benefit", 12), off["reason"])
+        self.assertNotIn("single_rest_keep", off)
+
+    def test_the_planner_reads_a_one_rest_cell_at_half_the_keep_alpha(self):
+        # The review's finding: plan_week.keep_progress read the undoubled
+        # helps confidence of a one-rest cell, so a cell that cleared only
+        # the full keep alpha looked kept to the planner.
+        cell = cell_of(strat(MAIN, EDGE_WITH, EDGE_WITHOUT), STANDS)
+        level = STANDS["benefit_confidence"]
+        self.assertEqual(cell["class"], "insufficient")
+        self.assertGreaterEqual(cell["objective"]["helps_confidence"], level)
+        self.assertLess(plan_week.keep_progress(cell, level), 1.0)
+        self.assertAlmostEqual(plan_week.keep_progress(cell, level),
+                               (1 - cell["keep_tests"][0]["p"]) / level)
+        # Off, the cell keeps and the planner reads its objective as before.
+        off = cell_of(strat(MAIN, EDGE_WITH, EDGE_WITHOUT), POOLED)
+        self.assertEqual(plan_week.keep_progress(off, level),
+                         off["objective"]["helps_confidence"] / level)
+
+    def test_a_single_rest_keep_carries_when_a_second_rest_appears(self):
+        # One rest: the cell keeps at pair 9, under the pair floor (ONE
+        # REST has none), at half the keep alpha.
+        before = cell_of(strat(MAIN, GAIN[:9], LOSS[:9]), STANDS_TEN)
+        self.assertEqual((before["class"], before["decided_at"]), ("benefit", 9),
+                         before["reason"])
+        self.assertEqual(before["single_rest_keep"]["at"], 9)
+        # A second rest: the same nine pairs, now beside an older rest, and
+        # three beside today's. The pooled test crosses at the same pair,
+        # but its keep waits for a rest to hold the floor's pairs.
+        runs = strat(OLD, GAIN[:9], LOSS[:9]) + strat(MAIN, FLAT[:3], FLAT[:3], start=20)
+        cell = cell_of(runs, STANDS_TEN)
+        self.assertEqual((cell["class"], cell["decided_at"]), ("benefit", 9), cell["reason"])
+        guard = cell["rest_guard"]
+        self.assertEqual(guard["pooled_keep_at"], 9)
+        self.assertIs(guard["keep_final"], True)
+        single = guard["single_rest_keep"]
+        self.assertEqual((single["at"], single["rest"]), (9, OLD))
+        self.assertAlmostEqual(single["alpha"], (1 - STANDS["benefit_confidence"]) / 2)
+        self.assertIn("one rest", cell["reason"])
+        self.assertIn({"route": "objective-single-rest", "p": single["p"],
+                       "log_wealth": single["log_wealth"]}, cell["keep_tests"])
+        self.assertFalse(plan_week.provisional_keep(cell))
+        self.assertEqual(verdict(runs, STANDS_TEN)["verdict"], "keep")
+        # The keep's confirmation is the pair it was made at, so the
+        # re-check age does not restart.
+        withs = sorted((r for r in runs if r["role"] == "with"), key=lambda r: r["timestamp"])
+        self.assertEqual(guard["keep_since"], withs[8]["timestamp"])
+        self.assertIn(withs[8]["timestamp"], guard["keep_confirmations"])
+        # Without the carry the second rest withdrew the keep (#1248).
+        with mock.patch.object(gates, "_single_rest_keep", return_value=None):
+            self.assertEqual(cell_of(runs, STANDS_TEN)["class"], "insufficient")
+
+    def test_pairs_beside_the_new_rest_do_not_move_it(self):
+        runs = strat(OLD, GAIN[:9], LOSS[:9]) + strat(MAIN, LOSS[:5], GAIN[:5], start=20)
+        cell = cell_of(runs, STANDS_TEN)
+        self.assertEqual((cell["class"], cell["decided_at"]), ("benefit", 9), cell["reason"])
+
+    def test_a_keep_crossing_after_the_second_rest_is_not_single_rest(self):
+        # The first rest's pairs stop at six; the crossing would come only
+        # with pairs beside another rest, so ONE REST never kept it.
+        runs = strat(OLD, GAIN[:6], LOSS[:6]) + strat(OLDER, GAIN[6:], LOSS[6:], start=6)
+        cell = cell_of(runs, STANDS_TEN)
+        self.assertIsNone(cell["rest_guard"]["single_rest_keep"])
+        self.assertNotEqual(cell["class"], "benefit", cell["reason"])
+
+    def test_a_removal_on_the_current_rest_still_overrides_it(self):
+        # The removal guard is unchanged: no gain beside today's rest
+        # removes the section over a single-rest keep.
+        runs = strat(OLD, GAIN[:9], LOSS[:9]) \
+            + strat(MAIN, (FLAT * 2)[:30], (FLAT * 2)[:30], start=20)
+        cell = cell_of(runs, STANDS_TEN)
+        self.assertEqual(cell["class"], "no-benefit", cell["reason"])
+        guard = cell["rest_guard"]
+        self.assertEqual(guard["single_rest_keep"]["at"], 9)
+        self.assertIs(guard["keep_final"], False)
+        route = [t for t in cell["keep_tests"] if t["route"] == "objective-single-rest"]
+        self.assertEqual(route, [{"route": "objective-single-rest", "p": 1.0,
+                                  "log_wealth": None}])
+        with mock.patch.object(gates, "_single_rest_keep", return_value=None):
+            plain = cell_of(runs, STANDS_TEN)
+        self.assertEqual((plain["class"], plain["decided_at"]),
+                         (cell["class"], cell["decided_at"]))
+
+    def test_off_reports_no_single_rest_keep(self):
+        off = {**STANDS_TEN, "keep_stands_until_recheck": False}
+        cell = cell_of(strat(OLD, GAIN[:9], LOSS[:9]), off)
+        self.assertNotIn("single_rest_keep", cell["rest_guard"])
+        self.assertEqual(cell["class"], "insufficient")
+
+    def test_the_keep_error_bound_is_not_doubled(self):
+        # The owner's 2026-12-09 choice: the cell's keep error stays within its
+        # keep alpha. The single-rest test runs at half the keep alpha and
+        # bets over the pooled window's first pairs exactly as the pooled
+        # test does, so wherever it keeps, the pooled test's wealth crossed
+        # that same half alpha by that pair: it is no event outside the two
+        # routes' (Ville: each at most half the keep alpha), so the bound
+        # stays the keep alpha, not twice it.
+        import simulate_rest_guard as sim
+        policy = {**gates.load_gate_policy()["guidance"], "keep_stands_until_recheck": True}
+        half = (1 - policy["benefit_confidence"]) / 2
+        rng = sim.random.Random(20261209)
+        seen = 0
+        for i in range(120):
+            n_old = rng.choice((3, 5, 8, 12, 20))
+            pairs, keys = sim.make_pairs(rng, n_old, rng.choice((0, 2, 6, 15)),
+                                         rng.choice((0.4, 0.55, 0.7)),
+                                         rng.choice((0.0, 0.1, 0.2, 0.3)),
+                                         rng.choice((-0.1, 0.0, 0.1)))
+            rest = {"keys": keys, "current": sim.CURRENT, "keep_stands": True,
+                    "min_pairs": rng.choice((policy["rest_guard_min_pairs"], 10, 15))}
+            cell = gates._classify(pairs, policy, 1, None, rest)
+            guard = cell.get("rest_guard")
+            single = (guard or {}).get("single_rest_keep") if isinstance(guard, dict) \
+                else cell.get("single_rest_keep")
+            with self.subTest(i=i):
+                if single is None:
+                    continue
+                seen += 1
+                self.assertAlmostEqual(single["alpha"], half)
+                # The pooled (or, ONE REST, the only) test's wealth crossed
+                # the same half alpha no later than the single-rest keep.
+                crossed = cell["objective"]["keep_at"]
+                self.assertIsNotNone(crossed)
+                self.assertLessEqual(crossed, single["at"])
+        self.assertGreater(seen, 10)
+
+    def test_a_one_rest_cell_is_a_current_cell_at_half_the_keep_alpha(self):
+        # Standing, ONE REST is classified exactly as a `current` cell at
+        # half the keep alpha, so the keep it makes is a test the pooled
+        # route repeats at its own level.
+        import simulate_rest_guard as sim
+        policy = {**gates.load_gate_policy()["guidance"], "keep_stands_until_recheck": True}
+        halved = {**policy, "benefit_confidence": (1 + policy["benefit_confidence"]) / 2}
+        rng = sim.random.Random(1248)
+        kept = 0
+        for i in range(60):
+            pairs, keys = sim.make_pairs(rng, 0, rng.choice((5, 12, 25, 40)),
+                                         rng.choice((0.4, 0.55, 0.7)), 0.0,
+                                         rng.choice((0.0, 0.1, 0.2, 0.3)))
+            standing = gates._classify(pairs, policy, 1, None,
+                                       {"keys": keys, "current": sim.CURRENT,
+                                        "keep_stands": True,
+                                        "min_pairs": policy["rest_guard_min_pairs"]})
+            current = gates._classify(pairs, halved, 1, None)
+            with self.subTest(i=i):
+                self.assertIsNone(standing["rest_guard"])
+                self.assertEqual((standing["class"], standing["decided_at"]),
+                                 (current["class"], current["decided_at"]))
+                self.assertEqual(standing["objective"], current["objective"])
+                if standing["class"] == "benefit":
+                    kept += 1
+                    self.assertAlmostEqual(standing["single_rest_keep"]["alpha"],
+                                           (1 - policy["benefit_confidence"]) / 2)
+        self.assertGreater(kept, 5)
 
 
 class RemovalGuardTests(unittest.TestCase):

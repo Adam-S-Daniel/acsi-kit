@@ -8,7 +8,9 @@ main more than CONTEXT_DRIFT_DAYS ago. The fix is a re-pin: point
 current HEAD. A re-pin changes the fixture's `fixture_digest`, so every
 ingested run at the old pin stops pooling. Owner policy (2026-11-13): a pin
 holds while its evidence is in use; it is re-pinned automatically only when
-the evidence would restart anyway (`explorer_data.drift_evidence`). This
+the evidence would restart anyway (`explorer_data.drift_evidence`), and a
+fixture a current keep rests on holds until its re-check decides (the owner,
+2026-12-09, #1249: the re-check rule beats the re-pin rule). This
 step touches only those fixtures: HEALTH FILTER fixtures in `alert` state
 whose evidence is `free`.
 
@@ -133,16 +135,21 @@ def repin(root: Path, measure, alerting: list, date: str, apply: bool) -> tuple:
     return done, over, skipped
 
 
-def alerting_free(root: Path, results_tree: Path, repositories: dict, now, compact: str) -> list:
-    """The HEALTH FILTER entries in `alert` state whose evidence is free."""
+def alerting_free(root: Path, results_tree: Path, repositories: dict, now, compact: str,
+                  registries: dict) -> list:
+    """The HEALTH FILTER entries in `alert` state whose evidence is free. A
+    fixture a current keep rests on is held (`explorer_data.kept_fixtures`,
+    from the gates over `registries`), so its re-check runs at its own pin
+    (#1249)."""
     evals_dir = root / "evals"
     index = explorer_data.compute_gates.build_index(results_tree, evals_dir, compact)
+    kept = explorer_data.kept_fixtures_from_tree(results_tree, evals_dir, compact, registries)
     table = stakes_mod.load(evals_dir / "stakes.yml", evals_dir)
     names = set(explorer_data.public_census(explorer_data.load_census(results_tree))[0])
     _alerts, _unknown, rows, _held = explorer_data.health_alerts(
         evals_dir, names, repositories, now, index["runs"],
         explorer_data.open_batch_skills(results_tree),
-        lambda skill: stakes_mod.level_of(table, "skill", skill))
+        lambda skill: stakes_mod.level_of(table, "skill", skill), kept)
     free = {r["fixture"] for r in rows if r["evidence"] == "free"}
     return [e for e in explorer_data.health_fixtures(evals_dir, names) if e["fixture"] in free]
 
@@ -161,7 +168,15 @@ def main(argv: list[str] | None = None) -> int:
         now = explorer_data.plan_week._stamp_time(as_of)
         repositories = context.parse_context_repos(args.context_repo)
         registries = run_eval.resolve_registries(args.registry, None, REPO_ROOT)
-        alerting = alerting_free(REPO_ROOT, args.results_tree, repositories, now, as_of)
+        # Fail closed (#1249): a registry flag naming no checkout would leave
+        # every tested digest unknown, so no keep would be found and a kept
+        # fixture would be re-pinned after all.
+        missing = [v for v in args.registry
+                   if not Path(v.split("=", 1)[-1]).is_dir()]
+        if missing or not args.registry:
+            raise ValueError("a --registry checkout is missing")
+        alerting = alerting_free(REPO_ROOT, args.results_tree, repositories, now, as_of,
+                                 explorer_data.compute_gates.flag_registries(args.registry))
     except (ValueError, OSError, context.ContextError, explorer_data.plan_week.PlanError) as error:
         print(f"repin_drifted_fixtures: bad arguments ({type(error).__name__})", file=sys.stderr)
         return 2

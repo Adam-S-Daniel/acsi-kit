@@ -857,6 +857,23 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual([e["timestamp"] for e in result["cells"][0]["runs"]["with"]],
                          [stamp(10)])
 
+    def test_a_fixture_digest_change_is_named_in_the_reason(self):
+        # #1249: a re-pin changes the fixture digest, and every run at the
+        # old pin stops pooling; the reason names that cause.
+        runs = series("with", FLAT[:4], FLAT_JUDGE, fdig="old") \
+            + series("without", FLAT[:4], FLAT_JUDGE, fdig="old")
+        reason = self.verdict(runs, ["model-a"], self.expect("", fdig="new"))["cells"][0][
+            "reason"]
+        self.assertTrue(reason.startswith(
+            "pooling key incomplete: with_context, without_context (the fixture's "
+            "digest changed, by a re-pin"), reason)
+        self.assertIn("8 run(s)", reason)
+        # One run at the current digest: the digest change is not the cause.
+        now = series("without", FLAT[:1], FLAT_JUDGE, start=9, fdig="new")
+        reason = self.verdict(runs + now, ["model-a"], self.expect("", fdig="new"))[
+            "cells"][0]["reason"]
+        self.assertEqual(reason, "pooling key incomplete: with_context, without_context")
+
     def test_a_stale_run_of_old_content_does_not_choose_the_pool(self):
         # Ten flat runs of content A, twenty of B (on main), then one late
         # run of A stamped newest. The newest run is not what is current.

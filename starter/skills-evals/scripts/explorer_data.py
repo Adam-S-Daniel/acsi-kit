@@ -969,8 +969,36 @@ def _drift_since(git, pin: str, in_scope, base: dict, path: Path, cache: dict) -
     return {"at": plan_week._iso(moment), "head": head_scope}
 
 
+def kept_fixtures(gates_doc: dict | None) -> frozenset:
+    """{(skill, fixture name, fixture digest)} of every skill cell in a
+    gates document that holds a keep (`benefit`, or a `benefit` the scope
+    pass paused, whose decided class still counts): the fixtures a current
+    keep rests on, which `drift_evidence` holds (#1249)."""
+    out = set()
+    for skill, verdict in ((gates_doc or {}).get("skills") or {}).items():
+        for cell in (verdict or {}).get("cells") or []:
+            if not isinstance(cell, dict):
+                continue
+            cls = cell.get("class_before_pause") if cell.get("class") == "paused" \
+                else cell.get("class")
+            digest = (cell.get("key") or {}).get("fixture_digest")
+            if cls == "benefit" and isinstance(digest, str):
+                out.add((skill, cell.get("fixture") or "", digest))
+    return frozenset(out)
+
+
+def kept_fixtures_from_tree(tree: Path, evals_dir: Path, as_of: str,
+                            registries: dict | None) -> frozenset:
+    """`kept_fixtures` of the gates computed as the explorer computes them,
+    under this checkout's committed roster and gate policy (`evals/`).
+    ValueError (as `compute_gates.compute`) for a malformed roster."""
+    return kept_fixtures(compute_gates.compute(
+        tree, REPO_ROOT / "evals" / "roster.yml", REPO_ROOT / "evals" / "gate-policy.yml",
+        evals_dir, as_of, registries))
+
+
 def drift_evidence(entry: dict, runs: list, batch_skills, stakes_level: str,
-                   now: datetime, digest: str | None) -> str:
+                   now: datetime, digest: str | None, kept=frozenset()) -> str:
     """"held" or "free": whether a drifted fixture's pin still has evidence in
     use. Owner policy (2026-11-13): a pin holds while its evidence is in use,
     and is re-pinned automatically only when the evidence would restart
@@ -981,9 +1009,18 @@ def drift_evidence(entry: dict, runs: list, batch_skills, stakes_level: str,
     held   the digest is None (dirty or not in Git: never re-pin what cannot
            be measured), or the skill is a `kind: skill` member of the open
            batch (`batch_skills`), or the newest run at the current pin is
-           younger than the re-check age (`plan_week.recheck_age`).
+           younger than the re-check age (`plan_week.recheck_age`), or a
+           current keep rests on the fixture at this pin (`kept`, from
+           `kept_fixtures`), whatever its age.
     free   no run at the current pin, or the newest is older than that age
-           (its evidence is due a re-check anyway)."""
+           (its evidence is due a re-check anyway) and no keep rests on it.
+
+    The re-check rule beats the re-pin rule (the owner, 2026-12-09, #1249): a
+    keep due a re-check is re-tested on pairs made at its own pin and stands
+    until they decide (docs/rules.md, "The re-check window"), so a re-pin
+    would withdraw it before any re-check pair exists. A kept fixture's pin
+    therefore holds until the keep is withdrawn (ADR 0014's 2026-12-09
+    addendum)."""
     if digest is None or entry["skill"] in batch_skills:
         return "held"
     # The pooling's own naming: run_eval's positional rule, plus each old
@@ -992,6 +1029,8 @@ def drift_evidence(entry: dict, runs: list, batch_skills, stakes_level: str,
     name = run_eval.nested_fixture_name(Path(entry["fixture"]), entry["skill"]) or ""
     names = {name} | {old for (skill, old), target in gates.FIXTURE_ALIASES.items()
                       if skill == entry["skill"] and target == name}
+    if any((entry["skill"], n, digest) in kept for n in names):
+        return "held"
     stamps = [plan_week._stamp_time(r["timestamp"]) for r in runs
               if r["skill"] == entry["skill"] and (r["fixture"] or "") in names
               and r["fixture_digest"] == digest]
@@ -1013,12 +1052,13 @@ def open_batch_skills(tree: Path) -> frozenset:
 
 def health_alerts(evals_dir: Path, skill_names: set, repositories: dict | None,
                   now: datetime, runs: list | None = None, batch_skills=frozenset(),
-                  stakes_level=lambda skill: "normal") -> tuple:
+                  stakes_level=lambda skill: "normal", kept=frozenset()) -> tuple:
     """(alerts, context_drift_unknown, report rows, context_drift_held) over
     the HEALTH FILTER's fixtures only, so a private fixture moves no count.
     A fixture in `alert` state whose evidence is held (`drift_evidence`)
     emits no alert and is counted in the last element; `runs` None means no
-    run is known, so every alerting fixture is free. Each row's `evidence` is
+    run is known, so every alerting fixture is free. `kept` is
+    `kept_fixtures`' set (`drift_evidence`). Each row's `evidence` is
     held or free for an alerting fixture, else None."""
     alerts, rows, cache = [], [], {}
     drift_unknown = held_count = 0
@@ -1029,7 +1069,7 @@ def health_alerts(evals_dir: Path, skill_names: set, repositories: dict | None,
         if state["drift"] == "alert":
             evidence = "free" if runs is None else drift_evidence(
                 entry, runs, batch_skills, stakes_level(entry["skill"]), now,
-                run_eval.fixture_digest(evals_dir.parent / entry["fixture"]))
+                run_eval.fixture_digest(evals_dir.parent / entry["fixture"]), kept)
         rows.append({"fixture": entry["fixture"], "drift": state["drift"],
                      "evidence": evidence, **state["detail"]})
         if evidence == "held":
@@ -1647,9 +1687,10 @@ def current_text_runs(verdict: dict, alone: bool = True) -> int:
 
 #: The objective keep routes `subject_confidence` reads: the cell's keep
 #: test, and a pooled in-situ cell's keep test over the current rest alone
-#: (harness/gates.py, THE POOLED KEEP; each pooled route's p is already
-#: doubled, so `1 - m x min p` reads the cell's level either way).
-KEEP_ROUTES = ("objective", "objective-current-rest")
+#: (harness/gates.py, THE POOLED KEEP), and a standing keep made beside a
+#: single rest (THE SINGLE-REST KEEP); each half-alpha route's p is already
+#: doubled, so `1 - m x min p` reads the cell's level either way.
+KEEP_ROUTES = ("objective", "objective-current-rest", "objective-single-rest")
 
 
 def no_help_level(cell: dict) -> float:
@@ -2592,7 +2633,8 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
             batch_skills = frozenset()  # as the queue above: the unbatched view
         health, drift_unknown, _rows, drift_held = health_alerts(
             evals_dir, {s["name"] for s in skills}, context_repos, now, index["runs"],
-            batch_skills, lambda skill: stakes_mod.level_of(table, "skill", skill))
+            batch_skills, lambda skill: stakes_mod.level_of(table, "skill", skill),
+            kept_fixtures(gates_doc))
         alerts += health
     fires = None
     if (evals_dir / "scheduled.yml").is_file():
@@ -2844,6 +2886,10 @@ def context_drift_report(argv: list[str]) -> int:
     parser.add_argument("--as-of", required=True)
     parser.add_argument("--evals-dir", type=Path, default=REPO_ROOT / "evals")
     parser.add_argument("--context-repo", action="append", metavar="OWNER/REPO=PATH")
+    # The registries the gates read, so a fixture a keep rests on reads
+    # held (`drift_evidence`); without them no skill's tested digest is
+    # known and no keep is found.
+    parser.add_argument("--registry", action="append", metavar="NAME=PATH")
     args = parser.parse_args(argv)
     try:
         now = plan_week._stamp_time(compute_gates.parse_as_of(args.as_of))
@@ -2854,7 +2900,9 @@ def context_drift_report(argv: list[str]) -> int:
         _alerts, _du, rows, _held = health_alerts(
             args.evals_dir, names, context_mod.parse_context_repos(args.context_repo), now,
             index["runs"], open_batch_skills(args.results_tree),
-            lambda skill: stakes_mod.level_of(table, "skill", skill))
+            lambda skill: stakes_mod.level_of(table, "skill", skill),
+            kept_fixtures_from_tree(args.results_tree, args.evals_dir, compact,
+                                    compute_gates.flag_registries(args.registry)))
     except (ValueError, OSError, plan_week.PlanError, context_mod.ContextError) as exc:
         print(f"explorer_data: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2

@@ -149,6 +149,40 @@ class RepinTests(unittest.TestCase):
             rp.write_repin(self.root / "evals/some-skill/fits/fixture.yaml",
                            {"revision": NEW, "guidance_revision": NEW_GUIDANCE}, "2026-11-14")
 
+    def test_a_fixture_a_keep_rests_on_is_not_free(self):
+        # #1249: the re-pinner reads the gates' keeps, so a kept fixture's
+        # pin holds past the re-check age and its keep is not withdrawn.
+        from unittest import mock
+        kept = frozenset({("subj", "", "d" * 64)})
+        seen = {}
+
+        def health(*args, **kw):
+            seen["kept"] = args[7] if len(args) > 7 else kw.get("kept")
+            return [], 0, [], 0
+        with mock.patch.object(rp.explorer_data, "kept_fixtures_from_tree",
+                               return_value=kept) as gates_read, \
+                mock.patch.object(rp.explorer_data.compute_gates, "build_index",
+                                  return_value={"runs": []}), \
+                mock.patch.object(rp.explorer_data, "load_census", return_value={}), \
+                mock.patch.object(rp.explorer_data, "public_census",
+                                  return_value=({}, None)), \
+                mock.patch.object(rp.explorer_data, "health_alerts", side_effect=health), \
+                mock.patch.object(rp.explorer_data, "open_batch_skills",
+                                  return_value=frozenset()), \
+                mock.patch.object(rp.explorer_data, "health_fixtures", return_value=[]):
+            self.assertEqual(rp.alerting_free(ROOT, self.root, {}, None, "20261202T000000Z",
+                                              {"reg": "x"}), [])
+        self.assertEqual(seen["kept"], kept)
+        self.assertEqual(gates_read.call_args.args[3], {"reg": "x"})
+
+    def test_a_missing_registry_checkout_refuses(self):
+        # #1249: without a registry no keep is found, so a kept fixture
+        # would be re-pinned; the step refuses instead.
+        base = ["--results-tree", str(self.root), "--as-of", "2026-12-02T00:00:00Z"]
+        self.assertEqual(rp.main(base), 2)
+        self.assertEqual(rp.main(base + ["--registry",
+                                         f"acsi-agentskills={self.root / 'absent'}"]), 2)
+
     def test_bad_arguments_exit_two(self):
         self.assertEqual(rp.main(["--results-tree", str(self.root), "--as-of", "nonsense"]), 2)
 

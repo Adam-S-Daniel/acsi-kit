@@ -849,6 +849,8 @@ class TestLocalEval(unittest.TestCase):
                    # off, so no child writes into the real HOME; and the
                    # lane-aware prompt cache TTL (cache_ttl.ttl_env).
                    "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+                   # no bytecode under a plugin in the profile (#1323)
+                   "PYTHONDONTWRITEBYTECODE",
                    "CLAUDE_CODE_PROMPT_CACHE_TTL",
                    "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL",
                    "FORCE_PROMPT_CACHING_5M"}

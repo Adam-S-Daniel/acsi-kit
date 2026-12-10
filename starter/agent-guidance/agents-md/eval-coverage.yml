@@ -88,10 +88,10 @@
   status: skipped
   reason: >-
     Enforced mechanically by agent-checks' pr-tldr check, whose refusal message
-    teaches the rule when a PR breaks it. Rechecked 2026-11-08, holds: fails
+    teaches the rule when a PR breaks it. Rechecked 2026-12-09, holds: fails
     criterion 2 (the pr-tldr check is still in
-    templates/agent-checks/agent-checks, and the section's body is unchanged
-    since this row was written).
+    templates/agent-checks/agent-checks; the section's body was trimmed on
+    2026-11-14 in c28261b to lean on that check, and still names it).
   since: 2026-11-02
   bytes: 227
 

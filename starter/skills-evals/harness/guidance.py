@@ -408,7 +408,13 @@ def check_env_block(env_spec, where: str) -> None:
 # FORCE_PROMPT_CACHING_5M=1, because there dollars decide. An ambient value
 # cannot override either. If the weight table cannot be read, both buckets
 # fall back to 5m (fail cheap). See docs/cache-ttl.md.
-CLI_FORCED_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+# PYTHONDONTWRITEBYTECODE (#1323): a Python script an arm runs from a plugin
+# cached under the profile would otherwise write `__pycache__/*.pyc` beside
+# it, which the config snapshot (`run_eval._agent_config_written`) counts as
+# the agent editing its own configuration, and the trial is thrown out. The
+# bytes are Python's, not the agent's; the snapshot itself stays strict.
+CLI_FORCED_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+                  "PYTHONDONTWRITEBYTECODE": "1"}
 
 # Removed from every CLI child. CLAUDE_CODE_SUBAGENT_MODEL (set in the cloud
 # environments on 2026-11-08) gives a subagent spawned without a model that

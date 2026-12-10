@@ -281,7 +281,10 @@ def render_md(doc: dict) -> str:
         f"`keep_stands_until_recheck` {v('gate-policy.yml#guidance.keep_stands_until_recheck')} "
         f"({ref('gate-policy.yml#guidance.keep_stands_until_recheck')}), a keep made beside "
         "an earlier version of the rest stands when another section changes: it is "
-        "re-tested at its re-check age, or when its own text changes.",
+        "re-tested at its re-check age, or when its own text changes. A cell whose pairs all "
+        "sit beside one version of the rest is then keep-tested at the half of the keep alpha "
+        "each pooled route uses, so its keep stands when a second version appears without "
+        "raising the keep error.",
         "",
         "## Removal",
         "",
