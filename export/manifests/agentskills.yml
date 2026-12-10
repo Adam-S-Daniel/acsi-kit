@@ -4,7 +4,7 @@
 repo: agentskills
 kit_name: agent-skills
 source: adam-agentskills
-source_sha: c74a35d705820e69131dadf291dbe62ce49f17d5
+source_sha: 30bd7f530b500ed86c3fe14a030503b9ef98305b
 after: [_agent-guidance]
 
 exclude:
@@ -19,6 +19,10 @@ exclude:
     why: Content tiers (not shipped).
   - path: plugins/adam-coding-anywhere/skills/fan-out-triage/
     why: New in the source since the 2026-10-30 pin and not yet tiered, so not shipped until the owner tiers it (re-pin 2026-11-03).
+  - path: plugins/adam-anything-anywhere/skills/scheduled-task-setup/
+    why: New in the source since the round 31 pin and not yet tiered; it holds the owner's rules for his claude.ai scheduled tasks and cloud environments, so it is not shipped (re-pin round 32, as fan-out-triage was).
+  - path: plugins/adam-coding-anywhere/skills/audit-by-tracing/
+    why: New in the source since the round 31 pin and not yet tiered, so not shipped until the owner tiers it (re-pin round 32, as fan-out-triage was).
   - path: plugins/adam-coding-anywhere/skills/red-ci-adamdaniel-ai/
     why: Content tiers (not shipped). New in the source; it diagnoses CI on the source owner's own platform site, like the platform skills of X4.
   - path: plugins/adam-coding-local/skills/
@@ -431,6 +435,12 @@ edits:
       ubuntu-latest runner.
 
 patches:
+  - file: strip_trimmed_experiment.py
+    why: >-
+      Re-pin round 32. The fleet-guidance hook and the cloud setup script carry
+      the source owner's temporary trimmed-guidance experiment, which reads a
+      schedule fixing his time zone from a folder the kit does not ship. The
+      code and its tests are removed (DECISIONS, Re-pin round 32).
   - file: library_skills.py
     why: >-
       Content tiers. The recommended and opinionated skills move to

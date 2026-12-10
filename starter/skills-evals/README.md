@@ -172,6 +172,10 @@ evals/
     paths-required/
     timeout-wall/
     unpinned-action/
+  audit-by-tracing/        # A/B eval: trace a small pipeline for planted defects
+    weekly-revenue-report/
+  scheduled-task-setup/    # A/B eval: write a claude.ai scheduled-task setup
+    daily-merged-pr-summary/
   real-work/               # subject: any, draft: real pull requests replayed (decision Q4)
     <repo>-<pr>/           # example-site-platform-693, example-site-platform-221, _agent-guidance-196, example-site-platform-761, example-site-platform-760
       fixture.yaml         # the issue as the prompt, a repo_tests check, interface_strings

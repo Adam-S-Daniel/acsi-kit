@@ -63,7 +63,7 @@ English):
 | Opinionated guidance: `subagent-delegation` | 1 | 2,643 | your choice in step 1 |
 | Opinionated guidance: `dependency-updates` | 1 | 536 | your choice in step 1 |
 | Core skills (name and description) | 4 | 2,664 | always |
-| Recommended skills (name and description) | 2 | 1,170 | your choice in step 1 |
+| Recommended skills (name and description) | 2 | 678 | your choice in step 1 |
 | Opinionated skills (name and description) | 2 | 765 | your choice in step 1 |
 <!-- /generated:always-loaded -->
 

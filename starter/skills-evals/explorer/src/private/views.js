@@ -7,10 +7,10 @@ import { clean, parseTime, fmtDateTime, fmtDay, fmtCount, fmtUsd, fmtWeekStart, 
 import { h } from '../core/h.js';
 import { fmtPoints } from '../core/points.js';
 import { hashFor } from '../core/route.js';
-import { table, panel, fold, srcLine, tile, navLink, foldSummary } from '../views/bits.js';
+import { table, panel, fold, srcLine, tile, navLink, foldSummary, guard } from '../views/bits.js';
 import { alertText, alertHref } from '../views/alerts.js';
 import { problemsToggle, PROBLEMS_PANEL, runName } from '../views/ops.js';
-import { rowsOf, some } from './datasets.js';
+import { rowsOf, some, listCell } from './datasets.js';
 import { P } from './strings.js';
 import { conversionView } from './conversion.js';
 import { isTrending, isSettled, alertKindLabel } from '../core/stats.js';
@@ -115,6 +115,8 @@ export function capUse(allowance, budget) {
   const cap = (Number(b.weekly_cap) || 0) * 100;
   const left = Math.max(0, cap - (Number(a.points) || 0));
   return { spent: Number(a.points) || 0, cap, stop: (Number(b.stop_when_account_above) || 0) * 100, accountUsed: a.account_week_used,
+    /* Points the guard added back for a meter fall the calendar lacks; 0 when none. */
+    carried: Number(a.account_carried_points) || 0,
     /* The guard's own room when the row carries it, else re-derived. */
     room: typeof a.room_points === 'number' ? Math.max(0, a.room_points) : Math.max(left, Number(a.pace_room_points) || 0), reservation: ((Number(b.per_run_cap) || 0) + (Number(b.per_run_overrun) || 0)) * 100,
     readingAt: a.account_reading_at, resetsAt: a.week_resets_at,
@@ -319,7 +321,7 @@ export function allowanceView(cap, snapMs, id) {
     h('p', null, use),
     meter(cap.spent, scale, scale > 0 ? (cap.cap / scale) * 100 : undefined, cap.spent > cap.cap && !room),
     cap.spent > cap.cap && room ? h('p', { class: 'note' }, P.allowancePace) : null,
-    cap.accountUsed !== null && cap.accountUsed !== undefined ? [h('p', null, P.allowanceAccount(Math.round(cap.accountUsed), cap.stop.toFixed(0))), meter(cap.accountUsed, 100, cap.stop)] : null,
+    cap.accountUsed !== null && cap.accountUsed !== undefined ? [h('p', null, P.allowanceAccount(Math.round(cap.accountUsed), cap.stop.toFixed(0), Math.round(cap.carried))), meter(cap.accountUsed, 100, cap.stop)] : null,
     h('p', { class: 'note' }, P.allowanceRoom(cap.room.toFixed(1), cap.reservation.toFixed(1))),
     h('p', { class: 'note' }, P.allowanceReading(at(cap.readingAt), at(cap.resetsAt), cap.resetLabel))];
 }
@@ -415,6 +417,15 @@ export function taskCostLine(rows) {
   const sum = (list) => list.reduce((t, r) => t + (r.points_per_week || 0), 0);
   return h('p', null, P.taskCost(fmtPoints(sum(meter)), fmtPoints(sum(meter.filter((r) => r.in_loop))), fmtPoints(sum(meter.filter((r) => !r.in_loop))),
     cap.length ? fmtPoints(sum(cap)) : '', meter.filter((r) => r.points_per_week === null).length));
+}
+
+/* The standing-yes log's last seven days, newest first. When there are none, build.py writes one
+   row whose `what` says why ("No uses in the last 7 days", "Log not found"). */
+function standingYesPanel(dash) {
+  const rows = some(dash, 'standing_yes');
+  return rows && guard(P.syH, () => panel(P.syH, [h('p', { class: 'note' }, P.syN), table([
+    { label: P.syD, sort: (r) => r.day, cell: (r) => r.date }, col(P.colThread, 'thread', clean), col(P.colWhat, 'what', clean),
+    { label: P.syL, cell: (r) => listCell(r.links).map((l) => plink(l && l.url, clean(l && l.label))) }], rows)]));
 }
 
 export function makeExt(dash, opts) {
@@ -523,18 +534,19 @@ export function makeExt(dash, opts) {
     },
     opsTop() {
       const rows = some(dash, 'routines');
-      return [panel(P.routinesTable, rows ? [asOf('routines'), taskCostLine(rows), table([
+      return [guard(P.routinesTable, () => panel(P.routinesTable, rows ? [asOf('routines'), taskCostLine(rows), table([
         { label: P.colRoutine, sort: (r) => r.name, cell: (r) => plink(r.link, clean(r.name)) },
         { label: P.colDoes, cell: (r) => clean(r.what) },
         { label: P.colSchedule, cell: (r) => clean(etSchedule(r.schedule, now())) },
         col(P.colLastRun, 'last_run', at),
         col(P.colHealth, 'health', pill),
         col(P.colRunsWeek, 'runs_per_week', n, true), col(P.colPtsRun, 'points_per_run', taskPts, true), col(P.colPtsWeek, 'points_per_week', taskPts, true),
-        { label: P.colNote, cell: (r) => clean(etSchedule(r.note || '', now())) }], rows, { cap: 10 })] : null),
-      panel(P.checkinsHeading, ok('checkins') ? table([
+        { label: P.colNote, cell: (r) => clean(etSchedule(r.note || '', now())) }], rows, { cap: 10 })] : null)),
+      guard(P.checkinsHeading, () => panel(P.checkinsHeading, ok('checkins') ? table([
         col(P.colWhen, 'when', at),
-        { label: P.colWhat, cell: (r) => clean(r.what) }], some(dash, 'checkins')) : null)];
+        { label: P.colWhat, cell: (r) => clean(r.what) }], some(dash, 'checkins')) : null))];
     },
+    changesBottom() { return standingYesPanel(dash); },
     runs() {
       const PROBLEM = ['Failed', 'Cancelled', 'Needs approval'];
       const took = (v, r) => (v === null || v === undefined ? (r.state === 'Queued' ? 'queued' : 'running')

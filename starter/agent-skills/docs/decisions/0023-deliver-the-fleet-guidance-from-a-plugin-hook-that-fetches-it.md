@@ -56,7 +56,7 @@ bundled and gated; only the guidance text is fetched. A bundled copy of
 
 - `claude-code.json`, named by `.claude-plugin/plugin.json`'s `hooks` key. One
   SessionStart group, matcher `startup|resume|fork`, one command hook,
-  `timeout` 30. `clear` and `compact` are left out because the block was
+  `timeout` 30 (split in two on 2026-12-08: see the update below). `clear` and `compact` are left out because the block was
   installed when the session began. There is **no `hooks/hooks.json`**: both
   Claude Code and Codex load that file, and this hook is Claude-only by design
   (ADR 0017). Codex reads neither the Claude manifest nor this file, and Codex
@@ -255,6 +255,75 @@ three files above are runtime changes, so the pull request waits on the
   `_agent-guidance`.
 - Hosts that block `raw.githubusercontent.com`, or git smart-HTTP to
   `github.com`, get the bundled copy every time.
+
+## Update 2026-12-07: a temporary trimmed-guidance experiment switch
+
+For a three-week test, the laptop hook and the cloud sessions choose between
+`base.md` and a trimmed file. Both fetch
+`experiments/trimmed-guidance/schedule.json` from `_agent-guidance` at the same
+commit as `base.md` and read it in bash, with no JSON tool. The trimmed file is
+installed with the same stamp as `base.md`, so a session with the other arm
+replaces the block in either direction. `FLEET_GUIDANCE_ARM=full|trimmed` forces
+an arm.
+
+- **Laptop:** `on-session-start.sh` follows the schedule's `laptop_arms` for
+  today's date in America/New_York and appends each choice to
+  `${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guidance/arm-log.tsv`.
+- **Cloud:** arms are drawn **per session**, not per setup. The setup script
+  still installs the full file into the environment snapshot, exactly as before
+  (and keeps that copy and its stamp beside the hook), and additionally writes
+  `/root/.claude/fleet-guidance-arm/on-session-start.sh` and registers it as a
+  user-scope `SessionStart` hook (matcher `startup` only, so a resume or
+  compaction never switches arms mid-session). Inside the schedule's window it
+  draws trimmed with the schedule's `cloud_trimmed_share` and installs the
+  trimmed file, or installs `base.md` so a trimmed block left by an earlier
+  session in a reused container cannot linger; outside the window, or when the
+  schedule is unusable, it installs `base.md` too. When the network or `base.md`
+  fails and the installed block is a trimmed one this hook put there, it puts the
+  saved full copy back at the higher of the two stamps. It prints nothing to
+  stdout and logs to `fleet-guidance-arm/arm-log.tsv`. Nothing at setup time
+  tells a scheduled routine session from an interactive one, so every session
+  draws. A merged change to the setup script reaches an environment when its
+  roughly 7-day setup cache expires or its setup text changes.
+- **One writer in the cloud:** the plugin hook also runs in cloud sessions, so
+  when `CLAUDE_CODE_REMOTE=true` and the arm hook file exists the plugin hook
+  does nothing after its skip and payload checks (a resume or fork cannot reinstall
+  the day's laptop arm), and the arm hook does the refresh. On an old snapshot
+  without the arm hook, the plugin hook installs the full file only.
+- **Fallbacks:** a plugin-hook fallback to the bundled copy after a trimmed
+  install passes the block's own stamp, so the bundled copy replaces it instead
+  of being kept out by it. The day is read only when `date +%Z` says EST or EDT in
+  America/New_York; without zoneinfo the schedule counts as unavailable.
+
+This is an experiment switch, not a new delivery design. **End it** by letting
+the schedule's end date pass or by deleting the schedule file on `_agent-guidance`
+main; then remove the switch from both scripts in a later pull request. **It fails
+to the full file**: a missing, malformed or out-of-range schedule, a schedule
+naming any other payload path, or a trimmed download that fails or lacks the
+header installs `base.md` exactly as before.
+
+## Update 2026-12-08: a resume or fork keeps the installed block
+
+`claude-code.json` now has two SessionStart groups: `startup` runs the hook as
+before, and `resume|fork` runs it with `--keep-installed`, which exits without
+writing when `~/.claude/CLAUDE.md` already holds a complete fleet guidance block
+and installs as on startup when it does not.
+
+Why: a transcript check of the last 30 days (WSL and Windows homes) found that
+when a resumed session's `~/.claude/CLAUDE.md` differed from the copy already in
+its conversation, Claude Code attached the whole new file and kept the old one,
+so every later call carried two versions of the guidance: median +11k tokens of
+context on WSL and +16k on Windows at the resume, against +1–2k when the file
+was unchanged. Resuming re-ran this hook, which installs the day's version and
+experiment arm. Most of those changed copies had already been written by
+another session's startup before the resume, which this change cannot prevent;
+it stops the resume itself from rewriting the file, and from mixing two
+experiment arms in one session.
+
+The fork rule from Claude Code 2.1.214 still holds: `fork` stays matched, so a
+cloud resume or fork landing in a fresh container, which has no block, still
+gets the guidance. The cloud stand-aside (the arm hook present) and the
+skip/payload checks run before the new check and are unchanged.
 
 ## Alternatives considered
 

@@ -302,6 +302,21 @@ def _apply_traced(item: dict, row: dict | None, rule: str | None,
         item["repo"] = row["repo"]
 
 
+#: A sentence end: . ! or ? before a space and a capital (an opening quote
+#: or bracket allowed), unless it closes an abbreviation such as "e.g.".
+_SENTENCE_END = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\betc)(?<!\bvs)(?<!\bcf)[.!?](?=\s+[\"'(\[]?[A-Z])")
+
+
+def first_sentence(text: str | None) -> str | None:
+    """The first sentence of a description (a skill's carries trigger phrases
+    after it); None for no text."""
+    t = (text or "").strip()
+    if not t:
+        return None
+    m = _SENTENCE_END.search(t)
+    return t[:m.end()] if m else t
+
+
 def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | None,
           causes: list | None = None, traced: dict | None = None,
           public: frozenset | None = None) -> dict:
@@ -314,6 +329,9 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
     `traced` is load_traced()'s map; None reads the repository's file.
     `public` is the public repositories' names: a traced commit elsewhere is
     published without its sha or repository.
+    Each item's `what` is what it enforces: a check's or section's
+    description (_agent-guidance's descriptions files), or the first sentence
+    of a skill's, from `doc`.
     """
     cause = _cause_rows(causes)
     traced = load_traced() if traced is None else traced
@@ -339,6 +357,7 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
             _with_branch(guidance, commit)
             edits = loop_edits(guidance, commit, "-G", ident.replace(".", r"\."), "--", CHECKS_DIR)
         items.append(_record("check", ident, commit, method, rule, impact, cause, edits))
+        items[-1]["what"] = chk.get("description") or None
 
     for sk in doc.get("skills") or []:
         ident, reg = sk["name"], sk.get("registry")
@@ -357,6 +376,7 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
                                f":(glob)plugins/*/skills/{ident}/**", f"skills/{ident}/")
         items.append(_record("skill", ident, commit, method, rule, impact, cause, edits))
         _apply_traced(items[-1], traced.get((reg, ident)), rule, public)
+        items[-1]["what"] = first_sentence(sk.get("description"))
 
     files = {r["id"]: r.get("file", BASE_MD) for r in (manifest or [])
              if isinstance(r, dict) and "id" in r}
@@ -374,6 +394,7 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
             span = _section_range(guidance, sec.get("heading") or "", path)
             edits = loop_edits(guidance, commit, "-s", "-L", f"{span}:{path}") if span else 0
         items.append(_record("section", ident, commit, method, rule, impact, cause, edits))
+        items[-1]["what"] = sec.get("description") or None
 
     items.sort(key=lambda i: (KINDS.index(i["kind"]), i["id"]))
     return {"rule_since": rule, "items": items, "summary": summarize(items)}

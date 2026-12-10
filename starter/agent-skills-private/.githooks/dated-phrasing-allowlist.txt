@@ -44,7 +44,6 @@ example-adopter/acsi-agentskills plugins/acsi-non-coding-local/skills/rename-pdf
 # Dates that qualify a measurement, an observation or a decision.
 example-adopter/acsi-agentskills plugins/acsi-coding-anywhere/skills/ci-job-performance/SKILL.md :: were measured
 example-adopter/acsi-agentskills plugins/acsi-coding-local/skills/sync-cc-settings-between-wsl-and-windows/SKILL.md :: checked against the [settings reference]
-example-adopter/skills-evals AGENTS.md :: on 2 cores (2026-10-10)
 example-adopter/example-site-platform AGENTS.md :: owner decision 2026-10-05
 example-adopter/example-site-platform AGENTS.md :: the 2026-09-28
 example-adopter/example-site-platform AGENTS.md :: lint-locked (2026-08-20)

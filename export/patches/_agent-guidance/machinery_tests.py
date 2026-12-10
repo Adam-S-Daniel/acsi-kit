@@ -14,6 +14,7 @@ Runs on the substituted tree, after blank_content.py.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 
@@ -79,7 +80,7 @@ LANE_EDITS = [
         [entry] = self.entries()
         self.assertEqual(entry["event"], "pre-push")
         self.assertEqual(entry["checks"], expected_checks(
-            ["staged-index", "push-to-default", "persistent-delete", "bump-branch-push", "privacy", "rules-dir", "secret-file", "skill-shell"], declared_lessons()))
+            ["staged-index", "push-to-default", "persistent-delete", "bump-branch-push", "privacy", "captures-cause", "rules-dir", "secret-file", "skill-shell"], declared_lessons()))
         self.assertEqual(entry["failed"], ["push-to-default"])''',
      '''    def test_refused_pre_push_is_logged_as_pre_push(self):
         self.commit(self.repo, {".env": "A=1\\n"})
@@ -204,4 +205,17 @@ def apply(root: Path, ctx) -> None:
     _sub(root, "test/test_agent_check_lane.py", LANE_EDITS)
     lib.add_ops("git-hook", "rules-dir", "agent-guidance", LANE_RULES_DIR_OPS)
     _sub(root, "test/run-tests.sh", RUN_TESTS_EDITS)
+    # The captures-cause check serves the source owner's evals dashboard and
+    # is not shipped (re-pin round 32), so its test and group entry go too.
+    rt = root / "test" / "run-tests.sh"
+    text = rt.read_text()
+    text, n_fn = re.subn(
+        r"(?ms)^# captures-cause: a commit whose Captures trailer.*?^test_agent_checks_captures_cause\(\) \{\n.*?^\}\n\n",
+        "",
+        text,
+    )
+    text, n_grp = re.subn(r"(?m)^    test_agent_checks_captures_cause\n", "", text)
+    if n_fn != 1 or n_grp != 1 or "captures_cause" in text:
+        raise SystemExit(f"machinery_tests: captures-cause test not removed whole ({n_fn}, {n_grp})")
+    rt.write_text(text)
     lib.add_ops("git-hook", "rules-dir", "agent-guidance", RUN_TESTS_RULES_DIR_OPS)

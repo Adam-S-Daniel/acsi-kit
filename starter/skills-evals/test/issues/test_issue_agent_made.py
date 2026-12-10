@@ -257,6 +257,26 @@ class AgentMadeTests(unittest.TestCase):
         self.assertTrue(rows)
         self.assertEqual(len(agent_made._cause_rows(rows)), len(rows))
 
+    def test_each_item_says_what_it_enforces(self):
+        d = doc()
+        d["hooks"]["checks"][0]["description"] = "Refuses an old thing."
+        d["skills"][0]["description"] = "Write alpha docs, e.g. a README. Trigger on \"alpha\"."
+        d["guidance"]["sections"][0]["description"] = "Asks for the first rule."
+        out = agent_made.build(d, self.guidance.path, {"reg": self.registry.path},
+                               self.manifest, traced={})
+        self.assertEqual(self.item(out, "check", "old-check")["what"], "Refuses an old thing.")
+        self.assertEqual(self.item(out, "skill", "alpha-skill")["what"], "Write alpha docs, e.g. a README.")
+        self.assertEqual(self.item(out, "section", "first-rule")["what"], "Asks for the first rule.")
+        # No description: null, never an empty string.
+        for kind, ident in (("check", "new-check"), ("skill", "beta-skill"), ("section", "turn-lessons")):
+            self.assertIsNone(self.item(out, kind, ident)["what"])
+
+    def test_first_sentence(self):
+        for text, want in (("One. Two.", "One."), ("No end", "No end"), (None, None), ("  ", None),
+                           ("Do X, e.g. Y. Then Z.", "Do X, e.g. Y."), ("v1.2 ships. Next.", "v1.2 ships."),
+                           ('Use it. "Quoted" next.', "Use it.")):
+            self.assertEqual(agent_made.first_sentence(text), want, text)
+
     def test_no_personal_data_in_output(self):
         text = json.dumps(self.build())
         for leak in ("Pat Example", "pat@example.com", "noreply@anthropic.com", "Captures"):

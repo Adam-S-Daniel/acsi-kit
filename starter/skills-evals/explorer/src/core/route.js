@@ -1,6 +1,7 @@
 /* Hash routes, the same in both builds: #/summary, #/needs, #/changes,
    #/changes/removed, #/hooks, #/hooks/<check>, #/skills, #/skills/<name>,
    #/guidance, #/guidance/<id>, #/method, #/spend, #/activity. */
+import { has } from './util.js';
 
 /* Each top-level group and the routes it holds. `needs` exists only in the
    private build; the public entry leaves it out of its group list. The first
@@ -37,7 +38,7 @@ export function parseRoute(hash, search, groups, home) {
   const have = groups || Object.keys(GROUPS);
   const raw = String(hash || '');
   // The dashboard's old tab links (#loop, #evals, ...) open their new home.
-  if (/^#[a-z]+$/.test(raw) && Object.prototype.hasOwnProperty.call(LEGACY, raw.slice(1))) {
+  if (/^#[a-z]+$/.test(raw) && has(LEGACY, raw.slice(1))) {
     const to = LEGACY[raw.slice(1)];
     return have.includes(groupOf(to)) ? { name: to, id: null } : { name: 'summary', id: null };
   }
@@ -48,7 +49,7 @@ export function parseRoute(hash, search, groups, home) {
     if (!raw && home && have.includes(groupOf(home))) return { name: home, id: null };
     return { name: 'summary', id: null };
   }
-  if (Object.prototype.hasOwnProperty.call(ALIASES, m[1])) {
+  if (has(ALIASES, m[1])) {
     const to = ALIASES[m[1]];
     return have.includes(groupOf(to.name)) ? { name: to.name, id: to.id } : { name: 'summary', id: null };
   }

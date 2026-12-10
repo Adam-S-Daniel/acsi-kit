@@ -3,6 +3,7 @@ import { STRINGS } from '../core/strings.js';
 import { clean, githubLink, parseTime, dayKeyMs, fmtCalendarDay } from '../core/format.js';
 import { h, link } from '../core/h.js';
 import { table } from './bits.js';
+import { has, guidanceSections } from '../core/util.js';
 
 export const listWords = (parts) => parts.length < 2 ? parts.join('')
   : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
@@ -20,7 +21,7 @@ export function lessonTitle(subject, headings) {
   if (s.startsWith('skill:')) return clean(s.slice(6));
   if (s.startsWith('guidance:')) {
     const id = s.slice(9);
-    const h = headings && Object.prototype.hasOwnProperty.call(headings, id) ? headings[id] : null;
+    const h = headings && has(headings, id) ? headings[id] : null;
     return clean(typeof h === 'string' && h ? h : id);
   }
   return clean(s);
@@ -29,17 +30,17 @@ export function lessonTitle(subject, headings) {
 /* One item, or null when it is off the shape explorer_data.py publishes. */
 export function lessonItem(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  if (!Object.prototype.hasOwnProperty.call(STRINGS.lessonKinds, raw.kind) || typeof raw.subject !== 'string' || !raw.subject) return null;
+  if (!has(STRINGS.lessonKinds, raw.kind) || typeof raw.subject !== 'string' || !raw.subject) return null;
   if (!Number.isInteger(raw.evidence_count) || raw.evidence_count < 1) return null;
   if (!isFinite(dayKeyMs(raw.first_seen)) || !isFinite(dayKeyMs(raw.last_seen))) return null;
   let draft = null;
   const d = raw.draft;
   if (d && typeof d === 'object' && Number.isInteger(d.number) && d.number > 0
-      && Object.prototype.hasOwnProperty.call(STRINGS.lessonDraftStates, d.state) && githubLink(d.url)) {
+      && has(STRINGS.lessonDraftStates, d.state) && githubLink(d.url)) {
     draft = { number: d.number, state: d.state, url: githubLink(d.url) };
   }
   const sources = Array.isArray(raw.sources) ? raw.sources.filter((x) => typeof x === 'string'
-    && Object.prototype.hasOwnProperty.call(STRINGS.lessonSurfaces, x)) : null;
+    && has(STRINGS.lessonSurfaces, x)) : null;
   const signals = [];
   if (raw.signals && typeof raw.signals === 'object' && !Array.isArray(raw.signals)) {
     for (const k of Object.keys(STRINGS.lessonSignals)) {
@@ -80,9 +81,9 @@ export const ISSUE_REPO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
    shape explorer_data.py publishes. */
 export function lessonIssue(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  if (!Object.prototype.hasOwnProperty.call(STRINGS.lessonIssueSources, raw.source)) return null;
+  if (!has(STRINGS.lessonIssueSources, raw.source)) return null;
   if (typeof raw.repo !== 'string' || !ISSUE_REPO.test(raw.repo) || !Number.isInteger(raw.number) || raw.number < 1) return null;
-  if (!Object.prototype.hasOwnProperty.call(STRINGS.lessonDraftStates, raw.state) || raw.state === 'merged') return null;
+  if (!has(STRINGS.lessonDraftStates, raw.state) || raw.state === 'merged') return null;
   if (!isFinite(dayKeyMs(raw.opened))) return null;
   const url = githubLink(raw.url);
   if (!url) return null;
@@ -114,7 +115,7 @@ export function lessonsView(doc, mode) {
   }
   const refMs = parseTime(doc.generated_at);
   const headings = {};
-  ((doc.guidance && Array.isArray(doc.guidance.sections)) ? doc.guidance.sections : []).forEach((s) => {
+  guidanceSections(doc).forEach((s) => {
     if (s && typeof s.id === 'string' && typeof s.heading === 'string') headings[s.id] = s.heading;
   });
   const items = (miner ? L.items : []).map(lessonItem).filter((it) => it && (mode === 'all' || (mode === 'guidance'

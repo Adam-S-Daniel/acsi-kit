@@ -625,6 +625,42 @@ class RemovedSectionsTests(unittest.TestCase):
         self.assertEqual(explorer_data.removed_sections(Path("/nonexistent-dir")), [])
 
 
+class SectionDescriptionTests(unittest.TestCase):
+    """A section's plain sentence comes from _agent-guidance's
+    agents-md/descriptions.yml beside the manifest, and reaches the section."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.manifest = self.dir / "eval-coverage.yml"
+        self.manifest.write_text(yaml.safe_dump(MANIFEST), encoding="utf-8")
+
+    def describe(self, text: str) -> None:
+        (self.dir / "descriptions.yml").write_text(text, encoding="utf-8")
+
+    def test_rows_carry_their_description(self):
+        self.describe("sections:\n  sec-one: Asks for one.\n  sec-two: '  '\n  gone: Old.\n")
+        rows = explorer_data.load_manifest(self.manifest)
+        self.assertEqual([(r["id"], r["description"]) for r in rows],
+                         [("sec-one", "Asks for one."), ("sec-two", None)])
+
+    def test_no_file_or_a_malformed_one_leaves_none(self):
+        for text in (None, "sections: [a]\n", "[unclosed\n", "checks:\n  sec-one: x\n"):
+            with self.subTest(text=text):
+                path = self.dir / "descriptions.yml"
+                if text is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    self.describe(text)
+                rows = explorer_data.load_manifest(self.manifest)
+                self.assertEqual([r["description"] for r in rows], [None, None])
+
+    def test_the_section_entry_shows_it(self):
+        manifest = [dict(MANIFEST[0], description="Asks for one."), MANIFEST[1]]
+        one, two = Tree(self).build(manifest=manifest)["guidance"]["sections"]
+        self.assertEqual((one["description"], two["description"]), ("Asks for one.", None))
+
+
 class GuidanceTests(unittest.TestCase):
 
     def setUp(self):

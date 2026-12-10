@@ -25,3 +25,10 @@ export function some(dash, id) {
   const r = rowsOf(dash, id);
   return r && r.length ? r : null;
 }
+
+/* A cell that holds a list. The Dashboard hands a file dataset's nested
+   list to the page as JSON text, so read either form; anything else is []. */
+export function listCell(v) {
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return []; } }
+  return Array.isArray(v) ? v : [];
+}

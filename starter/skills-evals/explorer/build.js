@@ -127,12 +127,21 @@ export function widthQueriesToContainer(css) {
   return css.replace(/@media \((max|min)-width:/g, '@container ($1-width:');
 }
 
+/* `css` without the whitespace no rule needs: line breaks become one space,
+   and spaces around { } ; , > and after a colon go, as does the last
+   semicolon of a block. Quoted strings (font names, data URLs) are kept as
+   written. Exported for test/run.js. */
+export function compactCss(css) {
+  return css.split(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/).map((part, i) => (i % 2 ? part
+    : part.replace(/\s+/g, ' ').replace(/ ?([{};,>]) ?/g, '$1').replace(/: /g, ':').replace(/;}/g, '}'))).join('').trim();
+}
+
 function fill(templatePath, js, vars, opts) {
   if (/<\/script/i.test(js)) throw new Error('the bundle contains </script, which would end the inline script early');
   let css = fs.readFileSync(BASE_CSS, 'utf8').replace(/\n$/, '');
   // The private page has a hard size cap, so its stylesheet ships without its
-  // comments, its line breaks and the space after a semicolon (lexical; no rule is touched).
-  if (opts && opts.container) css = widthQueriesToContainer(css).replace(/\/\*[\s\S]*?\*\/\n?/g, '').replace(/\s*\n\s*/g, ' ').replace(/; (?=[-a-z])/g, ';');
+  // comments and without the whitespace compactCss drops (lexical; no rule is touched).
+  if (opts && opts.container) css = compactCss(widthQueriesToContainer(css).replace(/\/\*[\s\S]*?\*\/\n?/g, ''));
   let tpl = fs.readFileSync(templatePath, 'utf8');
   const c = tpl.split('/*__CSS__*/');
   if (c.length !== 2) throw new Error(templatePath + ' must hold exactly one /*__CSS__*/ marker');

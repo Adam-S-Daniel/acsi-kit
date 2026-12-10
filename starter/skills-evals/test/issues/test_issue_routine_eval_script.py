@@ -283,6 +283,15 @@ class PayloadTests(unittest.TestCase):
         self.assertEqual(routine_eval.validate_payload(payload(models=[MODEL_B, MODEL_A])).models,
                          (MODEL_B, MODEL_A))
 
+    def test_the_owner_override_is_one_exact_value(self):
+        # skills-evals#1255: the owner's one-fire override of the allowance stops.
+        self.assertFalse(routine_eval.validate_payload(payload()).owner_override)
+        got = routine_eval.validate_payload(payload(budget="owner-override"))
+        self.assertTrue(got.owner_override)
+        for value in ("", "override", "OWNER-OVERRIDE", True, 1, {"stop": 1}):
+            with self.subTest(value=value), self.assertRaises(routine_eval.Refused):
+                routine_eval.validate_payload(payload(budget=value))
+
     def test_every_arm_and_trial_count_the_rule_allows(self):
         for arms in ("both", "with", "without", "bare", "in-situ"):
             for trials in (1, 2, 3):
@@ -438,6 +447,29 @@ class CommandTests(CheckoutCase):
         self.assertIn("pairing: isolation", self.report)
         self.assertIn("harness wrote no summary.json", self.report)
         self.assertTrue(self.report.endswith("RESULT: error\n"))
+
+    def test_the_owner_override_passes_a_budget_with_the_stops_off(self):
+        (self.checkout / "evals").mkdir(exist_ok=True)
+        shutil.copy(ROOT / "evals/budget.yml", self.checkout / "evals/budget.yml")
+        seen = {}
+        real = routine_eval.owner_override_budget
+
+        def keep(checkout, out):
+            path = real(checkout, out)
+            seen["text"] = path.read_text(encoding="utf-8")
+            return path
+        with mock.patch.object(routine_eval, "owner_override_budget", keep):
+            self.fire(payload(budget="owner-override"), writes=False)
+        argv = self.eval_argv()
+        self.assertEqual(argv[-2], "--budget")
+        budget_doc = yaml.safe_load(seen["text"])
+        self.assertEqual(budget_doc["stop_when_account_above"], 1.0)
+        self.assertEqual(budget_doc["per_run_cap"], 0.05)
+        self.assertNotIn("stop_when_session_above", budget_doc)
+
+    def test_no_override_means_no_budget_flag(self):
+        self.fire(payload(), writes=False)
+        self.assertNotIn("--budget", self.eval_argv())
 
     def test_the_routines_temp_directories_stay_inside_the_case(self):
         self.fire(payload(), writes=False)

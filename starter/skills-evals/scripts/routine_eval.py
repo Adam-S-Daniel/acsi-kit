@@ -75,7 +75,21 @@ FIXTURE_RE = re.compile(r"[A-Za-z0-9/_.-]{1,256}")
 #: The payload's arms and what run_eval.py's --arm is for each.
 ARMS = {"both": "both", "with": "with_skill", "without": "without_skill",
         "bare": "without_skill", "in-situ": "in-situ"}
-PAYLOAD_KEYS = frozenset({"mode", "fixture", "arms", "trials", "run_id", "model", "models"})
+PAYLOAD_KEYS = frozenset({"mode", "fixture", "arms", "trials", "run_id", "model", "models",
+                          "budget"})
+
+#: The one value the optional "budget" key may hold: the owner's one-fire override
+#: of the weekly allowance limits (2026-12-09, skills-evals#1255: "Ignore loop
+#: usage limits"). routine-eval-fire.yml sends it only for a dispatch with
+#: `owner_override: true`, which also skips the pre-fire allowance guard; no
+#: planner or sweep sets it. The run reads `owner_override_budget` below.
+OWNER_OVERRIDE = "owner-override"
+
+#: What the override changes in a copy of evals/budget.yml: the account and
+#: session stops off (where the budget has them), and one run may spend up to
+#: 5 points. Nothing else.
+OWNER_OVERRIDE_LIMITS = {"stop_when_account_above": 1.0, "stop_when_session_above": 1.0,
+                         "per_run_cap": 0.05}
 REQUIRED_KEYS = ("fixture", "arms", "trials", "run_id")
 MAX_TRIALS = 3
 MAX_PAYLOAD_BYTES = 16 * 1024
@@ -135,6 +149,8 @@ class Payload:
     run_id: str
     #: (None,) for the roster default, else one or two model ids in order.
     models: tuple
+    #: The payload's "budget" was OWNER_OVERRIDE.
+    owner_override: bool = False
 
 
 @dataclass(frozen=True)
@@ -239,7 +255,9 @@ def validate_payload(doc) -> Payload:
             raise Refused('"models" names one model twice')
     else:
         models = (None,)
-    return Payload(fixture, arms, trials, run_id, models)
+    if "budget" in doc and doc["budget"] != OWNER_OVERRIDE:
+        raise Refused(f'"budget" is not "{OWNER_OVERRIDE}"')
+    return Payload(fixture, arms, trials, run_id, models, "budget" in doc)
 
 
 def _model(value, where: str) -> str:
@@ -263,6 +281,21 @@ def _yaml():
         raise Failed("PyYAML is not importable, so eval.yml and fixture.yaml "
                      "cannot be read") from None
     return yaml
+
+
+def owner_override_budget(checkout: Path, out: Path) -> Path:
+    """Write evals/budget.yml with OWNER_OVERRIDE_LIMITS applied to `out` and
+    return it; `weekly_cap` rises only as far as `per_run_cap` needs."""
+    yaml = _yaml()
+    doc = yaml.safe_load((checkout / "evals/budget.yml").read_text(encoding="utf-8"))
+    if not isinstance(doc, dict):
+        raise Failed("evals/budget.yml is not a mapping")
+    # Only keys the budget already has: a plan without a 5-hour stop must not
+    # gain one (harness/budget.py).
+    doc.update({key: value for key, value in OWNER_OVERRIDE_LIMITS.items() if key in doc})
+    doc["weekly_cap"] = max(doc.get("weekly_cap", 0), doc["per_run_cap"])
+    out.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    return out
 
 
 def load_fixture(checkout: Path, payload: Payload) -> Fixture:
@@ -483,7 +516,8 @@ class Steps:
 
 
 def run_eval_argv(python: str, payload: Payload, fixture: Fixture, model: str | None,
-                  guidance: Path | None, registries: list[tuple[str, Path]]) -> list[str]:
+                  guidance: Path | None, registries: list[tuple[str, Path]],
+                  budget: Path | None = None) -> list[str]:
     """One run_eval.py command, run from the skills-evals root."""
     argv = [python, RUN_EVAL, fixture.path, "--arm", ARMS[payload.arms],
             "--trials", str(payload.trials)]
@@ -503,6 +537,8 @@ def run_eval_argv(python: str, payload: Payload, fixture: Fixture, model: str | 
     argv += ["--results-dir", f"{RESULTS_ROOT}/{payload.run_id}",
              "--run-billing", "subscription", "--run-runner", "routine",
              "--run-location", "cloud", "--run-id", payload.run_id]
+    if budget is not None:
+        argv += ["--budget", str(budget)]
     return argv
 
 
@@ -728,10 +764,15 @@ def fire(args, runner, clock, wall, sleep, python, err) -> tuple[list[str], str]
             steps.unshallow_siblings()
         registries = ([] if fixture.guidance
                       else steps.detach_registries(registry_names(checkout, fixture)))
+        budget = None
+        if payload.owner_override:
+            print("routine_eval: owner override: the weekly allowance stops are off "
+                  "for this fire", file=err, flush=True)
+            budget = owner_override_budget(checkout, logs / "owner-override-budget.yml")
         ended = None
         for index, run in enumerate(runs):
             run.argv = run_eval_argv(python, payload, fixture, run.model, guidance,
-                                     registries)
+                                     registries, budget)
             if clock() - start >= run.start_limit_s:
                 continue
             if ended is not None:

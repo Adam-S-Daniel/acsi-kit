@@ -3,6 +3,7 @@
 
 Usage: python3 dashboard/smoke/mk.py <page.html> <datasets dir> <work dir>
 Writes <work dir>/test.html.
+A row dataset's nested cells become JSON text, as the Dashboard runtime hands them over.
 Live-only datasets (open_prs, merged_prs, open_issues, eval_ingests) are empty here; any other unknown id stays loading.
 """
 import glob
@@ -12,6 +13,16 @@ import sys
 
 page, ds_dir, work = sys.argv[1:4]
 ds = {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(os.path.join(ds_dir, "*.json"))}
+
+
+def as_runtime(rows):
+    """The Dashboard hands a row dataset's nested list or object cell to the page as JSON text."""
+    if not isinstance(rows, list):
+        return rows
+    return [{k: json.dumps(v) if isinstance(v, (list, dict)) else v for k, v in r.items()} if isinstance(r, dict) else r for r in rows]
+
+
+ds = {k: as_runtime(v) for k, v in ds.items()}
 for k in ["open_prs", "merged_prs", "open_issues", "eval_ingests"]:
     ds.setdefault(k, [])
 mock = """<script>

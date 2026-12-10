@@ -271,6 +271,11 @@ check_paths() {
         continue
       fi
       privacy_push_ref "$remote" "$remote_ref" "$local_oid" "$remote_oid"
+      if known_commit "$remote_oid"; then
+        check_captures_cause "$remote_oid..$local_oid"
+      else
+        check_captures_cause "$local_oid" --not --remotes="$remote"
+      fi
       # The consumer lock bumper (_agent-guidance scripts/bump-consumer-locks.sh)
       # owns this branch. Deleting it, above, is the way to free it.
       if [ "$remote_ref" = refs/heads/skills-lock-bump/update ]; then
@@ -438,6 +443,24 @@ def apply(root: Path, ctx) -> None:
     text = runner.read_text(encoding="utf-8")
     for old, new in RUNNER_EDITS:
         text = _sub_once(text, old, new, runner_rel)
+    # The captures-cause check (re-pin round 32) serves the source owner's
+    # evals dashboard, which counts the `Captures:` trailers; an adopter has
+    # no such dashboard. It goes whole: the function with its comment block,
+    # and the pre-push and ci calls (the pre-push call is removed above, in
+    # the pre-push anchor's replacement text).
+    text, n_cap = re.subn(
+        r"(?ms)^# \u2500\u2500 Captures trailer: captures-cause .*?^check_captures_cause\(\) \{\n.*?^\}\n\n",
+        "",
+        text,
+    )
+    text, n_ci = re.subn(
+        r"(?ms)^    # A push to the default branch re-reads commits its pull request already\n.*?"
+        r"^      check_captures_cause -1 \"\$head\"\n    fi\n",
+        "",
+        text,
+    )
+    if n_cap != 1 or n_ci != 1 or "captures_cause" in text or "captures-cause" in text:
+        raise SystemExit(f"blank_content: captures-cause not removed whole ({n_cap}, {n_ci})")
     # The kit ships no lessons: the source's lesson-check lane adds `case` arms
     # to check_lessons and ids to lesson_checks, which belong to its owner.
     text, n_ids = re.subn(r'(?m)^lesson_checks="[^"]*"\n', 'lesson_checks=""\n', text)
@@ -450,12 +473,38 @@ def apply(root: Path, ctx) -> None:
     # This repo's own hook is the same file the sync delivers.
     (root / ".githooks" / "agent-checks").write_text(text, encoding="utf-8")
 
+    # The explorer's per-check descriptions (new in re-pin round 32): one line per
+    # check the runner records, and the source's gate fails on a line that names
+    # none. The kit's runner has dropped some checks, so their lines go with them;
+    # the rules-dir line goes to its library item with the check.
+    desc_rel = "templates/agent-checks/descriptions.yml"
+    desc_path = root / desc_rel
+    kept_ids = {m for ln in text.splitlines() if not ln.lstrip().startswith("#")
+                for m in re.findall(r"(?:^|[;&|]\s*|\bthen\s+|\bdo\s+)note_ran\s+([a-z0-9][a-z0-9-]*)(?=[\s;&|)]|$)",
+                                    ln.lstrip())}
+    out_lines, rules_dir_line = [], None
+    for ln in desc_path.read_text(encoding="utf-8").splitlines(keepends=True):
+        m = re.match(r"^  ([a-z0-9][a-z0-9-]*): ", ln)
+        if m and m.group(1) not in kept_ids:
+            if m.group(1) == "rules-dir":
+                rules_dir_line = ln
+            continue
+        out_lines.append(ln)
+    if rules_dir_line is None:
+        raise SystemExit(f"blank_content: {desc_rel} has no rules-dir line")
+    desc_text = "".join(out_lines)
+    if desc_text.count("\n  secret-file: ") != 1:
+        raise SystemExit(f"blank_content: {desc_rel} lacks one secret-file line to anchor the rules-dir line")
+    desc_path.write_text(desc_text, encoding="utf-8")
+
     lib.write_fragment("git-hook", "rules-dir", "agent-guidance", "check.sh", RULES_DIR_ARM)
     lib.write_fragment("git-hook", "rules-dir", "agent-guidance", "note-ran.sh", "  note_ran rules-dir\n")
+    lib.write_fragment("git-hook", "rules-dir", "agent-guidance", "description.yml", rules_dir_line)
     lib.add_ops("git-hook", "rules-dir", "agent-guidance", [
         {"op": "insert-before", "file": runner_rel, "anchor": RULES_DIR_ANCHOR, "fragment": "check.sh"},
         {"op": "insert-before", "file": runner_rel, "anchor": "  note_ran secret-file\n", "fragment": "note-ran.sh"},
         {"op": "replace", "file": runner_rel,
          "old": '#    "checks":["secret-file","skill-shell"],"failed":["secret-file"],\n',
          "new": '#    "checks":["rules-dir","secret-file","skill-shell"],"failed":["secret-file"],\n'},
+        {"op": "insert-before", "file": desc_rel, "anchor": "  secret-file: ", "fragment": "description.yml"},
     ])

@@ -324,7 +324,7 @@ test('EVALS_REPO none skips the loop worker before any other check, and fires an
   for (const extra of [{}, { every: '' }, { event: 'workflow_dispatch' }, { url: '', bearer: '' }]) {
     const { result, curl, git } = runFire({ role: 'loop', evals: 'none', ...extra });
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.ok(result.stdout.includes('::notice::skipped: EVALS_REPO is none, so there is no eval loop for the Loop worker to serve'), result.stdout);
+    assert.ok(result.stdout.includes('::notice::skipped: EVALS_REPO is none'), result.stdout);
     assert.equal(curl.length, 0, 'nothing fires');
     assert.equal(git.length, 0, 'nothing is cloned');
   }
@@ -335,7 +335,6 @@ test('an unset, empty or malformed EVALS_REPO fails the loop worker naming it, a
     const { result, curl } = runFire({ role: 'loop', evals });
     assert.equal(result.status, 1);
     assert.ok(result.stdout.includes('EVALS_REPO'), result.stdout);
-    if (evals === '') assert.ok(result.stdout.includes('none') && result.stdout.includes('skills-evals'), result.stdout);
     assert.equal(curl.length, 0);
   }
   for (const evals of ['', 'none']) {
@@ -343,6 +342,12 @@ test('an unset, empty or malformed EVALS_REPO fails the loop worker naming it, a
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(curl.length, 1, 'the fleet worker still fires');
   }
+});
+
+test('the pace hold clones the repository EVALS_REPO names', () => {
+  const { result, git } = runFire({ role: 'loop', line: '20 6,18 * * *', evals: 'example-org/my-evals' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(git.some(a => a.includes('https://github.com/example-org/my-evals.git')), JSON.stringify(git));
 });
 
 test('a scheduled loop fire is skipped while skills-evals reports the pace hold', () => {

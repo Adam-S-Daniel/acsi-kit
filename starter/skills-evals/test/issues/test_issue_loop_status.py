@@ -346,6 +346,23 @@ class StatusTests(unittest.TestCase):
                                + loop["loop_jobs_so_far_points"])
         self.assertLess(loop["estimated_points"], loop["used_points"])
 
+    def test_the_guards_pace_names_the_part_it_carried_only_when_there_is_one(self):
+        # skills-evals#1276: `used_pct` includes what the guard added back for a
+        # meter fall the calendar lacks; `carried_pct` (same unit) says how much.
+        state = base_state(account_used=0.52, account_carried=0.38, week_elapsed=0.5,
+                           pace_hold=True)
+        with_carry = loop_status.status(self.tree, LIMITS, NOW, state)["guard_pace"]
+        self.assertAlmostEqual(with_carry["used_pct"], 52.0)
+        self.assertAlmostEqual(with_carry["carried_pct"], 38.0)
+        for carried in (0.0, None):
+            with self.subTest(carried=carried):
+                clean = base_state(account_used=0.14, account_carried=carried, week_elapsed=0.5)
+                self.assertNotIn("carried_pct", loop_status.status(self.tree, LIMITS, NOW, clean)["guard_pace"])
+        absent = base_state(account_used=0.14, week_elapsed=0.5)
+        self.assertNotIn("carried_pct", loop_status.status(self.tree, LIMITS, NOW, absent)["guard_pace"])
+        self.assertEqual(set(with_carry) - {"carried_pct"},
+                         set(loop_status.status(self.tree, LIMITS, NOW, absent)["guard_pace"]))
+
     def test_main_prints_one_json_document(self):
         out = io.StringIO()
         with redirect_stdout(out):

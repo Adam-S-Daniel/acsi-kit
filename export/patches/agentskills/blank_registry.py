@@ -48,11 +48,13 @@ PLUGINS = {
         "Claude in Chrome, the Claude Desktop app, and Claude Code. Writing ADRs and resolving task ambiguity. "
         "It also installs the fleet guidance into Claude Code's user memory at session start, "
         "and in Claude Code and Codex blocks a GitHub write that lacks the agent marker or holds a "
-        "privacy-denylisted detail.",
+        "privacy-denylisted detail; in Claude Code it also blocks switching off a scheduled task and "
+        "putting a secret in a cloud environment's variables.",
         "Skills for any Claude surface, coding or not: the claude.ai web and iOS apps, "
         "Claude in Chrome, the Claude Desktop app, and Claude Code. It also installs the fleet guidance "
         "into Claude Code's user memory at session start, and in Claude Code and Codex blocks a GitHub "
-        "write that lacks the agent marker or holds a privacy-denylisted detail.",
+        "write that lacks the agent marker or holds a privacy-denylisted detail; in Claude Code it also "
+        "blocks switching off a scheduled task and putting a secret in a cloud environment's variables.",
         ["adr", "documentation", "requirements", "ambiguity", "planning"],
         ["skills", "writing", "planning"],
     ),

@@ -13,7 +13,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 REFRESH = REPO / "dashboard" / "refresh"
-PY_HELPERS = ["threads_from_transcripts.py", "append_owner_messages.py", "append_session_costs.py", "append_routine_fires.py", "collect_runs.py"]
+PY_HELPERS = ["threads_from_transcripts.py", "append_owner_messages.py", "append_session_costs.py", "append_routine_fires.py", "collect_runs.py", "copy_standing_yes.py"]
 SH_HELPERS = ["refresh.sh", "half_built.sh", "loop_prs.sh", "mark_published.sh"]
 
 
@@ -221,6 +221,39 @@ class RefreshHelpers(unittest.TestCase):
         readme = (REPO / "dashboard" / "README.md").read_text()
         for name in PY_HELPERS + SH_HELPERS:
             self.assertIn(name, readme, f"README's Refresh steps never run {name}")
+
+    def test_copy_standing_yes_reads_its_path_from_config_and_skips_without_one(self):
+        with tempfile.TemporaryDirectory() as t:
+            home, log = Path(t) / "home", Path(t) / "log.md"
+            (home / "config").mkdir(parents=True)
+            (home / "inputs").mkdir()
+            log.write_text("| 2026-01-05 | T | w | l |\n")
+            site = home / "config" / "site.json"
+            copied = home / "inputs" / "standing_yes.md"
+            # No key: skips with a line that names the key, and leaves no copy (a stale one would show old rows).
+            site.write_text("{}")
+            copied.write_text("stale")
+            r = run_py("copy_standing_yes.py", "", home)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("SKIP", r.stdout)
+            self.assertIn("standing_yes_log", r.stdout)
+            self.assertFalse(copied.exists())
+            # With the key: the log is copied byte for byte and the original is untouched.
+            site.write_text(json.dumps({"standing_yes_log": str(log)}))
+            r = run_py("copy_standing_yes.py", "", home)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(copied.read_text(), log.read_text())
+            # A path that cannot be read skips and removes the copy.
+            site.write_text(json.dumps({"standing_yes_log": str(Path(t) / "nope.md")}))
+            r = run_py("copy_standing_yes.py", "", home)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("SKIP", r.stdout)
+            self.assertFalse(copied.exists())
+
+    def test_copy_standing_yes_stops_without_dashboard_home(self):
+        r = run_py("copy_standing_yes.py", "")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("DASHBOARD_HOME", r.stderr)
 
 
 if __name__ == "__main__":

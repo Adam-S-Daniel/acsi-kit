@@ -15,6 +15,7 @@
     "acsi-coding-anywhere/skills-doctor",
     "acsi-coding-anywhere/vendor-release-impact-issues",
     "acsi-coding-anywhere/workflow-path-audit",
+    "acsi-coding-local/claude-experiments",
     "acsi-coding-local/sync-skills"
   ]
 }

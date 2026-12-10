@@ -794,7 +794,11 @@ _TABLE_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]{0,63}")
 #: `thread_spend_usd` is development, never part of it.
 #: `scheduled_since` is the first week with a scheduled-task figure.
 SPEND_TOTAL_KEYS = ("since", "verdicts", "usd", "run_usd", "scheduled_usd", "thread_spend_usd", "api_usd",
-                    "cost_per_verdict", "run_points", "scheduled_points", "scheduled_since")
+                    "cost_per_verdict", "run_points", "scheduled_points", "scheduled_since",
+                    "verdicts_including_removed")
+#: How the scheduled-task columns are made: a modeled flat weekly rate, not a measurement
+#: (dashboard/build.py SCHEDULED_BASIS; #1306). The page labels those columns an estimate.
+SCHEDULED_BASIS = "estimate"
 #: The one published shape of the display rates (`rates` in `spend/weekly.json`):
 #: measured dollars per point of the weekly allowance, which the pages convert a
 #: single run's dollars with (dashboard/build.py cost_benefit).
@@ -871,7 +875,12 @@ def build_spend(tree: Path, enabled: bool, now: datetime | None = None,
         rates = _spend_rates({**(doc["rates"] if isinstance(doc.get("rates"), dict) else {}),
                               "eval_usd_per_point": eval_rate})
     weeks.sort(key=lambda w: w["week"], reverse=True)
-    return {"generated_at": _stamp(doc.get("generated_at")), "weeks": weeks, "total": total, "rates": rates}
+    model = doc.get("scheduled_model")
+    return {"generated_at": _stamp(doc.get("generated_at")), "weeks": weeks, "total": total, "rates": rates,
+            # The scheduled columns are a model, never a measurement (#1306); a file from before it says so
+            # here too, since that is all it ever held.
+            "scheduled_basis": SCHEDULED_BASIS,
+            "scheduled_model": model if isinstance(model, str) and len(model) <= 300 else None}
 
 
 def _fresh_eval_weeks(tree: Path, now: datetime | None, budget: tuple | None):
@@ -944,10 +953,15 @@ def _spend_total(raw) -> dict | None:
     if not isinstance(raw, dict) or not isinstance(raw.get("since"), str) \
             or not _DAY_RE.fullmatch(raw["since"]) or not _count(raw.get("verdicts")):
         return None
-    numbers = {k: raw.get(k) for k in SPEND_TOTAL_KEYS[2:-1]}
+    numbers = {k: raw.get(k) for k in SPEND_TOTAL_KEYS[2:-2]}
+    # A file from before #1306 has no count with the removed skills: unknown, not the plain count.
+    with_removed = raw.get("verdicts_including_removed")
+    if with_removed is not None and not _count(with_removed):
+        return None
     if not all(v is None or _number(v) for v in numbers.values()):
         return None
     first = raw.get("scheduled_since")
     if first is not None and not (isinstance(first, str) and _DAY_RE.fullmatch(first)):
         return None
-    return {"since": raw["since"], "verdicts": raw["verdicts"], **numbers, "scheduled_since": first}
+    return {"since": raw["since"], "verdicts": raw["verdicts"], **numbers, "scheduled_since": first,
+            "verdicts_including_removed": with_removed}

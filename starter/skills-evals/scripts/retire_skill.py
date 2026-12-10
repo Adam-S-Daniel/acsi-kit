@@ -512,6 +512,13 @@ class RetireError(Exception):
     """A refusal: nothing is written."""
 
 
+class DeadCheckRefusal(RetireError):
+    """A `retire` verdict resting on a dead fixture check (skills-evals#1305).
+    `plan` turns it into no action, not a failed run: the scheduled run would
+    otherwise go red every time until the fixture changes, and the explorer's
+    `dead-check` alert already names the check."""
+
+
 def default_gh(args: list, stdin: str | None = None, token: str | None = None) -> str:
     """Run `gh` and return its stdout; its output is never echoed on failure,
     since an API error body can carry data a public log must not. `token`,
@@ -664,6 +671,21 @@ def mode_of(gates: dict) -> str:
     return "auto" if gates.get("retirement_mode") == "auto" else "proposal"
 
 
+def dead_check_reason(cells) -> str | None:
+    """Why a retire verdict's cells cannot support a removal, or None: a
+    fixture objective check that passed 0 times in both arms (harness/gates.py
+    `dead_checks`) cannot tell the arms apart, so the verdict rests on it in
+    part (skills-evals#1305). A person looks at the fixture first."""
+    dead = sorted({(c.get("fixture") or "(flat)", k) for c in cells
+                   if isinstance(c, dict) and isinstance(c.get("dead_checks"), list)
+                   for k in c["dead_checks"] if isinstance(k, str)})
+    if not dead:
+        return None
+    named = ", ".join(f"{k} ({f})" for f, k in dead)
+    return (f"the verdict rests on fixture check(s) that passed 0% in both arms: {named}; "
+            "fix or drop the dead check(s), then let the cells re-run before any removal")
+
+
 def retiring(gates: dict) -> str | None:
     """The one skill whose verdict is `retire`, re-checked; None when none.
     RetireError for two, or for a `retire` the cells do not support."""
@@ -693,6 +715,9 @@ def retiring(gates: dict) -> str | None:
             raise RetireError(f"{skill}: a retire verdict with a malformed cell")
     if not any(c["class"] in HEADROOM_CLASSES for c in cells):
         raise RetireError(f"{skill}: a retire verdict with no cell with headroom")
+    dead = dead_check_reason(cells)
+    if dead:
+        raise DeadCheckRefusal(f"{skill}: refusing the removal: {dead}")
     pairs = [(c["fixture"], c["model"]) for c in cells]
     fixtures = {f for f, _ in pairs}
     want = {(f, m) for f in fixtures for m in roster}
@@ -938,6 +963,19 @@ def evidence(gates: dict, skill: str) -> str:
     return "\n".join(rows)
 
 
+RULES_URL = f"https://github.com/{EVALS_REPO}/blob/main/docs/rules.md"
+
+
+def cell_classes(cells) -> str:
+    """Each class and how many cells hold it, e.g. `2 no-benefit, 1
+    no-clear-effect`, so removal text states what each cell showed."""
+    counts: dict = {}
+    for c in cells:
+        cls = c.get("class") if isinstance(c, dict) else None
+        counts[str(cls)] = counts.get(str(cls), 0) + 1
+    return ", ".join(f"{n} {cls}" for cls, n in sorted(counts.items()))
+
+
 def _date(as_of: str) -> str:
     return f"{as_of[0:4]}-{as_of[4:6]}-{as_of[6:8]}"
 
@@ -958,9 +996,11 @@ def impact_entry(gates: dict, skill: str, plugin: str, run_url: str | None,
     where = f"workflow run {run_url}" if run_url else "its scheduled workflow"
     return (f"## {date or _date(gates['as_of'])} — {plugin}/{skill} — remove\n\n"
             f"- Motivation: the retirement verdict is `retire` "
-            f"([skills-evals ADR 0014](https://github.com/{EVALS_REPO}/blob/main/docs/decisions/0014-removal-pull-requests-merge-without-review.md)): every cell "
-            f"({len(fixtures)} fixture(s) x {len(gates['roster_models'])} roster model(s)) "
-            f"shows no benefit at the retire confidence level.\n"
+            f"([skills-evals ADR 0014](https://github.com/{EVALS_REPO}/blob/main/docs/decisions/0014-removal-pull-requests-merge-without-review.md)): "
+            f"{len(fixtures)} fixture(s) x {len(gates['roster_models'])} roster model(s), "
+            f"{cell_classes(cells)}; a `no-clear-effect` cell reached the run cap without "
+            f"a clear effect, which is not a zero effect (the classes are defined in "
+            f"{RULES_URL}).\n"
             f"- Change: `plugins/{plugin}/skills/{skill}/` removed, the skill dropped from "
             f"`{LAYOUT_FILE}` and the README table, bundle `{plugin}` {versions[0]} -> "
             f"{versions[1]} (a removal is a breaking change), by skills-evals' "
@@ -1275,7 +1315,10 @@ def _pr_body(gates, skill, location, versions, run_url, repin=False) -> str:
     return (f"Removes `{location['path']}`: its retirement verdict in "
             f"[skills-evals ADR 0014](https://github.com/{EVALS_REPO}/blob/main/docs/decisions/0014-removal-pull-requests-merge-without-review.md) is "
             f"**retire** as of {gates['as_of']} "
-            f"({gates['skills'][skill].get('reason')}).\n\n{evidence(gates, skill)}\n\n"
+            f"({gates['skills'][skill].get('reason')}). Cell classes: "
+            f"{cell_classes(gates['skills'][skill]['cells'])}; a `no-clear-effect` cell "
+            f"reached the run cap without a clear effect, which is not a zero effect "
+            f"([rules]({RULES_URL})).\n\n{evidence(gates, skill)}\n\n"
             f"Version bumps:\n{bumps}\n\nAdds a `{IMPACT_FILE}` entry, drops the skill "
             f"from `{LAYOUT_FILE}` and regenerates the `{README_FILE}` skill table."
             f"{lock}\n\n"
@@ -1468,11 +1511,11 @@ def _skill_issue(gates, registries, gh, skill, mode_reason, run_url, usage,
                 "skill": skill, "issue": number, "agent_reason": agent["reason"],
                 "label": None if any(n in AGENT_BLOCKING_LABELS for n in carried)
                 else AGENT_READY_LABEL,
-                "title": f"Retire skill {skill}: no benefit on every roster model (#70)",
+                "title": f"Retire skill {skill}: retire verdict on every roster model (#70)",
                 "body": agent_issue_body(gates, skill, agent, run_url, usage)}
     return {"action": "update-issue" if number else "create-issue", "mode": "proposal",
             "skill": skill, "issue": number, **lowered,
-            "title": f"Retire skill {skill}: no benefit on every roster model (#70)",
+            "title": f"Retire skill {skill}: retire verdict on every roster model (#70)",
             "body": _issue_body(gates, skill, location, problem, run_url, usage, mode_reason)}
 
 
@@ -1484,7 +1527,10 @@ def plan(gates: dict, registries: dict, gh, run_url: str | None = None,
     With no `retire` verdict, and `unused_loader` (returns the removal policy
     and the exempt skills, see `unused_inputs`), an unused skill may be
     removed instead (`unused_plan`); a `retire` verdict always has priority."""
-    skill = retiring(gates)
+    try:
+        skill = retiring(gates)
+    except DeadCheckRefusal as exc:
+        return {"action": "none", "mode": mode_of(gates), "reason": str(exc)}
     mode = mode_of(gates)
     if skill is None:
         if unused_loader is not None:
@@ -1663,7 +1709,7 @@ def _removal_action(gates: dict, registries: dict, gh, skill: str, mode: str, lo
             "run_url": run_url,
             "verdict": (f"retire as of {gates['as_of']}: "
                         f"{gates['skills'][skill].get('reason')}"),
-            "title": f"Remove {location['plugin']}/{skill}: no benefit (skills-evals#70)",
+            "title": f"Remove {location['plugin']}/{skill}: retire verdict (skills-evals#70)",
             "body": _pr_body(gates, skill, location, versions, run_url, repin)}
 
 
@@ -1969,9 +2015,11 @@ def prepare_branch(checkout: Path, action: dict) -> None:
                 "has cost more context than one use is worth.")
     else:
         _commit(checkout,
-                f"Remove {action['plugin']}/{action['skill']}: no benefit on every roster model\n\n"
-                "skills-evals#70's scheduled retirement found no benefit in every cell at "
-                "the retire confidence level.")
+                f"Remove {action['plugin']}/{action['skill']}: retire verdict on every "
+                "roster model\n\n"
+                "skills-evals#70's scheduled retirement reached a `retire` verdict: every "
+                "cell with headroom is no-benefit or no-clear-effect at the retire "
+                f"confidence level, not a zero effect. Cell classes and the rules: {RULES_URL}")
     if action.get("repin"):
         run_registry_script(checkout, LOCK_GENERATOR, "--repin")
         run_registry_script(checkout, LOCK_GENERATOR, "--check-current")
@@ -2542,9 +2590,11 @@ def guidance_impact_entry(gates: dict, section: str, run_url: str | None) -> str
     where = f"workflow run {run_url}" if run_url else "the scheduled workflow"
     return (f"## {_date(gates['as_of'])} — {section} — remove\n"
             f"- Motivation: skills-evals#124's retirement verdict is `retire`: the whole "
-            f"guidance with and without the section shows no benefit in every cell "
-            f"({len(fixtures)} fixture(s) x {len(gates['roster_models'])} roster model(s)) "
-            f"at the retire confidence level.\n"
+            f"guidance with and without the section, "
+            f"{len(fixtures)} fixture(s) x {len(gates['roster_models'])} roster model(s), "
+            f"{cell_classes(cells)}; a `no-clear-effect` cell reached the run cap without "
+            f"a clear effect, which is not a zero effect (the classes are defined in "
+            f"{RULES_URL}).\n"
             f"- Change: removed the section and its eval-coverage.yml row, by "
             f"skills-evals' scheduled retirement ({where}).\n"
             f"- Eval: n={runs} pooled arm runs (full vs full-minus-section) as of "
@@ -2808,9 +2858,10 @@ def guidance_prepare_branch(checkout: Path, action: dict) -> None:
          *([GUIDANCE_CONTRIBUTOR_RULES] if rules else []))
     _git(checkout, "-c", f"user.name={COMMIT_NAME}", "-c", f"user.email={COMMIT_EMAIL}",
          "commit", "-q", "-m",
-         f"Remove guidance section {action['section']}: no marginal benefit\n\n"
-         "skills-evals#124's scheduled retirement found no benefit of the whole "
-         "guidance with the section over it without, in every cell at the retire confidence level."
+         f"Remove guidance section {action['section']}: retire verdict\n\n"
+         "skills-evals#124's scheduled retirement reached a `retire` verdict for the "
+         "section: every cell with headroom is no-benefit or no-clear-effect at the retire "
+         f"confidence level, not a zero effect. Cell classes and the rules: {RULES_URL}."
          f"\n\n{AGENT_TRAILER}")
 
 
@@ -3016,6 +3067,9 @@ def removal_support(gates: dict, entry, target: str = "skill") -> tuple:
         verdict = "retire"
     if verdict != "retire":
         return "stale", f"the verdict is {entry['verdict']}, not retire"
+    dead = dead_check_reason(entry.get("cells"))
+    if dead:
+        return "stale", dead
     try:
         retiring({**gates, "skills": {"subject": {**entry, "verdict": "retire"}}})
     except RetireError:

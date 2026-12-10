@@ -78,5 +78,21 @@
   {
     "query": "take the 120 answer files already in results/replay-a and turn them into one CSV, a row per run with the run id, model and word count",
     "should_trigger": false
+  },
+  {
+    "query": "spin up 24 subagents, one per review design x model x effort, each reviewing the frozen snapshot in ~/snapshots/billing-2026-11, then have a checker agent label every finding",
+    "should_trigger": true
+  },
+  {
+    "query": "fan out opus subagents over all 60 open issues to draft a fix plan for each, at high effort. how much of the week will that eat?",
+    "should_trigger": true
+  },
+  {
+    "query": "use one subagent to find where the retry timeout is set in this repo and tell me the file and line",
+    "should_trigger": false
+  },
+  {
+    "query": "have an Explore agent list which workflows in .github/workflows trigger on push",
+    "should_trigger": false
   }
 ]

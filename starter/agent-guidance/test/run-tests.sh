@@ -4691,7 +4691,8 @@ test_drift_report_plugin_copies() {
     local dir="plugins/acsi-anything-anywhere/hooks/fleet-guidance"
     local rpt="$TEST_DIR/drift-plugin-copy.md"
     local rc expected_sha found_sha
-    rm -rf "$bare" "$work"
+    local side="$TEST_DIR/drift-plugin-copy-plugin-copy-drift.txt"
+    rm -rf "$bare" "$work" "$side"
     mkdir -p "$bare" "$work/$dir"
     git init --bare --initial-branch=main "$bare" >/dev/null 2>&1
     git init --initial-branch=main "$work" >/dev/null 2>&1
@@ -4715,6 +4716,11 @@ test_drift_report_plugin_copies() {
         "plugin copies: a current fleet-memory.sh reads ok"
     assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "0 plugin fleet-guidance copy(ies) not matching" \
         "plugin copies: the run log counts zero when both match"
+    if [[ -f "$side" && ! -s "$side" ]]; then
+        pass "plugin copies: the sidecar is written and empty when both copies match"
+    else
+        fail "plugin copies: the sidecar is written and empty when both copies match"
+    fi
     if [[ "$rc" -eq 0 ]]; then
         pass "plugin copies: the report exits 0"
     else
@@ -4735,6 +4741,10 @@ test_drift_report_plugin_copies() {
         "plugin copies (control): the untouched copy still reads ok"
     assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "1 plugin fleet-guidance copy(ies) not matching" \
         "plugin copies: the run log counts the drifted copy"
+    assert_contains "$side" "$dir/fleet-guidance.md (drifted)" \
+        "plugin copies: the sidecar names the drifted copy for the nudge step"
+    assert_not_contains "$side" "fleet-memory.sh" \
+        "plugin copies (control): the sidecar leaves out the copy that matches"
 
     # A copy that is gone is as stale as one that changed.
     git -C "$work" rm -q "$dir/fleet-memory.sh"
@@ -4742,6 +4752,8 @@ test_drift_report_plugin_copies() {
     run_plugin_copy_report fleetorg/plugin-registry || true
     assert_row_contains "$rpt" "$dir/fleet-memory.sh" "**missing**" \
         "plugin copies: an absent fleet-memory.sh is reported missing"
+    assert_contains "$side" "$dir/fleet-memory.sh (missing)" \
+        "plugin copies: the sidecar names the missing copy"
 
     # An owner this run does not scan is not asked at all: no section, and the
     # log says why. This is what keeps fixture runs off the real repo.
@@ -4750,6 +4762,30 @@ test_drift_report_plugin_copies() {
         "plugin copies: no section when the copy's owner is not scanned"
     assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "not checked: otherorg is not an owner this run scans" \
         "plugin copies: the log says the copies were not checked, and why"
+    if [[ ! -e "$side" ]]; then
+        pass "plugin copies: no sidecar when the owner is not scanned (absent concludes nothing)"
+    else
+        fail "plugin copies: no sidecar when the owner is not scanned (absent concludes nothing)"
+    fi
+
+    # And the workflow reads it. PARSED, never grepped.
+    local wired
+    wired=$(node -e '
+      const YAML = require("yaml"), fs = require("fs");
+      const d = YAML.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const job = Object.values(d.jobs || {})[0];
+      const nudge = (job.steps || []).find(s => (s.env || {}).SIDECAR === "drift-report-plugin-copy-drift.txt");
+      const ok = nudge
+        && /Finding-ID: _agent-guidance\/plugin-fleet-guidance-copy-drift/.test(nudge.run)
+        && /gh issue close/.test(nudge.run) && /gh issue create/.test(nudge.run)
+        && /--label half-built-or-broken --label agent-ready/.test(nudge.run);
+      process.stdout.write(ok ? "yes" : "no");
+    ' "$REPO_ROOT/.github/workflows/drift-report.yml" 2>/dev/null)
+    if [[ "$wired" == "yes" ]]; then
+        pass "plugin copies: drift-report.yml opens, updates and closes one labeled issue from the sidecar"
+    else
+        fail "plugin copies: drift-report.yml opens, updates and closes one labeled issue from the sidecar"
+    fi
     unset -f push_plugin_fixture
 }
 
@@ -14638,10 +14674,10 @@ test_fleet_worker_fire() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "21" && "$fail_n" == "0" ]]; then
-        pass "fleet worker fire workflow: 21 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "22" && "$fail_n" == "0" ]]; then
+        pass "fleet worker fire workflow: 22 passed"
     else
-        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=21, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=22, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21095,11 +21131,11 @@ test_stale_claims() {
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
 
-    # 15 is the suite's count, so a deleted test fails here.
-    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 15 ]]; then
+    # 19 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 19 ]]; then
         pass "stale claims: node:test suite is green ($pass_n passed)"
     else
-        fail "stale claims: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=15): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "stale claims: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=19): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21535,6 +21571,80 @@ test_check_ci_shards() {
     fi
 }
 
+# The agent-checks description gate (scripts/check-agent-check-descriptions.js).
+# The node:test suite covers the gate's verdicts on fixtures and the real
+# runner; this wrapper adds that CI actually runs it, in `checks`,
+# unconditionally. Without that step a check added to the runner without a
+# description ships, and the explorer shows a placeholder on its page.
+test_check_agent_check_descriptions() {
+    echo ""
+    echo "=== Test: check-agent-check-descriptions.js (every agent-checks check described) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "check descriptions: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/check-agent-check-descriptions-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-check-agent-check-descriptions.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 9 is the suite's actual count; a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 9 ]]; then
+        pass "check descriptions: node:test suite is green ($pass_n passed)"
+    else
+        fail "check descriptions: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=9): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+
+    local facts="$TEST_DIR/check-agent-check-descriptions-step.txt"
+    if workflow_step_by_run "$REPO_ROOT/.github/workflows/ci.yml" "check-agent-check-descriptions.js" checks > "$facts" 2>/dev/null \
+            && grep -qxF -- "found" "$facts" && grep -qxF -- "if -" "$facts"; then
+        pass "check descriptions: ci.yml's checks job runs the gate unconditionally"
+    else
+        fail "check descriptions: ci.yml's checks job should run node scripts/check-agent-check-descriptions.js with no if: — got: $(tr '\n' ' ' < "$facts" 2>/dev/null)"
+    fi
+}
+
+# The guidance section description gate (scripts/check-section-descriptions.js).
+# Same shape as test_check_agent_check_descriptions: the node:test suite covers
+# the verdicts, and this wrapper adds that CI runs it in `checks` with no if:.
+test_check_section_descriptions() {
+    echo ""
+    echo "=== Test: check-section-descriptions.js (every guidance section described) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "section descriptions: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/check-section-descriptions-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-check-section-descriptions.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 9 is the suite's actual count; a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 9 ]]; then
+        pass "section descriptions: node:test suite is green ($pass_n passed)"
+    else
+        fail "section descriptions: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=9): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+
+    local facts="$TEST_DIR/check-section-descriptions-step.txt"
+    if workflow_step_by_run "$REPO_ROOT/.github/workflows/ci.yml" "check-section-descriptions.js" checks > "$facts" 2>/dev/null \
+            && grep -qxF -- "found" "$facts" && grep -qxF -- "if -" "$facts"; then
+        pass "section descriptions: ci.yml's checks job runs the gate unconditionally"
+    else
+        fail "section descriptions: ci.yml's checks job should run node scripts/check-section-descriptions.js with no if: — got: $(tr '\n' ' ' < "$facts" 2>/dev/null)"
+    fi
+}
+
 # ── fleet-memory.sh ────────────────────────────────────────────────────────
 #
 # The hook that replaced the per-repo managed block with a single user-memory
@@ -21831,14 +21941,15 @@ test_agents_md_size_budget() {
     # STUB mode, which is what all 19 repos are on. The stub is loaded once
     # per attached repo on every model call, so a five-repo session pays for
     # it five times (_agent-guidance#473). The floor lives in base.md, the
-    # installed user-memory block; the stub keeps only the verdict pointer and
-    # the irreversible rules. 2048 holds it near the ~1 KB that design chose.
+    # installed user-memory block; the stub keeps only the irreversible rules,
+    # the first-reply check and a pointer to the contributor file (ADR 0052).
+    # 1536 holds it near the ~1.2 KB that design reached.
     local stub_bytes
     stub_bytes=$("$REPO_ROOT/scripts/build-agents-md.sh" | wc -c | tr -d ' ')
-    if [[ "$stub_bytes" -le 2048 ]]; then
-        pass "size budget: stub build is $stub_bytes bytes (<= 2048)"
+    if [[ "$stub_bytes" -le 1536 ]]; then
+        pass "size budget: stub build is $stub_bytes bytes (<= 1536)"
     else
-        fail "size budget: stub build is $stub_bytes bytes, over 2048 — agents-md/stub.md is the always-on floor in every repo"
+        fail "size budget: stub build is $stub_bytes bytes, over 1536 — agents-md/stub.md is the always-on floor in every repo"
     fi
 }
 
@@ -27115,7 +27226,7 @@ test_sync_agent_checks() {
         "agent-checks (dry run): the runner is reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would add $wf" \
         "agent-checks (dry run): the workflow is reported"
-    assert_contains "$out-dry-none" "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, and privacy-denylist.py (dated-phrasing missing)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js and privacy-denylist.py (dated-phrasing missing)" \
         "agent-checks (dry run): the dated-phrasing files are reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would register the agent-checks guard on PreToolUse" \
         "agent-checks (dry run): the guard registration is reported"
@@ -27295,8 +27406,12 @@ for g in doc["hooks"]["PreToolUse"]:
 
     # The second edit the sync makes to an existing workflow: the privacy
     # secret in the runner step's env:.
+    # The token line (action-release-age, issue 712) rides the same edit, run
+    # after the secret's, so it lands first in the block.
     local sec_line='          PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}'
+    local tok_line='          GH_TOKEN: ${{ github.token }}'
     if cmp -s <(ac_show ac-sec-bare "$wf") <(ac_sec_wf "        env:
+$tok_line
 $sec_line
 "); then
         pass "agent-checks (secret): a runner step with no env: gets one holding the privacy secret, and nothing else changes"
@@ -27304,6 +27419,7 @@ $sec_line
         fail "agent-checks (secret): a runner step with no env: gets one holding the privacy secret — got: $(ac_show ac-sec-bare "$wf" | tail -5 | tr '\n' '|')"
     fi
     if cmp -s <(ac_show ac-sec-env "$wf") <(ac_sec_wf "        env:
+$tok_line
 $sec_line
           BASE: \${{ github.event.pull_request.base.sha }}  # the base
           HEAD_SHA: \${{ github.sha }}
@@ -27313,11 +27429,12 @@ $sec_line
         fail "agent-checks (secret): an existing env: block gets the line first — got: $(ac_show ac-sec-env "$wf" | tail -6 | tr '\n' '|')"
     fi
     if cmp -s <(ac_show ac-sec-current "$wf") <(ac_sec_wf "        env:
+$tok_line
 $sec_line
 "); then
-        pass "agent-checks (secret): a step that already passes the secret is left alone"
+        pass "agent-checks (secret): a step that already passes the secret keeps it, and only the token line is added"
     else
-        fail "agent-checks (secret): a step that already passes the secret is left alone"
+        fail "agent-checks (secret): a step that already passes the secret keeps it, and only the token line is added — got: $(ac_show ac-sec-current "$wf" | tail -5 | tr '\n' '|')"
     fi
     if cmp -s <(ac_show ac-sec-inline "$wf") <(ac_sec_wf '        env: { BASE: x }
 '); then
@@ -27332,8 +27449,10 @@ $sec_line
     assert_contains "$out-sec-list" "was not patched (it has no single \`run:\` line of its own running .githooks/agent-checks ci)" \
         "agent-checks (secret): a step the patch cannot find is named in a WARN"
     ac_section "$out-1.log" ac-sec-bare > "$out-sec-bare"
-    assert_contains "$out-sec-bare" "secret=missing-secret" \
-        "agent-checks (secret): the classify line reports the missing secret"
+    assert_contains "$out-sec-bare" "secret=missing-secret token=missing-secret" \
+        "agent-checks (secret): the classify line reports the missing secret and token"
+    assert_contains "$out-sec-inline" "WARN: acorg/ac-sec-inline's $wf was not patched (that step's env: is not a block it can add to) — add GH_TOKEN: \${{ github.token }} to the env of the step that runs the runner by hand." \
+        "agent-checks (secret): an unrecognized shape names the token line in a WARN too"
     ac_section "$out-1.log" ac-sec-caller > "$out-sec-caller"
     assert_contains "$out-sec-caller" "secret=n/a" \
         "agent-checks (secret): a thin caller (job-level uses:, no steps) reports secret=n/a"
@@ -27346,13 +27465,16 @@ $sec_line
     assert_contains "$out-sec-current" "secret=current" \
         "agent-checks (secret): the classify line reports a current secret"
     got=$(gattr_git -C "$bare/acorg_ac-sec-bare" log -1 --format=%B main)
-    if [[ "$got" == *"Adds the PRIVACY_DENYLIST secret to the env of the step in $wf"* ]]; then
+    if [[ "$got" == *"Adds the PRIVACY_DENYLIST secret to the env of the step in $wf"* \
+          && "$got" == *"Adds GH_TOKEN: \${{ github.token }} to the env of the step in $wf"* ]]; then
         pass "agent-checks (secret): the commit says why the workflow was edited"
     else
         fail "agent-checks (secret): the commit says why the workflow was edited — got: $(head -1 <<< "$got")"
     fi
     if grep -qF 'PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}' "$tmpl/agent-checks.yml" \
-       && grep -qF 'PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}' "$REPO_ROOT/.github/workflows/agent-checks.yml"; then
+       && grep -qF 'PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}' "$REPO_ROOT/.github/workflows/agent-checks.yml" \
+       && grep -qF 'GH_TOKEN: ${{ github.token }}' "$tmpl/agent-checks.yml" \
+       && grep -qF 'GH_TOKEN: ${{ github.token }}' "$REPO_ROOT/.github/workflows/agent-checks.yml"; then
         pass "agent-checks (secret): the delivered template and this repo's own workflow both pass the secret"
     else
         fail "agent-checks (secret): the delivered template and this repo's own workflow both pass the secret"
@@ -28675,6 +28797,68 @@ test_agent_checks_ci_annotation() {
     fi
 }
 
+test_agent_checks_british_spelling() {
+    echo ""
+    echo "=== Test: agent-checks warns on British spelling in prose and never blocks ==="
+    local tmpl="$REPO_ROOT/templates/agent-checks" mods="$REPO_ROOT/node_modules"
+    local repo="$TEST_DIR/ac-british" out="$TEST_DIR/ac-british" rc got
+    if [[ ! -f "$mods/markdown-it/package.json" ]]; then
+        fail "british-spelling: markdown-it is installed in $mods (run npm ci at the repo root)"
+        return
+    fi
+    rm -rf "$repo"
+    mkdir -p "$repo"
+    git init -q "$repo"
+    git -C "$repo" remote add origin https://github.com/example-owner/widgets.git
+    printf '%s\n' \
+        '# AGENTS.md' \
+        '' \
+        '## Repo-specific additions' \
+        '' \
+        'Keep the colour and behaviour stable.' \
+        '' \
+        'Organise, recognise, catalogue, programme, centre, favour, honour and analyse.' \
+        '' \
+        'Color, behavior, organize, analyses, licence and a centered view are fine.' \
+        '' \
+        'Inline `colour`, a [colour link](https://example.com/colour) and https://example.com/colour are exempt.' \
+        '' \
+        '```' \
+        'colour in code' \
+        '```' \
+        '' \
+        'The honourable exception is quoted here.' > "$repo/AGENTS.md"
+    git -C "$repo" add -A
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q -m base
+    rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" \
+        bash "$tmpl/agent-checks" tree) > "$out.out" 2> "$out.err" || rc=$?
+    got=$(sed -n 's/^agent-checks (warning): AGENTS.md:\([0-9]*\): British spelling: "\([^"]*\)".*/\1:\2/p' "$out.err" | tr '\n' ' ')
+    if [[ $rc -eq 0 && "$got" == "5:colour 5:behaviour 7:Organise 7:recognise 7:catalogue 7:programme 7:centre 7:favour 7:honour 7:analyse 17:honourable " ]]; then
+        pass "british-spelling: listed words warn in prose at their line, the exit stays 0, and American forms, code, links and URLs do not warn"
+    else
+        fail "british-spelling: listed words warn in prose at their line, the exit stays 0 — exit $rc, got: $got"
+    fi
+    if grep -qF 'AGENTS.md:5: British spelling: "colour". The fleet writes American English (color).' "$out.err" \
+       && grep -qF '.agent-checks/dated-phrasing-allowlist.txt' "$out.err"; then
+        pass "british-spelling: a warning names the word, the American form and the allowlist"
+    else
+        fail "british-spelling: a warning names the word, the American form and the allowlist — $(head -2 "$out.err")"
+    fi
+    mkdir -p "$repo/.agent-checks"
+    echo 'example-owner/widgets AGENTS.md :: The honourable exception' > "$repo/.agent-checks/dated-phrasing-allowlist.txt"
+    git -C "$repo" add -A
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q -m allow
+    rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" \
+        bash "$tmpl/agent-checks" tree) > "$out.out" 2> "$out.err" || rc=$?
+    if [[ $rc -eq 0 ]] && ! grep -qF 'honourable' "$out.err" && grep -qF 'British spelling: "colour"' "$out.err"; then
+        pass "british-spelling: the repo allowlist silences its entry's block only"
+    else
+        fail "british-spelling: the repo allowlist silences its entry's block only — exit $rc: $(head -3 "$out.err")"
+    fi
+}
+
 test_agent_checks_dated_phrasing() {
     echo ""
     echo "=== Test: agent-checks warns on dated phrasing and never blocks ==="
@@ -28930,6 +29114,184 @@ test_agent_checks_dated_phrasing() {
     fi
 }
 
+# action-release-age (issue 712): a pull request may not pin a third-party
+# action to a release under 7 days old. Hermetic: the API is a fixture file
+# (AGENT_CHECKS_RELEASE_AGE_API), the clock is fixed (AGENT_CHECKS_NOW), and
+# yaml comes from this repo's node_modules.
+# ra_commit <repo> <message> — commit everything as a fixed identity.
+ra_commit() {
+    git -C "$1" add -A
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$1" -c user.name=Example -c user.email=agent@example.com commit -q -m "$2"
+}
+
+# ra_run <repo> <base> <head> <event json> [env...] — run the ci event as a
+# pull_request; sets ra_got to its action-release-age lines (refusals and
+# notes) only, and ra_rc to the runner's exit status.
+ra_run() {
+    local repo=$1 base=$2 head=$3 ev=$4
+    shift 4
+    printf '%s' "$ev" > "$TEST_DIR/ra-event.json"
+    ra_rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP -u GH_TOKEN -u GITHUB_TOKEN GIT_CONFIG_GLOBAL=/dev/null \
+        GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH="$TEST_DIR/ra-event.json" \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$REPO_ROOT/node_modules" \
+        AGENT_CHECKS_NOW=2026-12-09T12:00:00Z AGENT_CHECKS_RELEASE_AGE_API="$TEST_DIR/ra-api.json" "$@" \
+        bash "$REPO_ROOT/templates/agent-checks/agent-checks" ci "$base" "$head") > "$TEST_DIR/ra.out" 2> "$TEST_DIR/ra.err" || ra_rc=$?
+    ra_got=$(grep -E 'action-release-age|release age|third-party action' "$TEST_DIR/ra.err" || true)
+}
+
+test_agent_checks_release_age() {
+    echo ""
+    echo "=== Test: agent-checks action-release-age refuses a third-party pin under 7 days old ==="
+    local repo="$TEST_DIR/ac-release-age" base head got sha=0123456789abcdef0123456789abcdef01234567
+    local body='{"pull_request":{"body":"## TLDR\nBumps a pin.","user":{"login":"someone"}}}'
+    if [[ ! -f "$REPO_ROOT/node_modules/yaml/package.json" ]]; then
+        fail "release-age: yaml is installed in $REPO_ROOT/node_modules (run npm ci at the repo root)"
+        return
+    fi
+    # Release dates against the fixed clock 2026-12-09T12:00:00Z.
+    cat > "$TEST_DIR/ra-api.json" <<'JSON'
+{
+  "/repos/example-org/young/releases/tags/v2.0.0": {"status": 200, "body": {"published_at": "2026-12-02T12:00:01Z"}},
+  "/repos/example-org/edge/releases/tags/v3.0.0": {"status": 200, "body": {"published_at": "2026-12-02T12:00:00Z"}},
+  "/repos/example-org/norelease/commits/v1.0.0": {"status": 200, "body": {"commit": {"committer": {"date": "2026-11-29T00:00:00Z"}}}},
+  "/repos/example-org/broken/releases/tags/v1.0.0": {"status": 500, "body": {"message": "a body that must never be printed"}},
+  "/repos/example-org/legacy/releases?per_page=100": {"status": 200, "body": [{"tag_name": "v10.0.0", "published_at": "2026-12-08T00:00:00Z"}, {"tag_name": "v9.9.9", "published_at": "2026-12-07T00:00:00Z"}, {"tag_name": "v1.0.0", "published_at": "2026-01-01T00:00:00Z"}]},
+  "/repos/example-org/legacy/commits/v10.0.0": {"status": 200, "body": {"sha": "fedcba9876543210fedcba9876543210fedcba98"}},
+  "/repos/example-org/legacy/commits/v9.9.9": {"status": 200, "body": {"sha": "0123456789abcdef0123456789abcdef01234567"}}
+}
+JSON
+    rm -rf "$repo"
+    mkdir -p "$repo/.github/workflows"
+    git init -q "$repo"
+    printf '%s\n' "version: 'v0.0.3'" "workflows:" "    '.github/workflows/ci.yml':" "        - 'actions/checkout@v7.0.1'" > "$repo/.github/workflows/actions.lock"
+    printf '%s\n' 'name: CI' 'on: push' 'jobs:' '  a:' '    runs-on: ubuntu-latest' '    steps:' '      - uses: actions/checkout@v7.0.1' > "$repo/.github/workflows/ci.yml"
+    ra_commit "$repo" base
+    base=$(git -C "$repo" rev-parse HEAD)
+
+    # ra_lock <entry...> — rewrite the lockfile's ci.yml list and commit it.
+    ra_lock() {
+        { printf '%s\n' "version: 'v0.0.3'" "workflows:" "    '.github/workflows/ci.yml':"
+          local e; for e in "$@"; do printf "        - '%s'\n" "$e"; done; } > "$repo/.github/workflows/actions.lock"
+        ra_commit "$repo" "lock $*"
+        git -C "$repo" rev-parse HEAD
+    }
+
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/young@v2.0.0')
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *"example-org/young@v2.0.0 pins a third-party action whose release v2.0.0 is from 2026-12-02, 6.9 days ago"* \
+          && "$got" == *"wait until 2026-12-09"* ]]; then
+        pass "release-age: a lockfile pin one second short of 7 days refuses, naming the date and when it may land"
+    else
+        fail "release-age: a lockfile pin one second short of 7 days refuses — exit $ra_rc: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/edge@v3.0.0' 'example-adopter/own@v0.0.1' 'example-adopter-two/own@v0.0.1' 'example-org/norelease@v1.0.0')
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ -z "$got" ]]; then
+        pass "release-age: exactly 7 days passes, the fleet's own owners are exempt, and a tag with no release uses its commit's date"
+    else
+        fail "release-age: exactly 7 days passes, own owners exempt, commit-date fallback — got: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    printf '# a comment\n' >> "$repo/.github/workflows/ci.yml"
+    ra_commit "$repo" "comment only"
+    head=$(git -C "$repo" rev-parse HEAD)
+    ra_run "$repo" "$base" "$head" "$body" AGENT_CHECKS_RELEASE_AGE_API="$TEST_DIR/no-such-api.json"; got=$ra_got
+    if [[ -z "$got" ]]; then
+        pass "release-age: a workflow change that adds no pin asks the API nothing and passes"
+    else
+        fail "release-age: a workflow change that adds no pin asks the API nothing and passes — got: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/broken@v1.0.0')
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *"could not check the release age of example-org/broken@v1.0.0: the GitHub API answered HTTP 500."* \
+          && "$got" != *"must never be printed"* ]]; then
+        pass "release-age: an API error refuses as could-not-check with the status code only"
+    else
+        fail "release-age: an API error refuses as could-not-check with the status code only — exit $ra_rc: $got"
+    fi
+
+    ra_run "$repo" "$base" "$head" '{"pull_request":{"body":"## TLDR\nx","user":{"login":"dependabot[bot]"}}}'; got=$ra_got
+    if [[ "$got" == *"Dependabot opened this pull request"* && "$got" != *"could not check"* ]]; then
+        pass "release-age: a Dependabot pull request is skipped with a note (Dependabot applies the cooldown itself)"
+    else
+        fail "release-age: a Dependabot pull request is skipped with a note — got: $got"
+    fi
+
+    ra_run "$repo" "$base" "$head" '{"pull_request":{"body":"## TLDR\nFixes an advisory.\n\nRelease-age-exempt: GHSA-xvch-5gv4-984h\n","user":{"login":"someone"}}}'; got=$ra_got
+    if [[ "$got" == *"marks this as a security fix (GHSA-xvch-5gv4-984h)"* && "$got" != *"could not check"* ]]; then
+        pass "release-age: a Release-age-exempt line naming an advisory skips the check with a note"
+    else
+        fail "release-age: a Release-age-exempt line naming an advisory skips the check — got: $got"
+    fi
+    ra_run "$repo" "$base" "$head" '{"pull_request":{"body":"## TLDR\nx\n\nRelease-age-exempt: it is urgent\n","user":{"login":"someone"}}}'; got=$ra_got
+    if [[ "$got" == *"could not check the release age of example-org/broken"* ]]; then
+        pass "release-age: a Release-age-exempt line without an advisory id exempts nothing"
+    else
+        fail "release-age: a Release-age-exempt line without an advisory id exempts nothing — got: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    printf '%s\n' '      - uses: example-org/legacy/sub@0123456789abcdef0123456789abcdef01234567' '      - uses: ./.github/actions/local' >> "$repo/.github/workflows/ci.yml"
+    ra_commit "$repo" "legacy pin"
+    head=$(git -C "$repo" rev-parse HEAD)
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *".github/workflows/ci.yml: example-org/legacy@$sha pins a third-party action whose release v9.9.9 is from 2026-12-07"* ]]; then
+        pass "release-age: a new legacy SHA pin is dated by the young release whose tag points at it"
+    else
+        fail "release-age: a new legacy SHA pin is dated by the release of its tag — exit $ra_rc: $got"
+    fi
+
+    got=$( (cd "$repo" && env -u GITHUB_ACTIONS GIT_CONFIG_GLOBAL=/dev/null GITHUB_EVENT_NAME=push \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$REPO_ROOT/node_modules" AGENT_CHECKS_NOW=2026-12-09T12:00:00Z \
+        AGENT_CHECKS_RELEASE_AGE_API="$TEST_DIR/ra-api.json" \
+        bash "$REPO_ROOT/templates/agent-checks/agent-checks" ci "$base" "$head") 2>&1 | grep -F 'action-release-age' || true)
+    if [[ -z "$got" ]]; then
+        pass "release-age: a push run skips the check (the pull request lane enforces it)"
+    else
+        fail "release-age: a push run skips the check — got: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    printf 'jobs: [unclosed\n' > "$repo/.github/workflows/bad.yml"
+    ra_commit "$repo" "bad yaml"
+    head=$(git -C "$repo" rev-parse HEAD)
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *"could not check action release ages: .github/workflows/bad.yml is not valid YAML"* ]]; then
+        pass "release-age: a workflow at the head that does not parse refuses rather than passes"
+    else
+        fail "release-age: a workflow at the head that does not parse refuses — exit $ra_rc: $got"
+    fi
+
+    local base2
+    git -C "$repo" reset -q --hard "$base"
+    mkdir -p "$repo/fixtures/broken"
+    printf 'runs: [unclosed\n' > "$repo/fixtures/broken/action.yml"
+    ra_commit "$repo" "an unparseable fixture"
+    base2=$(git -C "$repo" rev-parse HEAD)
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/norelease@v1.0.0')
+    ra_run "$repo" "$base2" "$head" "$body"; got=$ra_got
+    if [[ -z "$got" ]]; then
+        pass "release-age: an unparseable action.yml the change does not touch does not block it"
+    else
+        fail "release-age: an unparseable action.yml the change does not touch does not block it — got: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/young@v2.0.0')
+    ra_run "$repo" "$base" "$head" "$body" AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/no-markdown-it"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *"could not check action release ages: the yaml package could not be installed"* ]]; then
+        pass "release-age: no yaml package refuses rather than passes"
+    else
+        fail "release-age: no yaml package refuses rather than passes — exit $ra_rc: $got"
+    fi
+}
+
 # The pinned dependency: markdown-it exactly, with integrity hashes for every
 # package, and the package files and the lockfile agree.
 test_agent_checks_dated_phrasing_lock() {
@@ -28944,10 +29306,10 @@ const bad = deps.filter(([, v]) => !/^sha512-/.test(v.integrity || "") || !/^htt
 console.log([JSON.stringify(pkg.dependencies), lock.packages[""].dependencies["markdown-it"],
              lock.packages["node_modules/markdown-it"].version, deps.length, bad.length].join(" "));
 ' "$dir" 2>&1)
-    if [[ "$got" == '{"markdown-it":"15.0.3"} 15.0.3 15.0.3 7 0' ]]; then
-        pass "dated-phrasing lock: markdown-it is pinned at 15.0.3, every package has an npm registry URL and a sha512 integrity"
+    if [[ "$got" == '{"markdown-it":"15.0.3","yaml":"2.9.0"} 15.0.3 15.0.3 8 0' ]]; then
+        pass "dated-phrasing lock: markdown-it 15.0.3 and yaml 2.9.0 (action-release-age) are pinned, every package has an npm registry URL and a sha512 integrity"
     else
-        fail "dated-phrasing lock: markdown-it is pinned at 15.0.3, every package has an npm registry URL and a sha512 integrity — got: $got"
+        fail "dated-phrasing lock: markdown-it 15.0.3 and yaml 2.9.0 are pinned, every package has an npm registry URL and a sha512 integrity — got: $got"
     fi
 }
 
@@ -29038,6 +29400,29 @@ test_privacy_comment_alert() {
         pass "privacy-comment-alert: the template has no pull_request or push trigger (so it cannot be a required check)"
     else
         fail "privacy-comment-alert: the template has no pull_request or push trigger"
+    fi
+    # example-site-platform's node-unit-lints hold every workflow in its root to three
+    # rules the delivered copy must meet, or the sync PR there stays red
+    # (cms-platform#1131): a multi-event run-name branches on the trigger, a
+    # python3 step follows actions/setup-python, and no job is named `scan`.
+    got=$(yq -r '."run-name"' "$tmpl/privacy-comment-alert.yml")
+    if [[ "$got" == *"github.event_name =="* ]]; then
+        pass "privacy-comment-alert: the template's run-name branches on the trigger"
+    else
+        fail "privacy-comment-alert: the template's run-name branches on the trigger — got: $got"
+    fi
+    got=$(yq -r '.jobs | keys | .[]' "$tmpl/privacy-comment-alert.yml")
+    if ! grep -qxF -- scan <<<"$got"; then
+        pass "privacy-comment-alert: the template has no job named scan"
+    else
+        fail "privacy-comment-alert: the template has no job named scan"
+    fi
+    got=$(yq -r '.jobs[].steps[] | select(((.uses // "") | test("^actions/setup-python@")) or ((.run // "") | test("python3"))) | (.uses // "python3")' "$tmpl/privacy-comment-alert.yml")
+    got=${got%%$'\n'*}
+    if [[ "$got" == actions/setup-python@* ]]; then
+        pass "privacy-comment-alert: the template sets up Python before its first python3 step"
+    else
+        fail "privacy-comment-alert: the template sets up Python before its first python3 step — got: ${got:-none}"
     fi
 
     # The scan script, template layout (privacy-denylist.py is found in
@@ -29615,6 +30000,8 @@ GROUP_self_hosted=(
     test_fleet_guidance_mirror
     test_check_agent_markdown
     test_check_ci_shards
+    test_check_agent_check_descriptions
+    test_check_section_descriptions
     test_self_hosted_gitattributes
 )
 
@@ -30071,7 +30458,9 @@ GROUP_agent_checks=(
     test_agent_checks_gha_injection
     test_agent_checks_lint
     test_agent_checks_dated_phrasing
+    test_agent_checks_british_spelling
     test_agent_checks_dated_phrasing_lock
+    test_agent_checks_release_age
     test_self_agent_checks
     test_privacy_comment_alert
     test_sync_agent_checks

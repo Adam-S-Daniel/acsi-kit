@@ -1,0 +1,1 @@
+  rules-dir: Refuses path-scoped rules files (.claude/rules/), which only one tool reads; the rule belongs in AGENTS.md, a skill or a check.

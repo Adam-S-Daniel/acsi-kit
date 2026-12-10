@@ -24,6 +24,7 @@ import { navLink, srcLine, timesLine, srcLineFor } from './bits.js';
 import { fmtUtcDay } from '../core/format.js';
 import { indexDoc } from '../core/terms.js';
 import { GLOSSES, GLOSS_MISSING } from '../core/glosses.js';
+import { has } from '../core/util.js';
 
 /* How many tested skills had no real-work use in the census window: the ones
    whose count is 0. Nothing without a census. */
@@ -87,7 +88,7 @@ export const usesUtcDays = (route) => UTC_ROUTES.includes(route.name) || ['skill
 export function renderRoute(doc, route, opts) {
   const o = opts || {};
   useRates(doc);
-  indexDoc(doc, (d) => purposeOf(d), (id) => (Object.prototype.hasOwnProperty.call(GLOSSES, id) ? GLOSSES[id] : GLOSS_MISSING));
+  indexDoc(doc, (d) => purposeOf(d), (id) => (has(GLOSSES, id) ? GLOSSES[id] : GLOSS_MISSING));
   const ctx = { doc, route, url: o.url || DEFAULT_DATA_URL, ext: o.ext || null, onFilter: o.onFilter, onClear: o.onClear };
   if (isSearching(o.search)) return h('div', null, searchView(doc, o.search, ctx));
   const group = groupOf(route.name);

@@ -30,6 +30,17 @@
   "staleAfterHours": 50,
   "title": "Scheduled check-ins"
  },
+ "standing_yes": {
+  "description": "The last seven days of the standing-yes log: each step a thread took under your standing yes, newest first. Shown in the Changes tab, apart from the loop's own changes list. Built by Claude from a copy of the log, whose path is `standing_yes_log` in the site config.",
+  "schedule": "Rebuilt on every refresh",
+  "source": {
+   "kind": "file",
+   "name": "standing_yes.json",
+   "url": "/_blob/<uploaded id>"
+  },
+  "staleAfterHours": 50,
+  "title": "Steps Claude took on its own judgment (last 7 days)"
+ },
  "cost_benefit_summary": {
   "description": "The system's use (eval runs and scheduled tasks in approximate points, API credit in dollars) per decided verdict, decision yield, real-work reach, the Dec 15 bars and the dollars-per-point rates; rows in group development cover project threads apart. Built by Claude with the weekly rows.",
   "schedule": "Rebuilt on every refresh",

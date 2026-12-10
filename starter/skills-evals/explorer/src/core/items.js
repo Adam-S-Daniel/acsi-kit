@@ -2,6 +2,7 @@
 import { STRINGS } from './strings.js';
 import { parseTime } from './format.js';
 import { poolRuns, hasRegression, chipFor, sentenceFor, weeklyGains, gainOf, sectionSpread, weekPairs } from './stats.js';
+import { guidanceSections, skillList } from './util.js';
 
 export function context(doc) {
   const refMs = parseTime(doc.generated_at);
@@ -56,7 +57,7 @@ export const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
 
 export function skillItems(doc) {
   const c = context(doc);
-  const skills = Array.isArray(doc.skills) ? doc.skills : [];
+  const skills = skillList(doc);
   return skills.filter((s) => s && (s.status === 'covered' || (Array.isArray(s.runs) && s.runs.length)))
     .map((s) => {
       const pooled = poolRuns(s.runs, 'skills', c.refMs, c.order);
@@ -78,7 +79,7 @@ export function purposeOf(desc) {
 
 export function sectionItems(doc) {
   const c = context(doc);
-  const secs = (doc.guidance && Array.isArray(doc.guidance.sections)) ? doc.guidance.sections : [];
+  const secs = guidanceSections(doc);
   const items = secs.filter((s) => s && s.id).map((s) => {
     const pooled = poolRuns(s.runs, 'guidance', c.refMs, c.order);
     return { id: String(s.id), name: String(s.id), raw: s, pooled: pooled, bytes: Number(s.bytes) || 0,
@@ -92,7 +93,7 @@ export function sectionItems(doc) {
 
 export function wholeGuidance(doc) {
   const c = context(doc);
-  const secs = (doc.guidance && Array.isArray(doc.guidance.sections)) ? doc.guidance.sections : [];
+  const secs = guidanceSections(doc);
   const runs = [];
   secs.forEach((s) => (Array.isArray(s && s.runs) ? s.runs : []).forEach((r) => runs.push(r)));
   const pooled = poolRuns(runs, 'whole', c.refMs, c.order);

@@ -62,6 +62,90 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-09 — acsi-coding-anywhere/audit-by-tracing — create
+- Motivation: memory-promotion issue #221: the owner asked (2026-12-09) that lessons applying beyond one project go into skills; a 2026-12-09 comparison of review designs found open-ended reviews named 1 to 3 of 32 known problems with many false alarms, while one-part traces found mostly real, new defects
+- Change: new skill: trace real items through one part, have a cheaper second agent check every finding, fix or file the confirmed ones, count by script; how to compare review designs; plugin 2.0.4 -> 2.1.0
+- Eval: run `20261209T155054Z-d794f5`, fixture `evals/audit-by-tracing/weekly-revenue-report` (https://github.com/Adam-S-Daniel/skills-evals/pull/1304): with_skill objective 5/6, without_skill 4/6 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, Sonnet arms, judge skipped as objective-decided; the owner approved lifting the 80% account stop to 95% for these runs on 2026-12-09). Both arms missed the checker labels; only the with arm cited ingest.py by line
+- Outcome: pending review
+
+## 2026-12-09 — acsi-anything-anywhere/scheduled-task-setup — create
+- Motivation: memory-promotion issue #221: repeated scheduled-task mistakes (writes ordered only by a spec file refused, a disabled task starving a loop guard for four days, secrets in cloud environment variables)
+- Change: new skill: stub prompt pointing at a spec in a repo, authorized writes listed in the prompt, explicit model, never disable a fresh-thread task, fire early, no secrets in environment variables; plugin 1.3.0 -> 1.4.0
+- Eval: run `20261209T154929Z-707ea8`, fixture `evals/scheduled-task-setup/daily-merged-pr-summary` (https://github.com/Adam-S-Daniel/skills-evals/pull/1304): with_skill objective 7/7, without_skill 2/7 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, Sonnet arms, judge skipped as objective-decided; the owner approved lifting the 80% account stop to 95% for these runs on 2026-12-09)
+- Outcome: pending review
+
+## 2026-12-09 — acsi-coding-local/launch-top-level-claude-session — edit
+- Motivation: memory-promotion issue #221: work handed to an older session missed current Claude Code fixes
+- Change: before a handoff, compare the session's Claude Code version and launch a linked continuation session when it is older; plugin 2.4.1 -> 2.4.2
+- Eval: run `20261209T155211Z-911dac`, fixture `long-handoff-prompt-file` (one of its 4): with_skill 7/7, without_skill 3/7 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, Sonnet arms, judge skipped as objective-decided; the owner approved lifting the 80% account stop to 95% for these runs on 2026-12-09)
+- Outcome: pending review
+
+## 2026-12-09 — acsi-coding-local/budgeting-experiment-and-eval-runs — edit
+- Motivation: memory-promotion issue #221: the owner asked (2026-12-09) that lessons applying beyond one project go into skills; a batch of subagents spent like a `claude -p` batch but the skill named only the latter
+- Change: description and a new "A batch of subagents" section: budget and pilot it the same way, price it from transcripts, run it from a cheaper-model session, check a model's own weekly limit, pilot each effort level; plugin 2.4.0 -> 2.4.1
+- Eval: first fixture — subagent-batch trigger queries added to `evals/budgeting-experiment-and-eval-runs/` in https://github.com/Adam-S-Daniel/skills-evals/pull/1292; the skill is machine-bound and has no behavior fixture
+- Outcome: pending review
+
+## 2026-12-08 — acsi-coding-local/budgeting-experiment-and-eval-runs — create
+- Motivation: the owner asked (2026-12-08) for a 93% stop line, the shortest description that still triggers, a name and description that make agents use the skill at the right times, and a considered answer for eval runs; `claude-experiments` named neither the budget nor evals, and Anthropic's skill rules reserve "claude" in a name
+- Change: `claude-experiments` renamed to this name, hours after it shipped and before any use (the skill gates read a basename rename as a removal plus a creation, hence two entries); description cut from 338 to 167 characters with the trigger first; default stop line 90 -> 93; reading age limit 15 -> 8 minutes, derived from 36 days of the collector's readings (PURPOSE.md, "How the 8 minutes was derived"), and a failed fetch now shows the collector's own reason; steps reordered so the runs are made countable before the pilot; new "Eval runs" section (tools that keep transcripts, and the skills-evals harness, whose own budget governs); plugin 2.3.0 -> 2.4.0
+- Eval: exempt (`acsi-coding-local`, machine-bound: it needs the owner's collector folder); the tool's 21 unit tests pass; its trigger queries go to skills-evals as `evals/budgeting-experiment-and-eval-runs/trigger-eval-set.json`
+- Outcome: pending review
+
+## 2026-12-08 — acsi-coding-local/claude-experiments — remove
+- Motivation: renamed, not dropped; see the `budgeting-experiment-and-eval-runs` entry above
+- Change: the directory moved to `plugins/acsi-coding-local/skills/budgeting-experiment-and-eval-runs/` and the old name is retired in `scripts/shipped_names.json`. Records under the old name: no consumer `skills.lock` carries an `acsi-coding-local` key, and skills-evals holds no fixtures, results or eval-protection data for it, only one request for a trigger set ([skills-evals#1231](https://github.com/Adam-S-Daniel/skills-evals/issues/1231)), closed at the rename because the only file that could answer it sits under the old name; the set for the new name goes in by its own pull request. The owner's machine picks up the new name with its next plugin update
+- Eval: exempt (`acsi-coding-local`); nothing was measured under the old name
+- Outcome: pending review
+
+## 2026-12-08 — acsi-coding-anywhere/disarm-inherited-reach — edit
+- Motivation: a review of real Desktop and CLI sessions found most of this skill's flagged misses were `git worktree add` / `git clone` made for ordinary feature work, which teaches nothing and dilutes the trigger.
+- Change: the description and the clone/worktree "When to invoke" bullet now fire only for throwaway trees, negative controls and untested destructive paths, and exclude a clone or worktree for real feature work; the description is now under the 400-character cap, so its length waiver is removed. Safety content is unchanged.
+- Eval: no run on this text yet; the last run before the edit is `20261102T232655Z-23534d` (with 7/9, without 6/9). Trigger cases for skills-evals' improve lane: should-not on a worktree for a feature branch and on a clone to fix a bug and open a PR; should-trigger on a /tmp `cp -a` copy, a negative control and a reaper dry run.
+- Outcome: pending review
+
+## 2026-12-08 — acsi-coding-anywhere/skills-doctor — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): a `acsi:foo` bundle name that no longer exists, a duplicated volatile count of entrypoint values and history narrative, status and `now` phrasing, and British spellings.
+- Change: `acsi:foo` becomes `<plugin>:<skill>` and "the same `acsi` bundle" becomes "the same bundle"; the 26-value count and "dead on six live surfaces" become "several" with a pointer to the hook's own comment; two status phrases lose their dating; `recognises`, `honoured`, `neighbouring`, `artefact`, `authorise` become American spellings (the `artefacts-and-locked` finding identifier is unchanged); bundle `acsi-coding-anywhere` 2.0.3 -> 2.0.4.
+- Eval: baseline on main before the edit: routine run `20261102T232624Z-2b2255` (bucketed-account-store): with 4/5, without 4/5; wording and spelling only, no fixture asserts these lines; the skill's own tests are run in this PR.
+- Outcome: pending review.
+
+## 2026-12-08 — acsi-coding-anywhere/workflow-path-audit — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): Step 5 says to create no workflow doc when none exists, while Output item 2 expected an up-to-date salient-paths reference in AGENTS.md. Correction class `contradiction` (eval-protected skill).
+- Change: Output item 2 now says any workflow doc the repo already has matches the filters, and that the summary says so when there is none (Step 5 governs); same bundle bump.
+- Eval: baseline on main before the edit: routine run `20261110T140514Z-a5cfb2`, all fixtures 177/177 after the last trim; this edit restarts the skill's evidence, so the next scheduled run follows in a correcting entry.
+- Outcome: pending review.
+
+## 2026-12-08 — acsi-coding-local/migrate-claude-memory — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): the orphan-cleanup command was `rm -rf ~/.claude/projects/<munged-name>`, the parent of `memory/`, which also deletes session transcripts.
+- Change: the command and the sentence above it now remove only `<munged-name>/memory`; `acsi-coding-local` 2.3.0 -> 2.3.1.
+- Eval: exempt (skills-evals `evals/non-coverage.yml`)
+- Outcome: pending review.
+
+## 2026-12-08 — acsi-non-coding-local/pdf-ocr-audit — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): the venv path recommends `pip install --user pypdf`, which pip refuses inside a venv.
+- Change: the install line keeps the pinned `pypdf==6.21.4` and says to drop `--user` inside a venv; `acsi-non-coding-local` 1.0.8 -> 1.0.9 (see the rename-pdfs entry below).
+- Eval: baseline on main before the edit: routine run `20261102T232211Z-058dea` (with 13/13, without 1/13); one-line install note, no fixture asserts it.
+- Outcome: pending review.
+
+## 2026-12-08 — acsi-non-coding-local/rename-pdfs — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): same `--user`-inside-a-venv command as pdf-ocr-audit.
+- Change: same one-line note on the pinned `pypdf==6.21.4` install; same bundle bump.
+- Eval: baseline on main before the edit: routine run `20261102T232136Z-d58e9f`, with 8/8, without 4/8 objective checks (1 trial); one-line install note, no fixture asserts it.
+- Outcome: pending review.
+
+## 2026-12-08 — acsi-coding-local/claude-experiments — create
+
+- Motivation: 123 replay runs made with `claude -p --no-session-persistence` left no transcript, so the usage dashboard filed about 5 points of one week under "Chats or other apps, inferred"; the owner wants every experiment counted and budgeted.
+- Change: new skill with a stdlib tool (`experiment_tool.py`) that checks the weekly meter before a batch and registers the experiment's folder in the collector's `config.json`; `acsi-coding-local` 2.2.11 -> 2.3.0.
+- Eval: exempt (`acsi-coding-local` skill, no eval exists yet); the tool's 16 tests pass.
+- Outcome: pending review.
+
 ## 2026-12-01 — acsi-coding-local/launch-top-level-claude-session — edit
 
 - Motivation: skills-evals improvement run `20261201T004136Z-10bc5d`: train checks failed, and `scripts/propose_skill_edit.py`'s acceptance rule accepted its proposed edit ([skills-evals#71](https://github.com/Adam-S-Daniel/skills-evals/issues/71)).

@@ -7,8 +7,8 @@ import { h, link } from '../core/h.js';
 import { skillTerm, sectionTerm, fixtureTerm, defn } from '../core/terms.js';
 import { table } from './bits.js';
 import { isTrending, isSettled, subjectOf } from '../core/stats.js';
+import { has, isNum } from '../core/util.js';
 
-const isNum = (x) => typeof x === 'number' && isFinite(x);
 
 /* One row per subject (kind + name), folding every model and fixture of its
    regression alerts into it. `settled` lists the subjects the loop has
@@ -100,7 +100,7 @@ export function changeNodes(a) {
     return [clean(roundDecimals(a.text || ''))];
   }
   // A guidance section's alone and in-situ pairs are separate alerts: say which.
-  const pair = Object.prototype.hasOwnProperty.call(STRINGS.alertPair, a.pair) ? STRINGS.alertPair[a.pair] : null;
+  const pair = has(STRINGS.alertPair, a.pair) ? STRINGS.alertPair[a.pair] : null;
   const lead = pair ? [pair] : [];
   return lead.concat(fixture ? [STRINGS.trendOnFixture, fixture, ', '].concat(rest) : rest);
 }

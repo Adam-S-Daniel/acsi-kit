@@ -4,6 +4,7 @@ import { useGlossVoice } from './glosses.js';
 import { SCHEMA_VERSION, WINDOW_WEEKS, MIN_PAIRED_RUNS, HELPS_MIN_GAIN, WORSE_TOLERANCE, pts, ordinal, countWord } from './rules.js';
 import { fmtUsd } from './format.js';
 import { ZONE_ABBR, utcDayStartWords, spendWeekStartWords } from './zone.js';
+const BAR_NOTE = ' The bar is the share of checks passed in these eval runs.';
 
 /* The footnote on UTC-counted days: when such a day starts in the display zone. */
 const dayNote = (lead) => lead + utcDayStartWords() + '. Every clock time is ' + ZONE_ABBR + '.';
@@ -187,12 +188,12 @@ function buildStrings(you) {
     guidance: (m) => 'Checks passed on ' + m + ', by arm',
     whole: (m) => 'Checks passed on ' + m + ': all the guidance vs none' },
   barDefs: {
-    with: 'The normal setup, including this skill. The bar is the share of checks passed in these eval runs.',
-    without: 'The same setup with only this skill taken out. The bar is the share of checks passed in these eval runs.',
-    section: 'Claude had this section and no other guidance. The bar is the share of checks passed in these eval runs.',
-    none: 'Claude had no guidance at all. The bar is the share of checks passed in these eval runs.',
-    all: 'The full guidance, every section. The bar is the share of checks passed in these eval runs.',
-    ablated: 'The full guidance with only this section taken out. The bar is the share of checks passed in these eval runs.'
+    with: 'The normal setup, including this skill.' + BAR_NOTE,
+    without: 'The same setup with only this skill taken out.' + BAR_NOTE,
+    section: 'Claude had this section and no other guidance.' + BAR_NOTE,
+    none: 'Claude had no guidance at all.' + BAR_NOTE,
+    all: 'The full guidance, every section.' + BAR_NOTE,
+    ablated: 'The full guidance with only this section taken out.' + BAR_NOTE
   },
   // The whole-guidance comparison taken apart (views/wholecharts.js).
   spreadTitle: 'Checks passed section by section: all the guidance vs none',
@@ -297,7 +298,8 @@ function buildStrings(you) {
   alertsNoneOther: 'No other open alerts.',
   alertKinds: { regression: 'Trending toward removal', retire: 'Suggested for removal', retired: 'Removed',
     'not-schedulable': 'Not being evaluated', 'context-drift': 'Context out of date',
-    'loaded-copy': 'Sessions load an old copy', 'guidance-version': 'Old guidance' },
+    'loaded-copy': 'Sessions load an old copy', 'guidance-version': 'Old guidance',
+    'dead-check': 'Task check never passes' },
   // A regression alert on a target the loop has already decided: the scores
   // fell, but the decision is still the loop's verdict, not a trend to removal.
   alertRegressionDecided: 'Score fell, verdict stands',
@@ -392,6 +394,9 @@ function buildStrings(you) {
   failParse: 'The results file loaded, but it is not readable.',
   failSchema: (got) => 'The results file is in a format this page does not understand (version ' + got + '; this page reads version ' + SCHEMA_VERSION + ').',
   failBadUrl: 'The page was asked to read results from an address it does not trust, so it did not.',
+  failRender: (m) => 'The results file is fine, but this view hit an error while being drawn: ' + m,
+  failRenderWhat: 'The other views may still work. If this keeps happening, please open an issue at ' + ISSUES_URL + ' with the error above.',
+  panelFail: (m) => 'This panel could not be drawn: ' + m,
   failFile: (url) => 'File: ' + url,
   failWhat: 'Sorry about that. Try reloading in a few minutes. If it keeps happening, the results file may have moved; please open an issue at ' + ISSUES_URL + ' with the file name above.'
 ,
@@ -511,7 +516,7 @@ function buildStrings(you) {
   discardedReasons: {
     invalid_run: 'did not validate', after_as_of: 'after this build', duplicate: 'duplicate copy',
     bare_run: 'model-alone eval run, reported apart', verdict_raised: 'decision failed to compute',
-    fixture_off_main: 'eval no longer scheduled', model_off_roster: 'model off the roster',
+    subject_removed: 'skill removed', fixture_off_main: 'eval no longer scheduled', model_off_roster: 'model off the roster',
     content_unknown: 'content on main unknown', fixture_changed: 'eval changed', subject_changed: 'text changed',
     context_unknown: 'no context recorded', hooked_run: 'eval run with fleet hooks', rest_changed: 'rest of the guidance changed',
     context_unmatched: 'different context', no_check_results: 'no check results', no_scored_trials: 'no scored trial',
@@ -594,6 +599,7 @@ function buildStrings(you) {
     editSkill: 'The edit passed the improve check on an eval it had not seen.',
     editGuidance: 'The edit passed the guidance check.',
     removeNoBenefit: 'Its eval runs showed no benefit on any model.',
+    removeRetireVerdict: 'Its eval verdict was retire on every model; the PR names each cell\'s class.',
     removeUnused: 'It was not used in real work.',
     removeSkill: 'Its eval runs showed no benefit, or it went unused.',
     removeSection: 'Its eval runs showed no benefit on any model.',
@@ -609,6 +615,7 @@ function buildStrings(you) {
   agentMadeNote: (since) => 'Targets by who made them: an agent, the loop or a person. "After the rule" counts agent-made ones from ' + since + ' on, when the guidance began asking agents for them.',
   agentMadeKinds: { check: 'Git hook checks', skill: 'Skills', section: 'Guidance sections' },
   agentMadeKind: { check: 'Check', skill: 'Skill', section: 'Section' },
+  colEnforces: 'What it enforces',
   colTotal: 'Total', colAsked: 'Asked by you', colApproved: 'You approved', colUnasked: 'Agent unasked', colUnclassified: 'Not yet classified', colFromMemory: 'From memory', colCause: 'Cause',
   agentCause: { asked: 'Asked', approved: 'Approved', unasked: 'Unasked', session: 'session', memory: 'memory' },
   colByLoop: 'By the loop', colLoopEdits: 'Loop edits', colByPeople: 'By people', colAfterRule: 'After the rule', colAgentImpact: 'Impact of agent-made', colMade: 'Made', colImpact: 'Impact',
@@ -627,8 +634,8 @@ function buildStrings(you) {
   impactSpendTotal: (since, pts, evals, sched, schedFrom, api, verdicts, each, apiEach) => 'Since ' + since + ': ' + pts + ' (eval runs ' + evals + ', scheduled tasks ' + sched + (schedFrom ? ' from ' + schedFrom : '') + ') and ' + api + ' API credit for ' + verdicts + ' decided verdicts, ' + each + ' and ' + apiEach + ' each.',
   accountRatio: (w, r) => 'Rise per logged point, ' + w + ', ' + r.days + ' days: ' + (r.low === null ? 'too little' : r.low.toFixed(2) + ' to ' + r.high.toFixed(2)) + (r.points == null ? '' : ', ' + r.points.toFixed(0) + ' points of rise') + '.',
   accountResets: (n) => 'Unlisted pressed resets, 4 weeks: ' + (n === null ? 'unknown' : n) + '.',
-  impactSpendNote: 'The system\'s own use. Allowance spend is in approximate points (≈; hover for the rate); API credit in dollars. Eval runs and API credit are counted at each ingest of results; scheduled tasks and development come from the daily refresh, so a week it has not reached yet reads no value for them. An eval run is counted whole in the week it fired, so one that straddles a week start can sit about a point from the AI Usage dashboard\'s figure, which counts each hour in its own week.',
-  spendTests: 'Eval runs', spendScheduled: 'Scheduled tasks', spendApi: 'API credit', spendTotal: 'Allowance total',
+  impactSpendNote: 'The system\'s own use. Allowance spend is in approximate points (≈; hover for the rate); API credit in dollars. Eval runs and API credit are counted at each ingest of results; scheduled tasks and development come from the daily refresh, so a week it has not reached yet reads no value for them. The scheduled-task figures are an estimate, a flat weekly rate (each task\'s runs a week times its median run cost), not a measurement of that week. An eval run is counted whole in the week it fired, so one that straddles a week start can sit about a point from the AI Usage dashboard\'s figure, which counts each hour in its own week.',
+  spendTests: 'Eval runs', spendScheduled: 'Scheduled tasks (estimate)', spendApi: 'API credit', spendTotal: 'Allowance total',
   spendDev: (weeks, since) => 'Development (project threads building the system), apart from all of the above: ' + weeks + (since ? '; ' + since + ' in all' : '') + '.',
   spendWeekHead: (which, start) => (which === 'this' ? 'This week' : which === 'last' ? 'Last week' : start),
   pointsApprox: (p) => '\u2248' + p + ' points',

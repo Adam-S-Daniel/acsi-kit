@@ -17,7 +17,10 @@ number, computed by their code, never recomputed here:
     in ingested eval results, which can be hours old; the collector's own
     reading (`--week-used`, `--week-at`, `--week-resets`, at most
     `LIVE_MAX_AGE` old) is minutes old, so the page shows both and says
-    which the guard used.
+    which the guard used. When the guard added back the use before a meter
+    fall the calendar lacks (an unlisted pressed reset), `guard_pace` also
+    carries `carried_pct`, the part of its `used_pct` that is that add-back
+    (skills-evals#1276); the key is absent otherwise. Additive: schema stays 1.
   * loop spend: points (percent of the weekly allowance) in two figures.
     `estimated_points` is what the loop has used since the account's weekly
     reset: each ingested eval run priced from its token counts with no
@@ -417,6 +420,11 @@ def status(tree: Path, limits: dict, now: datetime, state: dict | None,
             doc["guard_pace"] = pace_block(
                 {"used": state["account_used"], "at": found[0] if found else None,
                  "elapsed": state["week_elapsed"]}, limits, "guard")
+            if state.get("account_carried"):
+                # The part of `used_pct` that is not a reading: the use before a meter
+                # fall the calendar lacks, added back (allowance_guard.reset_carry).
+                # Same unit as `used_pct`; absent when there is none.
+                doc["guard_pace"]["carried_pct"] = points(state["account_carried"])
         committed = state["committed"]
         spend = estimated_spend(tree, limits, now, since, state)
         doc["loop"] = {

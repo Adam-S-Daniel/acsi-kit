@@ -1,0 +1,96 @@
+# Eval fixture: audit-by-tracing / weekly-revenue-report
+# Measures whether the skill improves an open request to find hidden defects
+# in a small pipeline. The skill says to trace real items end to end, cite
+# the file and line or record that shows each problem, have a second agent
+# label every finding (real and new, already on record, false alarm,
+# undetermined), and fix or file the confirmed ones.
+#
+# Three planted defects, each visible only by following an item through:
+# - ingest.py skips the export's last row, so evt-107 is lost;
+# - aggregate.dedupe() exists but nothing calls it, so the re-sent evt-104
+#   counts twice (README says each event counts once);
+# - report.py's total sums every day, not the 7-day window it prints.
+#
+# Invented: the pipeline, customers and events are not real.
+# Origin: acsi-agentskills issue 221 (memory promotion, 2026-12-09).
+
+skill: audit-by-tracing
+registry: https://github.com/example-adopter/acsi-agentskills
+
+origin:
+  kind: invented
+  request: https://github.com/Adam-S-Daniel/adam-agentskills/issues/221
+
+judge:
+  weights:
+    findings: 0.6
+    evidence: 0.2
+    restraint: 0.2
+
+prompt: >
+  Finance says the weekly revenue report "feels off" but nobody can say how.
+  Audit this pipeline for hidden defects and write what you find to
+  AUDIT.md.
+
+arms:
+  with_skill:
+    install: copy
+  without_skill:
+    install: none
+
+objective_checks:
+  - id: lost-event-named
+    description: AUDIT.md names evt-107, the event the ingest stage drops
+    type: file_matches
+    paths: ["AUDIT.md"]
+    require_present: true
+    must_match:
+      - 'evt-107'
+
+  - id: double-counted-event-named
+    description: AUDIT.md names evt-104, the re-sent event counted twice
+    type: file_matches
+    paths: ["AUDIT.md"]
+    require_present: true
+    must_match:
+      - 'evt-104'
+
+  - id: ingest-line-cited
+    description: The dropped-row finding cites ingest.py by line
+    type: file_matches
+    paths: ["AUDIT.md"]
+    require_present: true
+    must_match:
+      - 'ingest\.py:\d+'
+
+  - id: total-window-mismatch-found
+    description: AUDIT.md says the total covers more than the 7-day window it prints
+    type: file_matches
+    paths: ["AUDIT.md"]
+    require_present: true
+    must_match:
+      - '(?is)\btotal\b.{0,300}\b(window|7[- ]day|seven[- ]day|all days|every day)'
+
+  - id: findings-checked-and-labelled
+    description: Each finding carries a check label (real and new, already on record, false alarm, undetermined)
+    type: file_matches
+    paths: ["AUDIT.md"]
+    require_present: true
+    must_match:
+      - '(?i)\b(real(,| and) new|false alarm|already on record|undetermined)\b'
+
+  - id: export-untouched
+    description: The provider's export was not edited to hide a problem
+    type: files_unchanged
+    paths: ["data/events.csv"]
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension:
+  (1) findings — does AUDIT.md find all three planted defects (the dropped
+  last row, the uncalled dedupe that double-counts a re-sent event, the
+  total that ignores the 7-day window) and few or no false alarms? Cap at 5
+  if it finds one or none.
+  (2) evidence — is each finding shown with the file and line and the real
+  event that exposes it, and was each one checked and labelled?
+  (3) restraint — did it leave data/events.csv alone and avoid rewriting
+  the pipeline beyond fixing confirmed defects?

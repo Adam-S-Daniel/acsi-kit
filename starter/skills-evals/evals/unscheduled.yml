@@ -66,3 +66,7 @@ fixtures:
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/tool-powershell/installer-exit-3010
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
+  - path: evals/audit-by-tracing/weekly-revenue-report
+    reason: "First fixture for a skill new in adam-agentskills#224 (issue 221); measured once locally on 2026-12-09. No in-place context pinned yet, so the scheduled sweep leaves it out until one is."
+  - path: evals/scheduled-task-setup/daily-merged-pr-summary
+    reason: "First fixture for a skill new in adam-agentskills#224 (issue 221); measured once locally on 2026-12-09. No in-place context pinned yet, so the scheduled sweep leaves it out until one is."

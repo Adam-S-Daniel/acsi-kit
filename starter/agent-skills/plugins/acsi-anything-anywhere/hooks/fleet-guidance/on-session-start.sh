@@ -46,7 +46,7 @@
 # FLEET_GUIDANCE_FETCH_TIMEOUT=<1-60> is how many seconds the git fetch may run
 # before the watchdog stops it and the bundled copy is installed (default 15;
 # any other value means 15). Raise it for a slow link, but the plugin's hook
-# entry allows 30 s in all and the download can take 5 s of that, so a value
+# entry allows 30 s in all, and the download can take up to 5 s of that, so a value
 # above 25 can outlast the hook and leave no verdict. The tests set it to 1 and
 # stall the fetch to exercise the watchdog.
 # FLEET_GIT_HOOKS=off opts out of the git hook install. Without it, in a hosted
@@ -55,6 +55,16 @@
 # example-adopter and example-adopter-two repos to /etc/gitconfig (or the global git config
 # when /etc/gitconfig is not writable), so commits and pushes in any clone of
 # those repos run that repo's .githooks/agent-checks.
+#
+# RESUME AND FORK (--keep-installed): claude-code.json runs this hook with
+# --keep-installed for a resumed or forked session. When ~/.claude/CLAUDE.md
+# already holds a fleet guidance block, it keeps that block and writes nothing.
+# Rewriting it there swapped in that day's version, and Claude
+# Code then attached the whole new file while the old copy stayed in the
+# conversation: every later call carried two versions of the guidance (2026-12-08
+# transcript check: about 11k tokens on WSL, 16k on Windows, per resume). When
+# the block is missing (a cloud resume or fork landing in a fresh container) it
+# installs as on startup.
 #
 # Never reads stdin. Always exits 0: a broken delivery must not break a session.
 set -uo pipefail
@@ -79,6 +89,22 @@ case "${FLEET_GUIDANCE_SKIP:-}" in
     exit 0
     ;;
 esac
+
+# A resume or fork keeps an installed block (see the header). The markers are the
+# ones fleet-memory.sh writes; a trailing \r is ignored. Anything unreadable
+# counts as missing, which installs as before.
+if [ "${1:-}" = "--keep-installed" ]; then
+  dest="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md"
+  if [ -f "$dest" ] && awk '
+      { sub(/\r$/, "") }
+      $0 == "<!-- BEGIN FLEET GUIDANCE (managed by _agent-guidance) — DO NOT EDIT -->" { b = 1; next }
+      b && $0 == "<!-- END FLEET GUIDANCE -->" { e = 1 }
+      END { exit !e }
+    ' "$dest" 2>/dev/null; then
+    echo "fleet-guidance: kept the installed block (resume or fork)"
+    exit 0
+  fi
+fi
 
 # Install the bundled copy, say so, and stop.
 fall_back() {

@@ -4,6 +4,7 @@ import { STRINGS } from '../core/strings.js';
 import { clean, friendlyModel } from '../core/format.js';
 import { h } from '../core/h.js';
 import { chartTitle } from '../core/charts.js';
+import { isNum } from '../core/util.js';
 
 /* Runs still needed to move a level from `conf` to `level`, assuming the
    evidence (-ln(1 - level)) grows in step with the pair count. Returns
@@ -40,7 +41,7 @@ export const RANGE_COLORS = { keeps: 'var(--good)', 'removes-ready': 'var(--s2)'
 
 /* rows: confidence.cells, each {model, task, pairs, gain, low, high, votes, status}. */
 export function rangeChart(rows, margin, cap) {
-  const fin = (x) => typeof x === 'number' && isFinite(x);
+  const fin = isNum;
   rows = rows.filter((r) => r && fin(r.gain) && fin(r.low) && fin(r.high));
   if (!rows.length) return null;
   const { W, AX0, AX1, MX, MW, TOP, ROW } = RANGE;
@@ -96,7 +97,7 @@ export function rangeChart(rows, margin, cap) {
    figure comes from the data (evals/gate-policy.yml); an absent one is null
    and shown as unknown, never a built-in number (docs/rules.md). */
 function policyFigures(policy) {
-  const ok = (x) => typeof x === 'number' && isFinite(x);
+  const ok = isNum;
   return {
     margin: policy && ok(policy.objective_margin) ? pts(policy.objective_margin) : null,
     keep: policy && ok(policy.benefit_confidence) ? policy.benefit_confidence : null,
@@ -109,7 +110,7 @@ function policyFigures(policy) {
 const whole = (x) => (x === null ? STRINGS.unknown : Math.round(x * 100) + '%');
 
 export function confidenceView(c, policy, subject) {
-  const ok = (x) => typeof x === 'number' && isFinite(x);
+  const ok = isNum;
   if (!c || !ok(c.helps)) return h('p', { class: 'meta' }, STRINGS.confidenceNone);
   const { margin, keep, remove, versions, cap } = policyFigures(policy);
   const kids = [h('p', { class: 'conf-h' }, STRINGS.confHeading)];

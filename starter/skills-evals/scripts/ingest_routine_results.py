@@ -133,7 +133,7 @@ SPEND_MAX_WEEKS = 1040
 #: allows more, and this gate does not, so a per-session or per-thread row can
 #: never reach the public results branch.
 SPEND_KEYS = frozenset({"schema", "generated_at", "plan", "weeks", "total", "loop_jobs",
-                        "eval_routine", "rates"})
+                        "eval_routine", "rates", "scheduled_basis", "scheduled_model"})
 SPEND_RATES_KEYS = frozenset({"eval_usd_per_point", "scheduled_task_usd_per_point", "thread_usd_per_point"})
 SPEND_LOOP_JOBS_KEYS = frozenset({"as_of", "points_per_week", "usd_per_week"})
 SPEND_EVAL_ROUTINE_KEYS = frozenset({"as_of", "points_per_fire", "usd_per_fire", "fires"})
@@ -154,7 +154,7 @@ SPEND_LOCKED_NUMBERS = ("eval_runs", "run_points", "run_usd", "api_usd", "plan_m
 SPEND_TABLE_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]{0,63}")
 SPEND_TOTAL_KEYS = frozenset({"since", "verdicts", "usd", "run_usd", "thread_spend_usd",
                               "api_usd", "cost_per_verdict", "scheduled_usd", "scheduled_since",
-                              "run_points", "scheduled_points"})
+                              "run_points", "scheduled_points", "verdicts_including_removed"})
 #: Copies of explorer_public's FORBIDDEN_ID_RE and _PLAN_RE (that module
 #: needs PyYAML and the harness, which this job does not install); a test
 #: holds them equal.

@@ -23,9 +23,10 @@ import { weekPairsChart } from './wholecharts.js';
 import { confidenceView } from './range.js';
 import { utilityView, decisionsView, utilityTotals } from './utility.js';
 import { lessonItem, lessonIssue, lessonTitle, lessonStatus, lessonIssueTitle } from './lessons.js';
+import { has, isNum, skillList } from '../core/util.js';
 
-const share = (x) => (typeof x === 'number' && isFinite(x) ? Math.round(x * 100) + '%' : STRINGS.noValue);
-const one = (x) => (typeof x === 'number' && isFinite(x) ? fmtCount(x) : STRINGS.noValue);
+const share = (x) => (isNum(x) ? Math.round(x * 100) + '%' : STRINGS.noValue);
+const one = (x) => (isNum(x) ? fmtCount(x) : STRINGS.noValue);
 
 /* Scored runs of one subject from the document's evals, newest first. A
    guidance section's runs carry skill "guidance/<id>". */
@@ -45,7 +46,7 @@ export function runsOf(doc, kind, name) {
    mean checks passed per trial and checks is the total per arm. The row's
    judge field says whether a skip happened: "not run" claims no reason. */
 export function judgeCell(r) {
-  const num = (x) => typeof x === 'number' && isFinite(x);
+  const num = isNum;
   if (num(r.with_judge) && num(r.without_judge)) return STRINGS.judgeRan(r.with_judge.toFixed(1), r.without_judge.toFixed(1));
   const wins = num(r.with_skill) && num(r.without_skill) && r.with_skill > r.without_skill;
   const counted = wins && num(r.checks) && r.checks > 0;
@@ -145,7 +146,7 @@ export function subjectPage(doc, kind, name, ctx) {
   if (!it) {
     // A skill the document lists but the loop does not test yet: what it is
     // for, and that it has no results.
-    const known = guidance ? null : (Array.isArray(doc.skills) ? doc.skills : []).find((s) => s && s.name === name);
+    const known = guidance ? null : skillList(doc).find((s) => s && s.name === name);
     if (!known) return h('div', null, back, h('p', null, STRINGS.subjectNotFound));
     return h('div', null, back, h('section', { class: 'block subject' },
       h('div', { class: 'subject-head' }, h('h2', { class: 'title' }, clean(name)),
@@ -158,7 +159,7 @@ export function subjectPage(doc, kind, name, ctx) {
   const raw = it.raw;
   const subj = guidance ? 'guidance' : 'skills';
   const { runs, bare } = runsOf(doc, kind, name);
-  const gloss = guidance ? (Object.prototype.hasOwnProperty.call(GLOSSES, it.id) ? GLOSSES[it.id] : GLOSS_MISSING)
+  const gloss = guidance ? (has(GLOSSES, it.id) ? GLOSSES[it.id] : GLOSS_MISSING)
     : clean(purposeOf(raw.description) || STRINGS.purposeMissing);
   const ext = ctx && ctx.ext;
   return h('div', null, back,

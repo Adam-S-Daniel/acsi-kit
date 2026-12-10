@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: 4cb31725841de05c7b6624e9b97291844651a07e
+source_sha: 62f82e691fc61f8395113a50267aaececd80418a
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -147,6 +147,43 @@ exclude:
     why: X9. Every test in it locks the ci-job-performance fixture, which the kit does not ship.
 
 edits:
+  # ---- Re-pin round 32: the source owner's time zone is never a setting here.
+  - path: dashboard/build.py
+    old: 'STANDING_YES_ZONE = "America/New_York"'
+    new: 'STANDING_YES_ZONE = "UTC"'
+    why: >-
+      Round 32. The standing-yes log's dates are read in the writer's zone, which
+      the source fixes at the owner's (US Eastern). The kit never ships that zone
+      as a setting (export/tests/test_time_zone_shipped.py), so the log is read as
+      UTC, the kit's neutral zone.
+  - path: dashboard/build.py
+    old: "the date is US Eastern as the writer typed"
+    new: "the date is UTC as the writer typed"
+    why: Round 32. The docstring follows the zone above.
+  - path: dashboard/README.md
+    old: "dates in US Eastern)"
+    new: "dates in UTC)"
+    why: Round 32. The README follows the zone above.
+  - path: test/issues/test_issue_dashboard_build.py
+    old: "        # NOW is 8:00 AM on Jan 6 in US Eastern, so the window is Dec 31 through Jan 6.\n"
+    new: "        # NOW is 1:00 PM on Jan 6 UTC, so the window is Dec 31 through Jan 6.\n"
+    why: Round 32. The test follows the zone above.
+  - path: test/issues/test_issue_dashboard_build.py
+    old: |2
+          def test_standing_yes_uses_the_eastern_date_not_the_utc_one(self):
+              late = datetime(2026, 1, 7, 2, 0, tzinfo=timezone.utc)  # still Jan 6 at 9 PM Eastern
+              self.assertEqual(build.standing_yes("2025-12-31 | T | w | l", late)[0]["thread"], "T")
+              later = datetime(2026, 1, 7, 6, 0, tzinfo=timezone.utc)  # Jan 7 at 1 AM Eastern: Dec 31 is out
+              self.assertEqual(build.standing_yes("2025-12-31 | T | w | l", later)[0]["id"], "empty")
+    new: |2
+          def test_standing_yes_uses_the_utc_date(self):
+              late = datetime(2026, 1, 6, 23, 30, tzinfo=timezone.utc)  # still Jan 6: Dec 31 is the oldest day kept
+              self.assertEqual(build.standing_yes("2025-12-31 | T | w | l", late)[0]["thread"], "T")
+              later = datetime(2026, 1, 7, 0, 30, tzinfo=timezone.utc)  # Jan 7: Dec 31 is out
+              self.assertEqual(build.standing_yes("2025-12-31 | T | w | l", later)[0]["id"], "empty")
+    why: >-
+      Round 32. The zone is UTC, so the test pins the UTC day boundary in place of
+      the Eastern one.
   # ---- Starter suite on a local machine (acsi-kit#72)
   - path: test/issues/test_issue_unused_removal.py
     old: "        url = \"https://github.com/Adam-S-Daniel/adam-agentskills/pull/999\"\n"

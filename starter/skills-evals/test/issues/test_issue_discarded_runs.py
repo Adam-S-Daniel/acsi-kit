@@ -182,6 +182,8 @@ class GateReasonTests(unittest.TestCase):
         tested |= {name[len("test_"):] for name in dir(IndexReasonTests)
                    if name.startswith("test_")}
         tested.add("rest_changed")  # test_rest_changed_only_under_the_current_rest_policy
+        # Assigned by explorer_data, not a verdict: ExplorerTests.test_removed_skills_runs_are_counted.
+        tested.add("subject_removed")
         self.assertEqual(set(gates.DISCARD_REASONS) - tested, set())
 
 
@@ -308,6 +310,51 @@ class ExplorerTests(unittest.TestCase):
             "by_reason": {"over_cap": {"runs": 1, "cost_usd": 0.25, "cost_unknown": 1},
                           "unpaired": {"runs": 2, "cost_usd": 0.625, "cost_unknown": 0}}})
         # The public gates pass: the schema and `finish`.
+        explorer_data.validate(doc)
+        explorer_data.finish(doc)
+
+    def test_removed_skills_runs_are_counted_as_subject_removed(self):
+        # #1306: a removed skill is in no listed `skills[]`, so its runs were in no total.
+        gone = {"verdict": "insufficient", "cells": [], "discarded_runs": gates.discard_summary([]),
+                "run_utility": [
+                    {"date": "2026-11-02", "model": "model-a", "class": "decisive", "reason": None,
+                     "context": None, "fixture_digest": None, "runs": 3, "cost_usd": 0.5,
+                     "cost_unknown": 1},
+                    {"date": "2026-11-03", "model": "model-a", "class": "discarded",
+                     "reason": "fixture_off_main", "context": None, "fixture_digest": None,
+                     "runs": 2, "cost_usd": 0.125, "cost_unknown": 0}]}
+        removed = [{"name": "gone", "registry": "r", "plugin": "p", "date": "2026-11-05",
+                    "reverse_url": "https://github.com/x/y/pulls"},
+                   {"name": "alpha", "registry": "r", "plugin": "p", "date": "2026-11-05",
+                    "reverse_url": "https://github.com/x/y/pulls"},
+                   {"name": "never-ran", "registry": "r", "plugin": "p", "date": "2026-11-05",
+                    "reverse_url": "https://github.com/x/y/pulls"}]
+        gates_skills = {**self.GATES["skills"], "gone": gone}
+        explorer_data.removed_discards(removed, {"alpha"}, gates_skills)
+        self.assertEqual(removed[0]["verdict"], "insufficient")
+        self.assertEqual(removed[0]["discarded_runs"]["by_reason"],
+                         {"subject_removed": {"runs": 5, "cost_usd": 0.625, "cost_unknown": 1}})
+        # Listed (its runs are counted there) or unknown to gates: nothing, not zero.
+        self.assertEqual([(r["verdict"], r["discarded_runs"]) for r in removed[1:]],
+                         [(None, None), (None, None)])
+        fleet = explorer_data.fleet_discards([], [], removed)
+        self.assertEqual(fleet["removed"]["total"], 5)
+        self.assertEqual(fleet["all"], fleet["removed"])
+        self.assertEqual(fleet["skills"]["total"], 0)
+
+    def test_the_built_document_counts_removed_skills_in_the_fleet_total(self):
+        gone = {"verdict": "insufficient", "cells": [], "discarded_runs": gates.discard_summary([]),
+                "run_utility": [{"date": "2026-11-02", "model": "model-a", "class": "decisive",
+                                 "reason": None, "context": None, "fixture_digest": None,
+                                 "runs": 4, "cost_usd": 1.5, "cost_unknown": 0}]}
+        removed = [{"name": "gone", "registry": "acsi-agentskills", "plugin": "p", "date": "2026-11-05",
+                    "reverse_url": "https://github.com/example-adopter/acsi-agentskills/pulls"}]
+        with mock.patch.object(explorer_data, "removed_skills", return_value=removed):
+            doc = self.build({**self.GATES, "skills": {**self.GATES["skills"], "gone": gone}})
+        self.assertEqual(doc["removed_skills"][0]["discarded_runs"]["total"], 4)
+        self.assertEqual(doc["discarded_runs"]["removed"]["total"], 4)
+        self.assertEqual(doc["discarded_runs"]["all"]["total"], 7)
+        self.assertEqual(doc["discarded_runs"]["all"]["by_reason"]["subject_removed"]["cost_usd"], 1.5)
         explorer_data.validate(doc)
         explorer_data.finish(doc)
 

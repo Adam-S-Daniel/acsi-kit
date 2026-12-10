@@ -9,6 +9,7 @@ import { h, toDom } from '../core/h.js';
 import { legend, chartTitle } from '../core/charts.js';
 import { term } from '../core/terms.js';
 import { table } from './bits.js';
+import { has, guidanceSections, skillList } from '../core/util.js';
 
 /* The classes in the order they are drawn, and their colors. "No use" is
    after_decision + stranded + discarded. */
@@ -117,7 +118,7 @@ export function noUseShare(doc, refMs) {
   return { share: t.noUse.cost / t.total.cost, noUse: t.noUse.cost, total: t.total.cost, top };
 }
 
-const reasonName = (k) => (Object.prototype.hasOwnProperty.call(STRINGS.discardedReasons, k) ? STRINGS.discardedReasons[k] : clean(k));
+const reasonName = (k) => (has(STRINGS.discardedReasons, k) ? STRINGS.discardedReasons[k] : clean(k));
 
 /* The body for one period: the classes' runs and cost, the reasons, and the
    per-day chart. `groups` is [{label, rows}]: one for a subject, several
@@ -184,8 +185,8 @@ export function decisionsView(decisions, friendly) {
 
 /* Every listed subject's rows, for the fleet view. */
 export function fleetGroups(doc) {
-  const skills = (Array.isArray(doc.skills) ? doc.skills : []).flatMap((s) => (s && Array.isArray(s.run_utility) ? s.run_utility : []));
-  const sections = (doc.guidance && Array.isArray(doc.guidance.sections) ? doc.guidance.sections : [])
+  const skills = skillList(doc).flatMap((s) => (s && Array.isArray(s.run_utility) ? s.run_utility : []));
+  const sections = guidanceSections(doc)
     .flatMap((s) => (s && Array.isArray(s.run_utility) ? s.run_utility : []));
   return [{ label: STRINGS.utilityAll, rows: skills.concat(sections) }, { label: STRINGS.utilitySkills, rows: skills },
     { label: STRINGS.utilityGuidance, rows: sections }];

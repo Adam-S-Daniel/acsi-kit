@@ -24,5 +24,6 @@
    "example-owner/agent-guidance",
    "fleet-worker-fire.yml"
   ]
- ]
+ ],
+ "standing_yes_log": "/path/to/standing-yes/log.md"
 }

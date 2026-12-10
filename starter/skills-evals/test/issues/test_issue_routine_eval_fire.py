@@ -178,7 +178,8 @@ class WorkflowShapeTests(unittest.TestCase):
         self.assertEqual(set(inputs),
                          {"mode", "candidate", "fixture", "skill", "holdout",
                           "section", "model", "proposal", "hook_declined",
-                          "trigger_only", "trim_description", "arms", "trials"})
+                          "trigger_only", "trim_description", "arms", "trials",
+                          "owner_override"})
         self.assertEqual(inputs["mode"]["type"], "choice")
         self.assertEqual(inputs["mode"]["options"],
                          ["eval", "scaffold", "improve", "guidance-improve", "draft"])
@@ -1860,6 +1861,24 @@ class FireStepTests(unittest.TestCase):
             for key in key_path:
                 node = node[key]
             self.assertNotIn("strategy", node)
+
+
+
+class OwnerOverrideTests(unittest.TestCase):
+    """skills-evals#1255: the owner override is for a dispatch on the owner's own
+    ask only, so nothing automated may send it."""
+
+    def test_no_other_workflow_or_script_sets_it(self):
+        allowed = {WORKFLOW.resolve(), (REPO_ROOT / "scripts/routine_eval.py").resolve()}
+        found = []
+        for base in (REPO_ROOT / "scripts", REPO_ROOT / ".github/workflows"):
+            for path in base.rglob("*"):
+                if path.is_file() and path.resolve() not in allowed and path.suffix in (
+                        ".py", ".yml", ".yaml", ".sh", ".js"):
+                    text = path.read_text(encoding="utf-8", errors="replace")
+                    if "owner_override" in text or "owner-override" in text:
+                        found.append(str(path.relative_to(REPO_ROOT)))
+        self.assertEqual(found, [])
 
 
 if __name__ == "__main__":

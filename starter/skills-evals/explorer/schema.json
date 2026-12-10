@@ -519,9 +519,14 @@
    "required": [
     "all",
     "skills",
-    "guidance"
+    "guidance",
+    "removed"
    ],
    "properties": {
+    "removed": {
+     "description": "Every arm run of the skills removed from their registries (reason subject_removed), also part of all.",
+     "$ref": "#/$defs/discarded_runs"
+    },
     "all": {
      "$ref": "#/$defs/discarded_runs"
     },
@@ -2872,14 +2877,24 @@
     "reverse_url": {
      "type": "string",
      "pattern": "^https://github\\.com/"
+    },
+    "verdict": {
+     "description": "The skill's final gates verdict; null when no run of it is recorded.",
+     "type": ["string", "null"]
+    },
+    "discarded_runs": {
+     "description": "Every recorded arm run of the removed skill, as subject_removed; null when none is recorded.",
+     "anyOf": [{ "$ref": "#/$defs/discarded_runs" }, { "type": "null" }]
     }
    },
    "required": [
     "date",
+    "discarded_runs",
     "name",
     "plugin",
     "registry",
-    "reverse_url"
+    "reverse_url",
+    "verdict"
    ],
    "additionalProperties": false
   },
@@ -2891,6 +2906,16 @@
     },
     "heading": {
      "type": "string"
+    },
+    "description": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "bytes": {
      "anyOf": [
@@ -3423,6 +3448,15 @@
       }
      ]
     },
+    "scheduled_basis": {
+     "description": "How every week's scheduled_usd and scheduled_points are made: estimate, a modeled flat weekly rate, not a measurement of that week (#1306).",
+     "enum": ["estimate"]
+    },
+    "scheduled_model": {
+     "description": "The model behind scheduled_basis, in words; null when the spend file predates it.",
+     "type": ["string", "null"],
+     "maxLength": 300
+    },
     "rates": {
      "description": "Measured dollars per point of the weekly Max allowance that the pages convert a single run's dollars with: eval and scheduled-task dollars over their points estimated from token counts by type, derived from the account meter for project threads (null when the refresh could not derive it). Weekly and total figures use the estimated points themselves. API-credit spend is never converted. Null when the spend file predates it.",
      "anyOf": [
@@ -3442,6 +3476,8 @@
    },
    "required": [
     "generated_at",
+    "scheduled_basis",
+    "scheduled_model",
     "weeks"
    ],
    "additionalProperties": false
@@ -3451,6 +3487,7 @@
    "properties": {
     "since": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "verdicts": { "type": "integer", "minimum": 0 },
+    "verdicts_including_removed": {"description": "verdicts plus the removed skills with recorded eval runs: their runs' dollars are in usd, their removal was a decision (#1306); null when the spend file predates it", "anyOf":[{"type":"integer","minimum":0},{"type":"null"}]},
     "usd": {"anyOf":[{"type":"number","minimum":0},{"type":"null"}]},
     "run_usd": {"anyOf":[{"type":"number","minimum":0},{"type":"null"}]},
     "scheduled_usd": {"description": "scheduled-task runs (estimated), part of the system's use", "anyOf":[{"type":"number","minimum":0},{"type":"null"}]},
@@ -3482,6 +3519,8 @@
     "plan": {
      "type": "string"
     },
+    "scheduled_basis": { "description": "estimate: the scheduled columns of every week are a modeled flat rate, not a measurement (#1306).", "enum": ["estimate"] },
+    "scheduled_model": { "description": "The model behind scheduled_basis, in words.", "type": "string", "maxLength": 300 },
     "rates": {
      "description": "Measured dollars per point the pages convert a single run's dollars with (dashboard/build.py cost_benefit; the ingest refuses any other key here).",
      "type": "object",
@@ -3520,6 +3559,7 @@
      "properties": {
       "since": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
       "verdicts": { "type": "integer", "minimum": 0 },
+      "verdicts_including_removed": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
       "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
       "run_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
       "scheduled_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
@@ -3828,6 +3868,13 @@
          "session",
          "memory",
          null
+        ]
+       },
+       "what": {
+        "description": "What the target enforces: a check's or section's plain description, or the first sentence of a skill's.",
+        "type": [
+         "string",
+         "null"
         ]
        },
        "loop_edits": {
@@ -4288,7 +4335,8 @@
        "unpaired",
        "over_cap",
        "no_objective_score",
-       "cannot_discriminate"
+       "cannot_discriminate",
+       "subject_removed"
       ]
      },
      "additionalProperties": {
@@ -4306,11 +4354,20 @@
     "model",
     "class",
     "reason",
+    "context",
+    "fixture_digest",
     "runs",
     "cost_usd",
     "cost_unknown"
    ],
    "properties": {
+    "context": {
+     "description": "The run's arm context digest (a guidance run's pair key without one), so a context_unmatched run traces to the change that stranded it (#1306).",
+     "anyOf": [{ "type": "string", "pattern": "^[0-9a-z]{1,12}(:[0-9a-z]{1,12}){0,3}$" }, { "type": "null" }]
+    },
+    "fixture_digest": {
+     "anyOf": [{ "type": "string", "pattern": "^[0-9a-z]{1,12}(:[0-9a-z]{1,12}){0,3}$" }, { "type": "null" }]
+    },
     "date": {
      "anyOf": [
       {
@@ -4366,7 +4423,8 @@
         "unpaired",
         "over_cap",
         "no_objective_score",
-        "cannot_discriminate"
+        "cannot_discriminate",
+        "subject_removed"
        ]
       },
       {

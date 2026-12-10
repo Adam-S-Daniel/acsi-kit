@@ -13,11 +13,10 @@ name: Impact report
 # alone for the publish. The job itself holds only contents: read.
 # A failed run is caught by scheduled-run-health.yml, like every cron here.
 #
-# The repository variable EVALS_REPO (no default) is `none` for a setup without
-# the eval repository, or <owner>/skills-evals. The first step decides; with
-# `none` every later step is skipped and the run still succeeds, so
-# scheduled-run-health.yml sees a green run, not a skipped one. Unset fails
-# naming it.
+# The repository variable EVALS_REPO (no default) is `none` for a fleet without
+# skills-evals, or <owner>/skills-evals. The first step decides; with `none`
+# every later step is skipped and the run still succeeds, so
+# scheduled-run-health.yml sees a green run. Unset fails naming it.
 run-name: >-
   ${{ github.event_name == 'schedule'
         && format('scheduled — {0}', github.event.schedule)
@@ -53,14 +52,16 @@ jobs:
               echo "::notice::skipped: EVALS_REPO is none, so there is no skills-evals repository to publish the impact report to"
               echo "publish=false" >> "$GITHUB_OUTPUT" ;;
             "")
-              echo "::error::not configured: variable EVALS_REPO. It has no default; set it in this repository's Actions settings to none (no eval loop) or to <owner>/skills-evals. bootstrap/create-environments.sh sets it."
+              echo "::error::not configured: variable EVALS_REPO. It has no default; set it in this repository's Actions settings to none (no eval loop) or to <owner>/skills-evals."
               exit 1 ;;
             *)
               if [[ ! "$EVALS_REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
                 echo "::error::variable EVALS_REPO must be none or <owner>/skills-evals"
                 exit 1
               fi
-              echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              echo "owner=${EVALS_REPO%%/*}" >> "$GITHUB_OUTPUT"
+              echo "name=${EVALS_REPO#*/}" >> "$GITHUB_OUTPUT" ;;
           esac
 
       - uses: actions/checkout@v7.0.1
@@ -112,8 +113,8 @@ jobs:
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          owner: example-adopter
-          repositories: skills-evals
+          owner: ${{ steps.gate.outputs.owner }}
+          repositories: ${{ steps.gate.outputs.name }}
           permission-contents: write
 
       - name: Clone the results branch

@@ -73,7 +73,7 @@ const LOOP_SOURCES = [
   ['editSkill', 'eval-improve', 'Improve |Proposed .+ SKILL\\.md edit|Trim '],
   ['editGuidance', 'eval-guidance-improve', 'Proposed .+ guidance edit'],
   ['newSkill', 'draft-skill', 'New skill: '],
-  ['removeSkill', 'retire-skill', 'Retire skill |Remove .*: (?:no (?:marginal )?benefit|unused)'],
+  ['removeSkill', 'retire-skill', 'Retire skill |Remove .*: (?:no (?:marginal )?benefit|retire verdict|unused)'],
   ['removeSection', 'retire-guidance', 'Retire guidance section ']];
 /* One row per kind of loop change: its head branch prefix and its title. The
    two patterns below and the changes list's kinds all come from this table. */
