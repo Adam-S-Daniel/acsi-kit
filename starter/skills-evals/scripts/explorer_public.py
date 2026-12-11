@@ -558,7 +558,8 @@ def _pr_outcome(state: str, done: str) -> str:
 
 
 def build_lesson_funnel(funnel_path: Path | None, lesson_issues_path: Path | None,
-                        drafts: dict | None, memory_issue, proposal_issue) -> dict | None:
+                        drafts: dict | None, memory_issue, proposal_issue,
+                        decisions: dict | None = None) -> dict | None:
     """Lessons by outcome over public sources only, or None when none is
     readable. `memory_issue` and `proposal_issue` are explorer_data's own
     validators of the `--lesson-issues` rows (a memory row counts only in a
@@ -642,6 +643,9 @@ def build_lesson_funnel(funnel_path: Path | None, lesson_issues_path: Path | Non
     if drafts is not None:
         for draft in drafts.values():
             note("draft-skill", _pr_outcome(draft["state"], "skill"))
+        for subject, found in sorted((decisions or {}).items()):
+            if "rejected" in found and subject not in drafts:
+                note("draft-skill", "nothing")
     else:
         missing.append("draft-skill")
     if issues is not None and isinstance(issues.get("proposals"), list):

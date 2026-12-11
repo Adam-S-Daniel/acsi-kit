@@ -407,6 +407,7 @@ class WorkflowLessonTests(unittest.TestCase):
         for name in ("Mint the read-only token for the lessons", "Look for the lessons branch",
                      "Check out the lesson proposals (acsi-agentskills-private)",
                      "List the skill draft pull requests",
+                     "List the skill draft decisions",
                      "List the memory promotion and skill proposal issues"):
             with self.subTest(step=name):
                 self.assertIs(self.step(name).get("continue-on-error"), True)
@@ -431,9 +432,82 @@ class WorkflowLessonTests(unittest.TestCase):
 
     def test_the_flags_are_passed_only_when_present(self):
         run = self.step("Build the explorer data")["run"]
-        for flag in ("--lessons", "--lesson-records", "--draft-prs", "--lesson-issues"):
+        for flag in ("--lessons", "--lesson-records", "--draft-prs", "--draft-decisions", "--lesson-issues"):
             self.assertIn(f"lessons+=({flag} ", run)
         self.assertIn('"${lessons[@]}"', run)
+
+
+class DraftDecisionTests(unittest.TestCase):
+    """A rejected draft opens no pull request, so `--draft-decisions` is the
+    only way the page learns a new-skill proposal is closed (#1246)."""
+
+    def setUp(self):
+        self.lt = LessonTree(self)
+        self.lt.day("2026-11-01",
+                    proposal("tool-edit", "new-skill", 4),
+                    proposal("tool-bash-gh", "new-skill", 3),
+                    proposal("tool-bash-sleep", "new-skill", 3),
+                    proposal("tool-bash-cd", "new-skill", 22),
+                    proposal("tool-read", "new-skill", 2),
+                    proposal("tool-grep", "new-skill", 2))
+        self.path = self.lt.t.root / "decisions.txt"
+
+    def build(self, lines, **kw):
+        self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        doc = explorer_data.build(
+            self.lt.t.tree, self.lt.t.roster, self.lt.t.policy, self.lt.t.evals, AS_OF, SHA_A, SHA_B,
+            manifest=MANIFEST, lessons=self.lt.proposals,
+            lesson_records=self.lt.records, draft_decisions=explorer_data.load_draft_decisions(self.path), **kw)
+        return {i["subject"]: i for i in doc["lessons"]["items"]}, doc
+
+    def test_a_rejected_subject_and_a_closed_family_are_marked(self):
+        items, _ = self.build(["tool-edit rejected", "tool-bash-gh rejected",
+                               "tool-bash-sleep rejected", "tool-read accepted"])
+        self.assertEqual(items["tool-edit"]["draft"], {"state": "rejected"})
+        self.assertEqual(items["tool-bash-gh"]["draft"], {"state": "rejected"})
+        # two measured tool-bash-* rejections close the family for its other members
+        self.assertEqual(items["tool-bash-cd"]["draft"], {"state": "family-closed"})
+        self.assertIsNone(items["tool-read"]["draft"])
+        self.assertIsNone(items["tool-grep"]["draft"])
+
+    def test_an_unmeasured_rejection_is_not_final_and_shows_nothing(self):
+        items, _ = self.build(["tool-edit unmeasured@20261102T231759Z-4df390"])
+        self.assertIsNone(items["tool-edit"]["draft"])
+
+    def test_a_pull_request_wins_over_a_decision(self):
+        pr = {"number": 12, "state": "merged", "url": "https://github.com/example-adopter/acsi-agentskills/pull/12"}
+        items, _ = self.build(["tool-edit rejected"], draft_prs={"tool-edit": pr})
+        self.assertEqual(items["tool-edit"]["draft"], pr)
+
+    def test_the_document_still_validates_and_a_missing_file_changes_nothing(self):
+        _, doc = self.build(["tool-edit rejected"])
+        explorer_data.validate(doc)
+        self.assertIsNone(explorer_data.load_draft_decisions(None))
+        self.assertIsNone(explorer_data.load_draft_decisions(self.lt.t.root / "absent.txt"))
+
+    def test_finish_publishes_a_decision_and_refuses_anything_else(self):
+        # finish(), not validate(), is the gate the publish step runs (review
+        # of #1284): it must take the two decision-only drafts it builds.
+        _, doc = self.build(["tool-edit rejected", "tool-bash-gh rejected",
+                             "tool-bash-sleep rejected"])
+        text = explorer_data.finish(doc)
+        self.assertIn('"family-closed"', text)
+        for bad in ({"state": "accepted"}, {"state": "rejected", "url": "https://github.com/x/y"},
+                    {"state": "rejected", "number": 3}, {}):
+            with self.subTest(draft=bad):
+                items = [dict(i, draft=bad) if i["subject"] == "tool-edit" else i
+                         for i in doc["lessons"]["items"]]
+                with self.assertRaises(explorer_data.Refused):
+                    explorer_data.finish({**doc, "lessons": {**doc["lessons"], "items": items}})
+
+    def test_the_funnel_counts_a_rejected_draft_as_nothing_once(self):
+        import explorer_public
+        pr = {"number": 12, "state": "merged", "url": "https://github.com/x/y/pull/12"}
+        funnel = explorer_public.build_lesson_funnel(
+            None, None, {"tool-edit": pr}, lambda r: None, lambda r: None,
+            {"tool-edit": {"rejected"}, "tool-bash-gh": {"rejected"}, "tool-read": {"accepted"}})
+        self.assertEqual(funnel["by_source"]["draft-skill"]["skill"], 1)
+        self.assertEqual(funnel["by_source"]["draft-skill"]["nothing"], 1)
 
 
 if __name__ == "__main__":

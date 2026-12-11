@@ -158,6 +158,131 @@ class TitleAndOutcomeTests(unittest.TestCase):
         self.assertEqual(got, [(1, "accepted"), (2, "rejected"), (3, "fire-failed"),
                                (4, "pending"), (5, "pending")])
 
+    def test_an_accepted_cost_record_with_no_branch_is_lost(self):
+        t = NOW - timedelta(days=2)
+        run_id = stamp(t + timedelta(seconds=10))
+        cost = {"run_id": run_id, "target": "writing-adrs", "outcome": "accepted"}
+        runs = [fire(1, "Fire eval routine: improve writing-adrs ", t)]
+        other = [{**cost, "target": "other"}, {**cost, "outcome": "rejected"},
+                 {**cost, "run_id": stamp(t - timedelta(hours=3))}]
+
+        def outcome(branches, costs, now=NOW):
+            return io_mod.outcomes(runs, branches, now, costs=costs)[0]["outcome"]
+
+        self.assertEqual(outcome([], [cost]), "lost")
+        # With its branch it is accepted; without a matching accepted record, rejected.
+        self.assertEqual(outcome([{"run_id": run_id, "skill": "writing-adrs"}], [cost]),
+                         "accepted")
+        self.assertEqual(outcome([], other), "rejected")
+        self.assertEqual(outcome([], []), "rejected")
+        # Inside the window the attempt is still pending.
+        self.assertEqual(outcome([], [cost], now=t + timedelta(hours=1)), "pending")
+
+    def test_improve_costs_are_read_as_data(self):
+        good = {"run_id": "20261124T114514Z-16b13f", "mode": "improve", "target": "writing-adrs",
+                "outcome": "accepted"}
+        files = {"20261124T114514Z-16b13f.json": good,
+                 "20261124T114515Z-16b13f.json": {**good, "run_id": "20261124T114514Z-16b13f"},
+                 "20261124T114516Z-aaaaaa.json": {**good, "run_id": "20261124T114516Z-aaaaaa",
+                                                   "mode": "guidance-improve",
+                                                   "target": "some-section"},
+                 "20261124T114517Z-bbbbbb.json": {**good, "run_id": "20261124T114517Z-bbbbbb",
+                                                   "target": "../x"},
+                 "README.md": good}
+
+        def get(path, token, raw=False, cap=0):
+            if "/contents/improve-costs?" in path:
+                return [{"name": name} for name in files]
+            return json.dumps(files[path.split("improve-costs/")[1].split("?")[0]]).encode()
+
+        got = io_mod.fetch_improve_costs("o/r", "t", get=get)
+        # One listing serves both modes; each record lands under its own mode.
+        self.assertEqual(got, {
+            "improve": [{"run_id": "20261124T114514Z-16b13f", "target": "writing-adrs",
+                         "outcome": "accepted"}],
+            "guidance-improve": [{"run_id": "20261124T114516Z-aaaaaa",
+                                  "target": "some-section", "outcome": "accepted"}]})
+
+    def test_improve_costs_outside_the_window_are_not_downloaded(self):
+        names = ["20261001T000000Z-aaaaaa.json", "20261124T114514Z-16b13f.json"]
+        fetched = []
+
+        def get(path, token, raw=False, cap=0):
+            if "/contents/improve-costs?" in path:
+                return [{"name": name} for name in names]
+            fetched.append(path.split("improve-costs/")[1].split("?")[0])
+            return b"{}"
+
+        since = datetime(2026, 11, 1, tzinfo=timezone.utc)
+        io_mod.fetch_improve_costs("o/r", "t", get=get, since=since)
+        self.assertEqual(fetched, ["20261124T114514Z-16b13f.json"])
+
+    def test_a_missing_or_full_costs_directory(self):
+        # No improve-costs/ yet (a 404 reads as None): no records, no error.
+        self.assertEqual(io_mod.fetch_improve_costs("o/r", "t", get=lambda *a, **k: None),
+                         {"improve": [], "guidance-improve": []})
+        # A listing at the API's cap may be cut silently: fail closed.
+        full = [{"name": "README.md"}] * io_mod.CONTENTS_LISTING_CAP
+        with self.assertRaises(io_mod.EvidenceError):
+            io_mod.fetch_improve_costs("o/r", "t", get=lambda *a, **k: full)
+
+    def test_a_guidance_section_attempt_can_be_lost_too(self):
+        t = NOW - timedelta(days=2)
+        run_id = stamp(t + timedelta(seconds=10))
+        runs = [fire(1, "Fire eval routine: guidance-improve some-section ", t)]
+        cost = {"run_id": run_id, "target": "some-section", "outcome": "accepted"}
+        got = io_mod.outcomes(runs, [], NOW, mode="guidance-improve", costs=[cost])
+        self.assertEqual([r["outcome"] for r in got], ["lost"])
+
+    def test_a_cancelled_fire_with_the_refusal_signal_is_refused(self):
+        # The allowance guard's refusal ends the run `cancelled` through the
+        # `end-refused` job (#524); only that signal makes it a refusal.
+        t = NOW - timedelta(days=3)
+        runs = [fire(1, "Fire eval routine: improve writing-adrs ", t, conclusion="cancelled"),
+                fire(2, "Fire eval routine: improve writing-adrs ", t + timedelta(hours=1),
+                     conclusion="failure")]
+        got = [(r["fire_run"], r["outcome"])
+               for r in io_mod.outcomes(runs, [], NOW, refused_runs={1})]
+        self.assertEqual(got, [(1, "refused"), (2, "fire-failed")])
+
+    def test_a_timed_out_fire_is_a_failure_not_a_refusal(self):
+        # The fire job's `timeout-minutes` wall also ends a run `cancelled`,
+        # but `end-refused` never ran, so it must count toward the retry cap.
+        t = NOW - timedelta(days=3)
+        runs = [fire(1, "Fire eval routine: improve writing-adrs ", t, conclusion="cancelled")]
+        self.assertEqual([r["outcome"] for r in io_mod.outcomes(runs, [], NOW)], ["fire-failed"])
+        self.assertEqual([r["outcome"] for r in io_mod.outcomes(runs, [], NOW, refused_runs=set())],
+                         ["fire-failed"])
+
+    def test_the_refusal_signal_is_the_end_refused_job_having_run(self):
+        t = NOW - timedelta(days=3)
+        title = "Fire eval routine: improve writing-adrs "
+        runs = [fire(1, title, t, conclusion="cancelled"),
+                fire(2, title, t + timedelta(hours=1), conclusion="cancelled"),
+                fire(3, title, t + timedelta(hours=2), conclusion="cancelled"),
+                fire(4, title, t + timedelta(hours=3), conclusion="failure"),
+                fire(5, "Fire eval routine: guidance-improve sec ", t, conclusion="cancelled")]
+        started = "2026-11-02T10:00:00Z"
+        jobs = {1: [{"name": "fire", "conclusion": "success", "started_at": started},
+                    {"name": "end-refused", "conclusion": "cancelled", "started_at": started}],
+                # The fire job timed out: end-refused was skipped.
+                2: [{"name": "fire", "conclusion": "cancelled", "started_at": started},
+                    {"name": "end-refused", "conclusion": "skipped", "started_at": None}],
+                3: [{"name": "fire", "conclusion": "cancelled", "started_at": started}],
+                5: [{"name": "end-refused", "conclusion": "cancelled", "started_at": started}]}
+        asked = []
+
+        def get(path, token, **kw):
+            asked.append(path)
+            return {"jobs": jobs[int(path.split("/runs/")[1].split("/")[0])]}
+        self.assertEqual(io_mod.fetch_refused_runs("example-adopter/skills-evals", "t", runs, get),
+                         [1, 5])
+        # Only cancelled fires are looked up.
+        self.assertEqual(len(asked), 4)
+        with self.assertRaises(io_mod.EvidenceError):
+            io_mod.fetch_refused_runs("example-adopter/skills-evals", "t", runs[:1],
+                                      lambda path, token, **kw: None)
+
     def test_an_unreadable_branch_skill_matches_only_a_unique_span(self):
         t = NOW - timedelta(days=1)
         runs = [fire(1, "Fire eval routine: improve a ", t, seconds=120),
@@ -378,6 +503,52 @@ class PauseTests(unittest.TestCase):
         self.assertIsNone(self.pause(two))
         three = two + [rec("writing-adrs", "fire-failed", NOW - timedelta(hours=1))]
         self.assertIn("failed 3 times", self.pause(three))
+
+    def test_a_lost_attempt_starts_no_rejection_cooldown_but_is_capped(self):
+        # Two lost attempts are retried, as two failed fires are; a rejection
+        # cooldown (14 days after one rejection) is never started by a loss.
+        lost = [rec("writing-adrs", "lost", NOW - timedelta(days=h)) for h in (3, 2)]
+        self.assertIsNone(self.pause(lost))
+        # A third in a row (the gate keeps rejecting what the routine calls
+        # accepted) pauses for the infrastructure cooldown, not for ever.
+        three = [rec("writing-adrs", "lost", NOW - timedelta(days=h)) for h in (3, 2, 1)]
+        self.assertIn("3 times", self.pause(three))
+        # Lost and failed fires share one streak.
+        mixed = [rec("writing-adrs", "fire-failed", NOW - timedelta(days=3)),
+                 rec("writing-adrs", "lost", NOW - timedelta(days=2)),
+                 rec("writing-adrs", "lost", NOW - timedelta(days=1))]
+        self.assertIn("3 times", self.pause(mixed))
+        # The cooldown ends 14 days after the newest one.
+        old = [rec("writing-adrs", "lost", NOW - timedelta(days=d)) for d in (30, 29, 28)]
+        self.assertIsNone(self.pause(old))
+        # A measured outcome ends the streak.
+        broken = three[:2] + [rec("writing-adrs", "accepted", NOW - timedelta(days=1))]
+        self.assertNotIn("3 times", str(self.pause(broken)))
+
+    def test_refusals_neither_count_nor_break_the_failure_streak(self):
+        failed = [rec("writing-adrs", "fire-failed", NOW - timedelta(hours=h)) for h in (5, 4)]
+        refused = [rec("writing-adrs", "refused", NOW - timedelta(hours=h)) for h in (3, 2, 1)]
+        # Three refusals after two failures: still only two failures, so no pause.
+        self.assertIsNone(self.pause(failed + refused))
+        # Refusals alone never pause.
+        self.assertIsNone(self.pause(refused))
+        # A refusal between failures does not hide the third failure.
+        mixed = [rec("writing-adrs", "fire-failed", NOW - timedelta(hours=6)),
+                 rec("writing-adrs", "refused", NOW - timedelta(hours=5)),
+                 rec("writing-adrs", "fire-failed", NOW - timedelta(hours=4)),
+                 rec("writing-adrs", "fire-failed", NOW - timedelta(hours=1))]
+        self.assertIn("failed 3 times", self.pause(mixed))
+
+    def test_a_refusal_does_not_restart_the_failure_cooldown(self):
+        # Three failures, the newest older than the cooldown, then a refusal
+        # an hour ago: the cooldown ran from the last failure, so it is over.
+        failures = [rec("writing-adrs", "fire-failed", NOW - plan_week.COOLDOWN - timedelta(days=d))
+                    for d in (3, 2, 1)]
+        refusal = rec("writing-adrs", "refused", NOW - timedelta(hours=1))
+        self.assertIsNone(self.pause(failures + [refusal]))
+        # And a failure inside the cooldown still pauses, refusal after it or not.
+        recent = failures[:2] + [rec("writing-adrs", "fire-failed", NOW - timedelta(days=2))]
+        self.assertIn("failed 3 times", self.pause(recent + [refusal]))
 
     def test_after_a_merge_wait_for_the_with_arm(self):
         accepted = [rec("writing-adrs", "accepted", NOW - timedelta(days=5))]
@@ -1249,6 +1420,42 @@ class PlanCommandTests(unittest.TestCase):
 
     def setUp(self):
         _pin_planner_root(self)
+
+    def test_the_cost_records_reach_the_outcomes_of_both_modes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "tree").mkdir()
+            improve = {"run_id": "20261025T100000Z-aaaaaa", "target": "writing-adrs",
+                       "outcome": "accepted"}
+            guidance = {"run_id": "20261025T110000Z-bbbbbb", "target": "some-section",
+                        "outcome": "accepted"}
+            evidence = base / "evidence.json"
+            evidence.write_text(json.dumps({
+                "fire_runs": [], "improve_branches": [], "registry_prs": [], "on_hold": [],
+                "improve_costs": [improve], "guidance_costs": [guidance]}))
+            argv = ["plan", "--results-tree", str(base / "tree"), "--as-of",
+                    "2026-10-26T12:00:00+00:00", "--evidence", str(evidence),
+                    "--out", str(base / "plan.json")]
+            with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(base / "output"),
+                                              "GITHUB_STEP_SUMMARY": str(base / "summary")}), \
+                    mock.patch.object(io_mod, "outcomes", wraps=io_mod.outcomes) as spy, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(plan_week.main(argv), 0)
+            seen = {call.kwargs.get("mode", "improve"): call.kwargs.get("costs")
+                    for call in spy.call_args_list}
+            self.assertEqual(seen, {"improve": [improve], "guidance-improve": [guidance]})
+
+    def test_fetch_evidence_passes_both_modes_costs_and_the_window(self):
+        costs = {"improve": [{"run_id": "a"}], "guidance-improve": [{"run_id": "b"}]}
+        with mock.patch.object(io_mod, "fetch_fire_runs", return_value=[]), \
+                mock.patch.object(io_mod, "fetch_improve_branches", return_value=[]), \
+                mock.patch.object(io_mod, "fetch_improve_costs", return_value=costs) as fetch, \
+                mock.patch.object(io_mod, "github_get", return_value=[]):
+            evidence = plan_week.fetch_evidence("t", NOW)
+        self.assertEqual(evidence["improve_costs"], [{"run_id": "a"}])
+        self.assertEqual(evidence["guidance_costs"], [{"run_id": "b"}])
+        self.assertIsInstance(fetch.call_args.kwargs["since"], datetime)
+        fetch.assert_called_once()
 
     def test_plan_writes_a_matrix_whose_legs_revalidate(self):
         with tempfile.TemporaryDirectory() as tmp:

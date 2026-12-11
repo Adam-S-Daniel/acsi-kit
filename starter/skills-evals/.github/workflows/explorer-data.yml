@@ -401,6 +401,24 @@ jobs:
           fi
           exit 0
 
+      # A rejected draft opens no pull request: its only record is the
+      # `claude/draft-skill-*` branch, which the full-history checkout above
+      # holds as a remote ref. `drafted-subjects` reads it with git plumbing
+      # (one summary.json per branch), so the page can say a proposal is closed.
+      - name: List the skill draft decisions
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/draft-decisions.txt"
+          if python3 skills-evals/scripts/draft_new_skill.py drafted-subjects \
+              --repo skills-evals > "$out.tmp" 2>/dev/null; then
+            mv "$out.tmp" "$out"
+          else
+            rm -f "$out" "$out.tmp"
+            echo "draft decisions unavailable"
+          fi
+          exit 0
+
       # Where each removal stands (the owner, 2026-11-13: the page said "re-check due"
       # and "remove it" for a skill nothing had removed). Public data only,
       # with the job token (`pull-requests: read`, `issues: read`): the newest
@@ -674,6 +692,9 @@ jobs:
           fi
           if [ -f "$RUNNER_TEMP/draft-prs.json" ]; then
             lessons+=(--draft-prs "$RUNNER_TEMP/draft-prs.json")
+          fi
+          if [ -f "$RUNNER_TEMP/draft-decisions.txt" ]; then
+            lessons+=(--draft-decisions "$RUNNER_TEMP/draft-decisions.txt")
           fi
           public=()
           for name in public-repos activity lesson-funnel removal-state; do

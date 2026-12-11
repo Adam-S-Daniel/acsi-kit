@@ -326,7 +326,7 @@ jobs:
         run: python3 -m playwright install --with-deps chromium >/dev/null
       - name: Set up Node for the browser-testing AST fixture
         if: steps.salient.outputs.run == 'true'
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
       - name: Install browser-testing parser dependencies

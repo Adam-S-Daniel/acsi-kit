@@ -657,6 +657,15 @@ class WorkflowAndPageTests(unittest.TestCase):
         listed = json.loads((ROOT / "tool" / "test" / "alert-kinds.json").read_text())
         self.assertEqual(sorted(emitted), listed)
 
+    def test_the_schema_accepts_every_kind_the_script_can_emit(self):
+        """explorer_data refuses to publish a document that fails
+        explorer/schema.json, so a kind missing from the alert enum stops the
+        build the first time it is emitted (dead-check, skills-evals#1305)."""
+        schema = json.loads((ROOT / "explorer" / "schema.json").read_text(encoding="utf-8"))
+        enum = schema["$defs"]["alert"]["properties"]["kind"]["enum"]
+        listed = json.loads((ROOT / "tool" / "test" / "alert-kinds.json").read_text())
+        self.assertEqual(sorted(enum), listed)
+
 
 if __name__ == "__main__":
     unittest.main()

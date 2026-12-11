@@ -309,8 +309,8 @@ SCHEMA_VERSION = 1
 DEFAULT_SOURCE_REPOSITORY = "example-adopter/skills-evals"
 #: Inputs only the public document reads; private mode refuses each.
 PUBLIC_ONLY_FLAGS = ("context_repo", "fire_runs", "fixture_queue", "lessons", "lesson_records",
-                     "lesson_issues", "draft_prs", "public_repos", "activity", "agent_checks",
-                     "lesson_funnel", "removal_state", "bump_runs")
+                     "lesson_issues", "draft_prs", "draft_decisions", "public_repos", "activity",
+                     "agent_checks", "lesson_funnel", "removal_state", "bump_runs")
 SCHEMA_PATH = REPO_ROOT / "explorer" / "schema.json"
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 #: A guidance pair's role in the gate -> the mode the page names it by.
@@ -1182,6 +1182,40 @@ def load_draft_prs(path: Path | None) -> dict | None:
     return out
 
 
+def load_draft_decisions(path: Path | None) -> dict | None:
+    """{subject: {"rejected"|"accepted"|...}} from `--draft-decisions`, the
+    output of `draft_new_skill.py drafted-subjects` (`<subject> <decision>`
+    lines, read from the `claude/draft-skill-*` branches, where a rejected
+    draft leaves its only record), or None when the file is absent or
+    unreadable. `draft_new_skill.parse_drafted` drops any line off that shape."""
+    if path is None:
+        return None
+    try:
+        return draft_new_skill.parse_drafted(path)
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+#: A new-skill lesson's `draft` when no pull request records the decision.
+DRAFT_DECISION_STATES = ("rejected", "family-closed")
+
+
+def draft_status(subject: str, drafts: dict | None, decisions: dict | None) -> dict | None:
+    """A new-skill lesson's `draft`: its newest `draft-skill/<subject>` pull
+    request, else `{"state": "rejected"}` when a measured draft of it was
+    rejected, else `{"state": "family-closed"}` when sibling subjects' rejections
+    closed its family (`draft_new_skill.family_closed`), else None. A rejection
+    that measured nothing (`unmeasured@`) is not final and shows nothing."""
+    pr = (drafts or {}).get(subject)
+    if pr is not None or not decisions:
+        return pr
+    if "rejected" in decisions.get(subject, ()):
+        return {"state": "rejected"}
+    if draft_new_skill.family_closed(subject, decisions):
+        return {"state": "family-closed"}
+    return None
+
+
 def lesson_item(doc, public_skills: set, public_slugs: set,
                 section_ids: set) -> tuple[str, dict | None]:
     """(bucket, item) for one proposal: bucket `item` with the public item,
@@ -1396,7 +1430,8 @@ def load_lesson_issues(path: Path | None) -> list | None:
 
 def build_lessons(proposals: Path | None, public_skills: set, public_slugs: set,
                   section_ids: set, drafts: dict | None,
-                  origins: dict | None = None, issues: list | None = None) -> dict | None:
+                  origins: dict | None = None, issues: list | None = None,
+                  decisions: dict | None = None) -> dict | None:
     """The document's `lessons`: the newest day's public proposals and the
     counts of what was left out, plus `issues` (`load_lesson_issues`' items,
     None without the file). Without a readable proposals directory `date`,
@@ -1428,7 +1463,7 @@ def build_lessons(proposals: Path | None, public_skills: set, public_slugs: set,
                            {k: v for k, v in sorted((origin or {}).get("signals", {}).items())})
         if key not in items or items[key]["evidence_count"] < item["evidence_count"]:
             if item["kind"] == "new-skill":
-                item["draft"] = (drafts or {}).get(item["subject"])
+                item["draft"] = draft_status(item["subject"], drafts, decisions)
             items[key] = item
     ordered = sorted(items.values(), key=lambda i: (LESSON_KINDS.index(i["kind"]),
                                                     -i["evidence_count"], i["subject"]))
@@ -2488,7 +2523,8 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
           lesson_funnel: Path | None = None, lesson_issues_path: Path | None = None,
           private_subjects: tuple | None = None,
           source_repository: str = DEFAULT_SOURCE_REPOSITORY,
-          removal_state: dict | None = None, bump_runs: dict | None = None) -> dict:
+          removal_state: dict | None = None, bump_runs: dict | None = None,
+          draft_decisions: dict | None = None) -> dict:
     """The public document. `fire_runs` is `load_fire_runs`' result (None:
     `fires_without_results` is unknown) and `wall_clock` the build's clock,
     used only to bound the fire file's `fetched_at` (#555). `fixture_queue`
@@ -2662,12 +2698,13 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
     else:
         lesson_doc = build_lessons(
             lessons, listed_skills, public_slugs, {r["id"] for r in (manifest or [])},
-            draft_prs, lesson_origins(lesson_records), lesson_issues)
+            draft_prs, lesson_origins(lesson_records), lesson_issues, draft_decisions)
         hooks = explorer_public.build_hooks(
             tree, now, agent_checks_dir, context_repos, visible_repos,
             hook_policy or explorer_public.load_hook_policy())
         funnel = explorer_public.build_lesson_funnel(lesson_funnel, lesson_issues_path,
-                                                     draft_prs, memory_issue, proposal_issue)
+                                                     draft_prs, memory_issue, proposal_issue,
+                                                     draft_decisions)
         activity_doc = explorer_public.build_activity(activity, visible_repos, now,
                                                       wall_clock or datetime.now(timezone.utc))
     stamps = [r["at"] for s in (*skills, *sections) for r in s["runs"]]
@@ -2767,8 +2804,13 @@ def finish(doc: dict, public_repos: frozenset | None = None) -> str:
                         for k, v in signals.items()))):
                 raise Refused("a lesson's sources or signals are off their allowlists")
             draft = item.get("draft")
-            if draft is not None and (not isinstance(draft, dict)
-                                      or set(draft) != {"number", "state", "url"}):
+            # A pull request's draft, or `draft_status`' decision with no pull
+            # request ({"state": "rejected" | "family-closed"}).
+            if draft is not None and not (
+                    isinstance(draft, dict)
+                    and (set(draft) == {"number", "state", "url"}
+                         or (set(draft) == {"state"}
+                             and draft["state"] in DRAFT_DECISION_STATES))):
                 raise Refused("a lesson's draft carries a field it may not publish")
     _finish_contract(doc, public_repos or frozenset())
     return text
@@ -2958,6 +3000,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--draft-prs", type=Path, metavar="FILE",
                         help="[{head, number, state, merged}] of acsi-agentskills' pull "
                              "requests, for each new-skill lesson's draft")
+    parser.add_argument("--draft-decisions", type=Path, metavar="FILE",
+                        help="`draft_new_skill.py drafted-subjects` output (`<subject> <decision>` "
+                             "lines): marks a new-skill lesson whose draft was rejected, or "
+                             "whose family is closed, since no pull request records either")
     parser.add_argument("--public-repos", type=Path, metavar="FILE",
                         help="{repos: [{full_name, private}]}: the fleet owners' repositories "
                              "as GitHub lists them; absent is unknown (no repository named)")
@@ -3022,7 +3068,8 @@ def main(argv: list[str] | None = None) -> int:
                     args.lesson_funnel, args.lesson_issues, private_subjects,
                     args.source_repository,
                     load_removal_state(args.removal_state, args.source_repository),
-                    bump_runs=load_fire_runs(args.bump_runs))
+                    bump_runs=load_fire_runs(args.bump_runs),
+                    draft_decisions=load_draft_decisions(args.draft_decisions))
         # The agent-made checks, skills and sections (_agent-guidance#451);
         # public mode only, since it dates subjects from public history.
         doc["agent_made"] = (

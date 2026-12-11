@@ -972,6 +972,19 @@ test('null or malformed lessons say none were available, and bad items are skipp
   eq(odd.draft, null, 'a draft not on github.com is dropped');
 });
 
+test('a rejected or family-closed draft shows its decision and folds away (#1246)', () => {
+  const base = { kind: 'new-skill', evidence_count: 3, first_seen: '2026-10-01', last_seen: '2026-10-02' };
+  const items = [{ ...base, subject: 'tool-edit', draft: { state: 'rejected' } },
+    { ...base, subject: 'tool-bash-cd', draft: { state: 'family-closed' } }];
+  const sec = lessonsSection({ lessons: { date: '2026-10-30', items: items, left_out: {} } }, 'skills');
+  const rows = lessonRows(sec);
+  eq(rows.map((r) => r[6]).sort().join(' / '), Object.values(P.STRINGS.lessonDraftDecisions).sort().join(' / '));
+  eq(P.findAll(sec, (n) => n.tag === 'details').length, 1, 'decided proposals fold under the closed rows');
+  for (const d of [{ state: 'accepted' }, { state: 'rejected', number: 3 }, { state: 'toString' }]) {
+    eq(P.lessonItem({ ...base, subject: 'x', draft: d }).draft, null, JSON.stringify(d));
+  }
+});
+
 test('issue lessons show in the skills view after the miner rows, with their source and a link', () => {
   const sec = lessonsSection(fixture, 'skills');
   const rows = lessonRows(sec);

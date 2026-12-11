@@ -821,7 +821,8 @@ DIGEST_EXAMPLE_CHARS = 160
 DIGEST_REPOS = 5
 KIND_EXPLANATIONS = {
     "agent-check": "a git hook could enforce this; the Fleet worker's lesson-check pass turns it into a check.",
-    "new-skill": "a recurring failure no skill covers; the daily draft lane may draft a skill or hook for it.",
+    "new-skill": "a recurring failure no skill covers; the daily draft lane may draft a skill or hook for it, "
+                 "unless it was rejected or its family is closed (the explorer's lessons table says which).",
     "skill-edit": "an existing skill's instructions seem to need a change; review the evidence, then edit that skill.",
     "guidance-edit": "an account-wide rule may belong in fleet guidance; review the evidence, then propose the edit.",
     "memory-note": "a personal preference or fact to remember, not a rule for every repo; save it to memory if you agree.",
