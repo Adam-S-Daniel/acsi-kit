@@ -3581,3 +3581,28 @@ Reverse: revert this round's commit and re-run the export.
 | agentskills-private | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 34 (2026-12-11): all five public sources to their heads
+
+`_agent-guidance` moves from `ac2556b` to `a59ea85`, `agentskills` from `2caa099` to `3c6133c`, `repo-settings` from `e1e7e81` to `938aed9`, `skills-evals` from `c36bf3d` to `6d62e48` and `wsl-automation` from `93488152` to `a25222c`. `agentskills-private` stays at its pin. The daily re-sync held four of these back (https://github.com/Adam-S-Daniel/acsi-kit/issues/182), so this round follows them together, by the fix routine's steps (`export/FIX-ROUTINE.md`).
+
+- **`_agent-guidance`, anchors moved:** the lockfile entry of the left-out parity workflow now names `actions/setup-node@v7.2.0`, so the edit that drops it matches that text. The fleet worker fire test count rose from 21 to 35, so the kit's "one test more" count edit now reads 35 to 36.
+- **`_agent-guidance`, memory curation is daily (source change):** the routine page now says the project task runs daily in the evening, where it ran Mondays. The kit keeps its adopter-zone wording (fleet.env's `TIME_ZONE`), now for a daily evening run, and the source owner's zone stays only as a citation of his own setting.
+- **`_agent-guidance`, two more owner-only repos in `repos.yml`:** the source's cron-coverage list now names an AWS-account repo and a Claude Platform Terraform repo of the source owner's. `patches/_agent-guidance/kit_repos.py` cuts both entries with their comments, as it does for his other repos; an adopter has neither.
+- **`_agent-guidance`, new shipped files:** a memory promotion routine page (`docs/routines/memory-promotion.md`) and ADRs 0054 and 0055 ship as exported. `docs/week-to-week.md` now lists memory curation and memory promotion under Daily instead of memory curation under Weekly (Mondays).
+- **`repo-settings`:** the source's test of the pre-migration bypass now counts 26 repos, and its mapping test counts 23 in "all". The kit replaces both assertions, so only the anchors in `patches/repo-settings/kit_config.py` moved; the kit's own counts stay adopter-relative.
+- **`skills-evals`:** `docs/how-it-works.md` now says the status board is HANDOFF.md's "Current state" section, the issue board being closed. `owner_links.py` follows that sentence and still drops the link to the source owner's closed issue.
+- **`wsl-automation`:** the memory curation scheduled task is one daily trigger, not one Monday trigger. `patches/wsl-automation/tasks_installer.py` and `docs.py` follow the reworded anchors, and the kit's own prose says daily. A source comment in `scripts/run-memory-curation.sh` still says weekly; that is the source's and ships as is. The installer `.ps1` changed, so Pester has to run on Windows.
+- **`agentskills`:** its `AGENTS.md` follows the source as exported.
+- `doc_regions.py --write` rewrote no region. `doc_review.py` listed `docs/skills.md` and `docs/week-to-week.md`; only the second held a statement that became wrong (above).
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `ac2556bb6f96` | `a59ea8525307` |
+| agentskills | `2caa099eb55e` | `3c6133c4c054` |
+| repo-settings | `e1e7e811517b` | `938aed956791` |
+| skills-evals | `c36bf3dfd39d` | `6d62e4807870` |
+| wsl-automation | `93488152b0e7` | `a25222c01641` |
+| agentskills-private | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.

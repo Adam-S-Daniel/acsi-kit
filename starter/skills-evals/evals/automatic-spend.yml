@@ -23,7 +23,11 @@ categories:
     in_loop: true
   - id: centralizing_targets_and_memories
     label: Centralizing existing targets and memories
-    match: ["memory curation", "centralization", "skills-lock-bump", "sync\\.yml$", "propagation"]
+    # "memory promotion" is the scheduled task that works the issues memory
+    # curation files (_agent-guidance ADR 0055). It has its own daily schedule,
+    # so it needs no `fired_by` row and the pace hold does not skip it; its
+    # spend still counts inside the loop's share.
+    match: ["memory curation", "memory promotion", "centralization", "skills-lock-bump", "sync\\.yml$", "propagation"]
     in_loop: true
   - id: dashboard_and_explorer
     label: Updating the dashboard and Explorer

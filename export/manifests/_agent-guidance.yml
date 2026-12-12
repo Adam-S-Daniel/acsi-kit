@@ -6,7 +6,7 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: ac2556bb6f9656a8b788d847e13b234ac21baa83
+source_sha: a59ea8525307e929b7f9a7404560f85e8397b8ea
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md
@@ -193,7 +193,7 @@ edits:
           '.github/workflows/health-reusable-parity.yml':
               - 'actions/checkout@v7.0.1'
               - 'actions/create-github-app-token@v3.4.0'
-              - 'actions/setup-node@v7.1.0'
+              - 'actions/setup-node@v7.2.0'
     new: ""
     why: >-
       P3. The entry of the left-out parity workflow, as `gh actions-lock`
@@ -672,15 +672,15 @@ edits:
   - path: test/run-tests.sh
     stage: output
     old: |-
-      "$pass_n" == "21" && "$fail_n" == "0" ]]; then
-              pass "fleet worker fire workflow: 21 passed"
+      "$pass_n" == "35" && "$fail_n" == "0" ]]; then
+              pass "fleet worker fire workflow: 35 passed"
           else
-              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=21, fail=0)
+              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=35, fail=0)
     new: |-
-      "$pass_n" == "22" && "$fail_n" == "0" ]]; then
-              pass "fleet worker fire workflow: 22 passed"
+      "$pass_n" == "36" && "$fail_n" == "0" ]]; then
+              pass "fleet worker fire workflow: 36 passed"
           else
-              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=22, fail=0)
+              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=36, fail=0)
     why: 'kit departure: base-only track. The fire-URL-of-none test below is one test more than the source has.'
   - path: test/test-fleet-worker-fire.js
     stage: output
@@ -846,13 +846,15 @@ edits:
   - path: docs/routines/memory-curation.md
     stage: output
     old: |
-      - **Project task:** weekly, Monday 9:00 AM US Eastern
-        (`CRON_TZ=America/New_York 0 9 * * 1`: 14:00 UTC in winter, 13:00 UTC in
-        summer), fresh session per fire, push
+      - **Project task:** `Memory curation`, daily at 8:43 PM US Eastern
+        (`CRON_TZ=America/New_York 43 20 * * *`: 01:43 UTC the next day in winter,
+        00:43 UTC in summer; it was `0 9 * * 1`, Mondays only, until the owner
+        changed it on 2026-12-11). An agent's tools cannot change the schedule of a
     new: |
-      - **Project task:** weekly, Monday morning in your own time zone
-        (fleet.env's `TIME_ZONE`; the source owner's is Monday 9:00 AM US
-        Eastern, `CRON_TZ=America/New_York 0 9 * * 1`), fresh session per fire, push
+      - **Project task:** `Memory curation`, daily in the evening in your own time
+        zone (fleet.env's `TIME_ZONE`; the source owner's is 8:43 PM US Eastern,
+        `CRON_TZ=America/New_York 43 20 * * *`; it was `0 9 * * 1`, Mondays only,
+        until the owner changed it on 2026-12-11). An agent's tools cannot change the schedule of a
     why: >-
       kit departure: the adopter's zone. The source owner's trigger time is US
       Eastern; an adopter sets the task in their own zone, and time_zone.py

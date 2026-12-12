@@ -50,6 +50,9 @@ def at(*parts, second=0):
 
 OLD_ACCOUNT_WEEK_RESET = datetime(2026, 10, 26, 17, 0, tzinfo=UTC)  # allowance_guard.py
 OLD_MANUAL_RESETS = (datetime(2026, 11, 4, 18, 15, tzinfo=UTC),)    # allowance_guard.py
+# The old code took each press from its constant; a press listed in the YAML
+# since is one the old code would have had added there, so the replay uses all.
+LISTED = aw.CALENDAR.manual_resets
 OLD_RESET_ANCHOR = datetime(2026, 10, 26, 17, tzinfo=UTC)           # forecast_catch_up.py
 OLD_COST_START = datetime(2026, 10, 19, 17, 0, tzinfo=UTC)          # dashboard/build.py
 OLD_REPLAY_EDGE = timedelta(hours=6)
@@ -60,7 +63,7 @@ def old_window_start(now):
     """allowance_guard.window_start."""
     weeks = (now - OLD_ACCOUNT_WEEK_RESET) // WEEK
     start = OLD_ACCOUNT_WEEK_RESET + weeks * WEEK
-    return max([start] + [reset for reset in OLD_MANUAL_RESETS if start <= reset <= now])
+    return max([start] + [reset for reset in LISTED if start <= reset <= now])
 
 
 def old_next_reset(now):
@@ -82,7 +85,7 @@ def old_with_resets(span):
     out = [span[0]]
     for (t0, _), (t1, p1) in zip(span, span[1:]):
         weekly = OLD_RESET_ANCHOR + WEEK * math.floor((t1 - OLD_RESET_ANCHOR) / WEEK)
-        resets = [r for r in (weekly, *OLD_MANUAL_RESETS) if t0 < r < t1]
+        resets = [r for r in (weekly, *LISTED) if t0 < r < t1]
         if resets:
             out.append((max(resets), 0.0))
         out.append((t1, p1))
@@ -102,7 +105,7 @@ def old_non_eval_week_curves(readings, eval_runs, end, weeks, fade=0):
         if weight <= 0:
             continue
         span = sorted((t, p) for t, p in readings if start <= t < stop)
-        manual = any(start < r < stop for r in OLD_MANUAL_RESETS)
+        manual = any(start < r < stop for r in LISTED)
         if (len(span) >= 2 and not manual and span[0][0] - start <= OLD_REPLAY_EDGE
                 and stop - span[-1][0] <= OLD_REPLAY_EDGE):
             runs = sorted((t, p) for t, p in eval_runs if start <= t < stop)
@@ -164,7 +167,7 @@ def boundaries():
     while t <= LAST:
         out.append(t)
         t += WEEK
-    return out + list(OLD_MANUAL_RESETS)
+    return out + list(LISTED)
 
 
 def instants():
@@ -188,7 +191,8 @@ class GoldenReplay(unittest.TestCase):
 
     def test_the_committed_values_are_the_constants_the_code_had(self):
         cal = aw.CALENDAR
-        self.assertEqual((cal.anchor, cal.manual_resets, cal.cost_start),
+        # Presses listed since the move to the YAML come after the old ones.
+        self.assertEqual((cal.anchor, cal.manual_resets[:len(OLD_MANUAL_RESETS)], cal.cost_start),
                          (OLD_ACCOUNT_WEEK_RESET, OLD_MANUAL_RESETS, OLD_COST_START))
         self.assertEqual(OLD_ACCOUNT_WEEK_RESET, OLD_RESET_ANCHOR)
 
@@ -287,7 +291,7 @@ class GoldenReplay(unittest.TestCase):
 
 # --- The calendar file ------------------------------------------------------------
 
-GOOD = {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z"],
+GOOD = {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z", "2026-12-10T19:46:00Z"],
         "cost_start": "2026-10-19T17:00:00Z"}
 
 

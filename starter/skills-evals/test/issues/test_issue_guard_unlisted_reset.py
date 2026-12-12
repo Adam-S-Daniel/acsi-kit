@@ -196,7 +196,7 @@ class ReplayOfNovember4(Replay):
 
     def test_the_fixture_is_the_week_the_calendar_pressed(self):
         # The entry the replay removes is the press the readings show.
-        self.assertEqual(account_week.CALENDAR.manual_resets, (PRESS,))
+        self.assertEqual(account_week.CALENDAR.manual_resets[0], PRESS)
         rows = [account_week.Reading(at, pct, self.RESETS) for at, pct in (
             (stamp("11-04 15:39:36"), 100.0), (stamp("11-04 18:34:35"), 0.0),
             (stamp("11-04 18:54:35"), 2.0))]

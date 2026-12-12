@@ -332,6 +332,8 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
     Each item's `what` is what it enforces: a check's or section's
     description (_agent-guidance's descriptions files), or the first sentence
     of a skill's, from `doc`.
+    `unmatched_captures` is, per repository, how many `Captures:` trailers
+    name no subject listed in `doc` (which this block cannot date or count).
     """
     cause = _cause_rows(causes)
     traced = load_traced() if traced is None else traced
@@ -397,7 +399,17 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
         items[-1]["what"] = sec.get("description") or None
 
     items.sort(key=lambda i: (KINDS.index(i["kind"]), i["id"]))
-    return {"rule_since": rule, "items": items, "summary": summarize(items)}
+    # Trailers that name no listed subject are not counted above; say how many
+    # there are per repository (#1247). A repository that is unusable is absent.
+    listed = {("check", c["name"]) for c in (doc.get("hooks") or {}).get("checks") or []
+              if c.get("where") == "fleet"}
+    listed |= {("section", sec["id"]) for sec in (doc.get("guidance") or {}).get("sections") or []}
+    unmatched = {"guidance": len(set(g_caps) - listed)} if g_ok else {}
+    for name, caps in reg_caps.items():
+        skills = {("skill", sk["name"]) for sk in doc.get("skills") or [] if sk.get("registry") == name}
+        unmatched[name] = len(set(caps) - skills)
+    return {"rule_since": rule, "items": items, "summary": summarize(items),
+            "unmatched_captures": dict(sorted(unmatched.items()))}
 
 
 def summarize(items: list[dict]) -> dict:

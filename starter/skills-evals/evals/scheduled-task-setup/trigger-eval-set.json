@@ -1,0 +1,82 @@
+[
+  {
+    "query": "create a scheduled task that runs every weekday at 7am and summarizes new issues in the example-app repo. what should the prompt say?",
+    "should_trigger": true
+  },
+  {
+    "query": "my routine's prompt is a 40-line wall of instructions. how should I restructure it so it's maintainable?",
+    "should_trigger": true
+  },
+  {
+    "query": "I need to pause my nightly dependency-check routine while we do a freeze. can you disable it for a couple weeks?",
+    "should_trigger": true
+  },
+  {
+    "query": "edit the weekly report task so it runs at 9am instead of 6am. should I just delete it and make a new one?",
+    "should_trigger": true
+  },
+  {
+    "query": "I'm setting up a cloud environment for my scheduled sessions and want to put my API key in the environment variables. is that okay?",
+    "should_trigger": true
+  },
+  {
+    "query": "fire the changelog routine by hand now to see if it works, before the first scheduled run",
+    "should_trigger": true
+  },
+  {
+    "query": "set the model on my scheduled task to something cheaper and check that it actually took effect",
+    "should_trigger": true
+  },
+  {
+    "query": "I want to add a new scheduled task that runs hourly. how do I figure out whether it'll blow my usage budget?",
+    "should_trigger": true
+  },
+  {
+    "query": "my scheduled task got refused when it tried to push a branch even though the spec file says it may. why would the write be blocked?",
+    "should_trigger": true
+  },
+  {
+    "query": "attach the example-docs repo to my existing routine and give it the connectors it needs for Slack posts",
+    "should_trigger": true
+  },
+  {
+    "query": "write a GitHub Actions workflow with a cron trigger that runs the linter nightly",
+    "should_trigger": false
+  },
+  {
+    "query": "add a crontab entry on my server to rotate logs at 2am",
+    "should_trigger": false
+  },
+  {
+    "query": "why does my GitHub Actions secret show up as empty in a pull request from a fork?",
+    "should_trigger": false
+  },
+  {
+    "query": "set up a Dependabot config that checks npm updates weekly",
+    "should_trigger": false
+  },
+  {
+    "query": "remind me tomorrow at 3pm to follow up with the vendor",
+    "should_trigger": false
+  },
+  {
+    "query": "configure my Docker container's environment variables for local development with a .env file",
+    "should_trigger": false
+  },
+  {
+    "query": "our Airflow DAG isn't running on schedule, the scheduler log says 'dag paused'. how do I debug it?",
+    "should_trigger": false
+  },
+  {
+    "query": "write a Python script using the schedule library to poll an API every five minutes",
+    "should_trigger": false
+  },
+  {
+    "query": "set up a Kubernetes CronJob that runs a cleanup job every Sunday",
+    "should_trigger": false
+  },
+  {
+    "query": "help me write a prompt for an agent that reviews pull requests and leaves comments",
+    "should_trigger": false
+  }
+]

@@ -30,6 +30,9 @@ LIFECYCLE, per (subject, id), acting on the lowest-numbered open issue:
   regressed or lost-delta, decided, open    close-issue (a comment, then close
     issue                                   as not planned): DECIDED SUBJECTS
   regressed or lost-delta, decided, none    none
+  regressed or lost-delta, stale, open      close-issue (a comment, then close
+    issue                                   as not planned): STALE REGRESSIONS
+  regressed or lost-delta, stale, none      none
   regressed or lost-delta, no open issue    create-issue
   regressed or lost-delta, open issue       update-issue (none when the body is
                                             unchanged, apart from the run URL)
@@ -60,6 +63,26 @@ restored and is not removed. An open issue of a removed subject is closed
 with a comment saying so, whatever its verdict, also when the regression
 document no longer has the subject.
 
+STALE REGRESSIONS (2026-12-11). The other half of "the next measurement that is
+no longer a regression" is that something measures the cells again. When
+nothing does (the skill is paused for zero use, the fixture is unscheduled, the
+model left the roster) no such measurement comes: #767 (tool-powershell) stayed
+open from 2026-11-04 on runs from 2026-11-03, and #933, #934 and #1078 from
+2026-11-09 and 2026-11-16. A subject is stale when every one of its `regressed`
+or `lost-delta` rows has its newest current-window run (the newest
+`windows.current[].timestamp`) strictly more than `stale_after_days`
+(evals/regression-policy.yml, per block) before the document's `as_of`, so a
+run exactly that old is not yet stale. `--as-of` is the clock; no wall-clock
+time is read. One row that is not stale keeps the whole subject on the
+lifecycle above. `regressions/latest.json` on the results branch still records
+the fall, and a new measurement that still regresses files a new issue. An
+issue labeled `on-hold` is never closed or edited, by this rule or any other in
+the lifecycle (ON HOLD).
+
+ON HOLD (2026-12-11). An open issue labeled `on-hold` is the owner's pause: the
+plan answers `none` for its subject whatever the lifecycle says, and opens no
+second issue beside it.
+
 A failed `gh` call for one subject is recorded and the others still run; the
 exit code is then 1. Exit 2 is bad input (policy, roster, `--as-of`). `gh`
 output is never echoed on failure (retire_skill.default_gh). `--dry-run`
@@ -73,6 +96,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -95,9 +119,12 @@ REGISTRY_REPOS = {"acsi-agentskills": "example-adopter/acsi-agentskills",
 MARKERS = {"skill": "<!-- skills-evals:regression:{id} -->",
            "guidance": "<!-- skills-evals:regression:guidance:{id} -->"}
 RUN_PREFIX = "Workflow run: "
+#: The owner's pause: an issue that carries it is never closed or edited (ON HOLD).
+HOLD_LABEL = "on-hold"
 CLOSING = ("This issue is closed by the next measurement that is no longer a regression "
-           "(the daily `regression` job in skill-coverage.yml), or once the loop decides "
-           "the subject, never by editing it.")
+           "(the daily `regression` job in skill-coverage.yml), once the loop decides "
+           "the subject, or once no run has measured these cells for the policy's "
+           "`stale_after_days`, never by editing it.")
 #: The verdicts that mean the loop has decided a subject, as the explorer's
 #: `isDecided` reads them (explorer/src/core/stats.js, VERDICT_CHIPS).
 DECIDED = frozenset({"keep", "retain", "shorten-or-merge", "helps-only-alone", "retire",
@@ -118,20 +145,23 @@ def marker(subject: str, ident: str) -> str:
 
 def fetch_issues(gh) -> list:
     """Every issue github-actions[bot] opened in skills-evals, any state:
-    [{"number", "body", "state"}]."""
+    [{"number", "body", "state", "labels"}]."""
     text = gh(["api", "--paginate", f"repos/{EVALS_REPO}/issues?state=all&per_page=100",
                "--jq", ".[] | select(.pull_request == null) | "
                        "{number: .number, body: (.body // \"\"), "
-                       "author: .user.login, state: .state}"])
+                       "author: .user.login, state: .state, "
+                       "labels: [.labels[].name]}"])
     out = []
     for item in retire_skill._json_lines(text):
         if item.get("author") != retire_skill.ISSUE_AUTHOR:
             continue
         number, state, body = item.get("number"), item.get("state"), item.get("body")
+        labels = item.get("labels")
         if type(number) is not int or number < 1 or state not in ("open", "closed") \
-                or not isinstance(body, str):
+                or not isinstance(body, str) or not isinstance(labels, list) \
+                or not all(isinstance(label, str) for label in labels):
             raise retire_skill.RetireError("an issue record from the API is malformed")
-        out.append({"number": number, "body": body, "state": state})
+        out.append({"number": number, "body": body, "state": state, "labels": labels})
     return out
 
 
@@ -341,6 +371,34 @@ def decided_comment(subject: str, ident: str, verdict: str, as_of: str) -> str:
             "under \"Score fell, verdict stands\" with the next re-check.")
 
 
+def newest_run(rows: list) -> str:
+    """The newest `YYYYMMDDTHHMMSSZ` current-window run among `rows`."""
+    return max(entry["timestamp"] for row in rows for entry in row["windows"]["current"])
+
+
+def _moment(timestamp: str) -> datetime:
+    return datetime.fromisoformat(iso(timestamp)[:-1] + "+00:00")
+
+
+def is_stale(rows: list, as_of: str, days) -> bool:
+    """Whether every row's newest current-window run is more than `days`
+    before `as_of` (STALE REGRESSIONS); False for no rows or a row without a run."""
+    cutoff = _moment(as_of) - timedelta(days=days)
+    return bool(rows) and all(
+        row["windows"]["current"] and _moment(newest_run([row])) < cutoff for row in rows)
+
+
+def stale_comment(subject: str, ident: str, rows: list, as_of: str) -> str:
+    """The comment that closes a stale subject's regression issue."""
+    noun = "skill" if subject == "skill" else "guidance section"
+    date = iso(newest_run(rows))[:10]
+    return (f"As of {as_of} no run has measured the regressed cells of the {noun} "
+            f"`{ident}` since {date}, so nothing in the loop will act on or close this "
+            "issue. Closing. `regressions/latest.json` on the results branch still "
+            "records the fall, and a new measurement that still regresses files a "
+            "new issue.")
+
+
 def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url,
          decided: dict | None = None, removed: set | None = None) -> list:
     """One action per (subject, id) in the document, in order, then one per
@@ -360,6 +418,9 @@ def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url,
             if found:
                 action["issue"] = found["number"]
             settled = decided.get((subject, ident))
+            rows = [r for r in doc["rows"] if r["subject"] == subject and r["id"] == ident
+                    and r["verdict"] in regression.BAD]
+            days = doc["policy"][regression.SUBJECT_BLOCKS[subject]]["stale_after_days"]
             if (subject, ident) in removed:
                 if found:
                     action.update(action="close-issue", reason="the subject was removed",
@@ -377,9 +438,14 @@ def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url,
                                   comment=decided_comment(subject, ident, settled, doc["as_of"]))
                 else:
                     action["reason"] = f"the loop decided it ({settled})"
+            elif verdict in regression.BAD and is_stale(rows, doc["as_of"], days):
+                if found:
+                    action.update(action="close-issue", reason="no run has measured it lately",
+                                  close_reason="not planned",
+                                  comment=stale_comment(subject, ident, rows, doc["as_of"]))
+                else:
+                    action["reason"] = "no run has measured it lately"
             elif verdict in regression.BAD:
-                rows = [r for r in doc["rows"] if r["subject"] == subject
-                        and r["id"] == ident and r["verdict"] in regression.BAD]
                 action["title"] = title_of(subject, ident, rows)
                 action["body"] = body_of(subject, ident, rows, registries, guidance_dir,
                                          git, run_url)
@@ -398,6 +464,10 @@ def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url,
                 action["reason"] = ("insufficient evidence either way"
                                     if verdict == "insufficient" and found
                                     else "nothing to do")
+            if action["action"] != "none" and found and HOLD_LABEL in found.get("labels", ()):
+                action = {"subject": subject, "id": ident, "verdict": verdict,
+                          "action": "none", "issue": found["number"],
+                          "reason": "the owner holds the issue (on-hold)"}
             actions.append(action)
     return actions
 

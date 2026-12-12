@@ -96,7 +96,7 @@ scheduled jobs available natively on Linux and macOS:
   "Waiting feed task" below).
 - A daily session miner run that turns this machine's Claude Code transcripts
   into short, redacted lesson records (see "Session miner task" below).
-- A weekly memory curation run that tidies Claude Code's private memory notes
+- A daily memory curation run that tidies Claude Code's private memory notes
   in both Claude homes on this machine (see "Memory curation task" below).
 - A sync of the WSL ccstatusline layout to Windows, and a twice-daily sync of
   Codex Cloud environments (registered disabled; see Install step 3).
@@ -507,8 +507,8 @@ def readme(text: str, where: str) -> str:
     text = replace_section(text, "### Session miner task (default name: `Session Miner`)", README_MINER, where)
     text = T.sub_once(
         text,
-        "Monday at 13:47 (`-MemoryCurationTime`), an hour after the session miner. It\n",
-        "Monday at 13:47 (`-MemoryCurationTime`). It\n",
+        "13:47 (`-MemoryCurationTime`), an hour after the session miner. It\n",
+        "13:47 (`-MemoryCurationTime`). It\n",
         where,
     )
     text = insert_before(text, "## Task history", README_UNIX, where)

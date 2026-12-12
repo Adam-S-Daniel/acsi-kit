@@ -15,7 +15,7 @@ The source registers a daily session miner too, but the kit's own wrapper
 miner task keeps the kit's comment, time (07:17) and 30 minute limit. The task
 health publish is left out with its script (DECISIONS "Re-pin (2026-11-03)"):
 it reads the left-out restic repository and keeper log and feeds the source
-account's fleet health audit. The weekly memory curation ships as the source
+account's fleet health audit. The daily memory curation ships as the source
 has it, the Docker watchdog ships (the Interactive task; the patch used to cut
 it out together with the task health block, which left its parameters, tests
 and summary line with nothing behind them), and so does the WSL memory log.
@@ -49,7 +49,7 @@ WRAPPER = "scripts/register-tasks.ps1"
 HELP_HEAD = """    .SYNOPSIS
         Registers or updates the scheduled tasks that drive ccstatusline config sync, the WSL
         memory log, Codex Cloud environment sync, the daily usage census publish, the daily
-        session miner, the weekly memory curation, the every-minute waiting feed publish, and the
+        session miner, the daily memory curation, the every-minute waiting feed publish, and the
         Docker Desktop WSL integration watchdog.
 
     .DESCRIPTION
@@ -278,7 +278,7 @@ WAITING_COMMENT_NEW = """    # minute with the indefinite-repetition constructio
 
 ARCHIVE_ANCHOR = "    # --- Archive legacy scripts this module supersedes ----------------------\n"
 MINER_BLOCK_START = "    # --- Session miner: one daily trigger, wsl.exe as the action ------------\n"
-MINER_BLOCK_END = "    # --- Memory curation: one weekly (Monday) trigger, wsl.exe as the action\n"
+MINER_BLOCK_END = "    # --- Memory curation: one daily trigger, wsl.exe as the action\n"
 HEALTH_BLOCK_START = "    # --- Task health publish: one daily trigger, wsl.exe as the action ------\n"
 DOCKER_BLOCK_START = "    # --- Docker WSL integration watchdog: logon + every 30 minutes, conhost --headless ----------\n"
 CLAUDE_SYNC_BLOCK_START = "    # --- Claude settings sync task: Windows <-> WSL settings.json ---------------\n"

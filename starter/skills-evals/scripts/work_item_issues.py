@@ -7,8 +7,9 @@
 `"subjects": {"skills": [...], "guidance": [...], "triggers": [...]}`: the
 weekly plan's work items routed to an issue (scripts/plan_week.py), the
 skills and guidance sections whose headroom that plan measured, and the
-skills its trigger lane judged. Until now they reached only the sweep's step
-summary.
+skills its trigger lane judged, and `"seen": {"skills": [...], "guidance": [...]}`,
+every skill and section the plan has at all, measured or not. Until now they
+reached only the sweep's step summary.
 
 * `fixture-broken` and `routine-outage` (EMPTY FIRES): a cell is
   fixture-broken after two fires that delivered nothing; the planner already
@@ -59,13 +60,25 @@ need and `<!-- skills-evals:needs-trigger-set:<skill> -->` for a trigger set. On
   outage no longer listed, open       close-issue, unless the routine is
   issue                               still down
   fixture need no longer listed,      close-issue when the plan judged that
-  open issue                          subject (`subjects`); a subject the plan
-                                      did not see (an input it lacked) keeps
-                                      its issue, so a partial plan never
-                                      closes and refiles the queue
+  open issue                          subject (`subjects`); or, when it judged
+                                      some other subject of the same kind (a
+                                      skill, or a guidance section), when it
+                                      saw the subject (`seen`) but could not
+                                      measure its headroom (its fixtures are
+                                      paused, unscheduled or have no scored
+                                      runs at their current content), or no
+                                      longer has it (removed, renamed, out of
+                                      scope): either way the sweep files the
+                                      request again if a later plan lists it.
+                                      A plan that judged no subject of that
+                                      kind (an input it lacked), or an items
+                                      file without `seen`, keeps the issue, so
+                                      a partial plan never closes and refiles
+                                      the queue
   fixture need the throttle           none: `withheld` keeps the issue open,
   withheld (`withheld`)               however the plan order shifts the allowance
   any issue labeled agent-working     never closed
+  any issue labeled on-hold           never closed (the owner paused it)
   fixture or trigger-set need still   add-ready-label: `agent-ready` goes back
   listed, open issue carrying         on. The fleet worker's stale-claims.js
   neither agent-ready nor             (_agent-guidance) releases a claim whose
@@ -130,7 +143,11 @@ FIXTURE_NEEDS = ("needs-fixtures", "needs-harder-fixtures")
 TRIGGER_NEED = "needs-trigger-set"
 #: The kinds filed for the fleet worker, labeled READY_LABEL.
 READY_KINDS = (*FIXTURE_NEEDS, TRIGGER_NEED)
-KINDS = ("fixture-broken", "routine-outage", *READY_KINDS)
+#: An alert, not a request: labeled `half-built-or-broken` only, so a person
+#: or a project thread decides what to do (the fleet worker's issue pass does
+#: not take it unless the owner adds `agent-ready`).
+LOST_ATTEMPT = "lost-attempt"
+KINDS = ("fixture-broken", "routine-outage", LOST_ATTEMPT, *READY_KINDS)
 _MARKER = re.compile(r"<!-- skills-evals:(" + "|".join(KINDS) + r"):(\S+) -->")
 #: The label the fleet worker's issue pass works (agent-issue-worker.md).
 READY_LABEL = "agent-ready"
@@ -146,12 +163,16 @@ LABELS = {
     "needs-fixtures": ("1d76db", "Fixture request: a subject needs more fixtures"),
     "needs-harder-fixtures": ("5319e7", "Fixture request: a subject needs a fixture it fails"),
     TRIGGER_NEED: ("fbca04", "Fixture request: a skill needs a trigger eval set"),
+    "half-built-or-broken": ("d93f0b", "Something the loop built is half-done or broken"),
 }
 _SKILL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _SECTION = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 _FIXTURE = re.compile(r"evals/[A-Za-z0-9._/-]{1,200}")
 _MODEL = re.compile(r"claude-[a-z0-9][a-z0-9.-]{0,62}|[a-z0-9][a-z0-9.-]{0,62}")
 _START = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+#: An eval run id (scripts/improve_outcomes.py RUN_ID_RE): a lost attempt's
+#: cost record names one.
+_RUN_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}")
 RUN_PREFIX = regression_issue.RUN_PREFIX
 DOCS = "docs/how-it-works.md"
 
@@ -175,6 +196,17 @@ def key_of(item: dict) -> str:
         if not isinstance(skill, str) or not _SKILL.fullmatch(skill):
             raise ValueError(f"a {item['kind']} item has no valid skill")
         return skill
+    if item.get("kind") == LOST_ATTEMPT:
+        run = item.get("fire_run")
+        subject = item.get("subject")
+        if type(run) is not int or run <= 0 or item.get("mode") not in ("improve", "guidance-improve") \
+                or not isinstance(subject, str) or not (_SKILL.fullmatch(subject)
+                                                       or _SECTION.fullmatch(subject)) \
+                or not (isinstance(item.get("at"), str) and _START.fullmatch(item["at"])) \
+                or not (isinstance(item.get("run_id"), str) and _RUN_ID.fullmatch(item["run_id"])):
+            raise ValueError("a lost-attempt item has no valid mode, subject, fire_run, at "
+                             "and run_id")
+        return str(run)
     if item.get("kind") == "fixture-broken":
         fixture, model = item.get("fixture"), item.get("model")
         if not (isinstance(fixture, str) and _FIXTURE.fullmatch(fixture)
@@ -335,6 +367,28 @@ def body_of(item: dict, key: str, run_url: str | None) -> tuple:
         title, lines = trigger_need_body(key, item)
     elif item["kind"] in FIXTURE_NEEDS:
         title, lines = fixture_need_body(item, key)
+    elif item["kind"] == LOST_ATTEMPT:
+        what = "guidance section" if item["mode"] == "guidance-improve" else "skill"
+        title = f"Lost improve attempt: {item['subject']} (fire run {key})"
+        lines = [marker(LOST_ATTEMPT, key), "",
+                 f"The {what} `{item['subject']}` improve fire {item['at']} (fire run "
+                 f"{key}) ended with an accepted candidate in the cost record of run "
+                 f"`{item['run_id']}` (`improve-costs/{item['run_id']}.json` on "
+                 "`persistent/eval-results`) and "
+                 "the routine never pushed a candidate branch. The planner counts it as "
+                 "lost, not rejected: no rejection cooldown starts, and it counts "
+                 "toward the infrastructure retry streak.",
+                 "", "What to check, in order:",
+                 f"- fire run https://github.com/{EVALS_REPO}/actions/runs/{key} and the "
+                 "routine session it started: why did the push step (the mode's step 3 "
+                 "or 4) not run;",
+                 "- whether `routine-improve-pushed.yml` or "
+                 "`routine-guidance-improve-pushed.yml` ever ran for that fire;",
+                 "- the section or skill's later attempts: a streak of lost fires is "
+                 "the routine's, not the subject's.",
+                 "", "The sweep closes this issue once the attempt is a week old. Closed "
+                 "sooner by a person, it is not filed again.",
+                 "", "The rule: `scripts/improve_outcomes.py`, LOST (skills-evals#1221)."]
     elif item["kind"] == "fixture-broken":
         title = f"Fixture broken: {item['fixture']} on {item['model']}"
         lines = [marker("fixture-broken", key), "",
@@ -414,6 +468,8 @@ def labels_of(action: dict) -> list:
     """The labels an action's commands put on an issue."""
     if action["action"] == "create-issue" and action["kind"] in READY_KINDS:
         return [READY_LABEL, action["kind"]]
+    if action["action"] == "create-issue" and action["kind"] == LOST_ATTEMPT:
+        return ["half-built-or-broken"]
     if action["action"] == "add-label":
         return [action["kind"]]
     if action["action"] == "add-ready-label":
@@ -434,6 +490,11 @@ def open_issues(issues: list) -> dict:
     return found
 
 
+def closed_markers(issues: list) -> dict:
+    """{(kind, key): lowest-numbered closed issue} over every marker line."""
+    return open_issues([{**i, "state": "open"} for i in issues if i["state"] == "closed"])
+
+
 def judged_subjects(items: dict) -> tuple:
     """(the marker keys of every skill and section whose headroom the plan
     measured, the skills its trigger lane judged)."""
@@ -449,6 +510,22 @@ def judged_subjects(items: dict) -> tuple:
     return (set(subjects.get("skills", []))
             | {f"guidance/{s}" for s in subjects.get("guidance", [])},
             set(subjects.get("triggers", [])))
+
+
+def seen_subjects(items: dict) -> tuple | None:
+    """(the skills, the marker keys of the guidance sections) the plan has at
+    all, measured or not; None when the items file carries no `seen` (the
+    shape from before the sweep sent it)."""
+    seen = items.get("seen")
+    if seen is None:
+        return None
+    if not isinstance(seen, dict) or any(
+            not isinstance(seen.get(k, []), list)
+            or not all(isinstance(v, str) for v in seen.get(k, []))
+            for k in ("skills", "guidance")):
+        raise ValueError("--items `seen` is not {skills: [...], guidance: [...]}")
+    return (set(seen.get("skills", [])),
+            {f"guidance/{s}" for s in seen.get("guidance", [])})
 
 
 def withheld_keys(items: dict) -> set:
@@ -480,19 +557,26 @@ def plan(items: dict, issues: list, run_url: str | None) -> list:
             or not isinstance(items.get("routine_down"), bool):
         raise ValueError("--items is not {routine_down, work}")
     judged, judged_triggers = judged_subjects(items)
+    seen = seen_subjects(items)
     withheld = withheld_keys(items)
     listed = {}
     for item in items["work"]:
         if isinstance(item, dict) and item.get("kind") in KINDS:
             listed[(item["kind"], key_of(item))] = item
     existing = open_issues(issues)
+    closed = closed_markers(issues)
     actions = []
     ready = []
     for (kind, key), item in sorted(listed.items()):
         found = existing.get((kind, key))
         action = {"kind": kind, "key": key, "issue": found["number"] if found else None,
                   "action": "none", "reason": "the open issue stands"}
-        if not found:
+        if not found and kind == LOST_ATTEMPT and (kind, key) in closed:
+            # One lost attempt is one issue: a person who closed it inside
+            # the report window has seen it (skills-evals#1221).
+            action.update(issue=closed[(kind, key)]["number"],
+                          reason="its issue was closed; one lost attempt files once")
+        elif not found:
             title, body = body_of(item, key, run_url)
             action.update(action="create-issue", reason="no open issue",
                           title=title, body=body)
@@ -529,12 +613,39 @@ def plan(items: dict, issues: list, run_url: str | None) -> list:
             actions.append({"kind": kind, "key": key, "issue": found["number"],
                             "action": "none", "reason": "a worker is on it"})
             continue
-        if (kind in FIXTURE_NEEDS and key not in judged) \
-                or (kind == TRIGGER_NEED and key not in judged_triggers):
+        if "on-hold" in (found.get("labels") or []):
+            actions.append({"kind": kind, "key": key, "issue": found["number"],
+                            "action": "none", "reason": "on hold"})
+            continue
+        limbo = None
+        if kind in FIXTURE_NEEDS and key not in judged:
+            # An unmeasured or vanished subject is never judged, so without
+            # this its issue would stay open with no actor (2026-12-11).
+            is_section = key.startswith("guidance/")
+            keep = None
+            if seen is None:
+                keep = "the plan did not judge this subject"
+            elif not any(j.startswith("guidance/") == is_section for j in judged):
+                keep = ("the plan measured no subject of this kind, so it may have "
+                        "lacked its results")
+            if keep:
+                actions.append({"kind": kind, "key": key, "issue": found["number"],
+                                "action": "none", "reason": keep})
+                continue
+            if key in seen[1 if is_section else 0]:
+                limbo = ("the plan saw this subject but could not measure its headroom "
+                         "(its fixtures are paused, unscheduled or have no scored runs "
+                         "at their current content) and lists no fixture need for it")
+            else:
+                limbo = ("the plan no longer has this subject (removed, renamed or out "
+                         "of scope)")
+        elif kind == TRIGGER_NEED and key not in judged_triggers:
             actions.append({"kind": kind, "key": key, "issue": found["number"],
                             "action": "none", "reason": "the plan did not judge this subject"})
             continue
-        if kind == TRIGGER_NEED:
+        if limbo:
+            why = limbo + "; the sweep files the request again if a later plan lists the need"
+        elif kind == TRIGGER_NEED:
             why = ("the plan no longer lists this need: the skill has a trigger set, "
                    "or it is used more often, retiring or out of scope")
         elif kind in FIXTURE_NEEDS:
@@ -544,6 +655,8 @@ def plan(items: dict, issues: list, run_url: str | None) -> list:
                    "paused or out of scope")
         elif kind == "routine-outage":
             why = "the routine is delivering again"
+        elif kind == LOST_ATTEMPT:
+            why = "the attempt is older than the report window"
         else:
             why = ("the cell is no longer fixture-broken: it delivered, or its empty fires "
                    "aged out and it is being retried")

@@ -16,8 +16,11 @@ anchor: "2026-10-26T17:00:00Z"
 # spend kept every fire refused. A window that contains one starts there
 # instead; the next Monday reset ends it as usual. A pressed reset is added
 # only on the owner's yes. The owner pressed the first at 2026-11-04 18:15 UTC.
+# The second, on Dec 10, fell between meter readings at 17:34 and 23:39 UTC;
+# he said it was before 2:46 PM Eastern, so it is listed at that latest time.
 manual_resets:
   - "2026-11-04T18:15:00Z"
+  - "2026-12-10T19:46:00Z"
 # cost_start: the first cost week of dashboard/build.py's Cost and benefit
 # tab. A cost week starts at the weekly reset and is labeled by that date (a
 # Monday); it sits on the anchor's weekly grid.

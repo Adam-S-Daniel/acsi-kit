@@ -1069,6 +1069,85 @@ class PrivatePublishTests(unittest.TestCase):
         hooks = [r for r in self.records() if r["kind"] == "hook"]
         self.assertEqual([r["root"] for r in hooks], ["wsl"])
 
+    VERSION = "0123abcd"
+
+    def guidance_line(self, session, surface, when="2026-09-03T10:00:00Z"):
+        return json.dumps({"v": 1, "ts": when, "kind": "guidance-load", "session": session,
+                           "surface": surface, "remote": False, "state": "full",
+                           "guidance_version": self.VERSION}) + "\n"
+
+    def seed_current_version(self):
+        """A cloud record that makes VERSION the current base.md version."""
+        seed = self.tmp / "version-seed"
+        self.git("init", "--quiet", "-b", self.EVENTS, str(seed))
+        path = seed / "events" / "2026-09" / "cloud-guidance.jsonl"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"v": 1, "ts": "2026-09-03T09:00:00Z",
+                                    "kind": "guidance-load", "session": "fake-cloud",
+                                    "state": "full", "surface": "remote_projects",
+                                    "guidance_version": self.VERSION}) + "\n",
+                        encoding="utf-8")
+        self.git("add", "-A", cwd=seed)
+        self.git("commit", "--quiet", "-m", "seed", cwd=seed)
+        self.git("push", "--quiet", self.events_url(), self.EVENTS, cwd=seed)
+
+    def write_records(self, path, *lines):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(lines), encoding="utf-8")
+        return path
+
+    def local_versions(self):
+        return sorted((r["name"], r["outcome"]) for r in self.public_weekly()["rows"]
+                      if r["kind"] == "guidance-version" and r["surface"] == "local")
+
+    def test_wsl_reads_the_windows_side_guidance_records(self):
+        """#1223: the desktop app's and the Windows CLI's sessions write their
+        guidance-load records on the Windows side; under WSL they are read
+        beside this machine's own."""
+        self.seed_current_version()
+        users = self.tmp / "users"
+        home = Path(self.env["HOME"])
+        self.write_records(home / ".local" / "state" / "fleet-guidance" / "sessions.jsonl",
+                           self.guidance_line("wsl-one", "sdk-cli"))
+        self.write_records(users / "example" / ".local" / "state" / "fleet-guidance" /
+                           "sessions.jsonl", self.guidance_line("win-one", "claude-desktop"))
+        env = dict(self.env, WSL_DISTRO_NAME="Example", WSL_USERS_DIR=str(users),
+                   CENSUS_PROJECTS=str(self.projects))
+        proc = subprocess.run(["bash", str(self.SCRIPT)], env=env, capture_output=True,
+                              text=True, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.local_versions(),
+                         [("claude-desktop", "current"), ("sdk-cli", "current")])
+        self.assertNotIn(str(users), proc.stdout + proc.stderr)
+
+    def test_named_guidance_records_replace_the_defaults(self):
+        self.seed_current_version()
+        home = Path(self.env["HOME"])
+        self.write_records(home / ".local" / "state" / "fleet-guidance" / "sessions.jsonl",
+                           self.guidance_line("default-one", "sdk-cli"))
+        named = self.write_records(self.tmp / "named" / "sessions.jsonl",
+                                   self.guidance_line("named-one", "cli"))
+        self.env["USAGE_GUIDANCE_RECORDS"] = str(named)
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.local_versions(), [("cli", "current")])
+
+    def test_an_unreadable_named_guidance_records_file_stops_before_any_clone(self):
+        before = self.head()
+        readable = self.write_records(self.tmp / "named" / "sessions.jsonl",
+                                      self.guidance_line("named-one", "cli"))
+        missing = self.tmp / "nowhere" / "sessions.jsonl"
+        for value in (str(missing), f"{readable}:{missing}", str(self.tmp)):
+            with self.subTest(value=value):
+                self.env["USAGE_GUIDANCE_RECORDS"] = value
+                proc = self.run_script()
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertEqual(proc.stderr.strip(), "usage census: USAGE_GUIDANCE_RECORDS "
+                                 "names a file that cannot be read")
+                self.assertEqual(self.head(), before)
+                self.assertEqual(self.events_head(), "")
+                self.assertNotIn(str(self.tmp), proc.stdout + proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

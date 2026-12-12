@@ -75,7 +75,15 @@ REPOS_YML_LINES = [
      "#     it. To sync a fork, it would have to stop being a fork; there is no\n"
      "#     entry here that could include it.\n"),
     # cron_coverage.fleet
-    ("    - ai-usage-dashboard\n    - claude-memory-map\n", ""),
+    # aws-estate: the source owner's AWS-account repo (re-pin 2026-12-11).
+    ("    - ai-usage-dashboard\n"
+     "    # Cost alerts and the workflow scheduler for the AWS account behind\n"
+     "    # example-site-a and example-site-b. The sync's dependabot-auto-merge.yml\n"
+     "    # runs daily (cron), its planned hourly collector is a cron someone will\n"
+     "    # depend on, and it carries its own scheduled-run-health.yml caller\n"
+     "    # (aws-estate#3). Added 2026-12-11 (_agent-guidance#725).\n"
+     "    - aws-estate\n"
+     "    - claude-memory-map\n", ""),
     # The base track has no skills-evals, and a name neither owner has fails
     # dependabot-config-health.yml every day. The evals track adds it
     # (bootstrap/regenerate.sh evals-fleet), in place of this comment: its
@@ -90,6 +98,11 @@ REPOS_YML_LINES = [
     # The source owner's small public library (re-pin 2026-11-23), added to
     # cron_coverage.fleet; an adopter has no copy of it.
     ("    - claude-plan-usage-estimator\n", ""),
+    # The source owner's Claude Platform Terraform repo (re-pin 2026-12-11).
+    ("    # Terraform for the Claude Platform organization. The sync's\n"
+     "    # dependabot-auto-merge.yml runs daily (cron), and the repo carries its\n"
+     "    # own scheduled-run-health.yml caller. Added 2026-12-10.\n"
+     "    - claude-platform\n", ""),
     # The source owner's security-alerts snapshot repo (re-pin 2026-11-03).
     ("    # collect.yml snapshots the fleet's security alerts daily (cron), and the\n"
      "    # daily triage routine reads that snapshot, so a silent cron failure there\n"
