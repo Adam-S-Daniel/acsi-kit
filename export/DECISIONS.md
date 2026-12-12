@@ -3581,3 +3581,9 @@ Reverse: revert this round's commit and re-run the export.
 | agentskills-private | unchanged | unchanged |
 
 Reverse: revert this round's commit and re-run the export.
+
+## `kit_repos.py`: the out_of_scope cut survives the retired scratch repo (2026-12-12)
+
+The owner retired `scratch-claude-001` in December 2026, and `_agent-guidance` drops its entry from `skills_bootstrap.out_of_scope` in `repos.yml`, along with the entry for `4A`, which was archived the same day. The C11 cut that removes the source's scratch, dormant and feed entries started at the `scratch-claude-001` line, so the first re-pin past that change would have held `_agent-guidance` back. The cut's start is a pair: that line, or the dormant block's comment that follows it, whichever the source has first. Both starts remove the same lines, so `starter/` comes out the same at the pin before the change and at the pin after it. `test_the_out_of_scope_cut_starts_with_or_without_the_retired_entry` cuts both shapes and holds them to the same result.
+
+Reverse: once every pin is past the change, give the cut its single start back (the dormant comment); or revert this commit.

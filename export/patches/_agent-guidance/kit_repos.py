@@ -45,13 +45,19 @@ def _cut(text: str, start: str, end: str | None, where: str) -> str:
     return text[:i] + text[j:]
 
 
+def _first_present(text: str, starts: tuple) -> str:
+    """The first of `starts` the text has; else the first, so `_cut` names it."""
+    return next((s for s in starts if s in text), starts[0])
+
+
 def _replace(text: str, old: str, new: str, where: str) -> str:
     if text.count(old) != 1:
         raise SystemExit(f"kit_repos: {where}: expected 1 of {old[:60]!r}, found {text.count(old)}")
     return text.replace(old, new)
 
 
-# (start, end): each removes one or more entries with their comments.
+# (start, end): each removes one or more entries with their comments. A tuple
+# start is alternatives: the cut starts at the first one the text has.
 REPOS_YML_CUTS = [
     # skills_bootstrap.repos
     ("    # lock: committed — Adam-S-Daniel/ai-usage-dashboard#7",
@@ -60,8 +66,13 @@ REPOS_YML_CUTS = [
      "    # lock: committed — PR #134 merged 2026-08-16"),
     ("    # The `scratch-` prefix is a misnomer",
      "    # lock: committed — PR #9 merged 2026-08-19.\n    - wsl-automation\n"),
-    # skills_bootstrap.out_of_scope: the scratch, dormant and feed repos.
-    ("    - repo: scratch-claude-001\n",
+    # skills_bootstrap.out_of_scope: the scratch, dormant and feed repos. The
+    # source's first entry here was scratch-claude-001 until the owner retired
+    # that repo in December 2026; with the entry gone, the dormant block's
+    # comment comes first. Either start cuts the same lines, so a pin on
+    # either side of that change exports the same file.
+    (("    - repo: scratch-claude-001\n",
+      "    # Dormant: no human commit since 2026-03"),
      "  # Forks and archived repos are NOT listed above"),
 ]
 
@@ -156,6 +167,8 @@ def apply(root: Path, ctx) -> None:
     path = root / "repos.yml"
     text = path.read_text(encoding="utf-8")
     for start, end in REPOS_YML_CUTS:
+        if isinstance(start, tuple):
+            start = _first_present(text, start)
         text = _cut(text, start, end, "repos.yml")
     for old, new in REPOS_YML_LINES:
         text = _replace(text, old, new, "repos.yml")
