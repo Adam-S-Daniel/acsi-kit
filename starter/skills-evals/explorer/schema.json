@@ -2798,6 +2798,11 @@
       "proposal",
       "on-hold"
      ]
+    },
+    "waiting": {
+     "enum": [
+      "pace-hold"
+     ]
     }
    },
    "required": [
@@ -3792,9 +3797,17 @@
    "required": [
     "rule_since",
     "items",
-    "summary"
+    "summary",
+    "unmatched_captures"
    ],
    "properties": {
+    "unmatched_captures": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
     "rule_since": {
      "type": [
       "string",

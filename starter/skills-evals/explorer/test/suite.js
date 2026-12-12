@@ -384,6 +384,16 @@ await test('made by agents: counts by kind, agent items newest first, linked to 
   ok(!hrefSet(hrefs).has('#/guidance/demo-section'), 'person-made items are counted, not listed');
 });
 
+await test('made by agents: Captures trailers that name nothing listed are noted, only when there are some', () => {
+  const withKey = (u) => { const d = amDoc(); d.agent_made.unmatched_captures = u; return d; };
+  const note = (d) => textOf(renderRoute(d, { name: 'spend', id: null }, {}));
+  const shown = 'Not counted: 8 Captures trailers in guidance and 1 in acsi-agentskills name nothing this page lists.';
+  ok(note(withKey({ guidance: 8, 'acsi-agentskills': 1 })).includes(shown), 'shown with counts');
+  ok(note(withKey({ guidance: 0, 'acsi-agentskills': 2 })).includes('Not counted: 2 Captures trailers in acsi-agentskills name nothing'), 'zero counts are left out');
+  ok(!note(withKey({ guidance: 0, 'acsi-agentskills': 0 })).includes('Not counted'), 'all zero: omitted');
+  ok(!note(amDoc()).includes('Not counted'), 'key missing: omitted');
+});
+
 await test('made by agents: the split by cause renders as columns, with a cause per item', () => {
   const r = agentMadeRows(amDoc());
   eq(r.kinds.map((k) => [k.asked, k.approved, k.unasked, k.unclassified, k.fromMemory].join('')).join(','), '01001,00010,00000');

@@ -1,13 +1,15 @@
 {
   "registry": "example-adopter/acsi-agentskills",
-  "ref": "8d0239c7b967e7fe58365f888cff58caeb881e8b",
+  "ref": "2caa099eb55e95ab09d5a92970ff30f79c1e9d90",
   "bundles": [
     "acsi-anything-anywhere",
     "acsi-coding-anywhere"
   ],
   "skills": {
     "acsi-anything-anywhere/finding-unknowns": "sha256:de8ba4767b859db1109a6b866de913674f0d876205bd5293a55cdc55600f6a36",
+    "acsi-anything-anywhere/scheduled-task-setup": "sha256:7e842137739fc1e22a80a7b6a09a440b8cd9a98804a5ffe8893d525d7469715a",
     "acsi-anything-anywhere/writing-adrs": "sha256:9dd694d2e39318ec5b3ff763c475a0ea2de3dc4eb1323ca9fdb4bd85fccbdb02",
+    "acsi-coding-anywhere/audit-by-tracing": "sha256:16a708ce5447562692074fab63344fbc69b69cad27af9a26ede66e275dcc8674",
     "acsi-coding-anywhere/ci-job-performance": "sha256:83c331183416eeca814fc5608a93439d29e37d12580e3d32be7330cb3491a48d",
     "acsi-coding-anywhere/disarm-inherited-reach": "sha256:eef13eb82d91b145c6c9ff425251352ea43860f4adf92bcf8e70021430ea96d7",
     "acsi-coding-anywhere/fan-out-triage": "sha256:fa2be3d544133f9ddbb4f801807365fed66dbf9885650985c5b2e8337cf19af7",
@@ -18,5 +20,5 @@
     "acsi-coding-anywhere/vendor-release-impact-issues": "sha256:7c29bc5f0dc5f34ce510d9a98381d97eb6aa5528e28d903dbd8c304a12b10af1",
     "acsi-coding-anywhere/workflow-path-audit": "sha256:5a382854b1931ea165ffe920589d04ae89b66c72a642f10151f774ccd23aac73"
   },
-  "generated_from": "8d0239c7b967e7fe58365f888cff58caeb881e8b"
+  "generated_from": "2caa099eb55e95ab09d5a92970ff30f79c1e9d90"
 }

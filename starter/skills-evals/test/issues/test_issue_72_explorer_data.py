@@ -156,6 +156,21 @@ class ShapeAndMathTests(unittest.TestCase):
     def skill(self, name):
         return next(s for s in self.doc["skills"] if s["name"] == name)
 
+    def test_the_roster_shows_the_computed_reason_dated_not_the_stale_committed_one(self):
+        # #1288: seats stay the committed file's; the reason text for the same
+        # model is the newest computed one, labeled with its generated_at.
+        self.t.write_json("roster/latest.json", {
+            "generated_at": "2026-11-15T10:00:00Z",
+            "arms": [{"id": "model-a", "reason": "carries 81.6% of usage"},
+                     {"id": "model-other", "reason": "not a committed seat"}],
+            "judge": {"id": "model-j", "reason": "   "}})
+        r = self.t.build()["roster"]
+        self.assertEqual(r["arms"], [{"model": "model-a",
+                                      "reason": "carries 81.6% of usage (computed 2026-11-15)"}])
+        self.assertEqual(r["judge"]["reason"], "invented judge reason")  # blank: committed text
+        self.t.write_json("roster/latest.json", {"arms": [{"id": "model-a", "reason": "x"}]})
+        self.assertEqual(self.t.build()["roster"]["arms"][0]["reason"], "invented reason a")
+
     def test_top_level_keys_and_types(self):
         d = self.doc
         # No `broken_unknown`: #544's alert is retired (#559).
@@ -169,7 +184,7 @@ class ShapeAndMathTests(unittest.TestCase):
                                      "newest_run", "policy", "removal_policy", "removed_skills",
                                      "roster", "schema_version",
                                      "skills", "source", "spend", "usage"])
-        self.assertEqual(d["calendar"], {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z"],
+        self.assertEqual(d["calendar"], {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z", "2026-12-10T19:46:00Z"],
                                          "cost_start": "2026-10-19T17:00:00Z"})
         self.assertIsNone(d["usage"])
         # No evals/scheduled.yml, so no fixture is in the #545 scope, nor in
@@ -836,6 +851,28 @@ class RemovalStateTests(unittest.TestCase):
     def status(self, kind, name, verdict, prs=(), issues=()):
         return explorer_data.removal_of(kind, name, verdict,
                                         self.load({"prs": list(prs), "issues": list(issues)}))
+
+    def test_a_worker_removal_waits_on_the_pace_hold_only_while_it_holds(self):
+        # #1250: the loop worker is skipped while the pace hold holds, so the
+        # fleet worker is not "making" the removal pull request.
+        state = self.load({"prs": [], "issues": [self.issue("a", 23, kind="agent",
+                                                            labels=["agent-ready"])]})
+        run = lambda paced: explorer_data.removal_of("skill", "a", "retire", state, paced)
+        self.assertEqual(run(True)["waiting"], "pace-hold")
+        self.assertEqual(run(True)["state"], "worker")
+        self.assertNotIn("waiting", run(False))
+        # Only the worker state waits: a proposal the owner has not taken does not.
+        owner = self.load({"prs": [], "issues": [self.issue("a", 24)]})
+        self.assertNotIn("waiting", explorer_data.removal_of("skill", "a", "retire", owner, True))
+        self.assertNotIn("waiting", explorer_data.removal_of("skill", "a", "retire-pending", None, True))
+
+    def test_the_explorer_reads_the_pace_hold_the_guard_computes(self):
+        budget = ROOT / "evals" / "budget.yml"
+        t = Tree(self)
+        # No account reading in the tree: the guard holds (fail safe), as fixture_queue sees it.
+        self.assertTrue(explorer_data.pace_held(t.tree, budget, datetime(2026, 12, 8, tzinfo=timezone.utc)))
+        self.assertFalse(explorer_data.pace_held(t.tree, t.root / "missing.yml",
+                                                 datetime(2026, 12, 8, tzinfo=timezone.utc)))
 
     def test_a_skill_removed_in_its_registry_reads_removed_with_no_next_test(self):
         queued = {"position": 2, "band": "near", "due": "2026-12-06T00:00:00Z", "scheduled": True}

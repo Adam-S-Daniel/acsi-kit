@@ -1005,8 +1005,12 @@ class BasisWindow(unittest.TestCase):
                 jump = (fc.meter_non_eval_points(loud, [], self.END, days)["points_per_week"]
                         - fc.meter_non_eval_points(quiet, [], self.END, days)["points_per_week"])
                 self.assertAlmostEqual(jump, share, delta=0.6)
-        self.assertEqual(len(fc.non_eval_week_curves(quiet, [], self.END, 28 // 7)), 4)
-        self.assertEqual(len(fc.non_eval_week_curves(quiet, [], self.END, 14 // 7)), 2)
+        # Synthetic readings: a press the real calendar lists inside them would
+        # drop that week, so the count runs on a calendar with none.
+        bare = dataclasses.replace(fc.account_week.CALENDAR, manual_resets=())
+        with mock.patch.object(fc.account_week, "CALENDAR", bare):
+            self.assertEqual(len(fc.non_eval_week_curves(quiet, [], self.END, 28 // 7)), 4)
+            self.assertEqual(len(fc.non_eval_week_curves(quiet, [], self.END, 14 // 7)), 2)
 
     def test_a_fall_without_a_reset_is_a_misread_not_a_restart(self):
         t = fc.account_week.anchor() + fc.timedelta(days=15)

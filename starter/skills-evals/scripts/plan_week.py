@@ -626,6 +626,10 @@ OUTAGE_CELLS = 3
 OUTAGE_EXCUSES = 1
 #: A `routine-outage` work item is listed for an outage whose first fire is this recent.
 OUTAGE_REPORT_WINDOW = timedelta(hours=24)
+#: A `lost-attempt` work item is listed for a lost improve attempt this recent
+#: (skills-evals#1221): long enough that a sweep or two sees it. The issue
+#: closes once the attempt leaves this window, whether or not anyone acted on it.
+LOST_REPORT_WINDOW = timedelta(days=7)
 #: While the routine is down (#583), a probe this young with no landed run
 #: holds the next probe, and a fire this old with none counts toward the
 #: provisional trip. An eval run lands in 4 to 12 minutes; FIRE_RESULT_WINDOW
@@ -2093,13 +2097,36 @@ def eval_items(ctx: dict, now: datetime) -> tuple:
                 "sweep_start": _iso(outage["start"]), "fires": outage["fires"]}
                for outage in ctx.get("outages", [])
                if now - outage["start"] <= OUTAGE_REPORT_WINDOW]
+    lost = [{"kind": "lost-attempt", "change_type": None, "route": "issue", **item}
+            for item in ctx.get("lost_attempts", [])]
     down = ctx.get("routine_down")
     if down:
         # Every plan while down, not only for OUTAGE_REPORT_WINDOW: an outage
         # can outlast its routine-outage item.
         outages.insert(0, {"kind": "routine-down", "change_type": None, "route": "issue",
                            "since": _iso(down)})
-    return bands, outages + work + list(ctx.get("unmeasured") or [])
+    return bands, outages + lost + work + list(ctx.get("unmeasured") or [])
+
+
+def lost_attempt_items(records: list, grecords: list, now: datetime,
+                       private: frozenset = frozenset()) -> list:
+    """One `lost-attempt` item per improve or guidance-improve fire whose
+    candidate the cost record says was accepted and the routine never pushed
+    (outcome `lost`, scripts/improve_outcomes.py), within LOST_REPORT_WINDOW.
+    {mode, subject, fire_run, at, run_id}: the fire run id is the issue's key, so one
+    lost attempt is one issue and the same attempt never files twice
+    (skills-evals#1221). A private skill's attempt is left out: the issue is
+    public."""
+    items = []
+    for mode, key, rows in (("improve", "skill", records),
+                            ("guidance-improve", "section", grecords)):
+        for row in rows:
+            at = outcomes_mod.parse_time(row["at"])
+            if row["outcome"] == "lost" and row[key] not in private \
+                    and at is not None and now - at <= LOST_REPORT_WINDOW:
+                items.append({"mode": mode, "subject": row[key], "fire_run": row["fire_run"],
+                              "at": row["at"], "run_id": row["run_id"]})
+    return items
 
 
 def unmeasured_items(gates_doc: dict, private: frozenset = frozenset()) -> list:
@@ -4609,6 +4636,8 @@ def gather(args, now: datetime) -> dict:
             "guidance_policy": gates_doc.get("guidance_policy"),
             "guidance_removal_prs": gremoval,
             "cells": cells, "outages": outages, "routine_down": down,
+            "lost_attempts": lost_attempt_items(records, grecords, now,
+                                                private_skills(evals_dir)),
             "unmeasured": unmeasured_items(gates_doc, private_skills(evals_dir))
             + paused_ceiling_items(gates_doc, private_skills(evals_dir)),
             "real_work": real_work_rows(evals_dir),

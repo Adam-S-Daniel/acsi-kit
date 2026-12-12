@@ -268,7 +268,11 @@ jobs:
       # (needs-fixtures, needs-harder-fixtures, #659) and trigger sets to
       # write (needs-trigger-set, #662), plus the skills and sections whose
       # headroom the plan measured and the skills its trigger lane judged
-      # (`triggers`), the only ones whose issue may close. Public by
+      # (`triggers`), which close a request the plan stops listing, plus
+      # every skill and section the plan has at all (`seen`): a subject seen
+      # but unmeasured, or no longer there, also closes its fixture request
+      # once the plan measured some subject of its kind, since no later plan
+      # would judge it. Public by
       # construction: a private cell enters no band, an outage names no
       # fixture, a fixture need names only an acsi-agentskills skill or a
       # guidance section, and the trigger lane never judges a private skill.
@@ -280,7 +284,10 @@ jobs:
                subjects: {skills: [(.skills // {}) | to_entries[] | select(.value.headroom != null) | .key],
                           guidance: [(.guidance // {}) | to_entries[] | select(.value.headroom != null) | .key],
                           triggers: [(.triggers // {}) | keys[]]},
+               seen: {skills: [(.skills // {}) | keys[]],
+                      guidance: [(.guidance // {}) | keys[]]},
                work: [.work[] | select(.kind == "fixture-broken" or .kind == "routine-outage"
+                                       or .kind == "lost-attempt"
                                        or .kind == "needs-fixtures" or .kind == "needs-harder-fixtures"
                                        or .kind == "needs-trigger-set")]}' \
             "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/work-items.json"

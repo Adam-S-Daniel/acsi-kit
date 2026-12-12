@@ -221,16 +221,16 @@ def charged_fires(runs: list) -> list:
     return sorted(fires, key=lambda f: (f["started"], f["id"]))
 
 
-def _lost_fire(fire: dict, key: str, costs: list) -> bool:
-    """True when a cost record says this fire's run was accepted: its stamp is
-    inside the fire's span and its target is the fire's subject."""
+def _lost_run(fire: dict, key: str, costs: list) -> str | None:
+    """The run id of a cost record saying this fire's run was accepted (its
+    stamp inside the fire's span, its target the fire's subject), or None."""
     for cost in costs:
         stamp = run_id_time(cost.get("run_id")) if isinstance(cost, dict) else None
         if stamp is not None and cost.get("outcome") == "accepted" \
                 and cost.get("target") == fire[key] \
                 and fire["started"] - STAMP_SLACK <= stamp <= fire["updated"] + STAMP_SLACK:
-            return True
-    return False
+            return cost["run_id"]
+    return None
 
 
 def outcomes(runs: list, branches: list, now: datetime, mode: str = "improve",
@@ -247,7 +247,9 @@ def outcomes(runs: list, branches: list, now: datetime, mode: str = "improve",
     `cancelled` run in it is `refused`; any other `cancelled` run (a timeout,
     a manual cancel) is `fire-failed`. `costs` are the mode's cost records
     ({run_id, target, outcome}); an accepted one with no branch makes the
-    fire `lost` once the window has passed."""
+    fire `lost` once the window has passed. `run_id` is the candidate
+    branch's run id for an `accepted` fire, the cost record's for a `lost`
+    one (skills-evals#1221: the alert names it), and None otherwise."""
     key = KINDS[mode]["key"]
     fires = improve_fires(runs, mode)
     claimed: dict = {}
@@ -274,7 +276,8 @@ def outcomes(runs: list, branches: list, now: datetime, mode: str = "improve",
         elif run_id is not None:
             outcome = "accepted"
         elif now - fire["started"] >= OUTCOME_WINDOW:
-            outcome = "lost" if _lost_fire(fire, key, costs) else "rejected"
+            run_id = _lost_run(fire, key, costs)
+            outcome = "lost" if run_id is not None else "rejected"
         else:
             outcome = "pending"
         records.append({key: fire[key], "fire_run": fire["id"],

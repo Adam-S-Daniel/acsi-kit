@@ -280,6 +280,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import agent_made  # noqa: E402
+import allowance_guard  # noqa: E402
+import budget as budget_file  # noqa: E402
 import compute_gates  # noqa: E402
 import account_week  # noqa: E402  (harness/, via compute_gates)
 import copy_alert_issues  # noqa: E402
@@ -1941,7 +1943,21 @@ def load_removal_state(path: Path | None, repository: str = DEFAULT_SOURCE_REPOS
     return {"prs": prs, "issues": issues}
 
 
-def removal_of(kind: str, name: str, verdict, state: dict | None) -> dict | None:
+def pace_held(tree: Path, budget: Path, now: datetime) -> bool:
+    """Whether the allowance guard's pace hold refuses every fire at `now`,
+    read as `allowance_guard.py hold` reads it; False when it cannot be read.
+    The loop worker's runs are skipped while it holds (#1250)."""
+    try:
+        limits = budget_file.load_budget(budget)
+        _, used, elapsed = allowance_guard.pace(
+            allowance_guard.ingested_runs(tree, now), limits, now)
+        return allowance_guard.ahead_of_pace(used, elapsed, limits)
+    except (allowance_guard.GuardError, budget_file.BudgetError, OSError, ValueError):
+        return False
+
+
+def removal_of(kind: str, name: str, verdict, state: dict | None,
+               paced: bool = False) -> dict | None:
     """Where a subject's removal stands: {"state", "url"?, "since"?}, or None
     for a subject that is not being removed. `state` is `load_removal_state`'s
     result (None: unknown). First match: a merged removal pull request
@@ -1950,7 +1966,8 @@ def removal_of(kind: str, name: str, verdict, state: dict | None) -> dict | None
     (blocked), one labeled agent-ready or agent-working (worker), then the
     verdict alone: retire-pending (waiting-turn), a closed issue or
     closed-unmerged pull request (declined), else queued for the bot's next
-    daily run. A closed pull request the loop withdrew is a pause, so it
+    daily run. `paced` (the pace hold holds) marks a `worker` removal
+    `waiting: "pace-hold"`: the loop worker is skipped until it lifts. A closed pull request the loop withdrew is a pause, so it
     reads queued, not declined. An open issue labeled `on-hold` is the
     owner's (`reason: on-hold`). A merged or closed removal only counts while the verdict is
     still a retire one, so a skill that came back is not shown as removed."""
@@ -1987,7 +2004,10 @@ def removal_of(kind: str, name: str, verdict, state: dict | None) -> dict | None
             return found("blocked", row)
     for row in opened:
         if row["labels"] & set(working) or not row["proposal"]:
-            return found("worker", row)
+            out = found("worker", row)
+            if paced:
+                out["waiting"] = "pace-hold"
+            return out
     if not retiring:
         return None
     if verdict == "retire-pending":
@@ -2510,6 +2530,27 @@ def removal_policy_figures(inputs: dict | None) -> dict | None:
             "floor_weeks": policy["floor_weeks"]}
 
 
+def computed_reasons(tree: Path) -> dict:
+    """{model id: reason, labeled with the computed roster's date} from
+    `roster/latest.json` on the results branch, or {} when it is missing or
+    malformed. Seats come from the committed `evals/roster.yml` (ADR 0001);
+    that file's reason quotes the usage shares of the run that last changed
+    a seat, so the explorer shows the newest computed reason for the same
+    model instead, dated with its `generated_at` (#1288). Untrusted text:
+    only shown, never used to pick a seat."""
+    try:
+        doc = json.loads((tree / "roster" / "latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    stamp = doc.get("generated_at") if isinstance(doc, dict) else None
+    if not (isinstance(stamp, str) and len(stamp) >= 10):
+        return {}
+    seats = [*(doc.get("arms") or []), doc.get("judge")]
+    return {e["id"]: f"{e['reason'].strip()} (computed {stamp[:10]})" for e in seats
+            if isinstance(e, dict) and isinstance(e.get("id"), str)
+            and isinstance(e.get("reason"), str) and e["reason"].strip()}
+
+
 def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_of: str,
           repository_commit: str, results_commit: str, registries: dict | None = None,
           guidance_dir: Path | None = None, manifest: list | None = None,
@@ -2555,7 +2596,10 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
     census_rows, coverage = (private_subjects if private
                              else public_census(load_census(tree)))
     roster = yaml.safe_load(roster_path.read_text(encoding="utf-8"))
+    fresh = computed_reasons(tree)
     by_skill, by_section = skill_runs(index), guidance_runs(index)
+    paced = (evals_dir / "budget.yml").is_file() and pace_held(
+        tree, evals_dir / "budget.yml", plan_week._stamp_time(compact))
     now = plan_week._stamp_time(compact)
     queue, cells = {}, []
     if (evals_dir / "scheduled.yml").is_file():
@@ -2612,7 +2656,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
                        "runs": by_skill.get(name, [])})
 
     for subject in skills:
-        removal = removal_of("skill", subject["name"], subject["verdict"], removal_state)
+        removal = removal_of("skill", subject["name"], subject["verdict"], removal_state, paced)
         if removal:
             subject["removal"] = removal
     removed_list = removed_skills(registries)
@@ -2646,7 +2690,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
             "runs": runs if alone else without_alone(runs)})
 
     for subject in sections:
-        removal = removal_of("guidance", subject["id"], subject["verdict"], removal_state)
+        removal = removal_of("guidance", subject["id"], subject["verdict"], removal_state, paced)
         if removal:
             subject["removal"] = removal
     without_test(sections)
@@ -2690,7 +2734,8 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
     if not private:
         listed_skills -= plan_week.private_skills(evals_dir)
     evals_doc = explorer_public.build_evals(tree, gates.RESULTS_BLOB, listed_skills,
-                                            {s["id"] for s in sections}, spend and not private)
+                                            {s["id"] for s in sections}, spend and not private,
+                                            evals_dir, {a["id"] for a in roster["arms"]})
     if private:
         # The public-only sections: unknown here, never read.
         lesson_doc = hooks = funnel = activity_doc = fixture_queue = fires = None
@@ -2715,10 +2760,11 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
         "newest_run": max(stamps, default=None),
         "source": {"repository": source_repository,
                    "repository_commit": repository_commit, "results_commit": results_commit},
-        "roster": {"arms": [{"model": a["id"], "reason": a.get("reason")}
+        "roster": {"arms": [{"model": a["id"], "reason": fresh.get(a["id"], a.get("reason"))}
                             for a in roster["arms"]],
                    "judge": {"model": roster["judge"]["id"],
-                             "reason": roster["judge"].get("reason")}},
+                             "reason": fresh.get(roster["judge"]["id"],
+                                                 roster["judge"].get("reason"))}},
         # max_runs_per_cell (2026-11-03) is absent from an older gates file.
         "policy": {**{k: policy[k] for k in ("benefit_confidence", "retire_confidence",
                                              "min_cli_versions", "objective_margin")},

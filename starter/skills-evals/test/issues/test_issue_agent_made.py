@@ -277,6 +277,17 @@ class AgentMadeTests(unittest.TestCase):
                            ('Use it. "Quoted" next.', "Use it.")):
             self.assertEqual(agent_made.first_sentence(text), want, text)
 
+    def test_trailers_naming_no_listed_subject_are_counted_per_repo(self):
+        # #1247: `plain`, `asked-one` and `memo` are not listed in `doc()`, so
+        # their trailers (two in guidance, one in the registry) were silently
+        # dropped; `new-check` is listed, so it is not counted.
+        out = self.build()
+        self.assertEqual(out["unmatched_captures"], {"guidance": 2, "reg": 1})
+        listed = self.build_causes(None)
+        self.assertEqual(listed["unmatched_captures"], {"guidance": 0, "reg": 0})
+        # An unusable guidance checkout is absent, not zero.
+        self.assertEqual(self.build(guidance=False)["unmatched_captures"], {"reg": 1})
+
     def test_no_personal_data_in_output(self):
         text = json.dumps(self.build())
         for leak in ("Pat Example", "pat@example.com", "noreply@anthropic.com", "Captures"):

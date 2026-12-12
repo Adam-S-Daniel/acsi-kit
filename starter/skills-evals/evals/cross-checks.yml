@@ -22,7 +22,9 @@ checks:
       The explorer's open fixture requests must equal the open skills-evals
       issues that carry a needs-fixtures, needs-harder-fixtures or needs-trigger-set marker,
       whichever of agent-ready or agent-working they hold (a trigger-set request
-      is one too).
+      is one too). A request holding neither (one the weekly sweep's fixture
+      throttle withholds, or a released claim the sweep has not judged yet)
+      is in neither count.
     caught:
       case: >-
         The queue listed only agent-ready issues, so a request the fleet worker
@@ -36,6 +38,7 @@ checks:
       issues:
         repo: example-adopter/skills-evals
         state: open
+        labels_any: [agent-ready, agent-working]
         body_regex: '<!-- skills-evals:needs-(?:harder-)?(?:fixtures|trigger-set):'
     right_as: count
 
@@ -169,7 +172,8 @@ checks:
     kind: no_repeat
     description: >-
       An agent-ready issue nobody has claimed, blocked or held must not wait
-      more than a week.
+      more than three days (a healthy worker takes up to 3 issues a run, 4
+      runs a day).
     caught:
       case: >-
         The fleet worker's maintenance runs skipped the whole issue pass and
@@ -177,7 +181,7 @@ checks:
       ref: https://github.com/Adam-S-Daniel/_agent-guidance/issues/603
       date: 2026-11-18
     since: 2026-12-08
-    days: 7
+    days: 3
     issues:
       repos:
         - example-adopter/skills-evals

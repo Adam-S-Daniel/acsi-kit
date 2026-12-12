@@ -296,6 +296,18 @@ class ShippedConfig(unittest.TestCase):
             self.assertEqual((spec["workflow"], spec["cadence_hours"]),
                              ("_agent-guidance/fleet-worker-fire.yml", hours), name)
 
+    def test_the_memory_promotion_task_is_in_the_loop_and_has_its_own_schedule(self):
+        # _agent-guidance ADR 0055: memory promotion sits with memory curation,
+        # inside the loop, and no workflow fires it.
+        import yaml
+        cfg = yaml.safe_load((ROOT / "evals" / "automatic-spend.yml").read_text(encoding="utf-8"))
+        for name in ("Memory promotion", "Memory curation"):
+            cat = aus.categorize(name, cfg["categories"])
+            self.assertEqual(cat, "centralizing_targets_and_memories", name)
+            self.assertIs(aus.loop_membership(name, cat, cfg), True, name)
+        self.assertEqual(
+            [k for k in cfg["fired_by"] if re.search(k, "Memory promotion", re.I)], [])
+
 
 class WorkstationTasks(unittest.TestCase):
     def test_register_tasks_parameters_and_claude_scripts(self):

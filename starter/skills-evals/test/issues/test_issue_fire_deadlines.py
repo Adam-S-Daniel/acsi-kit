@@ -313,12 +313,12 @@ class WorkItemIssueTests(unittest.TestCase):
                 "guidance": {"example-section": {"headroom": 0.3}},
                 "triggers": {"quiet": {"eligible": True}, "busy": {"eligible": False}},
                 "work": [{"kind": k} for k in ("fixture-broken", "routine-outage",
-                                                "needs-fixtures", "needs-harder-fixtures",
+                                                "lost-attempt", "needs-fixtures", "needs-harder-fixtures",
                                                 "needs-trigger-set", "agent-check")]}
         out = json.loads(subprocess.run([jq, program], input=json.dumps(plan), text=True,
                                         capture_output=True, check=True).stdout)
         self.assertEqual([w["kind"] for w in out["work"]],
-                         ["fixture-broken", "routine-outage", "needs-fixtures",
+                         ["fixture-broken", "routine-outage", "lost-attempt", "needs-fixtures",
                           "needs-harder-fixtures", "needs-trigger-set"])
         self.assertEqual(out["subjects"], {"skills": ["writing-adrs"],
                                            "guidance": ["example-section"],
