@@ -221,21 +221,23 @@ for plan in pro max5x ultra max20x; do
   assert_eq "loop_worker_hours $plan" "$(bash -c '. "$1"; loop_worker_hours "$2"' _ "$B/lib/common.sh" "$plan")" \
     "$(case $plan in pro) echo 168;; *) echo 24;; esac)"
 done
-# The starter's fire workflow must accept each plan's value: run its step by
-# hand with a URL but no bearer, so it stops at "not configured", after the
-# value check and before any network call (with no URL at all, the Fleet
-# worker is "not set up yet" and exits 0 before that point).
+# The starter's fire workflow must accept each plan's value: run its deciding
+# step (the first; the second holds the bearers and sends) by hand on a
+# dispatch, which fires whatever the cadence, so the step stops at the value
+# check and writes fire=true, before any network call.
 python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["jobs"]["fire"]["steps"][0]["run"])' \
   "$B/../starter/agent-guidance/.github/workflows/fleet-worker-fire.yml" > "$T/fire-step.sh"
 for plan in pro max5x max20x; do
   hours=$(bash -c '. "$1"; fleet_worker_hours "$2"' _ "$B/lib/common.sh" "$plan")
-  WORKER=fleet EVERY_REQUIRED=false EVERY_VAR=FLEET_WORKER_EVERY_HOURS URL_VAR=FLEET_WORKER_FIRE_URL BEARER_VAR=FLEET_WORKER_FIRE_BEARER FLEET_BEARER= LOOP_BEARER= EVERY_HOURS=$hours GITHUB_EVENT_NAME=workflow_dispatch FIRE_URL=https://api.example.com/fire bash "$T/fire-step.sh" > "$T/fire-step.out" 2>&1
-  assert "the starter's fire workflow accepts $plan's $hours hours" has "$T/fire-step.out" "not configured: secret FLEET_WORKER_FIRE_BEARER"
+  : > "$T/fire-gh-out"
+  WORKER=fleet EVERY_REQUIRED=false EVERY_VAR=FLEET_WORKER_EVERY_HOURS EVERY_HOURS=$hours GITHUB_EVENT_NAME=workflow_dispatch GITHUB_OUTPUT="$T/fire-gh-out" bash "$T/fire-step.sh" > "$T/fire-step.out" 2>&1
+  assert "the starter's fire workflow accepts $plan's $hours hours" has "$T/fire-gh-out" "fire=true"
 done
 for plan in pro max5x max20x; do
   hours=$(bash -c '. "$1"; loop_worker_hours "$2"' _ "$B/lib/common.sh" "$plan")
-  WORKER=loop EVERY_REQUIRED=true EVERY_VAR=LOOP_WORKER_EVERY_HOURS URL_VAR=LOOP_WORKER_FIRE_URL BEARER_VAR=LOOP_WORKER_FIRE_BEARER FLEET_BEARER= LOOP_BEARER= EVERY_HOURS=$hours EVALS_REPO=acme/skills-evals GITHUB_EVENT_NAME=workflow_dispatch FIRE_URL= bash "$T/fire-step.sh" > "$T/fire-step.out" 2>&1
-  assert "the starter's fire workflow accepts the Loop worker's $hours hours on $plan" has "$T/fire-step.out" "not configured: variable"
+  : > "$T/fire-gh-out"
+  WORKER=loop EVERY_REQUIRED=true EVERY_VAR=LOOP_WORKER_EVERY_HOURS EVERY_HOURS=$hours EVALS_REPO=acme/skills-evals GITHUB_EVENT_NAME=workflow_dispatch GITHUB_OUTPUT="$T/fire-gh-out" bash "$T/fire-step.sh" > "$T/fire-step.out" 2>&1
+  assert "the starter's fire workflow accepts the Loop worker's $hours hours on $plan" has "$T/fire-gh-out" "fire=true"
   assert_not "the Loop worker's $hours hours on $plan are not refused" has "$T/fire-step.out" "must be 3, 6"
 done
 

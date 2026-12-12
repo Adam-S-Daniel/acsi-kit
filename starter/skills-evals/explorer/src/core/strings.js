@@ -121,7 +121,7 @@ function buildStrings(you) {
     'pr-open': { text: () => 'Removal pull request open.', link: 'See the pull request' },
     owner: { text: (when, reason) => (reason === 'on-hold' ? 'The removal is on hold until ' + W.obj + ' releases it.' : 'The removal waits on ' + W.obj + '.'), link: 'See the issue' },
     blocked: { text: () => 'The removal is stuck and needs a person to look at it.', link: 'See the issue' },
-    worker: { text: () => 'The fleet worker is making the removal pull request.', link: 'See the issue' },
+    worker: { text: (when, reason, waiting) => (waiting === 'pace-hold' ? 'The removal is waiting: the fleet worker is paused while the account is ahead of its weekly pace.' : 'The fleet worker is making the removal pull request.'), link: 'See the issue' },
     'waiting-turn': { text: () => 'Next in line after another removal finishes.', link: null },
     queued: { text: () => 'The removal bot acts on its next daily run.', link: null },
     declined: { text: () => 'The removal was declined.', link: 'See what was decided' }
@@ -615,6 +615,7 @@ function buildStrings(you) {
   impactUseWeeks: 'Git hook runs and blocks by week',
   agentMade: 'Made by agents',
   agentMadeNote: (since) => 'Targets by who made them: an agent, the loop or a person. "After the rule" counts agent-made ones from ' + since + ' on, when the guidance began asking agents for them.',
+  agentMadeUnmatched: (parts) => 'Not counted: ' + parts + ' name nothing this page lists.',
   agentMadeKinds: { check: 'Git hook checks', skill: 'Skills', section: 'Guidance sections' },
   agentMadeKind: { check: 'Check', skill: 'Skill', section: 'Section' },
   colEnforces: 'What it enforces',

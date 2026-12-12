@@ -31,7 +31,7 @@ export function verdictLine(v, removal, refMs) {
   const since = parseTime(removal.since);
   const where = r.link ? link(removal.url, r.link) : null;
   // A merged removal replaces the decision line; any other state follows the plain one.
-  const status = r.text(isFinite(since) ? fmtDay(since, refMs) : null, removal.reason);
+  const status = r.text(isFinite(since) ? fmtDay(since, refMs) : null, removal.reason, removal.waiting);
   return h('p', { class: 'meta' }, removal.state === 'removed' ? [status] : [text, ' ', status], where ? [' ', where] : null);
 }
 

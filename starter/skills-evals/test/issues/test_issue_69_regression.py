@@ -41,9 +41,10 @@ import retire_skill  # noqa: E402
 BOT = "github-actions[bot]"
 SONNET, OPUS = "claude-sonnet-5-5", "claude-opus-5-5"
 MODELS = [OPUS, SONNET]
-AS_OF = "20261031T000000Z"
+AS_OF = "20261010T000000Z"
 POLICY = {"window_runs": 3, "min_window_runs": 2, "objective_drop": 0.15,
-          "judge_drop": 1.0, "lost_delta_min_previous": 0.10}
+          "judge_drop": 1.0, "lost_delta_min_previous": 0.10,
+          "stale_after_days": 14}
 POLICIES = {"skills": dict(POLICY), "guidance": dict(POLICY)}
 
 
@@ -482,7 +483,8 @@ class PolicyTests(unittest.TestCase):
                "min_window_runs": [1, 4, 2.5, True, None],
                "objective_drop": [0, -0.1, 1.5, True, "x", float("nan")],
                "judge_drop": [0, -1, 10.5, True, "x"],
-               "lost_delta_min_previous": [0, -0.1, 1.01, True, "x"]}
+               "lost_delta_min_previous": [0, -0.1, 1.01, True, "x"],
+               "stale_after_days": [0, -1, True, "x", float("inf"), float("nan")]}
         self.assertEqual(set(bad), set(regression.POLICY_KEYS))
         for block in ("skills", "guidance"):
             for key, values in bad.items():
@@ -534,8 +536,9 @@ class FakeGh:
         return ""
 
 
-def record(number, body, author=BOT, state="open"):
-    return {"number": number, "body": body, "author": author, "state": state}
+def record(number, body, author=BOT, state="open", labels=()):
+    return {"number": number, "body": body, "author": author, "state": state,
+            "labels": list(labels)}
 
 
 def fake_git(log=""):
@@ -563,7 +566,7 @@ class IssueTests(unittest.TestCase):
     def main(self, gh, *extra, git=None, index=None, args=None):
         argv = ["--results-tree", str(self.dir), "--roster", str(ROOT / "evals/roster.yml"),
                 "--policy", str(ROOT / "evals/regression-policy.yml"),
-                "--as-of", "2026-10-31T00:00:00+00:00", "--out", str(self.out), *extra]
+                "--as-of", "2026-10-10T00:00:00+00:00", "--out", str(self.out), *extra]
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(compute_gates, "build_index",
                                return_value=index or self.index), redirect_stderr(err):
@@ -641,7 +644,7 @@ class IssueTests(unittest.TestCase):
         comment, close = gh.writes
         self.assertEqual(comment[0][2], "9")
         self.assertIn("stable", comment[1])
-        self.assertIn("20261031T000000Z", comment[1])
+        self.assertIn("20261010T000000Z", comment[1])
         self.assertEqual(close[0][-2:], ["--reason", "completed"])
 
     def test_improved_closes_too(self):
@@ -813,7 +816,7 @@ class IssueTests(unittest.TestCase):
     def test_bad_input_is_exit_two(self):
         base = ["--results-tree", str(self.dir), "--roster", str(ROOT / "evals/roster.yml"),
                 "--policy", str(ROOT / "evals/regression-policy.yml"),
-                "--as-of", "20261031T000000Z", "--out", str(self.out)]
+                "--as-of", "20261010T000000Z", "--out", str(self.out)]
 
         def swap(flag, value):
             argv = list(base)
@@ -824,7 +827,7 @@ class IssueTests(unittest.TestCase):
         empty_roster = self.dir / "roster.yml"
         empty_roster.write_text("schema: 1\narms: []\n")
         for argv in (swap("--policy", str(bad_policy)), swap("--as-of", "yesterday"),
-                     swap("--as-of", "2026-10-31T00:00:00"),
+                     swap("--as-of", "2026-10-10T00:00:00"),
                      swap("--roster", str(empty_roster)),
                      swap("--roster", str(self.dir / "missing.yml")),
                      swap("--policy", str(self.dir / "missing.yml"))):

@@ -13,7 +13,6 @@
     "sync/update"
   ],
   "issue_title_prefixes": [
-    "Prompt-audit sweep ",
     "Memory promotion ",
     "Retire skill ",
     "Retire guidance section "

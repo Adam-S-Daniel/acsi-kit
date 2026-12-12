@@ -170,6 +170,16 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
    the page's "Steps Claude took on its own judgment (last 7 days)" panel (Changes tab) then reads "Log not found". Put that line in the
    run's log when it prints.
 
+   After `refresh.sh`, run `python3 -I dashboard/refresh/stale_alarms.py` and put its
+   `ESCALATE: <n>` in the run's result line. It reads `inputs/half_built_issues.json` for alarms
+   that are unworked: open, labeled `agent-ready`, with none of `agent-working`, `agent-blocked`,
+   `needs-owner` or `on-hold`, and either the queue-stall alarm itself (`Cross-check failed:
+   agent-ready-issue-unworked`) or 3 or more days old at the file's `checked_at`. Such alarms sit
+   in the Fleet worker's own queue, so when that queue stalls nobody reads them (2026-12-09 to
+   2026-12-11). With n above 0 it writes the coordinator's message to `$REFRESH_WORK/escalate.txt`;
+   the main session sends it, then runs `stale_alarms.py --mark`, which records the alarms in
+   `watch/escalated_alarms.json` so each is sent again only after 7 days.
+
    Build details: `build.py` needs PyYAML and imports `scripts/allowance_guard.py` and
    `scripts/eval_facts.py`. When `page/datasets.json` defines `explorer_private`, `refresh.sh`
    copies `explorer/private.json` from acsi-agentskills-private's `persistent/eval-results`

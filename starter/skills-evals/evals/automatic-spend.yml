@@ -23,7 +23,11 @@ categories:
     in_loop: true
   - id: centralizing_targets_and_memories
     label: Centralizing existing targets and memories
-    match: ["memory curation", "centralization", "skills-lock-bump", "sync\\.yml$", "propagation"]
+    # "memory promotion" is the scheduled task that works the issues memory
+    # curation files (_agent-guidance ADR 0055). It has its own daily schedule,
+    # so it needs no `fired_by` row and the pace hold does not skip it; its
+    # spend still counts inside the loop's share.
+    match: ["memory curation", "memory promotion", "centralization", "skills-lock-bump", "sync\\.yml$", "propagation"]
     in_loop: true
   - id: dashboard_and_explorer
     label: Updating the dashboard and Explorer
@@ -31,11 +35,11 @@ categories:
     in_loop: true
   - id: improving_targets
     label: Improving and re-checking targets (eval loop upkeep)
-    match: ["eval scope", "hook block review", "prompt[- ]audit", "lesson", "improve", "retire", "removal", "loop worker"]
+    match: ["eval scope", "hook block review", "lesson", "improve", "retire", "removal", "loop worker"]
     in_loop: true
   - id: fleet_maintenance
     label: Fleet maintenance (fleet worker, audits, security, CI health)
-    match: ["fleet", "security", "lockfile", "workflow health", "dependabot", "resync", "fixer", "health", "drift"]
+    match: ["fleet", "security", "lockfile", "workflow health", "dependabot", "resync", "fixer", "health", "drift", "prompt[- ]audit"]
     in_loop: true
   - id: watchers
     label: Watching vendors and articles
@@ -57,8 +61,12 @@ categories:
 # (_agent-guidance ADR 0046); its loop half is the loop worker. Dependabot
 # work is the maintenance half's too (the owner, 2026-11-15), so Dependabot's own
 # runs and the auto-merge workflows stay out of the loop's Activity log.
+# The prompt-audit sweep is outside the loop too (the owner, 2026-12-11: its
+# issues "fully transcend this project" and go to the fleet worker; 2026-12-12:
+# its own runs' spend moves out with them).
 outside_loop:
   - "^fleet worker$"
+  - "prompt[- ]audit"
   - "dependabot"
   - "security alert triage"
   - "fleet health audit"

@@ -304,7 +304,7 @@ TEST_EDITS = {
         ('        "example-adopter/retired-agentskills": ["pytest-windows"],\n', ""),
         ('                "example-adopter/_agent-guidance",\n                "example-adopter/GHA-bench",\n                "example-adopter/security-alerts",\n',
          '                "example-adopter/_agent-guidance",\n'),
-        ("        self.assertEqual(checked, 24)\n",
+        ("        self.assertEqual(checked, 26)\n",
          "        # The count is the adopter's: dropping or adding example repos moves it.\n"
          "        self.assertGreaterEqual(checked, 1)\n"),
         ('        self.assertEqual(t["declared"]["extra_rulesets"][0], EXTRA_CFG)\n',
@@ -331,7 +331,7 @@ TEST_EDITS = {
         ('''        self.assertEqual(set(by_value), {("all",), (), ("labels", "secrets")})
         self.assertEqual(by_value[()], self.WERE_FALSE)
         self.assertEqual(by_value[("labels", "secrets")], self.LABELS_ONLY)
-        self.assertEqual(len(by_value[("all",)]), 21)''',
+        self.assertEqual(len(by_value[("all",)]), 22)''',
          '''        # The adopter drops the example repos, the only label-only rows, so a
         # file with none is as valid as one with three.
         self.assertLessEqual(set(by_value), {("all",), ("labels", "secrets")})

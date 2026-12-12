@@ -8,7 +8,7 @@ scheduled jobs available natively on Linux and macOS:
   "Waiting feed task" below).
 - A daily session miner run that turns this machine's Claude Code transcripts
   into short, redacted lesson records (see "Session miner task" below).
-- A weekly memory curation run that tidies Claude Code's private memory notes
+- A daily memory curation run that tidies Claude Code's private memory notes
   in both Claude homes on this machine (see "Memory curation task" below).
 - A sync of the WSL ccstatusline layout to Windows, and a twice-daily sync of
   Codex Cloud environments (registered disabled; see Install step 3).
@@ -111,7 +111,7 @@ updater:
 | PowerShell (ccstatusline, memory log, Codex Cloud, Docker watchdog) | `scripts/update-task-checkout.ps1` (`Initialize-WslAutomationTask`) | every run | 30 s per Git call |
 | Bash in WSL: usage census (daily) | `scripts/update-task-checkout.sh` | every run | 300 s overall |
 | Bash in WSL: session miner (daily) | `scripts/update-task-checkout.sh` | every run | 300 s overall |
-| Bash in WSL: memory curation (weekly) | `scripts/update-task-checkout.sh` | every run | 300 s overall |
+| Bash in WSL: memory curation (daily) | `scripts/update-task-checkout.sh` | every run | 300 s overall |
 | Bash in WSL: waiting feed (every minute) | `scripts/update-task-checkout.sh` | at most every 5 minutes | 120 s overall |
 
 The task actions themselves are unchanged, so **no re-registration is needed**
@@ -470,8 +470,8 @@ up the new PATH.
 
 ### Memory curation task (default name: `Memory Curation`)
 
-- Runs `scripts/run-memory-curation.sh` inside the distro once a week, on
-  Monday at 13:47 (`-MemoryCurationTime`). It
+- Runs `scripts/run-memory-curation.sh` inside the distro once a day, at
+  13:47 (`-MemoryCurationTime`). It
   is the machine half of the routine in
   [_agent-guidance's `docs/routines/memory-curation.md`](https://github.com/example-adopter/_agent-guidance/blob/main/docs/routines/memory-curation.md):
   the wrapper shallow-clones `_agent-guidance` `main` and starts a headless

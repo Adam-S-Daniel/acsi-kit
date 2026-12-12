@@ -1,6 +1,6 @@
 # Routine: memory curation
 
-**Fires:** weekly, in two places, because memory lives in two places:
+**Fires:** daily, in two places, because memory lives in two places:
 
 - **Project memory.** A claude.ai scheduled task created from a project
   thread, `Memory curation`, curates that project's own memory directory
@@ -27,7 +27,8 @@ Each run, per memory directory:
 3. files each fact that belongs in a repo as an `agent-ready` issue in that
    repo, or, when a git hook can check it, as a proposed agent-check in
    `_agent-guidance`, for the [fleet worker](fleet-worker.md) to turn into a
-   PR. That includes every note that applies beyond the project or repo
+   PR (the Memory promotion task for text, the Loop worker's lesson-check
+   pass for `agent-check` items). That includes every note that applies beyond the project or repo
    whose memory holds it (step 3c).
 
 Once per run, not per memory directory, **every run** also reads the
@@ -59,9 +60,12 @@ and files them through the same step 4. Nothing else reads those two kinds
 
 ## The trigger
 
-- **Project task:** weekly, Monday morning in your own time zone
-  (fleet.env's `TIME_ZONE`; the source owner's is Monday 9:00 AM US
-  Eastern, `CRON_TZ=America/New_York 0 9 * * 1`), fresh session per fire, push
+- **Project task:** `Memory curation`, daily in your own time zone
+  (fleet.env's `TIME_ZONE`; the source owner's is 8:43 AM US Eastern,
+  `CRON_TZ=America/New_York 43 8 * * *`; it was `0 9 * * 1`, Mondays only,
+  until the owner changed it on 2026-12-11). An agent's tools cannot change the schedule of a
+  task that starts a fresh thread at each run, so a change to this line is
+  made by the owner on the Routines page. Fresh session per fire, push
   notifications on. Prompt, exactly:
 
   > Read and follow `docs/routines/memory-curation.md` in
@@ -71,7 +75,7 @@ and files them through the same step 4. Nothing else reads those two kinds
 
 - **Machine task:** the same prompt with "for every directory under
   `~/.claude/projects/*/memory/`" in place of "for this project's memory
-  directory", weekly, on the owner's durable machine. On a Windows machine
+  directory", daily, on the owner's durable machine. On a Windows machine
   with WSL, the prompt names both homes: WSL's `~/.claude` and the Windows
   profile's `.claude` as WSL sees it (`/mnt/c/Users/<user>/.claude`,
   resolved at run time). Run it from an `_agent-guidance` clone fetched to
@@ -87,6 +91,27 @@ and files them through the same step 4. Nothing else reads those two kinds
   cost is not recorded anywhere.
 
 ## Each run
+
+### Full and light runs
+
+A run on a Monday (`date -u +%u` is 1) is a **full run**: every step as
+written. Any other day is a **light run**. The day is the UTC day:
+
+- step 1 (audit) as written;
+- steps 2, 2b and 3 only for notes whose `modified` date is on or after two
+  days before today (two days, so one missed run loses nothing), plus the
+  index findings `index.unindexed` and `index.dangling`. A light run skips the
+  check of every `MEMORY.md` line's claim, the notes `MEMORY.md` merely points
+  to, the `stale_dates` and `stale_refs` flag lists, `oversize` splits and
+  `index.long_entries` slimming. Those wait for Monday;
+- steps 3b, 3c (for the notes in scope), 4 and 5 as written, every day.
+
+The summary's first line says `Run: full` or `Run: light`.
+
+Why: reading and re-checking the whole directory is most of a run's cost (the
+five weekly project-memory runs to 2026-12-07 each used 0.16% to 0.82% of the
+account's weekly allowance), and what a daily run adds is speed for new notes and lessons
+([ADR 0055](../decisions/0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)).
 
 ### 1. Audit
 
@@ -133,7 +158,8 @@ as the run allows:
 
 1. every claim stated in a `MEMORY.md` line (it is loaded into every session);
 2. every note whose `modified` date is after the previous run's date (seven
-   days back when unknown);
+   days back when unknown on a full run; on a light run, the two-day rule in
+   "Full and light runs");
 3. any other note `MEMORY.md` points to.
 
 A **checkable claim** names something whose current state can be read: a file,
@@ -219,7 +245,9 @@ Never treat it as "no proposals".
 **Already handled.** Each filed item carries the line `Lesson: <id>` in its
 issue body (step 4). Before taking a proposal, search the target repo's
 issues, open and closed, for that line:
-`GET /search/issues?q=repo:<owner>/<repo>+in:body+"Lesson: <id>"`. A hit
+`GET /search/issues?q=repo:<owner>/<repo>+is:issue+in:body+"Lesson: <id>"`
+(`is:issue` is required: without it the search API answers 422, which reads
+as an unanswered search and would skip every proposal on every run). A hit
 means it was filed before: skip it. An unanswered search is not a miss;
 skip the proposal this run.
 
@@ -229,7 +257,7 @@ skip the proposal this run.
 - **`guidance-edit`** (subject `guidance:<section id>`): a fleet guidance
   change. Its target is `agents-md/base.md` in `example-adopter/_agent-guidance`,
   under the `##` heading whose `id` in `agents-md/eval-coverage.yml` is the
-  section id. The fleet worker may merge that fix after review
+  section id. The Memory promotion task may merge that fix after review
   ([ADR 0028](../decisions/0028-the-fleet-worker-merges-skill-guidance-and-partial-fixes.md)),
   with the mirror and `docs/guidance-impact.md` entry it requires, and its
   eval-protection gate holds a protected section to correctness fixes. An
@@ -272,7 +300,8 @@ or a file that only that project reads:
   the experiment. File the `agents-md/base.md` items in their issue without
   `agent-ready`, add the line `Held until the guidance experiment ends
   (<experiment folder>)`, and name the issue in the summary for the owner.
-  Other homes are filed as usual.
+  Other homes are filed as usual: step 4 does not count the held issue as
+  the repo's open one.
 
 ### 4. File promotions
 
@@ -311,6 +340,14 @@ a fact whose home file does not hold it yet. For each one:
 - **One issue per repo.** Group the repo's items into one issue. If an open
   issue titled `Memory promotion <date>: ...` already exists there, skip the
   repo this run: the items stay in memory, so the next run finds them again.
+  With daily runs and the Memory promotion task closing issues within a day
+  or two, a skipped repo's items are filed on a later day.
+  **A held issue does not count.** An open issue that carries step 3c's
+  `Held until the guidance experiment ends` line and no `agent-ready` label
+  can stay open for weeks, so it never makes a run skip the repo: the
+  repo's other items are filed in an issue of their own. Its own kind waits,
+  though: while it is open, new `agents-md/base.md` items stay in memory, so
+  a repo never has two held issues.
 - **The issue.** REST `POST /repos/{owner}/{repo}/issues` with
   `"labels": ["agent-ready"]`. Title
   `Memory promotion <YYYY-MM-DD>: <n> facts for <file>` (or `for <n> files`).
@@ -327,9 +364,9 @@ a fact whose home file does not hold it yet. For each one:
   [`agent-changelog-issues.md`](../reference/agent-changelog-issues.md):
   no `@name` or `#N` outside code spans, no closing keyword.
 - A text promotion whose `narrow` is true (the target is an `AGENTS.md` or
-  `CLAUDE.md` that exists) may be merged by the fleet worker after review
+  `CLAUDE.md` that exists) may be merged by the Memory promotion task after review
   (ADR 0025); any other target goes to the owner as a PR. An `agent-check`
-  item goes through the fleet worker's lesson-check pass, which gates it and
+  item goes through the Loop worker's lesson-check pass, which gates it and
   auto-merges its PR when green
   ([ADR 0027](../decisions/0027-lessons-become-agent-checks-through-the-fleet-worker.md)).
 - Leave the note in place with its `home`; for an `agent-check` item, set
@@ -340,7 +377,8 @@ a fact whose home file does not hold it yet. For each one:
 
 ### 5. Summary
 
-The run's final message lists, per memory directory: notes before and after,
+The run's final message starts with `Run: full` or `Run: light`, then lists,
+per memory directory: notes before and after,
 duplicates merged, claims dropped, items flagged for the owner (by filename,
 never text), index fixes, the step 2b line `Claims: checked <n>, corrected
 <m>, unchecked <k>`, the step 3c line `Reach: <n> notes given a central home,

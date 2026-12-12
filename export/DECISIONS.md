@@ -3582,6 +3582,31 @@ Reverse: revert this round's commit and re-run the export.
 
 Reverse: revert this round's commit and re-run the export.
 
+## Re-pin round 34 (2026-12-12): all five public sources to their heads
+
+`_agent-guidance` moves from `ac2556b` to `51cef8b`, `agentskills` from `2caa099` to `3c6133c`, `repo-settings` from `e1e7e81` to `528cff6`, `skills-evals` from `c36bf3d` to `fa252fc` and `wsl-automation` from `9348815` to `a25222c`. `agentskills-private` stays at its pin. The daily re-sync held four of them back because an edit or patch anchor no longer matched; this round follows each.
+
+- **`_agent-guidance`, `actions.lock`:** `actions/setup-node` moved to `v7.2.0`, so the edit that drops the left-out parity workflow's lock entry names `v7.2.0`.
+- **`_agent-guidance`, fire-workflow test count:** the source's fleet-worker-fire test file grew from 21 to 35 tests. The kit's edit to `test/run-tests.sh` expects 35 in the source and writes 36 (the kit's extra fire-URL-of-none test).
+- **`_agent-guidance`, memory curation is daily:** the spec's trigger line now says daily at 8:43 AM US Eastern. The kit's edit keeps the adopter's own time zone (`TIME_ZONE`) and now says daily; the source owner's zone stays a citation.
+- **`_agent-guidance`, `repos.yml`:** `cron_coverage.fleet` gained two of the source owner's own repos (an AWS estate repo and a Claude Platform Terraform repo). `kit_repos.py` cuts both with their comments, as it does for the other owner-only repos.
+- **`repo-settings`:** the source's ruleset test counts moved (24 to 26 checked rulesets, 21 to 22 repos managed `all`). The patch's anchors follow; the kit's own replacements are unchanged.
+- **`skills-evals`:** `docs/how-it-works.md` reworded its pointer to the closed status issue. The `owner_links.py` anchor follows and still drops the issue link.
+- **`wsl-automation`:** the memory curation task is daily, not weekly (the trigger, the help text, the README). The `tasks_installer.py` block marker, its help text and the README patch say daily.
+- Pages: `docs/routines.md` and `docs/machine.md` say memory curation is daily, `docs/week-to-week.md` moves it to the daily row, and `docs/routines.md` names the new `Memory promotion` daily task. `docs/before-you-start.md` notes that its curation cost was measured when the task was weekly. `doc_regions.py --write` rewrote no region. The other pages `doc_review.py` listed state nothing that became wrong.
+- No shipped `.ps1` change beyond the memory curation wording and trigger in `Set-WslAutomationScheduledTasks.ps1`; Pester was not run in this session.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `ac2556bb6f96` | `51cef8b10e0b` |
+| agentskills | `2caa099eb55e` | `3c6133c4c054` |
+| repo-settings | `e1e7e811517b` | `528cff6cbaa4` |
+| skills-evals | `c36bf3dfd39d` | `fa252fcba3a9` |
+| wsl-automation | `93488152b0e7` | `a25222c01641` |
+| agentskills-private | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.
+
 ## `kit_repos.py`: the out_of_scope cut survives the retired scratch repo (2026-12-12)
 
 The owner retired `scratch-claude-001` in December 2026, and `_agent-guidance` drops its entry from `skills_bootstrap.out_of_scope` in `repos.yml`, along with the entry for `4A`, which was archived the same day. The C11 cut that removes the source's scratch, dormant and feed entries started at the `scratch-claude-001` line, so the first re-pin past that change would have held `_agent-guidance` back. The cut's start is a pair: that line, or the dormant block's comment that follows it, whichever the source has first. Both starts remove the same lines, so `starter/` comes out the same at the pin before the change and at the pin after it. `test_the_out_of_scope_cut_starts_with_or_without_the_retired_entry` cuts both shapes and holds them to the same result.

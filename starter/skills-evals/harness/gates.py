@@ -2640,6 +2640,18 @@ def pooled_fixture(run: dict, skill: str, expected: dict) -> str:
     return target if digest is not None and run["fixture_digest"] == digest else name
 
 
+def delivered(run: dict) -> bool:
+    """Whether a run counts as a fire that produced something: False only
+    when it has trials and every one is an infrastructure error (the
+    harness's sandbox probe failed, a scorer could not run): no agent was
+    measured, so the planner must see the fire as empty and let EMPTY FIRES
+    and the circuit breaker hold re-fires (2026-12-11: 36 routine runs in 8
+    hours, each `sandbox_unavailable`, read as delivered and re-fired)."""
+    trials = run.get("trials")
+    return not (isinstance(trials, list) and trials
+                and all(isinstance(t, dict) and t.get("infrastructure") for t in trials))
+
+
 def pool_cells(runs: list, skill: str, models: list, expected: dict,
                strata: bool = False, rest_policy: str = DEFAULT_REST_POLICY) -> dict:
     """Which arm runs each (fixture, model) cell of `skill` holds, each arm
@@ -2653,7 +2665,8 @@ def pool_cells(runs: list, skill: str, models: list, expected: dict,
     fixture on its model, whatever its role or digests (None with no run).
     It is output only and decides nothing here: the planner counts a fire
     that landed a run, pooled or not, as a fire that produced something,
-    so a stale-digest run is not mistaken for an empty fire.
+    so a stale-digest run is not mistaken for an empty fire. A run whose
+    every trial is an infrastructure error is not one (`delivered`).
     `run_stamps_on_model` is every such timestamp, sorted, also output only:
     the planner asks whether a run landed inside a given fire's window,
     which the newest stamp alone cannot answer once a later run lands.
@@ -2690,7 +2703,8 @@ def pool_cells(runs: list, skill: str, models: list, expected: dict,
         key = {"tested_digest": tested, "fixture_digest": fdig,
                "with_context": with_context, "without_context": without_context}
         for model in models:
-            stamps = sorted(r["timestamp"] for r in mine if r["model"] == model)
+            stamps = sorted(r["timestamp"] for r in mine
+                            if r["model"] == model and delivered(r))
             # Output only (#1249): runs on this model at another known
             # fixture digest, when no run of the fixture on any model is at
             # today's, so the reason can name a re-pin (a fixture digest
@@ -2736,7 +2750,7 @@ def _pool_strata(runs: list, skill: str, models: list, expected: dict,
                     continue
                 groups.setdefault(run["pair_key"], {"with": [], "without": []})[
                     run["role"]].append(run)
-            stamps = [r["timestamp"] for r in mine if r["model"] == model]
+            stamps = [r["timestamp"] for r in mine if r["model"] == model and delivered(r)]
             cells[(fixture, model)] = {
                 "key": {"tested_digest": tested, "fixture_digest": fdig, "rest_digest": rest},
                 "on_model": len(stamps),

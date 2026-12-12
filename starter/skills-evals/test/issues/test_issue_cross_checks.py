@@ -201,7 +201,7 @@ def fake_digest(directory: Path) -> str:
     return hashlib.sha256((directory / "fixture.yaml").read_bytes()).hexdigest()
 
 
-def write_fixture(root: Path, text: str = "name: fix\n") -> str:
+def write_fixture(root: Path, text: str = "name: fix\nsetup: bash $WORKSPACE/setup.sh\n") -> str:
     folder = root / "evals" / "guidance" / "sec" / "fix"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "fixture.yaml").write_text(text)
@@ -313,6 +313,17 @@ class ReplayTests(unittest.TestCase):
             with self.subTest(check=cid):
                 result = evaluate({**BY_ID[cid], **change}, REPLAYS[cid], fixed=False)
                 self.assertEqual(result.status, "pass", result.detail)
+
+    def test_fixture_queue_ignores_a_request_holding_neither_label(self):
+        # skills-evals#1310 (2026-12-11): a request the sweep's fixture throttle
+        # withholds, or a released claim the sweep has not judged yet, carries
+        # neither agent-ready nor agent-working. The explorer's queue lists only
+        # those two labels, so the right side must not count it either.
+        doc, gh, _ = replay_fixture_queue(True)
+        gh.issues[EX].append(issue(30, "<!-- skills-evals:needs-harder-fixtures:guidance/sec-a -->",
+                                   ["needs-harder-fixtures"]))
+        self.assertEqual(cc.evaluate(BY_ID["fixture-queue-open-count"],
+                                     cc.Env(doc, None, gh, NOW)).status, "pass")
 
     def test_a_source_that_cannot_be_read_reads_unknown_never_pass(self):
         doc, _, _ = replay_fixture_queue(False)
@@ -475,8 +486,24 @@ class MissingEvidenceTests(unittest.TestCase):
     def test_an_edited_fixture_starts_over(self):
         def write(root: Path):
             evidence_tree()(root)
-            write_fixture(root, "name: fix\nsetup_timeout_s: 20\n")
+            write_fixture(root, "name: fix\nsetup: bash $WORKSPACE/setup.sh\nsetup_timeout_s: 20\n")
         self.assertEqual(self.read(write).status, "pass")
+
+    def test_a_fixture_with_no_setup_or_deps_is_not_read(self):
+        # skills-evals#1263: a seed-only fixture's workspace is a plain copy, so
+        # a file missing in every arm is one no agent wrote, not an unbuilt
+        # workspace (writing-adrs/pr-body-outgrows-itself's ADR 0003). The
+        # digest is held fixed so only the setup/deps declaration differs.
+        for text, status in (("name: fix\n", "pass"), ("name: fix\ndeps: [jq]\n", "fail")):
+            with self.subTest(fixture=text), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                evidence_tree()(root)
+                folder = root / "evals" / "guidance" / "sec" / "fix"
+                recorded = fake_digest(folder)
+                (folder / "fixture.yaml").write_text(text)
+                env = cc.Env(doc_base(), root, FakeGh(), NOW, evals=root / "evals",
+                             digest=lambda _d, recorded=recorded: recorded)
+                self.assertEqual(cc.evaluate(self.CHECK, env).status, status)
 
     def test_no_results_checkout_reads_unknown(self):
         self.assertEqual(cc.evaluate(self.CHECK, cc.Env(doc_base(), None, FakeGh(), NOW)).status,
@@ -693,3 +720,35 @@ class WorkflowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CrossChecksJobChecksOutEveryResultsFile(unittest.TestCase):
+    """The cross-checks job reads the results branch through a sparse checkout.
+    A check reading a results file outside it reads unknown for ever and files
+    nothing: eval-points-two-dashboards did so from Dec 9 to Dec 11 2026,
+    because `checks/` was missing from the list."""
+
+    def test_sparse_checkout_covers_every_results_file(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = yaml.safe_load((root / ".github/workflows/explorer-data.yml").read_text())
+        steps = workflow["jobs"]["cross-checks"]["steps"]
+        results = [s for s in steps if (s.get("with") or {}).get("ref") == "persistent/eval-results"]
+        self.assertEqual(len(results), 1, "one checkout of the results branch")
+        folders = set(str(results[0]["with"]["sparse-checkout"]).split())
+        checks = yaml.safe_load((root / "evals/cross-checks.yml").read_text())["checks"]
+        needed = set()
+
+        def walk(node: object) -> None:
+            if isinstance(node, dict):
+                spec = node.get("results")
+                if isinstance(spec, dict) and isinstance(spec.get("file"), str):
+                    needed.add(spec["file"].split("/", 1)[0])
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+
+        walk(checks)
+        self.assertTrue(needed, "no results file found; the walk no longer matches the spec shape")
+        self.assertLessEqual(needed, folders, f"not checked out: {sorted(needed - folders)}")
