@@ -14,6 +14,30 @@ source_sha: e1e7e811517b8b72553a890f42a2d55b7dbe7daf
 after: [_agent-guidance]
 
 edits:
+  - path: AGENTS.md
+    old: "unless this file says why not\n([issue #86](https://github.com/Adam-S-Daniel/repo-settings/issues/86)).\n"
+    new: "unless this file says why not.\n"
+    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
+  - path: AGENTS.md
+    old: " (issue #116)"
+    new: ""
+    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
+  - path: AGENTS.md
+    old: " (owner's choice, PR #113: no weekly approval"
+    new: " (owner's choice: no weekly approval"
+    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
+  - path: AGENTS.md
+    old: " (issue #13, property 4)"
+    new: ""
+    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
+  - path: AGENTS.md
+    old: " (issue #90)"
+    new: ""
+    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
+  - path: AGENTS.md
+    old: " (PR #78)"
+    new: ""
+    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
   # ---- C4: the scheduled-run-health caller names a placeholder commit of _agent-guidance's copy
   - path: .github/workflows/scheduled-run-health.yml
     old: "    uses: Adam-S-Daniel/_agent-guidance/.github/workflows/scheduled-run-health-reusable.yml@725400664dd84021b3fcd717e213e5994d0b20ff\n"

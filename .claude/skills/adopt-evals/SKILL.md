@@ -26,8 +26,8 @@ On Pro, also say the Pro value at these steps
 - **Steps 24 and 41** (the eval runner and the Loop worker): Sonnet in each
   task's model selector, picked explicitly. **Default** follows the
   account's default model, which Anthropic's model configuration page lists
-  as Opus on Pro. Never a Fable model or a 1M-context variant of a 4.6
-  model: on Pro those bill usage credits. Remove every connector the task's
+  as Opus on Pro. Never a model that bills usage credits on Pro (the list is
+  in `docs/before-you-start.md`, "Pick Sonnet on every task"). Remove every connector the task's
   table in `docs/routines.md` doesn't name.
 - **Step 32** (the dashboard and the explorer page) is optional: on Pro,
   leave the dashboard refresh off, and say so when status.sh lists the

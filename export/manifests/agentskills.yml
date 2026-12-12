@@ -51,6 +51,14 @@ substitutions:
   - {name: C1 bare adam label (test id), literal: bundles-claims-adam, to: bundles-claims-acsi}
 
 edits:
+  - path: AGENTS.md
+    old: " (skills-evals#661)"
+    new: ""
+    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
+  - path: AGENTS.md
+    old: "report** (#137)."
+    new: "report**."
+    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
   # ---- Review fixes (2026-10-29)
   - path: scripts/install-agent-hooks.sh
     stage: output

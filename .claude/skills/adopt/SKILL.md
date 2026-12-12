@@ -49,8 +49,8 @@ off", is the one list, with the reasons.
 - **Steps 27, 28, and 29** (the routines): Sonnet in each task's model
   selector, picked explicitly. **Default** follows the account's default
   model, which Anthropic's model configuration page lists as Opus on Pro.
-  Never a Fable model or a 1M-context variant of a 4.6 model: on Pro those
-  bill usage credits. Before the first routine, have the user check usage
+  Never a model that bills usage credits on Pro (the list is in
+  `docs/before-you-start.md`, "Pick Sonnet on every task"). Before the first routine, have the user check usage
   credits at https://claude.ai/settings/usage: off, or a monthly cap they
   accept.
 - **Step 29** (the changelog watcher): weekly, `3 1 * * 1`, not daily.
