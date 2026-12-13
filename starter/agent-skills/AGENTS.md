@@ -203,7 +203,7 @@ The cloud-safety hooks (`plugins/acsi-anything-anywhere/hooks/cloud-safety/`, wi
 ### The freshness lint runs on a schedule
 
 `scripts/check_skill_freshness.py` checks that every repo file and workflow a
-skill cites still exists in the repo it names (skills-evals#661); skills-evals
+skill cites still exists in the repo it names; skills-evals
 replaced the evals of reference-heavy skills with it. It reads each cited repo
 with a shallow, blob-less `git clone`, so it runs from
 `.github/workflows/skill-freshness.yml` (schedule and dispatch, no
@@ -244,7 +244,7 @@ only). Which repo a bare path resolves in, and the reasoned waivers, are in
   names. The other surfaces rely on the review alone. After a body edit,
   re-run the job: it reads the body from the API.
 - **`merge-gate` is the required check only a pull request into `main` can
-  report** (#137). Its job name in `ci.yml` is an expression, on purpose:
+  report**. Its job name in `ci.yml` is an expression, on purpose:
   on any other base or event it reports under another name, so a second pull
   request from the same head into an older branch cannot turn the required
   context green. Do not replace the name with a plain string, and add a new

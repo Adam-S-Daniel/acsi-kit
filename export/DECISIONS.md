@@ -3587,3 +3587,13 @@ Reverse: revert this round's commit and re-run the export.
 The owner retired `scratch-claude-001` in December 2026, and `_agent-guidance` drops its entry from `skills_bootstrap.out_of_scope` in `repos.yml`, along with the entry for `4A`, which was archived the same day. The C11 cut that removes the source's scratch, dormant and feed entries started at the `scratch-claude-001` line, so the first re-pin past that change would have held `_agent-guidance` back. The cut's start is a pair: that line, or the dormant block's comment that follows it, whichever the source has first. Both starts remove the same lines, so `starter/` comes out the same at the pin before the change and at the pin after it. `test_the_out_of_scope_cut_starts_with_or_without_the_retired_entry` cuts both shapes and holds them to the same result.
 
 Reverse: once every pin is past the change, give the cut its single start back (the dormant comment); or revert this commit.
+
+## Starter `AGENTS.md` asides that named source-repo items or a left-out workflow (2026-12-12)
+
+The prompt-audit sweep of 2026-12-12 found three things in the starters. Edits in the three manifests fix each at the source, so a regenerate keeps them:
+
+- `_agent-guidance`: its `AGENTS.md` workflow table drops the row for `health-reusable-parity.yml`, a workflow C4 leaves out.
+- `repo-settings` and `agentskills`: their `AGENTS.md` drop the source repo's issue and PR numbers (`#86`, `#116`, `#90`, `#13`, `#78`, `#113`, `skills-evals#661`, `#137`). A bare number autolinks to an unrelated item in an adopter's repo, and the rule beside each already says what the aside explained. The `#113` aside keeps its reason without the number.
+- The kit's own `adopt` and `adopt-evals` skills point to the model list in `docs/before-you-start.md` instead of restating it.
+
+Reverse: revert this commit and re-run the export.

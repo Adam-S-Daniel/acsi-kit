@@ -53,6 +53,15 @@ substitutions:
   - {name: privacy fixture user, literal: exampleuser, to: fixtureuser}
 
 edits:
+  # ---- C4: the workflow table drops the parity workflow's row
+  - path: AGENTS.md
+    old: |
+      | `health-reusable-parity.yml` | `pull_request` with `paths:` (`scheduled-run-health-reusable.yml`, itself, `scripts/check-health-reusable-parity.js`), daily schedule | `on.paths` | No: with `on.paths` it would be missing, not skipped, on every other PR and block the merge |
+    new: ""
+    why: >-
+      C4 leaves `health-reusable-parity.yml` and its script out of the starter,
+      so the workflow table's row for it named a workflow that is not there
+      (prompt-audit sweep 2026-12-12, finding 1).
   # ---- C4: the reusable reads its scripts from this repo
   - path: .github/workflows/scheduled-run-health-reusable.yml
     old: |
