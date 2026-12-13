@@ -540,7 +540,7 @@ class DashboardBuildTests(unittest.TestCase):
                  "finished_at": "2026-01-06T09:10:30Z", "status": "ROUTINE_RUN_STATUS_FAILED"},
                 {"trigger_id": "t1", "name": "Eval runner", "fired_at": "2026-01-06T09:00:00Z",
                  "finished_at": None, "status": "ROUTINE_RUN_STATUS_RUNNING"},
-                {"trigger_id": "t2", "name": "Prompt audit", "fired_at": "2026-01-06T12:45:00Z",
+                {"trigger_id": "t2", "name": "Hook block review", "fired_at": "2026-01-06T12:45:00Z",
                  "finished_at": "2026-01-06T12:50:00Z", "status": "ROUTINE_RUN_STATUS_PENDING"},
                 {"trigger_id": "t3", "name": "Memory curation", "fired_at": "2026-01-06T08:00:00Z",
                  "finished_at": None, "status": "ROUTINE_RUN_STATUS_SUCCEEDED"},
@@ -580,6 +580,9 @@ class DashboardBuildTests(unittest.TestCase):
                                  {"trigger_id": "t2", "name": "Morning brief", "fired_at": "2026-01-06T09:00:00Z",
                                   "status": "ROUTINE_RUN_STATUS_RUNNING"},
                                  {"trigger_id": "t3", "name": "Fleet worker", "fired_at": "2026-01-06T09:00:00Z",
+                                  "status": "ROUTINE_RUN_STATUS_RUNNING"},
+                                 # Outside the loop since 2026-12-12 (the owner): its issues are the fleet worker's.
+                                 {"trigger_id": "t4", "name": "Prompt-audit sweep", "fired_at": "2026-01-06T09:00:00Z",
                                   "status": "ROUTINE_RUN_STATUS_RUNNING"}]}
         rows = build.run_stream(dump, NOW)
         self.assertEqual([(r["key"], r["name"]) for r in rows],

@@ -14655,10 +14655,10 @@ test_prompt_audit_sweep() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "23" && "$fail_n" == "0" ]]; then
-        pass "prompt-audit sweep policy: 23 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "29" && "$fail_n" == "0" ]]; then
+        pass "prompt-audit sweep policy: 29 passed"
     else
-        fail "prompt-audit sweep policy: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=23, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "prompt-audit sweep policy: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=29, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -14674,10 +14674,10 @@ test_fleet_worker_fire() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "22" && "$fail_n" == "0" ]]; then
-        pass "fleet worker fire workflow: 22 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "36" && "$fail_n" == "0" ]]; then
+        pass "fleet worker fire workflow: 36 passed"
     else
-        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=22, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=36, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21131,11 +21131,31 @@ test_stale_claims() {
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
 
-    # 19 is the suite's count, so a deleted test fails here.
-    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 19 ]]; then
+    # 21 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 21 ]]; then
         pass "stale claims: node:test suite is green ($pass_n passed)"
     else
-        fail "stale claims: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=19): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "stale claims: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=21): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_stamped_heads() {
+    echo ""
+    echo "=== Test: stamped-heads.js (node:test suite) ==="
+
+    local out="$TEST_DIR/stamped-heads-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-stamped-heads.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 10 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 10 ]]; then
+        pass "stamped heads: node:test suite is green ($pass_n passed)"
+    else
+        fail "stamped heads: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=10): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -28904,7 +28924,7 @@ test_agent_checks_dated_phrasing() {
         'The gate now closes the loop (#123, example-owner/widgets#45), same as before this existed.' \
         '' \
         'Watch done means now verify, and now this: [issue #67](https://example.com/issues/67), `#89`, https://example.com/x#10.' > "$repo/AGENTS.md"
-    echo 'This repo was formerly a fork.' > "$repo/CLAUDE.md"
+    printf '%s\n' 'This repo was formerly a fork.' '' 'Right now it is a fork, today. Once the fix lands, it is not.' > "$repo/CLAUDE.md"
     printf '# Skill\n\nUse it as of today.\n' > "$repo/skills/x/SKILL.md"
     echo 'The rule recently changed.' > "$repo/agents-md/base.md"
     echo 'The payload is now copied here.' > "$repo/.claude/hooks/fleet-guidance.md"
@@ -28932,7 +28952,7 @@ test_agent_checks_dated_phrasing() {
         fail "dated-phrasing: the runner exits 0 when it warns — exit $rc: $(head -3 "$out-tree.err")"
     fi
     got=$(dated_lines "$out-tree.err")
-    if [[ "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:7 AGENTS.md:9 CLAUDE.md:1 agents-md/base.md:1 skills/x/SKILL.md:3 " ]]; then
+    if [[ "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:7 AGENTS.md:9 CLAUDE.md:1 CLAUDE.md:3 CLAUDE.md:3 CLAUDE.md:3 agents-md/base.md:1 skills/x/SKILL.md:3 skills/x/SKILL.md:3 " ]]; then
         pass "dated-phrasing: a date and a phrase in prose warn, in every file in scope, at their own line"
     else
         fail "dated-phrasing: a date and a phrase in prose warn, in every file in scope, at their own line — got: $got"
@@ -28973,7 +28993,7 @@ test_agent_checks_dated_phrasing() {
     # ── GitHub Actions: annotations ──
     rc=0; DATED_GHA=1 AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" run_dated "$tmpl/agent-checks" "$out-gha" tree || rc=$?
     n=$(grep -c '^::warning file=[^,]*,line=[0-9]*,title=dated-phrasing::dated phrasing: ' "$out-gha.out" || true)
-    if [[ $rc -eq 0 && "$n" == 10 ]] \
+    if [[ $rc -eq 0 && "$n" == 14 ]] \
        && grep -qxF '::warning file=AGENTS.md,line=7,title=dated-phrasing::dated phrasing: the phrase "is now". Instruction files load into every session and are read as the rule that holds now, so history (what changed, and when) goes stale here and belongs in docs/evidence/ or git. Reword it as the present-tense rule; if it is right as written, add a line to .agent-checks/dated-phrasing-allowlist.txt (format: the header of .githooks/dated-phrasing-allowlist.txt). Warning only.' "$out-gha.out"; then
         pass "dated-phrasing: under GitHub Actions each hit is one ::warning annotation with file, line and title"
     else
@@ -28991,7 +29011,7 @@ test_agent_checks_dated_phrasing() {
         '* agents-md/base.md :: rule   recently' > "$fleet/dated-phrasing-allowlist.txt"
     rc=0; AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" run_dated "$fleet/agent-checks" "$out-allow" tree || rc=$?
     got=$(dated_lines "$out-allow.err")
-    if [[ $rc -eq 0 && "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:9 CLAUDE.md:1 skills/x/SKILL.md:3 " ]]; then
+    if [[ $rc -eq 0 && "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:9 CLAUDE.md:1 CLAUDE.md:3 CLAUDE.md:3 CLAUDE.md:3 skills/x/SKILL.md:3 skills/x/SKILL.md:3 " ]]; then
         pass "dated-phrasing: a fleet allowlist entry silences exactly its block; another repo's entry does not apply; * matches any repo"
     else
         fail "dated-phrasing: a fleet allowlist entry silences exactly its block; another repo's entry does not apply; * matches any repo — exit $rc, got: $got"
@@ -29002,7 +29022,7 @@ test_agent_checks_dated_phrasing() {
     GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q -m allow
     rc=0; AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" run_dated "$tmpl/agent-checks" "$out-own" tree || rc=$?
     got=$(dated_lines "$out-own.err")
-    if [[ $rc -eq 0 && "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:7 CLAUDE.md:1 agents-md/base.md:1 skills/x/SKILL.md:3 " ]]; then
+    if [[ $rc -eq 0 && "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:7 CLAUDE.md:1 CLAUDE.md:3 CLAUDE.md:3 CLAUDE.md:3 agents-md/base.md:1 skills/x/SKILL.md:3 skills/x/SKILL.md:3 " ]]; then
         pass "dated-phrasing: the repo's own .agent-checks/dated-phrasing-allowlist.txt silences its entry's block"
     else
         fail "dated-phrasing: the repo's own .agent-checks/dated-phrasing-allowlist.txt silences its entry's block — exit $rc, got: $got"
@@ -29993,6 +30013,7 @@ GROUP_self_hosted=(
     test_routine_merge_gate
     test_base_md_merge_window
     test_stale_claims
+    test_stamped_heads
     test_live_work
     test_guidance_overlap
     test_language_fit

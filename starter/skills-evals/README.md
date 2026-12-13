@@ -1,7 +1,5 @@
 # skills-evals
 
-[![skill eval: workflow-path-audit](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fexample-adopter%2Fskills-evals%2Fpersistent%2Feval-results%2Fbadges%2Fworkflow-path-audit%2Frequired-check-routing.json)](https://github.com/example-adopter/skills-evals/actions/workflows/eval.yml)
-
 Evals for the [`acsi-agentskills`](https://github.com/example-adopter/acsi-agentskills)
 registry: for each skill, measure agent quality **with vs. without** the skill
 installed, so "this skill helps" is a number instead of an assertion.

@@ -240,6 +240,7 @@ test('a subject being removed has no Next eval run line and says where its remov
   const states = {
     removed: ['Removed on Nov 12.', PR], 'pr-open': ['Official decision: remove it. Removal pull request open.', PR],
     worker: ['Official decision: remove it. The fleet worker is making the removal pull request.', ISSUE],
+    'worker-paced': ['Official decision: remove it. The removal is waiting: the fleet worker is paused while the account is ahead of its weekly pace.', ISSUE],
     blocked: ['Official decision: remove it. The removal is stuck and needs a person to look at it.', ISSUE],
     owner: ['Official decision: remove it. The removal waits on the owner.', ISSUE],
     'waiting-turn': ['Official decision: remove it. Next in line after another removal finishes.', null],
@@ -252,7 +253,8 @@ test('a subject being removed has no Next eval run line and says where its remov
       const s = doc.skills.find((x) => x.name === 'example-skill-alpha');
       s.verdict = verdict;
       s.next_test = { position: null, band: null, due: null, scheduled: true };
-      s.removal = { state, since: '2026-11-12T17:00:00Z' };
+      s.removal = { state: state === 'worker-paced' ? 'worker' : state, since: '2026-11-12T17:00:00Z' };
+      if (state === 'worker-paced') s.removal.waiting = 'pace-hold';
       if (url) s.removal.url = url;
       const page = P.subjectPage(doc, 'skills', 'example-skill-alpha', {});
       const t = P.textOf(page).replace(/\s+/g, ' ');

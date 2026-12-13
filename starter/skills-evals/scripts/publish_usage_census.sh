@@ -67,6 +67,9 @@
 # below /mnt/c/Users/*/AppData/Local/Claude-Data/*/local-agent-mode-sessions.
 # Hook logs: agent-checks' default path, and under WSL the Windows-side
 # /mnt/c/Users/*/.local/state/agent-checks/runs.jsonl files that exist.
+# Guidance-load records: the hook's own sessions.jsonl, and under WSL the
+# Windows-side /mnt/c/Users/*/.local/state/fleet-guidance/sessions.jsonl files
+# that exist (the desktop app's and the Windows CLI's sessions, #1223).
 #
 # Credentials: whatever git already has on this machine. This script handles
 # no token and reads no secret.
@@ -82,6 +85,8 @@
 #   CENSUS_PROJECTS   transcript root(s), `:`-separated; replaces every default root
 #   CENSUS_NOW        ISO-8601 instant handed to the census as `--now`
 #   USAGE_HOOK_LOGS   hook log path(s), `:`-separated; replaces the defaults
+#   USAGE_GUIDANCE_RECORDS  guidance-load record file(s), `:`-separated; replaces
+#                     the defaults, and each must be a readable file (exit 2 if not)
 #   USAGE_EVENTS_URL  the private repository to publish events to
 #   USAGE_EVENTS_MIRROR  a no-prune bare mirror of that repository's
 #                     `persistent/*` branches, kept by the caller (wsl-automation's
@@ -123,6 +128,17 @@ case "${1:-}" in
   *) echo "usage: $0 [--dry-run]" >&2; exit 2 ;;
 esac
 [ "$#" -le 1 ] || { echo "usage: $0 [--dry-run]" >&2; exit 2; }
+# A guidance-records file the setting names but that cannot be read is a
+# setting error, not an empty surface: stop before cloning anything.
+if [ -n "${USAGE_GUIDANCE_RECORDS:-}" ]; then
+  IFS=: read -r -a named <<<"$USAGE_GUIDANCE_RECORDS"
+  for record in "${named[@]}"; do
+    if [ -n "$record" ] && { [ ! -f "$record" ] || [ ! -r "$record" ]; }; then
+      echo "usage census: USAGE_GUIDANCE_RECORDS names a file that cannot be read" >&2
+      exit 2
+    fi
+  done
+fi
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/usage-census-XXXXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
@@ -219,6 +235,19 @@ else
   fi
 fi
 census_args+=(--hook-logs "$hook_logs")
+if [ -n "${USAGE_GUIDANCE_RECORDS:-}" ]; then
+  guidance_records="$USAGE_GUIDANCE_RECORDS"
+else
+  guidance_records="${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guidance/sessions.jsonl"
+  if [ "$is_wsl" = 1 ]; then
+    shopt -s nullglob
+    for record in "$WIN_USERS"/*/.local/state/fleet-guidance/sessions.jsonl; do
+      [ -f "$record" ] && guidance_records+=":$record"
+    done
+    shopt -u nullglob
+  fi
+fi
+census_args+=(--guidance-records "$guidance_records")
 census_args+=("${coverage_args[@]+"${coverage_args[@]}"}")
 if [ -n "${CENSUS_NOW:-}" ]; then census_args+=(--now "$CENSUS_NOW"); fi
 if [ "$private_fetch" = cloned ]; then census_args+=(--cloud-guidance "$tmp/private"); fi

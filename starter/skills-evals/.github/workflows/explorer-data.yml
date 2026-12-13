@@ -952,6 +952,7 @@ jobs:
           sparse-checkout: |
             spend
             routine-results
+            checks
           persist-credentials: false
 
       - name: Set up Python

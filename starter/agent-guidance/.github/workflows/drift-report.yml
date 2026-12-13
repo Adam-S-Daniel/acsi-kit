@@ -114,7 +114,7 @@ jobs:
       # report from publishing, so it says so in the report and moves on. The
       # README's "Repeated guidance across repos" says who acts on each entry.
       - name: Setup Node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "20"
 

@@ -1,0 +1,82 @@
+[
+  {
+    "query": "we've got an order-fulfillment pipeline that feels like it's quietly dropping stuff somewhere. can you audit it and find what's actually broken? don't just skim, I want real defects with file and line",
+    "should_trigger": true
+  },
+  {
+    "query": "audit our nightly billing export system. I think invoices are getting double-counted or lost between the ledger and the CSV but I can't prove it",
+    "should_trigger": true
+  },
+  {
+    "query": "I'm inheriting the alerting pipeline from another team next month. review whether it actually does its job end to end and tell me what's quietly wrong with it",
+    "should_trigger": true
+  },
+  {
+    "query": "trace some real tickets through our support triage flow one stage at a time and write down everywhere one gets lost, mislabeled or goes stale",
+    "should_trigger": true
+  },
+  {
+    "query": "my 'review this repo as its new owner' prompt finds almost nothing and half of it is false alarms. what's a better way to cut an audit so it finds real defects?",
+    "should_trigger": true
+  },
+  {
+    "query": "I want to compare two ways of reviewing our data ingestion service: one open-ended pass vs. tracing items through one stage at a time. how do I set up the experiment so the result is trustworthy?",
+    "should_trigger": true
+  },
+  {
+    "query": "pick one lane of the CI system, say how work moves from issue to merge, and trace a few real PRs through it. have a second agent verify every finding before we file anything",
+    "should_trigger": true
+  },
+  {
+    "query": "find out where the money goes in our cloud account pipeline. trace actual line items through the cost-allocation job and flag any that are double-counted or mislabeled",
+    "should_trigger": true
+  },
+  {
+    "query": "do a defect hunt on the dashboard's data path: what the owner is shown vs what the underlying runs actually say. check each finding against the source before reporting",
+    "should_trigger": true
+  },
+  {
+    "query": "we froze a snapshot of the release system last quarter and listed the problems found afterward. score three different review approaches against that key, counts by script",
+    "should_trigger": true
+  },
+  {
+    "query": "review this diff before I merge it: it changes the retry logic in sync/worker.py",
+    "should_trigger": false
+  },
+  {
+    "query": "can you code review PR 482 on the example-shop repo? mostly looking for correctness bugs in the new cart handler",
+    "should_trigger": false
+  },
+  {
+    "query": "audit our npm dependencies for known vulnerabilities and tell me which to bump",
+    "should_trigger": false
+  },
+  {
+    "query": "run a security review of the pending changes on this branch",
+    "should_trigger": false
+  },
+  {
+    "query": "why is the nightly job in .github/workflows/report.yml failing with exit code 1? here's the log",
+    "should_trigger": false
+  },
+  {
+    "query": "speed up our CI: the test step takes 14 minutes and I think it's mostly waiting on package downloads",
+    "should_trigger": false
+  },
+  {
+    "query": "go through this vendor changelog and open issues for the items that affect our repos",
+    "should_trigger": false
+  },
+  {
+    "query": "write an ADR for why we chose Postgres over DynamoDB for the orders service",
+    "should_trigger": false
+  },
+  {
+    "query": "set up a scheduled task that checks the staging site every morning and posts a summary",
+    "should_trigger": false
+  },
+  {
+    "query": "what does this function do? explain the control flow in parse_config() to me, I'm new to this codebase",
+    "should_trigger": false
+  }
+]

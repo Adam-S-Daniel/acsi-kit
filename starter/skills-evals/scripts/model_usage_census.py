@@ -157,7 +157,8 @@ dropped when its session also has a `skill` line for that name.
 Usage:
     python3 scripts/model_usage_census.py --out usage/latest.json \
         [--weekly-out usage/weekly-local.json] [--events-out events.jsonl] \
-        [--hook-logs PATH[:PATH...]] [--cloud-guidance DIR] \
+        [--hook-logs PATH[:PATH...]] [--guidance-records PATH[:PATH...]] \
+        [--cloud-guidance DIR] \
         [--event-store DIR [--registry-mirror OWNER/REPO=PATH ...]
          | --event-store DIR --digest-plan-out FILE]
 """
@@ -174,6 +175,7 @@ import socket
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
+from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -1260,21 +1262,25 @@ def version_record(when: datetime, surface: str, record: dict) -> dict | None:
     return {"when": when, "surface": surface, "name": name, "version": version}
 
 
-def local_version_records(path, now: datetime, weeks: int = DEFAULT_WEEKS) -> list[dict]:
-    """`version_record`s from the hook's sessions.jsonl at `path`, one per
-    session (the earliest line), inside the census window. A record of a
+def local_version_records(paths: Iterable[str | Path], now: datetime,
+                          weeks: int = DEFAULT_WEEKS) -> list[dict]:
+    """`version_record`s from the hook's sessions.jsonl files at `paths` (this
+    machine's and, under WSL, the Windows side's), one per session (the
+    earliest line in any file), inside the census window. A record of a
     remote session is the cloud's, so it is skipped here. Unreadable files and
     malformed lines are skipped without a trace."""
     wanted = set(window_weeks(now, weeks))
     start = datetime.fromisoformat(skill_usage.week_monday(window_weeks(now, weeks)[-1])
                                    ).replace(tzinfo=timezone.utc)
-    target = Path(path)
-    if target.is_symlink() or not target.is_file():
-        return []
-    try:
-        lines = target.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        return []
+    lines: list[str] = []
+    for path in paths:
+        target = Path(path)
+        if target.is_symlink() or not target.is_file():
+            continue
+        try:
+            lines += target.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
     first: dict[str, tuple[datetime, dict]] = {}
     for line in lines:
         try:
@@ -2575,9 +2581,11 @@ def main() -> int:
                         help="agent-checks run logs, separated by the OS path "
                              "separator; missing files are skipped (default: "
                              "agent-checks' own default path)")
-    parser.add_argument("--guidance-records", default=None,
-                        help="the guidance-load hook's local sessions.jsonl; a missing "
-                             "file is skipped (default: the hook's own default path)")
+    parser.add_argument("--guidance-records", action="append", default=None,
+                        help="a guidance-load hook's local sessions.jsonl; repeat it, "
+                             "or separate paths with the OS path separator, for "
+                             "several (WSL and Windows); a missing file is skipped "
+                             "(default: the hook's own default path)")
     parser.add_argument("--guidance-version", default=None,
                         help="the current base.md version (8 hex); default is the "
                              "newest cloud session's")
@@ -2697,7 +2705,9 @@ def main() -> int:
             print("--guidance-version is not 8 lowercase hex characters", file=sys.stderr)
             return 2
         version_records = local_version_records(
-            args.guidance_records or default_guidance_records(), now, args.weeks)
+            [default_guidance_records()] if args.guidance_records is None else
+            [part for value in args.guidance_records for part in value.split(os.pathsep)
+             if part], now, args.weeks)
         if cloud is not None:
             version_records += cloud.get("versions", [])
         versions = version_report(version_records, now, args.guidance_version)

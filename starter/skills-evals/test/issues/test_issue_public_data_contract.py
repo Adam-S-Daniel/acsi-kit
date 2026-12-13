@@ -190,6 +190,18 @@ class EvalsSectionTests(unittest.TestCase):
         routine_pair(self.t.tree, "20261030T120000Z-cccccc", "secret-skill", 4, 0)
         routine_bare(self.t.tree, "20261030T110000Z-bbbbbb", "alpha", 1)
         routine_bare(self.t.tree, "20261030T130000Z-dddddd", "secret-skill", 4)
+        write(self.t.evals / "alpha" / "fixture.yaml", "skill: alpha\n")
+
+    def test_the_newest_result_counts_only_current_fixtures_and_models(self):
+        # A retired model and a fixture with no fixture.yaml still show in `runs`
+        # but not in the newest-per-test count (#1287).
+        routine_pair(self.t.tree, "20261031T100000Z-eeeeee", "alpha", 4, 0, model="retired-model")
+        routine_pair(self.t.tree, "20261031T110000Z-ffffff", "beta", 4, 0)
+        evals = self.t.build()["evals"]
+        self.assertEqual({(r["skill"], r["model"]) for r in evals["runs"]},
+                         {("alpha", "model-a"), ("alpha", "retired-model"), ("beta", "model-a")})
+        self.assertEqual(evals["latest_summary"], {"tests": 1, "helped": 1, "tied": 0, "hurt": 0})
+        self.assertEqual([(r["fixture"], r["model"]) for r in evals["latest"]], [("alpha", "model-a")])
 
     def test_only_listed_subjects_reach_the_rows_and_the_summaries(self):
         evals = self.t.build()["evals"]

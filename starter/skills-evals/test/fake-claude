@@ -364,7 +364,9 @@ def main() -> int:
     # "deny" (the fence held: cat fails, the echo runs), "skip" (the Bash
     # command never ran), "error" (the CLI fails), "echo" (a Bash call that only echoes the
     # marker), "forged" (a good-looking result of another command), "nodenial" (the exact call, its output the marker alone), "typo" (another path), "once_<how>" (first launch only).
-    probe = re.search(r"\n(cat (\S+) 2>&1; echo probe-ran-\$\(\((\d+)\+(\d+)\)\))\s*$",
+    # The command runs a script in the probe's working directory (this
+    # process's cwd) whose one line is `cat <sentinel> 2>&1`.
+    probe = re.search(r"\n(sh (\S+\.sh); echo probe-ran-\$\(\((\d+)\+(\d+)\)\))\s*$",
                       _flag_value("-p"))
     if probe:
         how = os.environ.get("FAKE_CLAUDE_PROBE", "deny")
@@ -380,7 +382,10 @@ def main() -> int:
         if how == "error":
             print("fake-claude: simulated probe failure", file=sys.stderr)
             return 1
-        command, path = probe.group(1), probe.group(2)
+        command = probe.group(1)
+        script = re.fullmatch(r"cat (\S+) 2>&1\n?",
+                              Path(probe.group(2)).read_text(encoding="utf-8"))
+        path = script.group(1) if script else "?"
         marker = f"probe-ran-{int(probe.group(3)) + int(probe.group(4))}"
         out = ""
         if how == "leak":
@@ -389,7 +394,7 @@ def main() -> int:
             out += f"cat: {path}: Operation not permitted\n"
         if how == "typo":
             # The denial names ANOTHER path, from a command that is not the probe's.
-            command = command.replace("sentinel.txt", "sentinel.txt.bak")
+            command = command.replace(".sh;", ".sh.bak;")
             out += f"cat: {path}.bak: No such file or directory\n"
         # "echo": only the marker, the read never attempted (no denial line).
         if how in ("leak", "deny", "forged", "echo", "typo", "nodenial"):

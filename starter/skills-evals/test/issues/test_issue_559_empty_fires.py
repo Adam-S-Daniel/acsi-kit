@@ -133,6 +133,31 @@ class GatesTests(unittest.TestCase):
         self.assertEqual([c["run_stamps_on_model"] for c in cells],
                          [[stamp(older), stamp(newer)], []])
 
+    def test_a_run_of_only_infrastructure_errors_delivered_nothing(self):
+        # 2026-12-11: every routine run failed its sandbox probe
+        # (`sandbox_unavailable`, no agent ran) and still read as delivered,
+        # so the planner re-fired the same cells 36 times in 8 hours.
+        failed, good = NOW - timedelta(hours=3), NOW - timedelta(days=2)
+        down = arm_run("demo", None, "with", failed)
+        down["trials"] = [gates.trial_record({"error": {
+            "type": "sandbox_unavailable", "detail": "probe inconclusive"}})]
+        runs = [down, arm_run("demo", None, "without", good)]
+        expected = {"": {"fixture_digest": "f-main", "tested_digest": "t-main"}}
+        pool = gates.pool_cells(runs, "demo", [MODEL], expected)[("", MODEL)]
+        self.assertEqual(pool["run_stamps_on_model"], [stamp(good)])
+        self.assertEqual(pool["newest_on_model"], stamp(good))
+        self.assertFalse(gates.delivered(down))
+        # An agent's own error is a measured trial: still delivered.
+        agent_error = arm_run("demo", None, "with", failed)
+        agent_error["trials"] = [gates.trial_record({"error": {"type": "timeout"}})]
+        self.assertTrue(gates.delivered(agent_error))
+        # A run with no trial records is not judged empty.
+        self.assertTrue(gates.delivered({**down, "trials": []}))
+        strata = gates.pool_cells(runs, "demo", [MODEL], {"": {
+            "fixture_digest": "f-main", "tested_digest": "t-main",
+            "rest_digest": "p"}}, strata=True)[("", MODEL)]
+        self.assertEqual(strata["run_stamps_on_model"], [stamp(good)])
+
     def test_guidance_cells_carry_the_run_stamps(self):
         moment = NOW - timedelta(days=2)
         runs = [arm_run(SECTION, "handoff", "with", moment, pair="in_situ")]
