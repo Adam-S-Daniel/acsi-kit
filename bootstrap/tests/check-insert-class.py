@@ -14,13 +14,14 @@ no clock:
 1. the result equals folding op_insert_method over the fragment's missing
    methods, on hosts with decorators, async methods, a duplicate method
    name, CRLF line ends, no final newline and a trailing comment;
-2. a result that does not parse is still refused (the one-line class), as
-   the loop refused it by parsing after every insert;
+2. a result that does not parse is refused (the one-line class). The loop
+   refused it only when a later insert parsed the file again, so with one
+   missing method it wrote the file; one parse of the result refuses both;
 3. a second run changes nothing;
 4. the file is parsed a fixed number of times, however many methods are
    missing.
 
-Prints one line per case and "N of N cases equal"; exits 1 on any failure.
+Prints one line per case and "N of N cases pass"; exits 1 on any failure.
 """
 import ast, importlib.util, sys
 from pathlib import Path
@@ -92,6 +93,13 @@ for name, host in HOSTS.items():
     bad += not ok
     print(("ok   " if ok else "FAIL ") + name)
 
+# One missing method on the one-line class: nothing parsed the loop's last
+# insert, so it wrote this file. The parse of the result refuses it.
+ONE = "class T:\n    def only(self):\n        return 1\n"
+ok = got(lambda t: C.op_insert_class(t, OP, ONE, P), HOSTS["one-line class (refused)"]) == "REFUSED"
+bad += not ok
+print(("ok   " if ok else "FAIL ") + "one-line class, one missing method (refused)")
+
 # The parse count: the file, the fragment and the result, not one per method.
 real_tree, parses = C.module_tree, []
 
@@ -110,6 +118,6 @@ C.module_tree = real_tree
 ok = len(parses) == 3 and out.count("    def test_") == missing
 bad += not ok
 print(("ok   " if ok else "FAIL ") + f"{missing} missing methods are added with 3 parses (got {len(parses)})")
-total = len(HOSTS) + 1
-print(f"{total - bad} of {total} cases equal")
+total = len(HOSTS) + 2
+print(f"{total - bad} of {total} cases pass")
 sys.exit(1 if bad else 0)

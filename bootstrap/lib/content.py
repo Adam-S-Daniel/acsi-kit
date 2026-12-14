@@ -312,8 +312,9 @@ def op_insert_class(text, op, frag, path):
         flines = lines_of(frag)
         # One block after the class and one parse of the result. A call of
         # op_insert_method per method parsed the whole file again each time,
-        # which was most of add-content.sh's run time; the parse below keeps
-        # what those calls also did, refusing a result that does not parse.
+        # which was most of add-content.sh's run time. The parse below
+        # refuses a result that does not parse. Those calls refused it only
+        # when a later one parsed the file again, never after the last insert.
         block = ""
         for b in frag_cls[0].body:
             if isinstance(b, (ast.FunctionDef, ast.AsyncFunctionDef)) and b.name not in names:
