@@ -504,9 +504,10 @@ _repo_renamed() { # owner/repo
 # _repo_read_cached <key>: 0 with GH_OUT and GH_HTTP set when this process,
 # or the shared dir, already has the answer to a read of exactly that repo.
 _repo_read_cached() {
-  local key=$1 f
+  local key=$1 f body
   if [ -z "${_REPO_BODY[$key]+set}" ] && [ -z "${_REPO_404[$key]+set}" ] && f=$(_share_path "$key" json); then
-    if [ -e "$f" ]; then _REPO_BODY[$key]=$(cat "$f"); elif [ -e "${f%.json}.404" ]; then _REPO_404[$key]=1; fi
+    if [ -e "$f" ] && body=$(cat "$f" 2>/dev/null); then _REPO_BODY[$key]=$body
+    elif [ -e "${f%.json}.404" ]; then _REPO_404[$key]=1; fi
   fi
   if [ -n "${_REPO_BODY[$key]+set}" ]; then GH_OUT=${_REPO_BODY[$key]}; GH_HTTP=200; return 0; fi
   if [ -n "${_REPO_404[$key]+set}" ]; then GH_OUT=""; GH_HTTP=404; return 0; fi
