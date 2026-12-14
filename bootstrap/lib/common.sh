@@ -463,43 +463,65 @@ _status_from() { grep -oE 'HTTP [0-9]{3}' "$1" 2>/dev/null | tail -n1 | cut -d' 
 # probe that fails or names no repo is not a rename (the read itself then
 # reports what it got); of the failures, only a 404 is cached.
 #
-# KIT_NOT_RENAMED_FILE: status.sh, which never writes, shares its "not
-# renamed" answers with its verify.sh children (and theirs with each other)
-# through a file in its own work dir: one repo per line, lowercased. A
-# process reads it on a cache miss and appends what it learns. The first
-# write in any process stops that process, and the children it starts after,
-# from using it, as it empties the cache.
-declare -gA _RENAMED_CACHE=()
-_not_renamed() { # key: cache a "no", and share it when a file is set
+# The probe is the same request as a read of repos/<owner>/<repo>, so a
+# repo that is not renamed keeps the body it answered, and gh_read of that
+# exact endpoint uses it instead of asking again.
+#
+# KIT_RENAME_SHARE: status.sh, which never writes, shares these answers with
+# its verify.sh children (and theirs with each other) through a dir in its
+# own work dir: <owner>@<repo>.no for "not renamed", and <owner>@<repo>.json
+# for the body, both lowercased. A process reads them on a cache miss and
+# adds what it learns. A "renamed" answer is never shared. The first write in
+# any process stops that process, and the children it starts after, from
+# using the dir, as it empties the cache.
+declare -gA _RENAMED_CACHE=() _REPO_BODY=()
+_share_path() { # key ext: the shared file for that repo, or 1 when not sharing
+  [ -n "${KIT_RENAME_SHARE:-}" ] && [[ $1 =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ ]] || return 1
+  printf '%s/%s.%s' "$KIT_RENAME_SHARE" "${1/\//@}" "$2"
+}
+_not_renamed() { # key [body]: cache a "no" (and the body), and share them
+  local f
   _RENAMED_CACHE[$1]=no
-  [ -z "${KIT_NOT_RENAMED_FILE:-}" ] || { printf '%s\n' "$1" >> "$KIT_NOT_RENAMED_FILE"; } 2>/dev/null || true
+  [ $# -lt 2 ] || _REPO_BODY[$1]=$2
+  f=$(_share_path "$1" json) || return 0
+  [ $# -lt 2 ] || { printf '%s' "$2" > "$f.tmp" && mv "$f.tmp" "$f"; } 2>/dev/null || true
+  { : > "${f%.json}.no"; } 2>/dev/null || true
 }
 _repo_renamed() { # owner/repo
-  local key=${1,,} name
+  local key=${1,,} name body f
   case ${_RENAMED_CACHE[$key]-} in yes) return 0 ;; no) return 1 ;; esac
-  if [ -n "${KIT_NOT_RENAMED_FILE:-}" ] && grep -qxF -- "$key" "$KIT_NOT_RENAMED_FILE" 2>/dev/null; then
-    _RENAMED_CACHE[$key]=no; return 1
+  if f=$(_share_path "$key" json) && [ -e "${f%.json}.no" ]; then
+    _RENAMED_CACHE[$key]=no
+    [ ! -s "$f" ] || _REPO_BODY[$key]=$(cat "$f")
+    return 1
   fi
-  if ! name=$("$GH" api "repos/$1" --jq '.full_name // ""' 2>"$BOOT_WORK/rename-err"); then
+  if ! body=$("$GH" api "repos/$1" 2>"$BOOT_WORK/rename-err"); then
     # Only a 404 is a lasting answer; a 5xx or rate limit is asked again.
     [ "$(_status_from "$BOOT_WORK/rename-err")" = 404 ] && _not_renamed "$key"
     return 1
   fi
+  name=$(jq -r '.full_name // ""' <<<"$body" 2>/dev/null) || name=""
   if [ -n "$name" ] && [ "${name,,}" != "$key" ]; then
     _RENAMED_CACHE[$key]=yes; return 0
   fi
-  _not_renamed "$key"; return 1
+  if [ -n "$name" ]; then _not_renamed "$key" "$body"; else _not_renamed "$key"; fi
+  return 1
 }
-# _writes_begin: a write can end a redirect (gh repo create, a rename), so
-# forget every answer, and stop sharing them.
-_writes_begin() { _RENAMED_CACHE=(); unset KIT_NOT_RENAMED_FILE; }
+# _writes_begin: a write can end a redirect (gh repo create, a rename) or
+# change a repo, so forget every answer and body, and stop sharing them.
+_writes_begin() { _RENAMED_CACHE=(); _REPO_BODY=(); unset KIT_RENAME_SHARE; }
 
 gh_read() { # endpoint
   local err="$BOOT_WORK/err" path=${1%%\?*}
   GH_HTTP=""
   # repos/<owner>/<repo>[/...]: a renamed repo's old name is an absent repo.
-  if [[ $path =~ ^/?repos/([^/]+/[^/]+)(/|$) ]] && _repo_renamed "${BASH_REMATCH[1]}"; then
-    GH_OUT=""; GH_HTTP=404; return 1
+  if [[ $path =~ ^/?repos/([^/]+/[^/]+)(/|$) ]]; then
+    local repo=${BASH_REMATCH[1]}
+    if _repo_renamed "$repo"; then GH_OUT=""; GH_HTTP=404; return 1; fi
+    # The probe's own answer, for a read of exactly that repo.
+    if [[ $1 =~ ^/?repos/[^/?]+/[^/?]+$ ]] && [ -n "${_REPO_BODY[${repo,,}]+set}" ]; then
+      GH_OUT=${_REPO_BODY[${repo,,}]}; GH_HTTP=200; return 0
+    fi
   fi
   if GH_OUT=$("$GH" api "$1" 2>"$err"); then GH_HTTP=200; return 0; fi
   GH_OUT=""
