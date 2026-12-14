@@ -429,6 +429,75 @@ def test_the_fix_routine_leaves_the_pull_request_to_the_workflow():
     assert "Do not open a pull request" in guide
 
 
+def _commit_step():
+    guide = (EXPORT_DIR / "FIX-ROUTINE.md").read_text(encoding="utf-8")
+    return guide, guide[guide.index("8. **Commit and push.**"):guide.index("9. **Confirm.**")]
+
+
+AUTHOR_FILTER = r"--author='<[0-9]+\+<owner>@users\.noreply\.github\.com>'"
+
+
+def test_the_fix_routine_never_asks_the_api_for_the_author_id():
+    # A cloud session's credential reaches only the attached repositories, so
+    # the users endpoint is refused. Its error body was committed as the
+    # author address, and the refusal headed a chain, so nothing after it ran.
+    guide, step = _commit_step()
+    assert "gh api users/" not in guide
+    assert AUTHOR_FILTER in step
+    assert "If it prints nothing, stop without\n   committing" in step
+
+
+def test_the_fix_routine_stages_the_whole_tree_and_checks_it_before_the_one_push():
+    # The pull request opens from the first push only, and step 7 stages four
+    # folders: a push went out without export/patches/ and export/DECISIONS.md.
+    guide, step = _commit_step()
+    commands = [line.split("#")[0].strip() for line in step.splitlines()]
+    add, commit = commands.index("git add -A"), commands.index("git commit -F <file>")
+    assert add < commit
+    after = commands[commit + 1:]
+    assert "git status --short" in after and "git log -1 --format=%ae" in after
+    assert step.index("Do not\n   push a branch that fails either check") < step.index("git ls-remote origin")
+    # The message file is not in the clone, or `git add -A` ships it.
+    assert "Keep that file outside the clone" in step
+    # An early push is the one the workflow uses, so the stop hook waits too.
+    assert "Decline it until step 8" in guide[guide.index("## Limits"):]
+
+
+def test_the_author_filter_picks_the_owners_numbered_address_and_nothing_else(tmp_path):
+    # The guide's own filter, run for real: the newest commits carry the
+    # three shapes that are wrong (an API error body for the id, no id, a
+    # bot), and only the older, well-formed one may come back.
+    _, step = _commit_step()
+    assert AUTHOR_FILTER in step
+    pattern = AUTHOR_FILTER.split("'")[1].replace("<owner>", "kit-owner")
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_AUTHOR_NAME": "t"}
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=env)
+
+    def commit(email):
+        subprocess.run(["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "c"],
+                       check=True, env={**env, "GIT_AUTHOR_EMAIL": email})
+
+    def newest():
+        done = subprocess.run(["git", "-C", str(repo), "log", "-1", "-E", "-i", "--format=%ae", f"--author={pattern}"],
+                              check=True, env=env, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    # Joined here so the leak scan sees no real-looking numbered address.
+    def address(local):
+        return local + "@users.noreply." + "github.com"
+
+    commit("someone@example.com")
+    assert newest() == ""
+    commit(address("12345+Kit-Owner"))
+    commit(address("kit-owner"))
+    commit(address("67890+dependabot[bot]"))
+    commit(address("67890+not-kit-owner"))
+    commit(address('{"message":"not available"}+kit-owner'))
+    assert newest() == address("12345+Kit-Owner")
+
+
 # ── The fire step, run for real against a stub gh ───────────────────────────
 
 HEAD_OLD, HEAD_NEW = "a" * 40, "1" * 40
