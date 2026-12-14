@@ -454,6 +454,9 @@ def test_the_fix_routine_stages_the_whole_tree_and_checks_it_before_the_one_push
     commands = [line.split("#")[0].strip() for line in step.splitlines()]
     add, commit = commands.index("git add -A"), commands.index("git commit -F <file>")
     assert add < commit
+    # Staging everything in a public repo is only safe after a look at what
+    # lies outside the folders a round writes.
+    assert "git status --short -- . ':!starter' ':!library' ':!docs' ':!export'" in commands[:add]
     after = commands[commit + 1:]
     assert "git status --short" in after and "git log -1 --format=%ae" in after
     assert step.index("Do not\n   push a branch that fails either check") < step.index("git ls-remote origin")

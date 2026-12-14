@@ -155,16 +155,20 @@ to them, comment on them, or open pull requests on them.
 
    ```bash
    git status --short        # every path listed is one you meant to change
+   git status --short -- . ':!starter' ':!library' ':!docs' ':!export'
    git add -A                # the whole tree, not a list of folders
    git commit -F <file>
    git status --short        # must print nothing
    git log -1 --format=%ae   # must print the address set above
    ```
 
-   If the first `git status --short` lists a file you did not mean to
-   change (a scratch file, a log), delete it before you stage: every pushed
-   file is public. If the second one prints anything, stage and commit what
-   is left and check again. If the last command prints any other address,
+   A round's list is long, so the second command shows only what lies
+   outside the four folders a round writes. Each path it prints must be one
+   this guide told you to edit (for example `bootstrap/lib/time_zone.py`).
+   If either list holds a file you did not mean to change (a scratch file,
+   a log), delete it before you stage: every pushed file is public. If the
+   `git status --short` after the commit prints anything, stage and commit
+   what is left and check again. If the last command prints any other address,
    correct the commit while it is still unpushed and check again. Do not
    push a branch that fails either check. Then push, and verify the push
    (`git ls-remote origin refs/heads/<branch>` equals `git rev-parse HEAD`).
