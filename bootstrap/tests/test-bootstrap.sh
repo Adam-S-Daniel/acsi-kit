@@ -277,9 +277,17 @@ for plan in pro max5x max20x; do
 done
 
 # ======================================================== the tool check
+# The cases below run scripts on a PATH that is only a bin dir of links. A
+# system tool (rm, sed, ...) is linked from the system's own dirs first: the
+# caller's PATH can put a wrapper ahead of it (a hosted session's rm), and a
+# wrapper that runs "the next rm on PATH" finds none there. The caller's PATH
+# is the fallback. bash, git, python3, jq, node and npm keep the caller's
+# choice: the kit needs bash 4.4+, which a Mac's /bin/bash (3.2) is not.
+sys_tool() { PATH=/usr/local/bin:/usr/bin:/bin command -v "$1" 2>/dev/null || command -v "$1"; }
 # With jq missing from PATH the test stops at once, naming it.
 tb="$T/toolbin"; mkdir -p "$tb"
-for t in bash git python3 node npm sed printf; do src=$(command -v "$t") && ln -sf "$src" "$tb/$t"; done
+for t in bash git python3 node npm; do src=$(command -v "$t") && ln -sf "$src" "$tb/$t"; done
+for t in sed printf; do src=$(sys_tool "$t") && ln -sf "$src" "$tb/$t"; done
 run env -i HOME="$HOME" PATH="$tb" TEST_BOOTSTRAP_TOOLS_ONLY=1 "$BASH" "$B/tests/test-bootstrap.sh"; rc=$?
 assert_eq "the tool check exits 2 without jq" "$rc" 2
 assert "it names jq in one line" grep -qx "test-bootstrap.sh: not run: missing jq on PATH; install it and run this again" "$ERR"
@@ -296,7 +304,7 @@ mkpf() { # dir [tool ...]: PATH dir without the tools named
   rm -rf "$d"; mkdir -p "$d"
   for t in bash env uname grep sed cat dirname mktemp rm chmod tr cut od head wc tar; do
     case " $* " in *" $t "*) continue ;; esac
-    src=$(command -v "$t") && ln -s "$src" "$d/$t"
+    if [ "$t" = bash ]; then src=$(command -v bash); else src=$(sys_tool "$t"); fi && ln -s "$src" "$d/$t"
   done
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$B/tests/stubs/gh" > "$d/gh"
   printf '#!/bin/sh\nif [ "$1" = --version ] && [ -n "${PF_GIT_VERSION:-}" ]; then echo "git version $PF_GIT_VERSION"; exit 0; fi\nexec "%s" "$@"\n' "$PF_REAL_GIT" > "$d/git"
@@ -1660,7 +1668,8 @@ assert_eq "that refusal leaves HEAD alone" "$(git -C "$UK" rev-parse HEAD)" "$h1
 git -C "$UK" merge --abort && git -C "$UK" branch -qD side
 # Without node, the content choices cannot be put back: refused up front, with the install command.
 NN="$UP/nonode"; mkdir -p "$NN"
-for t in bash env uname grep sed cat dirname mktemp rm chmod tr cut od head wc git python3 jq tar sort comm mkdir; do ln -sf "$(command -v "$t")" "$NN/$t"; done
+for t in env uname grep sed cat dirname mktemp rm chmod tr cut od head wc tar sort comm mkdir; do ln -sf "$(sys_tool "$t")" "$NN/$t"; done
+for t in bash git python3 jq; do ln -sf "$(command -v "$t")" "$NN/$t"; done
 run env PATH="$NN" PREFLIGHT_OS=debian ADOPT_STATE_FILE="$UP/state/adopt.json" "$BASH" "$UK/bootstrap/update-kit.sh" --config "$UK/fleet.env"; rc=$?
 assert_eq "update-kit without node exits 1" "$rc" 1
 assert "it says node is needed and how to install it" has "$ERR" "node is required to put your content choices back with add-content.sh"
