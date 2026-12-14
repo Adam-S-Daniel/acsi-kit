@@ -177,12 +177,15 @@ jobs:
           yq --version
 
       # bubblewrap for skills-evals' workspace-executing scorers (they fail
-      # closed without it), and jq for several suites.
+      # closed without it), and jq for several suites. The update reads only
+      # Ubuntu's own sources: the image's third-party lists (such as
+      # packages.microsoft.com) serve neither package, and one of them
+      # failing used to fail the leg.
       - name: Install bubblewrap and jq
         if: steps.scope.outputs.run == 'true'
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
+          sudo apt-get update -qq -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
           sudo apt-get install -y -qq --no-install-recommends bubblewrap jq
 
       # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor,
