@@ -463,72 +463,91 @@ _status_from() { grep -oE 'HTTP [0-9]{3}' "$1" 2>/dev/null | tail -n1 | cut -d' 
 # probe that fails or names no repo is not a rename (the read itself then
 # reports what it got); of the failures, only a 404 is cached.
 #
-# The probe is the same request as a read of repos/<owner>/<repo>, so a
-# repo that is not renamed keeps what it answered (its body, or that it was
-# a 404), and gh_read of that exact endpoint uses it instead of asking again.
+# While KIT_RENAME_SHARE is set, gh_read of exactly repos/<owner>/<repo> is
+# cached too: its 200 body, or that it was a 404.
 #
 # KIT_RENAME_SHARE: status.sh, which never writes, shares these answers with
 # its verify.sh children (and theirs with each other) through a dir in its
-# own work dir: <owner>@<repo>.no for "not renamed", and <owner>@<repo>.json
-# for the body or <owner>@<repo>.404, all lowercased. A process reads them on a cache miss and
-# adds what it learns. A "renamed" answer is never shared. The first write in
-# any process stops that process, and the children it starts after, from
-# using the dir, as it empties the cache.
+# own work dir, one file per repo, lowercased: <owner>@<repo>.no for "not
+# renamed", and <owner>@<repo>.json (the body) or <owner>@<repo>.404 for the
+# read. A process reads them on a cache miss and adds what it learns. A
+# "renamed" answer is never shared. The first write in any process stops that
+# process, and the children it starts after, from using the dir, as it
+# empties every cache.
 declare -gA _RENAMED_CACHE=() _REPO_BODY=() _REPO_404=()
 _share_path() { # key ext: the shared file for that repo, or 1 when not sharing
   [ -n "${KIT_RENAME_SHARE:-}" ] && [[ $1 =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ ]] || return 1
   printf '%s/%s.%s' "$KIT_RENAME_SHARE" "${1/\//@}" "$2"
 }
-_not_renamed() { # key [body|404]: cache a "no" (and the answer), and share them
+_share_touch() { # key ext
   local f
-  _RENAMED_CACHE[$1]=no
-  if [ "${2-}" = 404 ]; then _REPO_404[$1]=1; elif [ $# -ge 2 ]; then _REPO_BODY[$1]=$2; fi
-  f=$(_share_path "$1" json) || return 0
-  if [ "${2-}" = 404 ]; then { : > "${f%.json}.404"; } 2>/dev/null || true
-  elif [ $# -ge 2 ]; then { printf '%s' "$2" > "$f.tmp" && mv "$f.tmp" "$f"; } 2>/dev/null || true
-  fi
-  { : > "${f%.json}.no"; } 2>/dev/null || true
+  f=$(_share_path "$1" "$2") || return 0
+  { : > "$f"; } 2>/dev/null || true
 }
+_not_renamed() { _RENAMED_CACHE[$1]=no; _share_touch "$1" no; }
 _repo_renamed() { # owner/repo
-  local key=${1,,} name body f
+  local key=${1,,} name f
   case ${_RENAMED_CACHE[$key]-} in yes) return 0 ;; no) return 1 ;; esac
-  if f=$(_share_path "$key" json) && [ -e "${f%.json}.no" ]; then
-    _RENAMED_CACHE[$key]=no
-    if [ -s "$f" ]; then _REPO_BODY[$key]=$(cat "$f"); elif [ -e "${f%.json}.404" ]; then _REPO_404[$key]=1; fi
-    return 1
+  if f=$(_share_path "$key" no) && [ -e "$f" ]; then
+    _RENAMED_CACHE[$key]=no; return 1
   fi
-  if ! body=$("$GH" api "repos/$1" 2>"$BOOT_WORK/rename-err"); then
+  if ! name=$("$GH" api "repos/$1" --jq '.full_name // ""' 2>"$BOOT_WORK/rename-err"); then
     # Only a 404 is a lasting answer; a 5xx or rate limit is asked again.
-    [ "$(_status_from "$BOOT_WORK/rename-err")" = 404 ] && _not_renamed "$key" 404
+    [ "$(_status_from "$BOOT_WORK/rename-err")" = 404 ] && _not_renamed "$key"
     return 1
   fi
-  name=$(jq -r '.full_name // ""' <<<"$body" 2>/dev/null) || name=""
   if [ -n "$name" ] && [ "${name,,}" != "$key" ]; then
     _RENAMED_CACHE[$key]=yes; return 0
   fi
-  if [ -n "$name" ]; then _not_renamed "$key" "$body"; else _not_renamed "$key"; fi
+  _not_renamed "$key"; return 1
+}
+# _repo_read_cached <key>: 0 with GH_OUT and GH_HTTP set when this process,
+# or the shared dir, already has the answer to a read of exactly that repo.
+_repo_read_cached() {
+  local key=$1 f
+  if [ -z "${_REPO_BODY[$key]+set}" ] && [ -z "${_REPO_404[$key]+set}" ] && f=$(_share_path "$key" json); then
+    if [ -e "$f" ]; then _REPO_BODY[$key]=$(cat "$f"); elif [ -e "${f%.json}.404" ]; then _REPO_404[$key]=1; fi
+  fi
+  if [ -n "${_REPO_BODY[$key]+set}" ]; then GH_OUT=${_REPO_BODY[$key]}; GH_HTTP=200; return 0; fi
+  if [ -n "${_REPO_404[$key]+set}" ]; then GH_OUT=""; GH_HTTP=404; return 0; fi
   return 1
+}
+_repo_read_keep() { # key: keep GH_OUT (a 200) or a 404 from the read just made
+  local f; f=$(_share_path "$1" json) || f=""
+  if [ "$GH_HTTP" = 200 ]; then
+    _REPO_BODY[$1]=$GH_OUT
+    [ -z "$f" ] || { printf '%s' "$GH_OUT" > "$f.tmp" && mv "$f.tmp" "$f"; } 2>/dev/null || true
+  elif [ "$GH_HTTP" = 404 ]; then
+    _REPO_404[$1]=1
+    [ -z "$f" ] || { : > "${f%.json}.404"; } 2>/dev/null || true
+  fi
 }
 # _writes_begin: a write can end a redirect (gh repo create, a rename) or
 # change a repo, so forget every answer and body, and stop sharing them.
 _writes_begin() { _RENAMED_CACHE=(); _REPO_BODY=(); _REPO_404=(); unset KIT_RENAME_SHARE; }
 
 gh_read() { # endpoint
-  local err="$BOOT_WORK/err" path=${1%%\?*}
+  local err="$BOOT_WORK/err" path=${1%%\?*} key=""
   GH_HTTP=""
   # repos/<owner>/<repo>[/...]: a renamed repo's old name is an absent repo.
   if [[ $path =~ ^/?repos/([^/]+/[^/]+)(/|$) ]]; then
-    local repo=${BASH_REMATCH[1]}
-    if _repo_renamed "$repo"; then GH_OUT=""; GH_HTTP=404; return 1; fi
-    # The probe's own answer, for a read of exactly that repo.
-    if [[ $1 =~ ^/?repos/[^/?]+/[^/?]+$ ]]; then
-      if [ -n "${_REPO_BODY[${repo,,}]+set}" ]; then GH_OUT=${_REPO_BODY[${repo,,}]}; GH_HTTP=200; return 0; fi
-      if [ -n "${_REPO_404[${repo,,}]+set}" ]; then GH_OUT=""; GH_HTTP=404; return 1; fi
+    if _repo_renamed "${BASH_REMATCH[1]}"; then GH_OUT=""; GH_HTTP=404; return 1; fi
+    # Only while sharing (under status.sh, which never writes): a script
+    # that writes may read a repo again after a child changed it.
+    if [ -n "${KIT_RENAME_SHARE:-}" ] && [[ $1 =~ ^/?repos/[^/?]+/[^/?]+$ ]]; then
+      key=${BASH_REMATCH[0]#/}; key=${key#repos/}; key=${key,,}
+      if _repo_read_cached "$key"; then
+        if [ "$GH_HTTP" = 200 ]; then return 0; fi
+        return 1
+      fi
     fi
   fi
-  if GH_OUT=$("$GH" api "$1" 2>"$err"); then GH_HTTP=200; return 0; fi
+  if GH_OUT=$("$GH" api "$1" 2>"$err"); then
+    GH_HTTP=200; [ -z "$key" ] || _repo_read_keep "$key"; return 0
+  fi
   GH_OUT=""
   GH_HTTP=$(_status_from "$err"); GH_HTTP=${GH_HTTP:-000}
+  [ -z "$key" ] || _repo_read_keep "$key"
   return 1
 }
 

@@ -1888,13 +1888,13 @@ assert_eq "status with no config exits 0" "$rc" 0
 assert "status with no config names step 0 next" grep -q '^Next: 0 ' "$OUT"
 n0=$(wc -l < "$GH_LOG")
 run bash "$B/status.sh" --config "$CFGP"; rc=$?
-# status.sh shares each "not renamed" answer, and the repo's body, with its
-# verify.sh children, so the rename probe (lib/common.sh's _repo_renamed) and
-# the read of repos/<owner>/<repo> are one call per repo per run.
-tail -n +$((n0 + 1)) "$GH_LOG" \
-  | jq -r 'select(length == 2 and .[0] == "api" and (.[1] | test("^repos/[^/?]+/[^/?]+$"))) | .[1]' > "$T/probes"
-assert "status.sh reads repos (the check below is not vacuous)" test -s "$T/probes"
-assert_eq "status.sh asks for each repo at most once" "$(sort "$T/probes" | uniq -d | wc -l | tr -d ' ')" 0
+# status.sh shares each "not renamed" answer, and each read of
+# repos/<owner>/<repo>, with its verify.sh children (lib/common.sh's
+# _repo_renamed and gh_read), so each is one call per repo per run.
+tail -n +$((n0 + 1)) "$GH_LOG" | jq -c 'select(.[0] == "api" and (.[1] | test("^repos/[^/?]+/[^/?]+$")))' > "$T/probes"
+assert "status.sh probes and reads repos (the check below is not vacuous)" bash -c \
+  'grep -qF "\"--jq\"" "$1" && grep -qvF "\"--jq\"" "$1"' _ "$T/probes"
+assert_eq "status.sh probes and reads each repo at most once" "$(sort "$T/probes" | uniq -d | wc -l | tr -d ' ')" 0
 assert_eq "status exits 0" "$rc" 0
 assert "steps 0 to 6 are done" bash -c 'for i in 0 1 2 3 4 5 6; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
 assert "step 7, the App installations, is next" grep -q '^Next: 7 ' "$OUT"
