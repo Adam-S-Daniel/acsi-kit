@@ -3597,3 +3597,14 @@ The prompt-audit sweep of 2026-12-12 found three things in the starters. Edits i
 - The kit's own `adopt` and `adopt-evals` skills point to the model list in `docs/before-you-start.md` instead of restating it.
 
 Reverse: revert this commit and re-run the export.
+
+## Re-pin round 34: follow all five public sources to their heads (2026-12-14)
+
+The sources moved together, and each break was an anchor or a count that followed the source:
+
+- `_agent-guidance`: `kit_repos.py` cuts the fleet entries for `ai-usage-dashboard`, `aws-estate` (with its comment) and `claude-memory-map` as one span, and `claude-platform` with its comment, since the source put new entries between them. A manifest edit makes `test-prompt-audit-sweep.js` hold the source owner's Monday noon to 2 PM Eastern bounds beside the spec's `CRON_TZ` line, because the shipped window file carries the adopter's zone. The kit's own fire-URL-of-none test reads the Loop worker's pace hold before the send step sees `none`, so it asserts "nothing is cloned" for the Fleet worker only.
+- `repo-settings`: the test's required-check map drops `claude-platform`, which the kit's fleet never lists, and the two counts the source moved (26 and 22) are followed.
+- `skills-evals`: the `how-it-works.md` anchor follows the source's reworded status-board sentence.
+- `wsl-automation`: memory curation is a daily task, so the patch anchors and the kit's own help and README text say daily.
+
+Reverse: revert this round's commit and re-run the export.

@@ -717,7 +717,6 @@ class RequiredStatusChecksFleetConfigTests(unittest.TestCase):
         "example-adopter/_agent-guidance": ["test", "agent-checks"],
         "example-adopter/wsl-automation": ["shell", "test", "test-linux", "agent-checks"],
         "example-adopter/repo-settings": ["agent-checks", "unit"],
-        "example-adopter/claude-platform": ["agent-checks", "check"],
     }
     PRE_EXISTING = {
         # acsi-agentskills: new public registry replacing agentskills above,

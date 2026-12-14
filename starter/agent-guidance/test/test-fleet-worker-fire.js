@@ -259,7 +259,9 @@ test('a fire URL of none is not set up yet for either worker: exit 0, a notice n
       const { result, curl, git } = runFire(over);
       assert.equal(result.status, 0, JSON.stringify(over) + result.stdout + result.stderr);
       assert.equal(curl.length, 0);
-      assert.equal(git.length, 0, 'nothing is cloned');
+      // The Loop worker's deciding step reads the pace hold (a clone) before
+      // the send step sees the none URL; the Fleet worker's reads nothing.
+      if (role === 'fleet') assert.equal(git.length, 0, 'nothing is cloned');
       assert.ok(result.stdout.includes(`::notice::not set up yet: variable ${name} is none`), result.stdout);
       assert.ok(result.stdout.includes(`Step ${step} of the kit`), result.stdout);
     }

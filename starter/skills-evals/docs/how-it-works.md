@@ -2,8 +2,8 @@
 
 A plain-English guide for someone who knows the fleet but has not worked in
 this repository. The technical method is in [`DESIGN.md`](../DESIGN.md), the
-operating record in [`HANDOFF.md`](../HANDOFF.md); its "Current state" section
-is the status board. Live progress is in the open pull requests and
+operating record, with a link to your live status board, in
+[`HANDOFF.md`](../HANDOFF.md). Live progress is in the open pull requests and
 issues. Last revised 2026-12-11.
 
 ## 1. What the system does
