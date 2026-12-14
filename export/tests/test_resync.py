@@ -459,7 +459,14 @@ def test_the_fix_routine_stages_the_whole_tree_and_checks_it_before_the_one_push
     assert "git status --short -- . ':!starter' ':!library' ':!docs' ':!export'" in commands[:add]
     after = commands[commit + 1:]
     assert "git status --short" in after and "git log -1 --format=%ae" in after
-    assert step.index("Do not\n   push a branch that fails either check") < step.index("git ls-remote origin")
+    assert step.index("Do not push a branch that fails either check") < step.index("git ls-remote origin")
+    # An exported GIT_AUTHOR_EMAIL beats `git config user.email` and survives
+    # `--reset-author`; only an explicit --author corrects the commit. The
+    # address comes from the config, because a shell variable from an earlier
+    # command does not survive into the next one.
+    fix = 'git commit --amend --no-edit --author="$(git log -1 --format=%an) <$(git config user.email)>"'
+    assert fix in commands
+    assert commands.index("git log -1 --format=%ae") < commands.index(fix)
     # The message file is not in the clone, or `git add -A` ships it.
     assert "Keep that file outside the clone" in step
     # An early push is the one the workflow uses, so the stop hook waits too.
@@ -497,6 +504,7 @@ def test_the_author_filter_picks_the_owners_numbered_address_and_nothing_else(tm
     commit(address("kit-owner"))
     commit(address("67890+dependabot[bot]"))
     commit(address("67890+not-kit-owner"))
+    commit(address("67890+kit-owner-bot"))
     commit(address('{"message":"not available"}+kit-owner'))
     assert newest() == address("12345+Kit-Owner")
 

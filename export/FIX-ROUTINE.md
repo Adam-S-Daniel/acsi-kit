@@ -169,8 +169,15 @@ to them, comment on them, or open pull requests on them.
    a log), delete it before you stage: every pushed file is public. If the
    `git status --short` after the commit prints anything, stage and commit
    what is left and check again. If the last command prints any other address,
-   correct the commit while it is still unpushed and check again. Do not
-   push a branch that fails either check. Then push, and verify the push
+   an environment variable such as `GIT_AUTHOR_EMAIL` is overriding the
+   config, and only an explicit author beats it. Correct the unpushed commit
+   with this, then check again:
+
+   ```bash
+   git commit --amend --no-edit --author="$(git log -1 --format=%an) <$(git config user.email)>"
+   ```
+
+   Do not push a branch that fails either check. Then push, and verify the push
    (`git ls-remote origin refs/heads/<branch>` equals `git rev-parse HEAD`).
    Do not open a pull request, label it, or comment on the issue.
 
