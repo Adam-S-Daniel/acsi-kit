@@ -247,3 +247,7 @@ The suite also runs these checkers:
   environments, and `REGENERATE.md`. - `tests/check-steps.py` checks
   `steps.json`. - `tests/check-links.py` resolves every relative link and
   anchor in the kit's own pages.
+
+The lint and the checkers that read only the kit's own files run first. If
+one of them fails, the suite stops there with its summary line and exit 1,
+before the end-to-end cases. Fix it, then run the suite again for the rest.
