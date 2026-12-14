@@ -14,7 +14,9 @@
 #
 # Run: bash tests/test-bootstrap.sh
 # Exit 0 and "N assertions passed" mean it worked; each failed assertion
-# prints FAIL and the exit code is 1.
+# prints FAIL and the exit code is 1. A failure in the lint or the static
+# checks at the top stops the run there, before the end-to-end cases, with
+# the same summary line: fix it and run again for the rest.
 
 set -uo pipefail
 export PYTHONDONTWRITEBYTECODE=1   # no __pycache__ in a tree that copy-starter.sh may copy
@@ -132,7 +134,7 @@ for s in "${SCRIPTS[@]}"; do
   assert "$s --help prints its usage" bash -c '"$1" "$2" --help | grep -qF "$3"' _ bash "$B/$s" "$s ["
 done
 for p in lib/substitute.py lib/plan_sizing.py lib/time_zone.py lib/repin.py lib/staged_generated.py lib/content.py lib/fleet_fragment.py render-quickstart.py tests/check-refs.py tests/check-steps.py tests/check-links.py \
-         tests/check-catalog.py tests/check-guide-lists.py tests/check-branch-prefixes.py tests/check-one-owner.py tests/check-evals-refs.py tests/check-kit-update-workflow.py tests/mdlinks.py tests/stubs/gh_stub.py; do
+         tests/check-catalog.py tests/check-guide-lists.py tests/check-branch-prefixes.py tests/check-one-owner.py tests/check-evals-refs.py tests/check-insert-class.py tests/check-kit-update-workflow.py tests/mdlinks.py tests/stubs/gh_stub.py; do
   assert "$p parses" python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$B/$p"
 done
 assert "lib/guidance_pins.py parses" python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$B/lib/guidance_pins.py"
@@ -151,6 +153,41 @@ assert "the refusal names the version needed" has "$ERR" "needs bash 4.4 or late
 # No script keeps a write helper in a pipeline, where its count and its die would be lost in a subshell.
 assert_not "no script pipes into set_value or run_write_stdin" grep -nE '\|[[:space:]]*(set_value|run_write_stdin)\b' \
   "${SCRIPTS[@]/#/$B/}" "$B/lib/common.sh" "$B/lib/pr.sh"
+
+# ======================================================== static checks of the kit, first
+# These read only the kit's own files, never this test's state, and take
+# seconds. They run before the end-to-end cases below, and a failure in them
+# or in the lint above stops the run here: the cases below take most of an
+# hour on a hosted runner, and the same failure would only show after them.
+for c in check-refs.py check-branch-prefixes.py check-one-owner.py; do
+  run python3 -I "$B/tests/$c"; rc=$?
+  assert_eq "$c passes on the kit" "$rc" 0
+done
+run python3 -I "$B/tests/check-one-owner.py" --no-collapse; rc=$?
+assert_eq "check-one-owner fails when substitute.py does not collapse the second owner" "$rc" 1
+assert "the failure is a duplicate key" has "$OUT" "duplicate key 'GH_TOKEN_ACME_SOLO'"
+for c in check-steps.py check-guide-lists.py check-links.py check-catalog.py; do
+  run python3 -I "$B/tests/$c" "$K"; rc=$?
+  assert_eq "$c passes on the kit" "$rc" 0
+done
+run python3 -I "$B/render-quickstart.py" --check; rc=$?
+assert_eq "the quick start table matches steps.json" "$rc" 0
+# The shipped workflows' "off" branches, run from their parsed YAML.
+run python3 -I "$B/tests/check-workflow-gates.py"; rc=$?
+assert_eq "check-workflow-gates passes on the kit" "$rc" 0
+assert "it ran its 81 assertions" grep -qE '^81 assertions passed, 0 failed$' "$OUT"
+# No base starter workflow reads skills-evals unless EVALS_REPO gates it
+# (parsed YAML); its self-test proves the scan can fail.
+run python3 -I "$B/tests/check-evals-refs.py"; rc=$?
+assert_eq "check-evals-refs passes on the kit" "$rc" 0
+assert "it ran its 8 assertions" grep -qE '^8 assertions passed, 0 failed$' "$OUT"
+run python3 -I "$B/tests/check-evals-refs.py" --self-test; rc=$?
+assert_eq "check-evals-refs finds an ungated checkout and clone" "$rc" 0
+if [ "$FAILS" != 0 ]; then
+  printf '%d assertions passed, %d failed\n' "$PASSES" "$FAILS"
+  echo "test-bootstrap.sh: stopped after the static checks; fix them, then run this again for the rest" >&2
+  exit 1
+fi
 
 # ======================================================== config parsing
 printf 'OWNER=acme-example\nPLAN=free\nTOKEN=x\n' > "$T/bad1.env"
@@ -1366,6 +1403,8 @@ KC="$T/ckit"; mkdir -p "$KC"; cp -R "$K/bootstrap" "$K/starter" "$K/library" "$K
 fp() { (cd "$1" && find . -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum) | sha256sum; }
 start_fp=$(fp "$KC/starter")
 assert "the catalog matches the library and starter" python3 -I "$B/tests/check-catalog.py" "$K"
+# insert-class on a class the file already holds: content.py parses once, not once per method.
+assert "insert-class adds a class's missing methods in one pass, equal to one at a time" python3 -I "$B/tests/check-insert-class.py" "$B/lib/content.py"
 run bash "$KC/bootstrap/add-content.sh" --config "$CFGP" --items security,no-such-item; rc=$?
 assert_eq "add-content refuses an unknown id" "$rc" 1
 assert "it names the unknown id" has "$ERR" "unknown item id(s): no-such-item"
@@ -2724,17 +2763,6 @@ run env ADOPT_STATE_FILE="$SB" bash "$B/verify.sh" --config "$CFGB"; rc=$?
 assert_eq "verify of the whole setup passes a base-only setup" "$rc" 0
 [ "$rc" = 0 ] || grep -E '^FAIL' "$OUT" | sed 's/^/    verify: /'
 assert "it says the evals track was left out" has "$OUT" "SKIP: acme-example/skills-evals and the evals track's checks"
-# The shipped workflows' "off" branches, run from their parsed YAML.
-run python3 -I "$B/tests/check-workflow-gates.py"; rc=$?
-assert_eq "check-workflow-gates passes on the kit" "$rc" 0
-assert "it ran its 81 assertions" grep -qE '^81 assertions passed, 0 failed$' "$OUT"
-# No base starter workflow reads skills-evals unless EVALS_REPO gates it
-# (parsed YAML); its self-test proves the scan can fail.
-run python3 -I "$B/tests/check-evals-refs.py"; rc=$?
-assert_eq "check-evals-refs passes on the kit" "$rc" 0
-assert "it ran its 8 assertions" grep -qE '^8 assertions passed, 0 failed$' "$OUT"
-run python3 -I "$B/tests/check-evals-refs.py" --self-test; rc=$?
-assert_eq "check-evals-refs finds an ungated checkout and clone" "$rc" 0
 run bash "$B/regenerate.sh" --config "$CFGB" --check run-health-sha; rc=$?
 assert_eq "regenerate --check run-health-sha passes without skills-evals" "$rc" 0
 assert "it says skills-evals is left out" has "$OUT" "skip: acme-example/skills-evals does not exist yet"
@@ -2766,19 +2794,6 @@ assert_not "and no skills-evals" grep -q 'Pick: .*skills-evals' "$OUT"
 assert "the second owner picks their own repos" has "$OUT" "on the repos of acme-example-two's you want in the fleet"
 
 # ======================================================== the checkers, and that each can fail
-for c in check-refs.py check-branch-prefixes.py check-one-owner.py; do
-  run python3 -I "$B/tests/$c"; rc=$?
-  assert_eq "$c passes on the kit" "$rc" 0
-done
-run python3 -I "$B/tests/check-one-owner.py" --no-collapse; rc=$?
-assert_eq "check-one-owner fails when substitute.py does not collapse the second owner" "$rc" 1
-assert "the failure is a duplicate key" has "$OUT" "duplicate key 'GH_TOKEN_ACME_SOLO'"
-for c in check-steps.py check-guide-lists.py check-links.py check-catalog.py; do
-  run python3 -I "$B/tests/$c" "$K"; rc=$?
-  assert_eq "$c passes on the kit" "$rc" 0
-done
-run python3 -I "$B/render-quickstart.py" --check; rc=$?
-assert_eq "the quick start table matches steps.json" "$rc" 0
 # A scratch kit: copies of everything the checkers read, the exports linked.
 mk_kit() {
   rm -rf "$T/kit"; mkdir -p "$T/kit"
