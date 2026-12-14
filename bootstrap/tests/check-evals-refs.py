@@ -41,9 +41,9 @@ FROM_VARS = "${{ vars.EVALS_REPO }}"
 # step's own script, which check-workflow-gates.py runs with EVALS_REPO none,
 # unset and set.
 ALLOW = {
-    # The Loop worker leg exits 0 on EVALS_REPO=none before the pace-hold
-    # clone of $EVALS_REPO; the Fleet leg of the same step never clones.
-    ("agent-guidance", "fleet-worker-fire.yml", "fire", "Fire the"),
+    # The Loop worker leg of the deciding step exits 0 on EVALS_REPO=none
+    # before the pace-hold clone of $EVALS_REPO; the Fleet leg never clones.
+    ("agent-guidance", "fleet-worker-fire.yml", "fire", "Decide whether to fire the"),
     # Runs on every pull request (it still checks the PR's shape with
     # --no-evidence); with the decision step's on=false it exits before
     # fetching the explorer of $EVALS_REPO.
