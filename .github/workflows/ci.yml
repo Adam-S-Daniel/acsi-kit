@@ -225,6 +225,10 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           RUN_ALL_FORMS: ${{ matrix.form }}
+          # The starters' agent-checks ask the GitHub API for action release ages;
+          # without a token that is 60 requests an hour per runner address, and a
+          # 403 fails the suite (it did on this branch). The job token is read-only.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
           unshare --user --map-current-user --pid --fork --mount-proc -- bash starter/run-all-tests.sh
