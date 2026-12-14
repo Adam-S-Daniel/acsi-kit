@@ -462,20 +462,37 @@ _status_from() { grep -oE 'HTTP [0-9]{3}' "$1" 2>/dev/null | tail -n1 | cut -d' 
 # run_write_stdin, gh_write_api: creating the repo ends the redirect). A
 # probe that fails or names no repo is not a rename (the read itself then
 # reports what it got); of the failures, only a 404 is cached.
+#
+# KIT_NOT_RENAMED_FILE: status.sh, which never writes, shares its "not
+# renamed" answers with its verify.sh children (and theirs with each other)
+# through a file in its own work dir: one repo per line, lowercased. A
+# process reads it on a cache miss and appends what it learns. The first
+# write in any process stops that process, and the children it starts after,
+# from using it, as it empties the cache.
 declare -gA _RENAMED_CACHE=()
+_not_renamed() { # key: cache a "no", and share it when a file is set
+  _RENAMED_CACHE[$1]=no
+  [ -z "${KIT_NOT_RENAMED_FILE:-}" ] || printf '%s\n' "$1" >> "$KIT_NOT_RENAMED_FILE" 2>/dev/null || true
+}
 _repo_renamed() { # owner/repo
   local key=${1,,} name
   case ${_RENAMED_CACHE[$key]-} in yes) return 0 ;; no) return 1 ;; esac
+  if [ -n "${KIT_NOT_RENAMED_FILE:-}" ] && grep -qxF -- "$key" "$KIT_NOT_RENAMED_FILE" 2>/dev/null; then
+    _RENAMED_CACHE[$key]=no; return 1
+  fi
   if ! name=$("$GH" api "repos/$1" --jq '.full_name // ""' 2>"$BOOT_WORK/rename-err"); then
     # Only a 404 is a lasting answer; a 5xx or rate limit is asked again.
-    [ "$(_status_from "$BOOT_WORK/rename-err")" = 404 ] && _RENAMED_CACHE[$key]=no
+    [ "$(_status_from "$BOOT_WORK/rename-err")" = 404 ] && _not_renamed "$key"
     return 1
   fi
   if [ -n "$name" ] && [ "${name,,}" != "$key" ]; then
     _RENAMED_CACHE[$key]=yes; return 0
   fi
-  _RENAMED_CACHE[$key]=no; return 1
+  _not_renamed "$key"; return 1
 }
+# _writes_begin: a write can end a redirect (gh repo create, a rename), so
+# forget every answer, and stop sharing them.
+_writes_begin() { _RENAMED_CACHE=(); unset KIT_NOT_RENAMED_FILE; }
 
 gh_read() { # endpoint
   local err="$BOOT_WORK/err" path=${1%%\?*}
@@ -526,7 +543,7 @@ gh_write_api() { # METHOD endpoint [json]
     fi
     GH_OUT="{}"; return 0
   fi
-  _RENAMED_CACHE=()
+  _writes_begin
   if [ -n "$body" ]; then
     printf '%s' "$body" > "$in"
     if GH_OUT=$("$GH" api -X "$method" "$endpoint" --input "$in" 2>"$err"); then rm -f "$in"; return 0; fi
@@ -544,7 +561,7 @@ gh_write_api() { # METHOD endpoint [json]
 run_write() { # cmd...
   WRITES=$((WRITES + 1))
   if [ "$DRY_RUN" = 1 ]; then _print_cmd "$@"; return 0; fi
-  _RENAMED_CACHE=()   # a write (gh repo create, a rename) can end a redirect
+  _writes_begin
   "$@" >/dev/null 2>"$BOOT_WORK/err" || die "${*:1:3} failed (HTTP $(_status_from "$BOOT_WORK/err"))"
 }
 
@@ -555,7 +572,7 @@ run_write() { # cmd...
 run_write_stdin() {
   WRITES=$((WRITES + 1)); RUN_OUT=""
   if [ "$DRY_RUN" = 1 ]; then cat >/dev/null; _print_cmd "$@"; printf '         (value on stdin, not shown)\n'; return 0; fi
-  _RENAMED_CACHE=()
+  _writes_begin
   RUN_OUT=$("$@" 2>"$BOOT_WORK/err") || die "${*:1:3} failed (HTTP $(_status_from "$BOOT_WORK/err"))"
 }
 

@@ -1886,7 +1886,12 @@ assert "it prints the recorded ids" has "$ERR" "Your recorded content choices:"
 run bash "$B/status.sh" --config "$T/none.env"; rc=$?
 assert_eq "status with no config exits 0" "$rc" 0
 assert "status with no config names step 0 next" grep -q '^Next: 0 ' "$OUT"
+n0=$(wc -l < "$GH_LOG")
 run bash "$B/status.sh" --config "$CFGP"; rc=$?
+# status.sh shares each "not renamed" answer with its verify.sh children, so
+# the rename probe (lib/common.sh's _repo_renamed) asks once per repo per run.
+assert_eq "status.sh probes each repo for a rename at most once" "$(tail -n +$((n0 + 1)) "$GH_LOG" \
+  | jq -r 'select(.[0] == "api" and .[2] == "--jq" and .[3] == ".full_name // \"\"") | .[1]' | sort | uniq -d | wc -l)" 0
 assert_eq "status exits 0" "$rc" 0
 assert "steps 0 to 6 are done" bash -c 'for i in 0 1 2 3 4 5 6; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
 assert "step 7, the App installations, is next" grep -q '^Next: 7 ' "$OUT"

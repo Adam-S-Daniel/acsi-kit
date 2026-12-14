@@ -117,6 +117,10 @@ fi
 
 # ------------------------------------------------------------------ checks
 declare -A STEP_DONE DETAIL VERIFY_RC VERIFY_OUT
+# This script never writes to GitHub, so its verify.sh children share which
+# repos are not renamed (lib/common.sh's _repo_renamed) instead of each
+# asking again.
+: > "$BOOT_WORK/not-renamed"; export KIT_NOT_RENAMED_FILE="$BOOT_WORK/not-renamed"
 [ "$CONFIG_OK" = 0 ] || require_tools "$GH"
 check_verify() { # id groups track
   local g=$3:$2 out="$BOOT_WORK/verify.out" rc=0 summary
