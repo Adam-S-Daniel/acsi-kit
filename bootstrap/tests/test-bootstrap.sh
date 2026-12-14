@@ -132,7 +132,7 @@ for s in "${SCRIPTS[@]}"; do
   assert "$s --help prints its usage" bash -c '"$1" "$2" --help | grep -qF "$3"' _ bash "$B/$s" "$s ["
 done
 for p in lib/substitute.py lib/plan_sizing.py lib/time_zone.py lib/repin.py lib/staged_generated.py lib/content.py lib/fleet_fragment.py render-quickstart.py tests/check-refs.py tests/check-steps.py tests/check-links.py \
-         tests/check-catalog.py tests/check-guide-lists.py tests/check-branch-prefixes.py tests/check-one-owner.py tests/check-evals-refs.py tests/check-kit-update-workflow.py tests/mdlinks.py tests/stubs/gh_stub.py; do
+         tests/check-catalog.py tests/check-guide-lists.py tests/check-branch-prefixes.py tests/check-one-owner.py tests/check-evals-refs.py tests/check-insert-class.py tests/check-kit-update-workflow.py tests/mdlinks.py tests/stubs/gh_stub.py; do
   assert "$p parses" python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$B/$p"
 done
 assert "lib/guidance_pins.py parses" python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$B/lib/guidance_pins.py"
@@ -1366,6 +1366,8 @@ KC="$T/ckit"; mkdir -p "$KC"; cp -R "$K/bootstrap" "$K/starter" "$K/library" "$K
 fp() { (cd "$1" && find . -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum) | sha256sum; }
 start_fp=$(fp "$KC/starter")
 assert "the catalog matches the library and starter" python3 -I "$B/tests/check-catalog.py" "$K"
+# insert-class on a class the file already holds: content.py parses once, not once per method.
+assert "insert-class adds a class's missing methods in one pass, equal to one at a time" python3 -I "$B/tests/check-insert-class.py" "$B/lib/content.py"
 run bash "$KC/bootstrap/add-content.sh" --config "$CFGP" --items security,no-such-item; rc=$?
 assert_eq "add-content refuses an unknown id" "$rc" 1
 assert "it names the unknown id" has "$ERR" "unknown item id(s): no-such-item"
