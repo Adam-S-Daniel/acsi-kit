@@ -472,7 +472,7 @@ _status_from() { grep -oE 'HTTP [0-9]{3}' "$1" 2>/dev/null | tail -n1 | cut -d' 
 declare -gA _RENAMED_CACHE=()
 _not_renamed() { # key: cache a "no", and share it when a file is set
   _RENAMED_CACHE[$1]=no
-  [ -z "${KIT_NOT_RENAMED_FILE:-}" ] || printf '%s\n' "$1" >> "$KIT_NOT_RENAMED_FILE" 2>/dev/null || true
+  [ -z "${KIT_NOT_RENAMED_FILE:-}" ] || { printf '%s\n' "$1" >> "$KIT_NOT_RENAMED_FILE"; } 2>/dev/null || true
 }
 _repo_renamed() { # owner/repo
   local key=${1,,} name
