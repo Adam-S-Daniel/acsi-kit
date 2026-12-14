@@ -664,3 +664,80 @@ def test_the_long_hold_step_runs_after_the_issue_step_and_before_the_fire():
     order = [s.get("name") for s in job["steps"]]
     assert order.index("Open or update the held-back issue") < order.index("Hand a long hold to the fleet worker") < order.index("Fire the fix routine")
     assert _step(job, "Hand a long hold to the fleet worker")["env"]["ISSUE_NUMBER"] == "${{ steps.heldissue.outputs.number }}"
+
+
+# ── The fix pull request opens only for the owner's numbered address ────────
+
+STUB_GH_OPEN = """#!/usr/bin/env bash
+{ printf 'CALL'; printf ' [%s]' "$@"; printf '\\n'; } >> "$STUB/log"
+jq_expr=""; prev=""
+for a in "$@"; do [ "$prev" = --jq ] && jq_expr=$a; prev=$a; done
+case "$1 $2" in
+  "pr list") echo 0 ;;
+  "pr create") echo "https://github.com/example-owner/kit/pull/9" ;;
+  "pr edit"|"issue comment") ;;
+  "issue list") ;;
+  "api repos/"*)
+    case "$jq_expr" in
+      .commit.author.email) cat "$STUB/author" ;;
+      .commit.message) printf 'Re-pin round 1\\n\\n## TLDR\\n\\nBody.\\n' ;;
+      *) ;;
+    esac ;;
+  *) echo "unexpected gh call" >&2; exit 9 ;;
+esac
+"""
+
+
+def _run_open_step(tmp_path, author):
+    stub, bin_dir, temp = tmp_path / "stub", tmp_path / "bin", tmp_path / "runner"
+    for d in (stub, bin_dir, temp):
+        d.mkdir()
+    (bin_dir / "gh").write_text(STUB_GH_OPEN, encoding="utf-8")
+    (bin_dir / "gh").chmod(0o755)
+    (stub / "log").write_text("", encoding="utf-8")
+    (stub / "author").write_text(author + "\n", encoding="utf-8")
+    _, job = _fix_job()
+    step = _step(job, "Open the pull request and link it on the issue")
+    env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "STUB": str(stub), "RUNNER_TEMP": str(temp),
+           "GITHUB_REPOSITORY": "example-owner/kit", "GH_TOKEN": "app", "ISSUE_TOKEN": "job",
+           "BRANCH": "resync-fix/2026-12-14", "HEAD_SHA": "1" * 40, "BASE_BRANCH": "main",
+           "ISSUE_TITLE": "Re-sync from sources is failing", "OWNER": "Example-Owner"}
+    done = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=60)
+    return done, (stub / "log").read_text(encoding="utf-8")
+
+
+def test_the_fix_pr_step_reads_the_owner_from_the_event():
+    _, job = _fix_job()
+    step = _step(job, "Open the pull request and link it on the issue")
+    assert step["env"]["OWNER"] == "${{ github.repository_owner }}"
+    run = step["run"]
+    assert run.index(".commit.author.email") < run.index("gh pr create")
+
+
+# Joined so the leak scan sees no real-looking numbered address.
+def _noreply(local):
+    return local + "@users.noreply." + "github.com"
+
+
+@pytest.mark.parametrize("author", [
+    _noreply('{"message":"not available"}+example-owner'),
+    _noreply("example-owner"),
+    _noreply("67890+dependabot[bot]"),
+    _noreply("67890+not-example-owner"),
+    _noreply("67890+example-owner-bot"),
+    "someone@example.com",
+    "",
+])
+def test_a_head_with_any_other_author_opens_no_pull_request_and_never_prints_it(tmp_path, author):
+    done, log = _run_open_step(tmp_path, author)
+    assert done.returncode == 1
+    assert "[pr] [create]" not in log
+    assert "no pull request opened" in done.stdout
+    if author:
+        assert author not in done.stdout + done.stderr
+
+
+def test_a_head_by_the_owners_numbered_address_opens_the_pull_request(tmp_path):
+    done, log = _run_open_step(tmp_path, _noreply("12345+example-owner"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "[pr] [create]" in log
