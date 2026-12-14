@@ -462,31 +462,93 @@ _status_from() { grep -oE 'HTTP [0-9]{3}' "$1" 2>/dev/null | tail -n1 | cut -d' 
 # run_write_stdin, gh_write_api: creating the repo ends the redirect). A
 # probe that fails or names no repo is not a rename (the read itself then
 # reports what it got); of the failures, only a 404 is cached.
-declare -gA _RENAMED_CACHE=()
+#
+# While KIT_RENAME_SHARE is set, gh_read of exactly repos/<owner>/<repo> is
+# cached too: its 200 body, or that it was a 404.
+#
+# KIT_RENAME_SHARE: status.sh, which never writes, shares these answers with
+# its verify.sh children (and theirs with each other) through a dir in its
+# own work dir, one file per repo, lowercased: <owner>@<repo>.no for "not
+# renamed", and <owner>@<repo>.json (the body) or <owner>@<repo>.404 for the
+# read. A process reads them on a cache miss and adds what it learns. A
+# "renamed" answer is never shared. The first write in any process stops that
+# process, and the children it starts after, from using the dir, as it
+# empties every cache.
+declare -gA _RENAMED_CACHE=() _REPO_BODY=() _REPO_404=()
+_share_path() { # key ext: the shared file for that repo, or 1 when not sharing
+  [ -n "${KIT_RENAME_SHARE:-}" ] && [[ $1 =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ ]] || return 1
+  printf '%s/%s.%s' "$KIT_RENAME_SHARE" "${1/\//@}" "$2"
+}
+_share_touch() { # key ext
+  local f
+  f=$(_share_path "$1" "$2") || return 0
+  { : > "$f"; } 2>/dev/null || true
+}
+_not_renamed() { _RENAMED_CACHE[$1]=no; _share_touch "$1" no; }
 _repo_renamed() { # owner/repo
-  local key=${1,,} name
+  local key=${1,,} name f
   case ${_RENAMED_CACHE[$key]-} in yes) return 0 ;; no) return 1 ;; esac
+  if f=$(_share_path "$key" no) && [ -e "$f" ]; then
+    _RENAMED_CACHE[$key]=no; return 1
+  fi
   if ! name=$("$GH" api "repos/$1" --jq '.full_name // ""' 2>"$BOOT_WORK/rename-err"); then
     # Only a 404 is a lasting answer; a 5xx or rate limit is asked again.
-    [ "$(_status_from "$BOOT_WORK/rename-err")" = 404 ] && _RENAMED_CACHE[$key]=no
+    [ "$(_status_from "$BOOT_WORK/rename-err")" = 404 ] && _not_renamed "$key"
     return 1
   fi
   if [ -n "$name" ] && [ "${name,,}" != "$key" ]; then
     _RENAMED_CACHE[$key]=yes; return 0
   fi
-  _RENAMED_CACHE[$key]=no; return 1
+  _not_renamed "$key"; return 1
 }
+# _repo_read_cached <key>: 0 with GH_OUT and GH_HTTP set when this process,
+# or the shared dir, already has the answer to a read of exactly that repo.
+_repo_read_cached() {
+  local key=$1 f body
+  if [ -z "${_REPO_BODY[$key]+set}" ] && [ -z "${_REPO_404[$key]+set}" ] && f=$(_share_path "$key" json); then
+    if [ -e "$f" ] && body=$(cat "$f" 2>/dev/null); then _REPO_BODY[$key]=$body
+    elif [ -e "${f%.json}.404" ]; then _REPO_404[$key]=1; fi
+  fi
+  if [ -n "${_REPO_BODY[$key]+set}" ]; then GH_OUT=${_REPO_BODY[$key]}; GH_HTTP=200; return 0; fi
+  if [ -n "${_REPO_404[$key]+set}" ]; then GH_OUT=""; GH_HTTP=404; return 0; fi
+  return 1
+}
+_repo_read_keep() { # key: keep GH_OUT (a 200) or a 404 from the read just made
+  local f; f=$(_share_path "$1" json) || f=""
+  if [ "$GH_HTTP" = 200 ]; then
+    _REPO_BODY[$1]=$GH_OUT
+    [ -z "$f" ] || { printf '%s' "$GH_OUT" > "$f.tmp" && mv "$f.tmp" "$f"; } 2>/dev/null || true
+  elif [ "$GH_HTTP" = 404 ]; then
+    _REPO_404[$1]=1
+    [ -z "$f" ] || { : > "${f%.json}.404"; } 2>/dev/null || true
+  fi
+}
+# _writes_begin: a write can end a redirect (gh repo create, a rename) or
+# change a repo, so forget every answer and body, and stop sharing them.
+_writes_begin() { _RENAMED_CACHE=(); _REPO_BODY=(); _REPO_404=(); unset KIT_RENAME_SHARE; }
 
 gh_read() { # endpoint
-  local err="$BOOT_WORK/err" path=${1%%\?*}
+  local err="$BOOT_WORK/err" path=${1%%\?*} key=""
   GH_HTTP=""
   # repos/<owner>/<repo>[/...]: a renamed repo's old name is an absent repo.
-  if [[ $path =~ ^/?repos/([^/]+/[^/]+)(/|$) ]] && _repo_renamed "${BASH_REMATCH[1]}"; then
-    GH_OUT=""; GH_HTTP=404; return 1
+  if [[ $path =~ ^/?repos/([^/]+/[^/]+)(/|$) ]]; then
+    if _repo_renamed "${BASH_REMATCH[1]}"; then GH_OUT=""; GH_HTTP=404; return 1; fi
+    # Only while sharing (under status.sh, which never writes): a script
+    # that writes may read a repo again after a child changed it.
+    if [ -n "${KIT_RENAME_SHARE:-}" ] && [[ $1 =~ ^/?repos/[^/?]+/[^/?]+$ ]]; then
+      key=${BASH_REMATCH[0]#/}; key=${key#repos/}; key=${key,,}
+      if _repo_read_cached "$key"; then
+        if [ "$GH_HTTP" = 200 ]; then return 0; fi
+        return 1
+      fi
+    fi
   fi
-  if GH_OUT=$("$GH" api "$1" 2>"$err"); then GH_HTTP=200; return 0; fi
+  if GH_OUT=$("$GH" api "$1" 2>"$err"); then
+    GH_HTTP=200; [ -z "$key" ] || _repo_read_keep "$key"; return 0
+  fi
   GH_OUT=""
   GH_HTTP=$(_status_from "$err"); GH_HTTP=${GH_HTTP:-000}
+  [ -z "$key" ] || _repo_read_keep "$key"
   return 1
 }
 
@@ -526,7 +588,7 @@ gh_write_api() { # METHOD endpoint [json]
     fi
     GH_OUT="{}"; return 0
   fi
-  _RENAMED_CACHE=()
+  _writes_begin
   if [ -n "$body" ]; then
     printf '%s' "$body" > "$in"
     if GH_OUT=$("$GH" api -X "$method" "$endpoint" --input "$in" 2>"$err"); then rm -f "$in"; return 0; fi
@@ -544,7 +606,7 @@ gh_write_api() { # METHOD endpoint [json]
 run_write() { # cmd...
   WRITES=$((WRITES + 1))
   if [ "$DRY_RUN" = 1 ]; then _print_cmd "$@"; return 0; fi
-  _RENAMED_CACHE=()   # a write (gh repo create, a rename) can end a redirect
+  _writes_begin
   "$@" >/dev/null 2>"$BOOT_WORK/err" || die "${*:1:3} failed (HTTP $(_status_from "$BOOT_WORK/err"))"
 }
 
@@ -555,7 +617,7 @@ run_write() { # cmd...
 run_write_stdin() {
   WRITES=$((WRITES + 1)); RUN_OUT=""
   if [ "$DRY_RUN" = 1 ]; then cat >/dev/null; _print_cmd "$@"; printf '         (value on stdin, not shown)\n'; return 0; fi
-  _RENAMED_CACHE=()
+  _writes_begin
   RUN_OUT=$("$@" 2>"$BOOT_WORK/err") || die "${*:1:3} failed (HTTP $(_status_from "$BOOT_WORK/err"))"
 }
 
