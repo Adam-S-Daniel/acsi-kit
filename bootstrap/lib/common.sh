@@ -464,27 +464,29 @@ _status_from() { grep -oE 'HTTP [0-9]{3}' "$1" 2>/dev/null | tail -n1 | cut -d' 
 # reports what it got); of the failures, only a 404 is cached.
 #
 # The probe is the same request as a read of repos/<owner>/<repo>, so a
-# repo that is not renamed keeps the body it answered, and gh_read of that
-# exact endpoint uses it instead of asking again.
+# repo that is not renamed keeps what it answered (its body, or that it was
+# a 404), and gh_read of that exact endpoint uses it instead of asking again.
 #
 # KIT_RENAME_SHARE: status.sh, which never writes, shares these answers with
 # its verify.sh children (and theirs with each other) through a dir in its
 # own work dir: <owner>@<repo>.no for "not renamed", and <owner>@<repo>.json
-# for the body, both lowercased. A process reads them on a cache miss and
+# for the body or <owner>@<repo>.404, all lowercased. A process reads them on a cache miss and
 # adds what it learns. A "renamed" answer is never shared. The first write in
 # any process stops that process, and the children it starts after, from
 # using the dir, as it empties the cache.
-declare -gA _RENAMED_CACHE=() _REPO_BODY=()
+declare -gA _RENAMED_CACHE=() _REPO_BODY=() _REPO_404=()
 _share_path() { # key ext: the shared file for that repo, or 1 when not sharing
   [ -n "${KIT_RENAME_SHARE:-}" ] && [[ $1 =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ ]] || return 1
   printf '%s/%s.%s' "$KIT_RENAME_SHARE" "${1/\//@}" "$2"
 }
-_not_renamed() { # key [body]: cache a "no" (and the body), and share them
+_not_renamed() { # key [body|404]: cache a "no" (and the answer), and share them
   local f
   _RENAMED_CACHE[$1]=no
-  [ $# -lt 2 ] || _REPO_BODY[$1]=$2
+  if [ "${2-}" = 404 ]; then _REPO_404[$1]=1; elif [ $# -ge 2 ]; then _REPO_BODY[$1]=$2; fi
   f=$(_share_path "$1" json) || return 0
-  [ $# -lt 2 ] || { printf '%s' "$2" > "$f.tmp" && mv "$f.tmp" "$f"; } 2>/dev/null || true
+  if [ "${2-}" = 404 ]; then { : > "${f%.json}.404"; } 2>/dev/null || true
+  elif [ $# -ge 2 ]; then { printf '%s' "$2" > "$f.tmp" && mv "$f.tmp" "$f"; } 2>/dev/null || true
+  fi
   { : > "${f%.json}.no"; } 2>/dev/null || true
 }
 _repo_renamed() { # owner/repo
@@ -492,12 +494,12 @@ _repo_renamed() { # owner/repo
   case ${_RENAMED_CACHE[$key]-} in yes) return 0 ;; no) return 1 ;; esac
   if f=$(_share_path "$key" json) && [ -e "${f%.json}.no" ]; then
     _RENAMED_CACHE[$key]=no
-    [ ! -s "$f" ] || _REPO_BODY[$key]=$(cat "$f")
+    if [ -s "$f" ]; then _REPO_BODY[$key]=$(cat "$f"); elif [ -e "${f%.json}.404" ]; then _REPO_404[$key]=1; fi
     return 1
   fi
   if ! body=$("$GH" api "repos/$1" 2>"$BOOT_WORK/rename-err"); then
     # Only a 404 is a lasting answer; a 5xx or rate limit is asked again.
-    [ "$(_status_from "$BOOT_WORK/rename-err")" = 404 ] && _not_renamed "$key"
+    [ "$(_status_from "$BOOT_WORK/rename-err")" = 404 ] && _not_renamed "$key" 404
     return 1
   fi
   name=$(jq -r '.full_name // ""' <<<"$body" 2>/dev/null) || name=""
@@ -509,7 +511,7 @@ _repo_renamed() { # owner/repo
 }
 # _writes_begin: a write can end a redirect (gh repo create, a rename) or
 # change a repo, so forget every answer and body, and stop sharing them.
-_writes_begin() { _RENAMED_CACHE=(); _REPO_BODY=(); unset KIT_RENAME_SHARE; }
+_writes_begin() { _RENAMED_CACHE=(); _REPO_BODY=(); _REPO_404=(); unset KIT_RENAME_SHARE; }
 
 gh_read() { # endpoint
   local err="$BOOT_WORK/err" path=${1%%\?*}
@@ -519,8 +521,9 @@ gh_read() { # endpoint
     local repo=${BASH_REMATCH[1]}
     if _repo_renamed "$repo"; then GH_OUT=""; GH_HTTP=404; return 1; fi
     # The probe's own answer, for a read of exactly that repo.
-    if [[ $1 =~ ^/?repos/[^/?]+/[^/?]+$ ]] && [ -n "${_REPO_BODY[${repo,,}]+set}" ]; then
-      GH_OUT=${_REPO_BODY[${repo,,}]}; GH_HTTP=200; return 0
+    if [[ $1 =~ ^/?repos/[^/?]+/[^/?]+$ ]]; then
+      if [ -n "${_REPO_BODY[${repo,,}]+set}" ]; then GH_OUT=${_REPO_BODY[${repo,,}]}; GH_HTTP=200; return 0; fi
+      if [ -n "${_REPO_404[${repo,,}]+set}" ]; then GH_OUT=""; GH_HTTP=404; return 1; fi
     fi
   fi
   if GH_OUT=$("$GH" api "$1" 2>"$err"); then GH_HTTP=200; return 0; fi
