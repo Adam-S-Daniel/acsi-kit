@@ -125,8 +125,10 @@ to them, comment on them, or open pull requests on them.
    [ -n "$A" ] && git config user.email "$A" && git config user.email
    ```
 
-   It prints the newest author address on `main` that is a numeric id, a
-   plus sign and the owner's login. If it prints nothing, stop without
+   Replace only `<owner>` with the owner's login. The outer `<` and `>` stay:
+   they are the angle brackets git puts around an address. The command
+   prints the newest author address on `main` that is a numeric id, a plus
+   sign and the owner's login. If it prints nothing, stop without
    committing and say so in your final message. Never ask the GitHub API
    for the id: a cloud session's credential reaches only the attached
    repositories, so that call is refused, and its error text has been
