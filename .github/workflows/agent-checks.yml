@@ -20,6 +20,9 @@ permissions:
 jobs:
   agent-checks:
     runs-on: ubuntu-latest
+    # It takes seconds; 5 minutes is the floor for any job here (about 3 x
+    # the measured max otherwise, the owner's rule of 2026-12-14).
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
         with:
