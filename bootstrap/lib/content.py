@@ -310,11 +310,23 @@ def op_insert_class(text, op, frag, path):
         if not frag_cls:
             raise Refused(f"insert-class: the fragment for {op['class']} holds no such class")
         flines = lines_of(frag)
+        # One block after the class and one parse of the result. A call of
+        # op_insert_method per method parsed the whole file again each time,
+        # which was most of add-content.sh's run time. The parse below
+        # refuses a result that does not parse. Those calls refused it only
+        # when a later one parsed the file again, never after the last insert.
+        block = ""
         for b in frag_cls[0].body:
             if isinstance(b, (ast.FunctionDef, ast.AsyncFunctionDef)) and b.name not in names:
-                text = op_insert_method(text, {**op, "method": b.name},
-                                        "".join(flines[_start(b) - 1:b.end_lineno]), path)
-        return text
+                names.add(b.name)
+                block += "\n" + "".join(flines[_start(b) - 1:b.end_lineno]).rstrip("\n") + "\n"
+        if not block:
+            return text
+        pos = sum(len(x) for x in lines_of(text)[:have[0].end_lineno])
+        head = text[:pos] if text[:pos].endswith("\n") else text[:pos] + "\n"
+        out = head + block + text[pos:]
+        module_tree(path, out)
+        return out
     main = [n for n in tree.body if isinstance(n, ast.If) and isinstance(n.test, ast.Compare)
             and isinstance(n.test.left, ast.Name) and n.test.left.id == "__name__"]
     block = frag.rstrip("\n") + "\n"
