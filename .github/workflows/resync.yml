@@ -55,6 +55,9 @@ concurrency:
 jobs:
   resync:
     runs-on: ubuntu-latest
+    # About 3 x its measured max, 13.0 minutes from 2026-12-01 to 12-15 (the
+    # owner's rule of 2026-12-14).
+    timeout-minutes: 40
     # A job-level block replaces the workflow's, so contents: read is repeated;
     # issues: write is for the issue steps, and pull-requests: read lets the
     # fire step see an open fix pull request.

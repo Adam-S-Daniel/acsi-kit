@@ -19,8 +19,13 @@ permissions:
   contents: read
 
 jobs:
+  # Timeouts are about 3 times each job's measured max (the owner's rule,
+  # 2026-12-14). test: its max since the bootstrap test sped up was about
+  # 28 minutes, and 53.9 before (2026-12-01 to 12-15), so 90 also lets a
+  # slide back to the old speed finish.
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -104,6 +109,8 @@ jobs:
   suites:
     name: suites (${{ matrix.form }})
     runs-on: ubuntu-24.04
+    # 3 x the invented leg's max, 29.6 minutes (2026-12-01 to 12-15).
+    timeout-minutes: 90
     permissions:
       contents: read
     strategy:
@@ -244,6 +251,8 @@ jobs:
     needs: [suites]
     if: always()
     runs-on: ubuntu-24.04
+    # It takes seconds; 5 minutes is the floor for any job here.
+    timeout-minutes: 5
     permissions: {}
     steps:
       - name: Every owner form's suites passed
