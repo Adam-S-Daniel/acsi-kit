@@ -3597,3 +3597,25 @@ The prompt-audit sweep of 2026-12-12 found three things in the starters. Edits i
 - The kit's own `adopt` and `adopt-evals` skills point to the model list in `docs/before-you-start.md` instead of restating it.
 
 Reverse: revert this commit and re-run the export.
+
+## Re-pin round 34 (2026-12-15): all five public sources to their heads
+
+`_agent-guidance` moves from `ac2556b` to `8f15093`, `agentskills` from `2caa099` to `fce4f5a`, `repo-settings` from `e1e7e81` to `5d46c93`, `skills-evals` from `c36bf3d` to `e158891` and `wsl-automation` from `9348815` to `a98f7f7`. `agentskills-private` stays at its pin. The daily re-sync held all five back (https://github.com/Adam-S-Daniel/acsi-kit/issues/182), so this round follows them by the fix routine's steps (`export/FIX-ROUTINE.md`).
+
+- **`_agent-guidance`:** the fleet worker fire suite grew to 38 tests in the source, so the kit's count in `test/run-tests.sh` is 39 (its own fire-URL-of-none test is one more). `repos.yml` now lists the AWS-estate and Claude Platform repos in `cron_coverage.fleet`, and separates the `ai-usage-dashboard` and `claude-memory-map` entries; `patches/_agent-guidance/kit_repos.py` cuts each one on its own, with its comment.
+- **`agentskills`:** `ci.yml` runs pytest with `--durations=25`, so the two `nullglob` edits and the `AGENTS.md` text that quotes the flags name it.
+- **`repo-settings`:** the source's drift report now tells this pull request's drift from main's by planning again with main's `fleet.yml`, and fails when main drifts too. Before the kit's first apply every repo drifts from main's `fleet.yml`, so that would keep every first starter pull request red. The kit's edit therefore still replaces the step, now anchored on the source's new comment and step, and keeps the source's `--jobs 8`, `id: drift_report` and `set -uo pipefail`. The second edit, a comment that said drift is always red, is dropped: the source's comment no longer says it. The test patch follows the source's new counts (27 checked, 22 managed) and its `EMPTY_SINCE` set, which is empty in the kit, and the workflow patch keeps the new `PYTHONUNBUFFERED` setting beside the App-id variables.
+- **`skills-evals`:** a sentence in `docs/how-it-works.md` about the status board was reworded, so the link patch follows it. The routine now clones an unattached public sibling from a fixed list (`PUBLIC_SIBLING_URLS`) and reads a context repository's `skills.lock` to unshallow only the registries it names. The kit's list is its two public siblings, `wsl-automation` and `repo-settings`. The routine's tests for the lock-reading and clone paths keep their assertions, retargeted so `wsl-automation` is the large context repository and `repo-settings` the second; the one check that a sibling is also a registry has no kit counterpart, so a new test covers a missing registry clone on its own.
+- **`wsl-automation`:** memory curation is a daily task in the source, so the patch anchors and the kit's help and README text say daily. `ci.yml` also ShellChecks `ci-salient.sh` and its test, and runs the whole Pester suite in one step, so the two edits that renamed the old Pester step and its test list are dropped; `tests/ClaudeStubGitDir.Tests.ps1` is not in the kit, so the whole suite has nothing to skip. `tests/Tasks.Tests.ps1` no longer counts task actions, so the kit's retarget lists its eight script actions without the counts. A source sentence changed spelling (`Recognizing it:`), and the patch's anchor follows.
+- `doc_regions.py --write` rewrote no region. `doc_review.py` listed pages for these changes; the page tests (below) name any that became wrong.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `ac2556bb6f96` | `8f15093884c8` |
+| agentskills | `2caa099eb55e` | `fce4f5a2cfbb` |
+| repo-settings | `e1e7e811517b` | `5d46c93da0c8` |
+| skills-evals | `c36bf3dfd39d` | `e158891d2483` |
+| wsl-automation | `93488152b0e7` | `a98f7f704a23` |
+| agentskills-private | unchanged | unchanged |
+
+Reverse: revert this round's commit and re-run the export.

@@ -50,7 +50,7 @@ export const P = {
   allowanceReading: (when, resets, reset) => 'Account reading taken ' + when + '; the account week resets ' + resets + ' (' + reset + ').',
   routinesHeading: 'Routine health',
   routinesLine: (ok, due, att, fresh) => ok + ' of ' + due + ' routines healthy; ' + att + ' late, failing or to check' + (fresh ? '; ' + fresh + ' not run yet, so on time does not apply' : '') + '.',
-  colRoutine: 'Routine', colHealth: 'Health', colLastRun: 'Last run', colSchedule: 'When', colNote: 'Note',
+  colRoutine: 'Routine', colHealth: 'Health', colLastRun: 'Last run', colSchedule: 'When', colNote: 'Note', colRepoDrift: 'Repos', repoDrift: (m, x) => 'Repos: ' + m + ' missing, ' + x + ' extra',
   tileWaiting: 'Waiting on you', tileWaitingNote: 'Listed on Needs you',
   tileRoutines: 'Routines healthy', tileAllowance: 'Eval allowance, this week', tileAllowanceNote: 'Points are percent of the weekly Max allowance',
   srcSnapshot: (id) => 'the dashboard snapshot (' + id + ')',

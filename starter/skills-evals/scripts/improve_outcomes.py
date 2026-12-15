@@ -64,9 +64,12 @@ response body.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
+import math
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -289,26 +292,47 @@ def outcomes(runs: list, branches: list, now: datetime, mode: str = "improve",
 # ---------------------------------------------------------------------------
 # The evidence, read from GitHub. Nothing above this line touches the network.
 
+#: github_get retries these statuses (a gateway or availability blip, not an
+#: answer about the request) and a failed connection, then fails closed.
+TRANSIENT_STATUSES = (500, 502, 503, 504)
+GET_ATTEMPTS = 4
+GET_BACKOFF_SECONDS = 5
+
+
 def github_get(path: str, token: str, api: str = "https://api.github.com",
                opener=urllib.request.urlopen, raw: bool = False,
-               cap: int = 4 * 1024 * 1024):
+               cap: int = 4 * 1024 * 1024, sleep=time.sleep):
     """GET `api + path`: the parsed JSON (or the bytes, with `raw`), or
     EvidenceError carrying at most the status code. A 404 is None: a ref or
-    file that is not there (or not visible to this token)."""
+    file that is not there (or not visible to this token). A 5xx gateway
+    answer or an unreachable API is tried up to GET_ATTEMPTS times with a
+    growing pause, since one 502 once failed a whole weekly plan."""
     accept = "application/vnd.github.raw" if raw else "application/vnd.github+json"
-    request = urllib.request.Request(api + path, headers={
-        "Authorization": f"Bearer {token}", "Accept": accept,
-        "X-GitHub-Api-Version": "2022-11-28"})
-    try:
-        with opener(request, timeout=30) as response:
-            status = getattr(response, "status", 200)
-            body = response.read(cap + 1)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return None
-        raise EvidenceError(f"the GitHub API answered {exc.code}") from None
-    except (urllib.error.URLError, OSError, ValueError):
-        raise EvidenceError("the GitHub API could not be reached") from None
+    for attempt in range(1, GET_ATTEMPTS + 1):
+        request = urllib.request.Request(api + path, headers={
+            "Authorization": f"Bearer {token}", "Accept": accept,
+            "X-GitHub-Api-Version": "2022-11-28"})
+        last = attempt == GET_ATTEMPTS
+        try:
+            with opener(request, timeout=30) as response:
+                status = getattr(response, "status", 200)
+                body = response.read(cap + 1)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            if exc.code in TRANSIENT_STATUSES and not last:
+                sleep(GET_BACKOFF_SECONDS * attempt)
+                continue
+            raise EvidenceError(f"the GitHub API answered {exc.code}") from None
+        except ValueError:
+            # A bad URL or argument never succeeds on a retry.
+            raise EvidenceError("the GitHub API could not be reached") from None
+        except (urllib.error.URLError, OSError):
+            if not last:
+                sleep(GET_BACKOFF_SECONDS * attempt)
+                continue
+            raise EvidenceError("the GitHub API could not be reached") from None
+        break
     if status != 200:
         raise EvidenceError(f"the GitHub API answered {status}")
     if len(body) > cap:
@@ -330,13 +354,22 @@ def _repo(repo: str) -> str:
 #: fetch_fire_runs: a window this short that still fills MAX_PAGES is an
 #: error (fail closed) rather than split again.
 MIN_SPLIT = timedelta(minutes=10)
+#: fetch_fire_runs: a window whose first page reports more runs than the
+#: API returns is split straight into slices of about this many runs, and
+#: up to FETCH_WORKERS windows are read at once. Reading every page of a
+#: full window before splitting it cost 50 of the 84 calls of a 30-day
+#: read on 2026-12-14, about 70 seconds of the sweep's plan step
+#: (#1376 item A).
+SPLIT_TARGET = 800
+FETCH_WORKERS = 4
 
 
 def _fetch_window(repo: str, token: str, start: datetime, end: datetime | None, get):
-    """The fire runs created in [start, end] (end None: no upper bound), or
-    None when the window fills MAX_PAGES pages: the filtered runs API
-    returns at most 1,000 results per query, so a full window may be
-    truncated and must be split, never trusted."""
+    """(the fire runs created in [start, end] (end None: no upper bound), or
+    None when the window holds more than MAX_PAGES pages; its run count when
+    the API said). The filtered runs API returns at most 1,000 results per
+    query, so a full window may be truncated and must be split, never
+    trusted. A first page whose `total_count` is past that stops at once."""
     created = start.strftime("%Y-%m-%dT%H:%M:%SZ")
     created = (created + ".." + end.strftime("%Y-%m-%dT%H:%M:%SZ")) if end else ">=" + created
     rows = []
@@ -348,36 +381,68 @@ def _fetch_window(repo: str, token: str, start: datetime, end: datetime | None, 
         found = doc.get("workflow_runs") if isinstance(doc, dict) else None
         if not isinstance(found, list):
             raise EvidenceError("the workflow runs API answered without a run list")
+        total = doc.get("total_count")
+        total = total if isinstance(total, int) and not isinstance(total, bool) else None
+        if page == 1 and total is not None and total > MAX_PAGES * 100:
+            return None, total
         rows.extend(found)
         if len(found) < 100:
-            return rows
-    return None
+            return rows, total
+    return None, None
+
+
+def _slices(start: datetime, stop: datetime, total: int | None) -> list:
+    """Equal time slices of [start, stop] for a window past the API's cap:
+    enough for about SPLIT_TARGET runs each when its run count is known,
+    else halves; never shorter than MIN_SPLIT."""
+    parts = max(2, math.ceil(total / SPLIT_TARGET)) if total else 2
+    parts = max(2, min(parts, int((stop - start) / MIN_SPLIT)))
+    step = (stop - start) / parts
+    return [start + step * i for i in range(parts)] + [stop]
+
+
+def _newest_key(row) -> tuple:
+    """fetch_fire_runs' sort key: creation time, then the numeric id."""
+    if not isinstance(row, dict):
+        return ("", 0)
+    run_id = row.get("id")
+    return (str(row.get("created_at") or ""),
+            run_id if isinstance(run_id, int) and not isinstance(run_id, bool) else 0)
 
 
 def fetch_fire_runs(repo: str, token: str, since: datetime, get=github_get,
                     until: datetime | None = None) -> list:
     """Every run of routine-eval-fire.yml created at or after `since`, any
-    status. A window that fills MAX_PAGES pages of 100 is split in two by
-    creation time and each half read again, since the API stops at 1,000
+    status. A window past MAX_PAGES pages of 100 is split by creation time
+    (`_slices`) and each slice read again, since the API stops at 1,000
     results per query (2026-11-07: a night of fires passed 1,000 in the
     planner's window and every plan failed); one still full at MIN_SPLIT
-    is an error (fail closed). Runs on a shared boundary are kept once."""
+    is an error (fail closed). Up to FETCH_WORKERS windows are read at
+    once. Runs come newest first, as one unsplit query returns them,
+    whatever the slices; a run on a shared boundary is kept once."""
     end = until or datetime.now(timezone.utc)
-    rows, seen = [], set()
+    done = []
     pending = [(since, end, True)]
     while pending:
-        start, stop, last = pending.pop()
-        found = _fetch_window(repo, token, start, None if last else stop, get)
-        if found is None:
+        with ThreadPoolExecutor(max_workers=min(FETCH_WORKERS, len(pending))) as pool:
+            answers = list(pool.map(
+                lambda w: _fetch_window(repo, token, w[0], None if w[2] else w[1], get),
+                pending))
+        split = []
+        for (start, stop, last), (found, total) in zip(pending, answers):
+            if found is not None:
+                done.append((start, found))
+                continue
             if stop - start <= MIN_SPLIT:
                 raise EvidenceError(
                     f"more than {MAX_PAGES * 100} fire runs in a "
                     f"{int(MIN_SPLIT.total_seconds() // 60)}-minute window")
-            mid = start + (stop - start) / 2
-            # Older half last, so it is read first (a stack).
-            pending.append((mid, stop, last))
-            pending.append((start, mid, False))
-            continue
+            bounds = _slices(start, stop, total)
+            split.extend((bounds[i], bounds[i + 1], last and i == len(bounds) - 2)
+                         for i in range(len(bounds) - 1))
+        pending = split
+    rows, seen = [], set()
+    for _, found in sorted(done, key=lambda d: d[0], reverse=True):
         for row in found:
             key = row.get("id") if isinstance(row, dict) else None
             if key is not None and key in seen:
@@ -385,6 +450,9 @@ def fetch_fire_runs(repo: str, token: str, since: datetime, get=github_get,
             if key is not None:
                 seen.add(key)
             rows.append(row)
+    # Newest first by creation time, then id, so the order never depends on
+    # where the slices fell.
+    rows.sort(key=_newest_key, reverse=True)
     return rows
 
 

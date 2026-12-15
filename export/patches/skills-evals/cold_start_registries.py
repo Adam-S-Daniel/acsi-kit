@@ -162,6 +162,18 @@ def apply(root: Path, ctx) -> None:
     _sub(root, "scripts/routine_eval.py",
          '            "example-site-platform", "example-site-a", "wsl-automation", "repo-settings")\n',
          '            "wsl-automation", "repo-settings")\n')
+    # The public siblings the routine clones when they are not attached are
+    # the kit's two; the example sites have no repository to clone.
+    _sub(root, "scripts/routine_eval.py",
+         '                       for name in ("example-site-platform", "example-site-a", "wsl-automation",\n'
+         '                                    "repo-settings")}\n',
+         '                       for name in ("wsl-automation", "repo-settings")}\n')
+    _sub(root, "scripts/routine_eval.py",
+         "context, so the owner may detach these four (",
+         "context, so the owner may detach these two (")
+    _sub(root, "scripts/routine_eval.py",
+         "all four stay attached this clones nothing.",
+         "both stay attached this clones nothing.")
     # The routine's RULES list the same clones (test_issue_routine_eval_script
     # checks the two agree).
     _sub(root, "docs/routine/eval-runner-instructions.md",

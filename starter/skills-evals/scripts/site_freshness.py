@@ -23,7 +23,9 @@ the fleet health audit's Kind/Severity/Finding-ID format), is created or
 updated while any check fails and closed with a comment on the first fresh
 run. When it has been open more than ESCALATE_AFTER and no fire marker comment
 is newer than FIRE_COOLDOWN, the `fire` step starts the Sonnet routine; the
-marker comment records the time and HTTP status only.
+marker comment records the time and HTTP status only. A fire the API does not
+answer with a 2xx started nothing: the step still posts its marker comment,
+then fails the run, so a refused fire is at most one red run per FIRE_COOLDOWN.
 
 Nothing here prints a response body or personal data: gh and curl output is
 parsed in memory, and logs carry check names, counts and status codes.
@@ -635,9 +637,21 @@ def cmd_fire(args) -> int:
         return 1
     status, kind = post_fire(routine_id, bearer, Path(args.fire_text).read_text(encoding="utf-8"))
     print(f"fire API status: {status}; error type: {kind}")
+    # Only a 2xx starts a session. The comment comes first either way: its
+    # marker line is what plan_issue's cooldown reads, so a refused fire is
+    # retried once per FIRE_COOLDOWN, not on every run.
+    started = re.fullmatch(r"2[0-9]{2}", status) is not None
+    said = ("Fired the site freshness routine" if started
+            else "The site freshness routine was not started")
     gh(["issue", "comment", number, "-R", EVALS_REPO, "--body",
-        fire_marker(utcnow(), status) + "\nFired the site freshness routine; HTTP status "
+        fire_marker(utcnow(), status) + f"\n{said}; HTTP status "
         f"{status}, error type {kind}.\n\n<sub>🤖 Written by Claude Code on behalf of @example-adopter</sub>"])
+    if not started:
+        # A fire that starts nothing fails its step: nine refused fires in a
+        # week once left nine green runs. Status and error type only.
+        print(f"::error::the fire did not start the routine: HTTP status {status}, "
+              f"error type {kind}")
+        return 1
     return 0
 
 

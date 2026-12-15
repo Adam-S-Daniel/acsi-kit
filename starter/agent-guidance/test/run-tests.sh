@@ -3415,6 +3415,15 @@ case "$1" in
                 fi
                 echo "https://github.com/mock/pr/1"
                 ;;
+            edit)
+                # gh pr edit <number> --title ... --body ... — logged, and the
+                # new title kept beside the body files.
+                echo "pr-edited $3" >> "${MOCK_PR_LOG:-/dev/null}"
+                if [[ -n "${MOCK_PR_BODY_DIR:-}" ]]; then
+                    mkdir -p "$MOCK_PR_BODY_DIR"
+                    parse_flag_value --title "$@" > "$MOCK_PR_BODY_DIR/$(basename "$PWD").edited-title"
+                fi
+                ;;
             close)
                 # gh pr close <number> --comment ... — log the closed number.
                 echo "pr-closed $3" >> "${MOCK_PR_LOG:-/dev/null}"
@@ -14655,10 +14664,10 @@ test_prompt_audit_sweep() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "29" && "$fail_n" == "0" ]]; then
-        pass "prompt-audit sweep policy: 29 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "38" && "$fail_n" == "0" ]]; then
+        pass "prompt-audit sweep policy: 38 passed"
     else
-        fail "prompt-audit sweep policy: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=29, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "prompt-audit sweep policy: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=38, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -14674,10 +14683,10 @@ test_fleet_worker_fire() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "36" && "$fail_n" == "0" ]]; then
-        pass "fleet worker fire workflow: 36 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "39" && "$fail_n" == "0" ]]; then
+        pass "fleet worker fire workflow: 39 passed"
     else
-        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=36, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=39, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21139,6 +21148,101 @@ test_stale_claims() {
     fi
 }
 
+test_lockfile_scan() {
+    echo ""
+    echo "=== Test: lockfile-scan.sh (node:test suite) ==="
+
+    local out="$TEST_DIR/lockfile-scan-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-lockfile-scan.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 6 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 7 ]]; then
+        pass "lockfile scan: node:test suite is green ($pass_n passed)"
+    else
+        fail "lockfile scan: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=7): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_persistent_log() {
+    echo ""
+    echo "=== Test: persistent-log.sh (node:test suite) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "persistent log: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/persistent-log-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-persistent-log.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 10 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 12 ]]; then
+        pass "persistent log: node:test suite is green ($pass_n passed)"
+    else
+        fail "persistent log: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=12): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_worker_preflight() {
+    echo ""
+    echo "=== Test: worker-preflight.js (node:test suite) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "worker preflight: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/worker-preflight-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-worker-preflight.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 12 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 12 ]]; then
+        pass "worker preflight: node:test suite is green ($pass_n passed)"
+    else
+        fail "worker preflight: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=12): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_spec_reading_order() {
+    echo ""
+    echo "=== Test: spec-reading-order.js (node:test suite) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/markdown-it" ]]; then
+        fail "spec reading order: node_modules/markdown-it is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/spec-reading-order-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-spec-reading-order.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 12 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 12 ]]; then
+        pass "spec reading order: node:test suite is green ($pass_n passed)"
+    else
+        fail "spec reading order: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=12): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
 test_stamped_heads() {
     echo ""
     echo "=== Test: stamped-heads.js (node:test suite) ==="
@@ -21156,6 +21260,66 @@ test_stamped_heads() {
         pass "stamped heads: node:test suite is green ($pass_n passed)"
     else
         fail "stamped heads: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=10): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_workflow_timeouts() {
+    echo ""
+    echo "=== Test: workflow job timeouts (node:test suite) ==="
+
+    local out="$TEST_DIR/workflow-timeouts-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-workflow-timeouts.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 5 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 5 ]]; then
+        pass "workflow timeouts: node:test suite is green ($pass_n passed)"
+    else
+        fail "workflow timeouts: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=5): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_health_escalation() {
+    echo ""
+    echo "=== Test: health audit escalation (node:test suite) ==="
+
+    local out="$TEST_DIR/health-escalation-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-health-escalation.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 12 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 12 ]]; then
+        pass "health escalation: node:test suite is green ($pass_n passed)"
+    else
+        fail "health escalation: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=12): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_workflow_run_expressions() {
+    echo ""
+    echo "=== Test: no expression inside a workflow run block (node:test suite) ==="
+
+    local out="$TEST_DIR/workflow-run-expressions-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-workflow-run-expressions.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 3 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 3 ]]; then
+        pass "workflow run expressions: node:test suite is green ($pass_n passed)"
+    else
+        fail "workflow run expressions: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=3): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21201,6 +21365,31 @@ test_base_md_merge_window() {
         pass "base.md merge window: node:test suite is green ($pass_n passed)"
     else
         fail "base.md merge window: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=14): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_actions_minutes() {
+    echo ""
+    echo "=== Test: actions-minutes.js (node:test suite) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "actions minutes: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/actions-minutes-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-actions-minutes.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 16 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 16 ]]; then
+        pass "actions minutes: node:test suite is green ($pass_n passed)"
+    else
+        fail "actions minutes: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=16): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21575,11 +21764,11 @@ test_check_ci_shards() {
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
 
-    # 16 is the suite's actual count; a deleted test fails here.
-    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 16 ]]; then
+    # 18 is the suite's actual count; a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 18 ]]; then
         pass "ci shards: node:test suite is green ($pass_n passed)"
     else
-        fail "ci shards: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=16): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "ci shards: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=18): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 
     local facts="$TEST_DIR/check-ci-shards-step.txt"
@@ -26635,8 +26824,16 @@ setup_am_repos() {
 }
 
 # am_show <repo> <path> — the file's bytes on main, or nothing if absent.
+# A file under .github/workflows/ is read from the sync's workflow pull
+# request branch when one exists (ADR 0056: the sync proposes workflow files
+# there instead of pushing them to main), else from main: what the repo holds
+# once that pull request merges.
 am_show() {
-    gattr_git -C "$TEST_DIR/am-bare/amorg_$1" show "main:$2" 2>/dev/null
+    local ref=main
+    [[ "$2" == .github/workflows/* ]] \
+        && gattr_git -C "$TEST_DIR/am-bare/amorg_$1" rev-parse -q --verify refs/heads/agents-md-sync/workflows >/dev/null \
+        && ref=agents-md-sync/workflows
+    gattr_git -C "$TEST_DIR/am-bare/amorg_$1" show "$ref:$2" 2>/dev/null
 }
 
 # The actions-lock-entry.sh helper on fixtures in gh actions-lock's own shape.
@@ -26893,15 +27090,22 @@ test_sync_dependabot_auto_merge() {
         fail "auto-merge (sync): no workflow-overlap.sh is written to any repo — $got"
     fi
 
-    # The switch-off run already delivered AGENTS.md, so this run's commit is
-    # the workflow alone, under its own subject rather than another lane's.
-    got=$(gattr_git -C "$bare/amorg_am-none" show --name-only --format= main | sed '/^$/d' | sort | tr '\n' ' ')
+    # The switch-off run already delivered AGENTS.md, so this run's only
+    # commit is the workflow, under its own subject rather than another
+    # lane's, on the workflow pull request branch and not on main (ADR 0056).
+    if ! gattr_git -C "$bare/amorg_am-none" cat-file -e "main:$wf" 2>/dev/null \
+       && gattr_git -C "$bare/amorg_am-none" cat-file -e "agents-md-sync/workflows:$wf" 2>/dev/null; then
+        pass "auto-merge (sync): the workflow is proposed on agents-md-sync/workflows, not pushed to main"
+    else
+        fail "auto-merge (sync): the workflow is proposed on agents-md-sync/workflows, not pushed to main"
+    fi
+    got=$(gattr_git -C "$bare/amorg_am-none" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
     if [[ "$got" == "$wf " ]]; then
         pass "auto-merge (sync): the commit carries exactly the workflow"
     else
         fail "auto-merge (sync): the commit carries exactly the workflow — files: $got"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-none" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/amorg_am-none" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == "chore: add the Dependabot auto-merge workflow"* \
           && "$got" == *"Adds .github/workflows/dependabot-auto-merge.yml"* \
           && "$got" == *"overwritten on the next sync"* ]]; then
@@ -26909,7 +27113,7 @@ test_sync_dependabot_auto_merge() {
     else
         fail "auto-merge (sync): a new file's commit says it was added and is managed — got: $(head -1 <<< "$got")"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-drift" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/amorg_am-drift" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == "chore: update the Dependabot auto-merge workflow"* \
           && "$got" == *"Updates .github/workflows/dependabot-auto-merge.yml"* ]]; then
         pass "auto-merge (sync): a drifted file's commit says it was updated"
@@ -27009,22 +27213,22 @@ test_sync_dependabot_auto_merge() {
     else
         fail "auto-merge lockfile: with no action left in any workflow the dependencies section is dropped"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-lk-missing" show --name-only --format= main | sed '/^$/d' | sort | tr '\n' ' ')
+    got=$(gattr_git -C "$bare/amorg_am-lk-missing" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
     if [[ "$got" == "$lk_lock_rel $wf " ]]; then
         pass "auto-merge lockfile: the commit carries the workflow and the lockfile"
     else
         fail "auto-merge lockfile: the commit carries the workflow and the lockfile — files: $got"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-lk-missing" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/amorg_am-lk-missing" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == "chore: add the Dependabot auto-merge workflow and its actions.lock entry"* \
           && "$got" == *"edits .github/workflows/actions.lock"* ]]; then
         pass "auto-merge lockfile: the commit message names the lockfile"
     else
         fail "auto-merge lockfile: the commit message names the lockfile — got: $(head -1 <<< "$got")"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-lk-only" show --name-only --format= main | sed '/^$/d' | sort | tr '\n' ' ')
+    got=$(gattr_git -C "$bare/amorg_am-lk-only" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
     if [[ "$got" == "$lk_lock_rel " \
-          && "$(gattr_git -C "$bare/amorg_am-lk-only" log -1 --format=%s main)" == "chore: make actions.lock list the Dependabot auto-merge workflow" ]]; then
+          && "$(gattr_git -C "$bare/amorg_am-lk-only" log -1 --format=%s agents-md-sync/workflows)" == "chore: make actions.lock list the Dependabot auto-merge workflow" ]]; then
         pass "auto-merge lockfile: a current workflow with an inconsistent lockfile gets a lockfile-only commit"
     else
         fail "auto-merge lockfile: a current workflow with an inconsistent lockfile gets a lockfile-only commit — files: $got"
@@ -27075,16 +27279,20 @@ test_sync_dependabot_auto_merge() {
 
     # ── Delivery mode is stated: dry run and real run ──
     am_section "$out-dry.log" am-lk-missing > "$out-dry-lk"
-    assert_contains "$out-dry-none" "(direct push to main; PR fallback if rejected)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf (Dependabot auto-merge sweep, missing) (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
         "delivery: the dry-run workflow line says how it is delivered"
-    assert_contains "$out-dry-lk" "[DRY RUN] Would edit $lk_lock_rel to list $wf with no actions and drop dependencies no workflow uses (direct push to main; PR fallback if rejected)" \
+    assert_contains "$out-dry-lk" "[DRY RUN] Would edit $lk_lock_rel to list $wf with no actions and drop dependencies no workflow uses (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
         "delivery: the dry-run lockfile line says what it edits and how it is delivered"
     am_section "$out-dry.log" am-lk-only > "$out-dry-lk-only"
     assert_not_contains "$out-dry-lk-only" "Would write $wf" "delivery: a current workflow is not reported as a write"
     assert_contains "$out-dry-lk-only" "Would edit $lk_lock_rel" "delivery: the lockfile-only fix is reported in the dry run"
     am_section "$out-1.log" am-lk-missing > "$out-lk-missing"
-    assert_contains "$out-lk-missing" "Pushed directly to main (App ruleset bypass); the commit wrote: .github/workflows/actions.lock, .github/workflows/dependabot-auto-merge.yml." \
-        "delivery: the real run names the direct push and the files it wrote"
+    assert_contains "$out-lk-missing" "Only workflow files changed; nothing is pushed to main." \
+        "delivery: a run that changes only workflow files pushes nothing to main"
+    assert_contains "$out-lk-missing" "Pushed the workflow-file change to agents-md-sync/workflows: .github/workflows/actions.lock, .github/workflows/dependabot-auto-merge.yml." \
+        "delivery: the real run names the workflow branch and the files it proposes"
+    assert_contains "$out-lk-missing" "Opened PR https://github.com/mock/pr/1 for the workflow-file change." \
+        "delivery: the real run opens a pull request for the workflow files"
 
     # ── Re-run: nothing left to do ──
     before=$(bare_fleet_fingerprint "$bare")
@@ -27182,8 +27390,16 @@ setup_ac_repos() {
 }
 
 # ac_show <repo> <path> — the file's bytes on main, or nothing if absent.
+# A file under .github/workflows/ is read from the sync's workflow pull
+# request branch when one exists (ADR 0056: the sync proposes workflow files
+# there instead of pushing them to main), else from main: what the repo holds
+# once that pull request merges.
 ac_show() {
-    gattr_git -C "$TEST_DIR/ac-bare/acorg_$1" show "main:$2" 2>/dev/null
+    local ref=main
+    [[ "$2" == .github/workflows/* ]] \
+        && gattr_git -C "$TEST_DIR/ac-bare/acorg_$1" rev-parse -q --verify refs/heads/agents-md-sync/workflows >/dev/null \
+        && ref=agents-md-sync/workflows
+    gattr_git -C "$TEST_DIR/ac-bare/acorg_$1" show "$ref:$2" 2>/dev/null
 }
 
 test_sync_agent_checks() {
@@ -27246,7 +27462,7 @@ test_sync_agent_checks() {
         "agent-checks (dry run): the runner is reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would add $wf" \
         "agent-checks (dry run): the workflow is reported"
-    assert_contains "$out-dry-none" "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js and privacy-denylist.py (dated-phrasing missing)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js, workflow-rules.js and privacy-denylist.py (dated-phrasing missing)" \
         "agent-checks (dry run): the dated-phrasing files are reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would register the agent-checks guard on PreToolUse" \
         "agent-checks (dry run): the guard registration is reported"
@@ -27288,7 +27504,7 @@ test_sync_agent_checks() {
         fail "agent-checks (sync): runner, workflow and guard arrive byte for byte"
     fi
     local dated_file dated_ok=true
-    for dated_file in dated-phrasing.js dated-phrasing-allowlist.txt dated-phrasing/package.json dated-phrasing/package-lock.json privacy-denylist.py; do
+    for dated_file in dated-phrasing.js dated-phrasing-allowlist.txt dated-phrasing/package.json dated-phrasing/package-lock.json privacy-denylist.py workflow-rules.js; do
         cmp -s <(ac_show ac-none ".githooks/$dated_file") "$tmpl/$dated_file" || dated_ok=false
     done
     if $dated_ok; then
@@ -27322,7 +27538,11 @@ for g in doc["hooks"]["PreToolUse"]:
         fail "agent-checks (sync): .gitattributes pins the runner to LF beside the hook-script line"
     fi
     got=$(gattr_git -C "$bare/acorg_ac-none" log -1 --format=%B main)
-    if [[ "$got" == "chore: deliver the agent-checks git hooks and CI check"* ]]; then
+    # The workflows went to their own pull request (ADR 0056), so main's
+    # commit names neither the CI check nor the privacy workflow as delivered.
+    if [[ "$(head -1 <<< "$got")" == "chore: deliver the agent-checks git hooks" \
+          && "$got" != *"privacy-comment-alert.yml and"* \
+          && "$got" == *"is proposed"*"in its own pull request"* ]]; then
         pass "agent-checks (sync): the commit says what it delivers"
     else
         fail "agent-checks (sync): the commit says what it delivers — got: $(head -1 <<< "$got")"
@@ -27417,7 +27637,7 @@ for g in doc["hooks"]["PreToolUse"]:
     ac_section "$out-1.log" ac-trig-current > "$out-trig-current"
     assert_contains "$out-trig-current" "trigger=current" \
         "agent-checks (trigger): the classify line reports a current trigger"
-    got=$(gattr_git -C "$bare/acorg_ac-trig-bare" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/acorg_ac-trig-bare" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == *"Adds edited to the pull_request types of $wf"* ]]; then
         pass "agent-checks (trigger): the commit says why the workflow was edited"
     else
@@ -27484,7 +27704,7 @@ $sec_line
     ac_section "$out-1.log" ac-sec-current > "$out-sec-current"
     assert_contains "$out-sec-current" "secret=current" \
         "agent-checks (secret): the classify line reports a current secret"
-    got=$(gattr_git -C "$bare/acorg_ac-sec-bare" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/acorg_ac-sec-bare" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == *"Adds the PRIVACY_DENYLIST secret to the env of the step in $wf"* \
           && "$got" == *"Adds GH_TOKEN: \${{ github.token }} to the env of the step in $wf"* ]]; then
         pass "agent-checks (secret): the commit says why the workflow was edited"
@@ -27541,6 +27761,106 @@ $sec_line
     else
         fail "agent-checks (re-run): a second run moves no ref — exit $rc"
     fi
+
+    # ── Workflow files go by pull request (ADR 0056) ──
+    # ac-none got hooks AND workflows in the real run: the hooks were pushed to
+    # main, and the two workflows sit on agents-md-sync/workflows, one commit
+    # on top of that main, with a pull request opened for them.
+    local wfb="agents-md-sync/workflows" pca_wf=".github/workflows/privacy-comment-alert.yml"
+    if gattr_git -C "$bare/acorg_ac-none" cat-file -e "main:$runner" 2>/dev/null \
+       && ! gattr_git -C "$bare/acorg_ac-none" cat-file -e "main:$wf" 2>/dev/null \
+       && ! gattr_git -C "$bare/acorg_ac-none" cat-file -e "main:$pca_wf" 2>/dev/null; then
+        pass "workflow PR: the hooks reach main directly and no workflow file does"
+    else
+        fail "workflow PR: the hooks reach main directly and no workflow file does"
+    fi
+    got=$(gattr_git -C "$bare/acorg_ac-none" show --name-only --format= "$wfb" 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
+    if [[ "$got" == "$wf $pca_wf " \
+          && "$(gattr_git -C "$bare/acorg_ac-none" rev-parse "$wfb^")" == "$(gattr_git -C "$bare/acorg_ac-none" rev-parse main)" ]]; then
+        pass "workflow PR: the branch is one commit on top of main holding exactly the workflow files"
+    else
+        fail "workflow PR: the branch is one commit on top of main holding exactly the workflow files — files: $got"
+    fi
+    got=$(gattr_git -C "$bare/acorg_ac-none" log -1 --format=%B "$wfb" 2>/dev/null) || got=""
+    if [[ "$got" == "chore: update the fleet-managed workflow files"* \
+          && "$got" == *"Files: $wf, $pca_wf"* && "$got" == *"docs/decisions/0056"* ]]; then
+        pass "workflow PR: the commit names its files and the ADR"
+    else
+        fail "workflow PR: the commit names its files and the ADR — got: $(head -1 <<< "$got")"
+    fi
+    if [[ "$(head -1 "$TEST_DIR/ac-pr-bodies/acorg_ac-none.body")" == "## TLDR" ]] \
+       && grep -qF "**Files:** $wf, $pca_wf" "$TEST_DIR/ac-pr-bodies/acorg_ac-none.body" \
+       && [[ "$(cat "$TEST_DIR/ac-pr-bodies/acorg_ac-none.title")" == "chore: update the fleet-managed workflow files" ]]; then
+        pass "workflow PR: the pull request opens with a TLDR and names its files"
+    else
+        fail "workflow PR: the pull request opens with a TLDR and names its files"
+    fi
+    ac_section "$out-1.log" ac-none > "$out-wfpr"
+    assert_contains "$out-wfpr" "Opened PR https://github.com/mock/pr/1 for the workflow-file change." \
+        "workflow PR: the log names the pull request it opened"
+    ac_section "$out-2.log" ac-none > "$out-wfpr-2"
+    assert_contains "$out-wfpr-2" "$wfb already proposes this workflow-file change — branch left as it is." \
+        "workflow PR: a re-run while the pull request waits leaves the branch alone"
+
+    # A re-push while the pull request is open updates that pull request's
+    # title and description, so they name what the branch now holds.
+    local seed0="$TEST_DIR/ac-seed-refresh" pr_log="$TEST_DIR/ac-pr-refresh.log"
+    rm -rf "$seed0" "$pr_log"; gattr_git clone -q "$bare/acorg_ac-none" "$seed0"
+    echo "x" > "$seed0/other.txt"; gattr_git -C "$seed0" add other.txt
+    gattr_git -C "$seed0" commit -q -m "main moves on"; gattr_git -C "$seed0" push -q origin HEAD:main
+    rc=0; MOCK_OPEN_PR_REPOS="acorg_ac-none" MOCK_PR_LOG="$pr_log" \
+        run_ac_sync "$TEST_DIR/ac-repos-on.yml" "$out-refresh.log" || rc=$?
+    if [[ $rc -eq 0 ]] && grep -qxF "pr-edited 42" "$pr_log" 2>/dev/null \
+       && [[ "$(cat "$TEST_DIR/ac-pr-bodies/acorg_ac-none.edited-title" 2>/dev/null)" == "chore: update the fleet-managed workflow files" ]]; then
+        pass "workflow PR: a re-push updates the open pull request's title and description"
+    else
+        fail "workflow PR: a re-push updates the open pull request's title and description — exit $rc, log: $(tr '\n' '|' < "$pr_log" 2>/dev/null)"
+    fi
+
+    # A person's commit on the branch is never forced over: the repo FAILS,
+    # named, and the branch keeps the commit.
+    local human_tip tree
+    tree=$(gattr_git -C "$bare/acorg_ac-none" rev-parse "$wfb^{tree}")
+    human_tip=$(GIT_AUTHOR_NAME="A Human" GIT_AUTHOR_EMAIL="human@example.com" \
+                GIT_COMMITTER_NAME="A Human" GIT_COMMITTER_EMAIL="human@example.com" \
+                gattr_git -C "$bare/acorg_ac-none" commit-tree "$tree" -p "$wfb" -m "a review fix")
+    gattr_git -C "$bare/acorg_ac-none" update-ref "refs/heads/$wfb" "$human_tip"
+    # A new main commit makes the proposed tree stale, so the run must push.
+    local seed="$TEST_DIR/ac-seed-human"
+    rm -rf "$seed"; gattr_git clone -q "$bare/acorg_ac-none" "$seed"
+    echo "more" > "$seed/notes.txt"; gattr_git -C "$seed" add notes.txt
+    gattr_git -C "$seed" commit -q -m "a later main commit"; gattr_git -C "$seed" push -q origin HEAD:main
+    rc=0; run_ac_sync "$TEST_DIR/ac-repos-on.yml" "$out-3.log" || rc=$?
+    ac_section "$out-3.log" ac-none > "$out-wfpr-3"
+    if [[ $rc -ne 0 && "$(gattr_git -C "$bare/acorg_ac-none" rev-parse "$wfb")" == "$human_tip" ]]; then
+        pass "workflow PR: a person's commit on the branch stops the run and stays"
+    else
+        fail "workflow PR: a person's commit on the branch stops the run and stays — exit $rc"
+    fi
+    assert_contains "$out-wfpr-3" "$wfb carries a commit this sync did not write (committer human@example.com)" \
+        "workflow PR: the refusal names the branch and the committer"
+
+    # Where the direct push is rejected (a protected default branch), the
+    # fallback pull request already exists for the rest, so the workflow files
+    # ride it as a second commit and no separate workflow branch is pushed.
+    gattr_git -C "$bare/acorg_ac-none" update-ref -d "refs/heads/$wfb"
+    gattr_git -C "$seed" pull -q origin main
+    gattr_git -C "$seed" rm -q "$runner"
+    gattr_git -C "$seed" commit -q -m "drop the runner"; gattr_git -C "$seed" push -q origin HEAD:main
+    install_reject_main_hook "$bare/acorg_ac-none"
+    rc=0; run_ac_sync "$TEST_DIR/ac-repos-on.yml" "$out-4.log" || rc=$?
+    ac_section "$out-4.log" ac-none > "$out-wfpr-4"
+    assert_contains "$out-wfpr-4" "The workflow-file change rides the same pull request: $wf, $pca_wf." \
+        "workflow PR (protected): the log says the workflow files ride the fallback pull request"
+    if [[ $rc -eq 0 ]] \
+       && ! gattr_git -C "$bare/acorg_ac-none" rev-parse -q --verify "refs/heads/$wfb" >/dev/null \
+       && [[ "$(gattr_git -C "$bare/acorg_ac-none" log -1 --format=%s agents-md-sync/update 2>/dev/null)" == "chore: update the fleet-managed workflow files" ]] \
+       && gattr_git -C "$bare/acorg_ac-none" show --name-only --format= agents-md-sync/update~1 2>/dev/null | grep -qxF "$runner"; then
+        pass "workflow PR (protected): one fallback branch carries the rest, then the workflow files"
+    else
+        fail "workflow PR (protected): one fallback branch carries the rest, then the workflow files — exit $rc"
+    fi
+    rm -f "$bare/acorg_ac-none/hooks/pre-receive"
 }
 
 # The PreToolUse guard against skipping the hooks, over the cases in
@@ -28244,6 +28564,121 @@ test_agent_checks_agents_md_size() {
     own=$(wc -c < "$REPO_ROOT/AGENTS.md")
     (( own <= 32768 )) && pass "agents-md-size: this repo's generated AGENTS.md is $own bytes, within the limit" \
         || fail "agents-md-size: this repo's generated AGENTS.md is $own bytes, over 32768"
+}
+
+# claude-md-pointer: the root CLAUDE.md stays a pointer to AGENTS.md. An ADDED
+# heading, list item or code fence line is refused in every event; @ imports,
+# HTML comments, blank lines and plain sentences pass; existing lines are never
+# judged; with no root AGENTS.md, or for a nested CLAUDE.md, nothing is judged.
+test_agent_checks_claude_md_pointer() {
+    echo ""
+    echo "=== Test: agent-checks claude-md-pointer (added heading, list or fence in CLAUDE.md refuses) ==="
+    local repo="$TEST_DIR/ac-cmp" out="$TEST_DIR/ac-cmp-run" base rc sha label want content
+    local -a g=(git -C "$repo" -c user.name=Example -c user.email=agent@example.com -c commit.gpgsign=false)
+    git init -q -b main "$repo"
+    printf '# Agents\n' > "$repo/AGENTS.md"
+    printf '@AGENTS.md\n' > "$repo/CLAUDE.md"
+    "${g[@]}" add -A
+    "${g[@]}" commit -q -m base
+    base=$("${g[@]}" rev-parse HEAD)
+
+    # Each case appends one line to the root CLAUDE.md and runs pre-commit.
+    while IFS='|' read -r label want content; do
+        [[ -n "$label" ]] || continue
+        printf '%b\n' "$content" >> "$repo/CLAUDE.md"
+        "${g[@]}" add CLAUDE.md
+        rc=$(ac_size_run "$repo" "$out" pre-commit)
+        if [[ "$want" == refuse ]]; then
+            if [[ $rc -eq 1 ]] && grep -qF 'CLAUDE.md`: put instructions in `AGENTS.md`. `CLAUDE.md` only imports it.' "$out.err"; then
+                pass "agent-checks claude-md-pointer: pre-commit refuses $label"
+            else
+                fail "agent-checks claude-md-pointer: pre-commit refuses $label - exit $rc: $(cat "$out.err")"
+            fi
+        else
+            if [[ $rc -eq 0 ]]; then
+                pass "agent-checks claude-md-pointer: pre-commit passes $label"
+            else
+                fail "agent-checks claude-md-pointer: pre-commit passes $label - exit $rc: $(cat "$out.err")"
+            fi
+        fi
+        "${g[@]}" reset -q --hard "$base"
+    done <<'CASES'
+an added heading|refuse|# Rules
+an added deeper heading|refuse|  ### Rules
+an added dash list item|refuse|- always run tests
+an added star list item|refuse|* always run tests
+an added numbered list item|refuse|1. run tests
+an added code fence|refuse|```bash
+an added tilde fence|refuse|~~~
+an @ import line|pass|@docs/more.md
+an HTML comment|pass|<!-- Managed by the sync -->
+a blank line|pass|
+a plain pointer sentence|pass|Instructions live in AGENTS.md.
+a hash with no space|pass|#hashtag
+a horizontal rule|pass|---
+CASES
+
+    # No root AGENTS.md: nothing is judged.
+    "${g[@]}" rm -q --cached AGENTS.md
+    printf '# Rules\n- x\n' >> "$repo/CLAUDE.md"
+    "${g[@]}" add CLAUDE.md
+    rc=$(ac_size_run "$repo" "$out" pre-commit)
+    [[ $rc -eq 0 ]] && pass "agent-checks claude-md-pointer: no root AGENTS.md passes" \
+        || fail "agent-checks claude-md-pointer: no root AGENTS.md passes - exit $rc: $(cat "$out.err")"
+    "${g[@]}" reset -q --hard "$base"
+
+    # A nested CLAUDE.md is not inspected.
+    mkdir -p "$repo/sub"
+    printf '# Sub\n- x\n' > "$repo/sub/CLAUDE.md"
+    "${g[@]}" add sub/CLAUDE.md
+    rc=$(ac_size_run "$repo" "$out" pre-commit)
+    [[ $rc -eq 0 ]] && pass "agent-checks claude-md-pointer: a nested CLAUDE.md passes" \
+        || fail "agent-checks claude-md-pointer: a nested CLAUDE.md passes - exit $rc: $(cat "$out.err")"
+    "${g[@]}" reset -q --hard "$base"
+
+    # An existing heading is never judged; an added pointer line next to it passes.
+    printf '# Old heading\n@AGENTS.md\n' > "$repo/CLAUDE.md"
+    "${g[@]}" add CLAUDE.md
+    "${g[@]}" commit -q -m "existing heading"
+    local with_heading
+    with_heading=$("${g[@]}" rev-parse HEAD)
+    printf 'Pointer only.\n' >> "$repo/CLAUDE.md"
+    "${g[@]}" add CLAUDE.md
+    rc=$(ac_size_run "$repo" "$out" pre-commit)
+    [[ $rc -eq 0 ]] && pass "agent-checks claude-md-pointer: an existing heading is not judged" \
+        || fail "agent-checks claude-md-pointer: an existing heading is not judged - exit $rc: $(cat "$out.err")"
+    "${g[@]}" reset -q --hard "$with_heading"
+    rc=$(ac_size_run "$repo" "$out" tree)
+    [[ $rc -eq 0 ]] && pass "agent-checks claude-md-pointer: tree judges no existing line" \
+        || fail "agent-checks claude-md-pointer: tree judges no existing line - exit $rc: $(cat "$out.err")"
+
+    # ci and pre-push judge the commits' added lines.
+    "${g[@]}" reset -q --hard "$base"
+    printf '## Rules\n' >> "$repo/CLAUDE.md"
+    "${g[@]}" add CLAUDE.md
+    "${g[@]}" commit -q -m "add heading"
+    sha=$("${g[@]}" rev-parse HEAD)
+    rc=$(ac_size_run "$repo" "$out" ci "$base" "$sha")
+    [[ $rc -eq 1 ]] && grep -qF 'put instructions in `AGENTS.md`' "$out.err" \
+        && pass "agent-checks claude-md-pointer: ci refuses a range that adds a heading" \
+        || fail "agent-checks claude-md-pointer: ci refuses a range that adds a heading - exit $rc: $(cat "$out.err")"
+    rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 AGENT_CHECKS_LOG=off \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-size-no-modules" \
+        bash "$REPO_ROOT/templates/agent-checks/agent-checks" pre-push origin https://example.com/r.git \
+        <<< "refs/heads/work $sha refs/heads/work $base") > "$out.out" 2> "$out.err" || rc=$?
+    [[ $rc -eq 1 ]] && grep -qF 'put instructions in `AGENTS.md`' "$out.err" \
+        && pass "agent-checks claude-md-pointer: pre-push refuses a push that adds a heading" \
+        || fail "agent-checks claude-md-pointer: pre-push refuses a push that adds a heading - exit $rc: $(cat "$out.err")"
+
+    # This repo's own CLAUDE.md passes the check over its whole history range.
+    if [[ -f "$REPO_ROOT/CLAUDE.md" && -f "$REPO_ROOT/AGENTS.md" ]]; then
+        if ! grep -qE '^ {0,3}(#{1,6}([[:space:]]|$)|([-*+]|[0-9]{1,9}[.)])([[:space:]]|$)|```|~~~)' "$REPO_ROOT/CLAUDE.md"; then
+            pass "agent-checks claude-md-pointer: this repo's own CLAUDE.md is a pointer"
+        else
+            fail "agent-checks claude-md-pointer: this repo's own CLAUDE.md holds a heading, list or fence line"
+        fi
+    fi
 }
 
 # gha-template-injection: the runner hands changed workflow and action files to
@@ -29134,6 +29569,214 @@ test_agent_checks_dated_phrasing() {
     fi
 }
 
+# workflow-rules (issue 754, decision 7): five rules on the workflow files a
+# pull request adds or edits. Hermetic: required checks come from a fixture
+# (AGENT_CHECKS_WORKFLOW_RULES_API) or a committed ruleset, yaml from this
+# repo's node_modules.
+# wr_run <repo> <base> <head> [event json] [env...] — sets wr_got to the
+# workflow-rules lines and wr_rc to the runner's exit status.
+wr_run() {
+    local repo=$1 base=$2 head=$3 ev=${4:-'{"repository":{"default_branch":"main"},"pull_request":{"body":"## TLDR\nA change.","user":{"login":"someone"}}}'}
+    shift 3; [[ $# -gt 0 ]] && shift
+    printf '%s' "$ev" > "$TEST_DIR/wr-event.json"
+    wr_rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP -u GH_TOKEN -u GITHUB_TOKEN GIT_CONFIG_GLOBAL=/dev/null \
+        GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH="$TEST_DIR/wr-event.json" GITHUB_REPOSITORY=example-org/wr \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$REPO_ROOT/node_modules" \
+        AGENT_CHECKS_RELEASE_AGE_API="$TEST_DIR/wr-empty.json" \
+        AGENT_CHECKS_WORKFLOW_RULES_API="$TEST_DIR/wr-api.json" "$@" \
+        bash "$REPO_ROOT/templates/agent-checks/agent-checks" ci "$base" "$head") > "$TEST_DIR/wr.out" 2> "$TEST_DIR/wr.err" || wr_rc=$?
+    wr_got=$(grep -F 'workflow-rules' "$TEST_DIR/wr.err" || true)
+}
+
+# wr_case <label> <want: pass|refuse:<rule>|note:<text>> <workflow file body>
+# — a pull request that adds .github/workflows/w.yml with that body.
+wr_case() {
+    local label=$1 want=$2 body=$3 repo="$TEST_DIR/wr-repo" head
+    git -C "$repo" checkout -q -B case "$WR_BASE"
+    printf '%s' "$body" > "$repo/.github/workflows/w.yml"
+    ra_commit "$repo" "$label"
+    head=$(git -C "$repo" rev-parse HEAD)
+    wr_run "$repo" "$WR_BASE" "$head"
+    case "$want" in
+        pass)
+            if [[ $wr_rc -eq 0 && "$wr_got" != *"(workflow-rules: "* ]]; then
+                pass "workflow-rules: $label passes"
+            else
+                fail "workflow-rules: $label passes — exit $wr_rc: $(head -2 <<< "$wr_got")"
+            fi ;;
+        refuse:*)
+            if [[ $wr_rc -ne 0 && "$wr_got" == *"(workflow-rules: ${want#refuse:})"* ]]; then
+                pass "workflow-rules: $label is refused (${want#refuse:})"
+            else
+                fail "workflow-rules: $label is refused (${want#refuse:}) — exit $wr_rc: $(head -2 <<< "$wr_got")"
+            fi ;;
+        note:*)
+            if [[ $wr_rc -eq 0 && "$wr_got" == *"${want#note:}"* ]]; then
+                pass "workflow-rules: $label is reported, not refused"
+            else
+                fail "workflow-rules: $label is reported, not refused — exit $wr_rc: $(head -2 <<< "$wr_got")"
+            fi ;;
+    esac
+}
+
+# wr_wf [<variant>] — a workflow that keeps every rule, or that breaks one.
+# The SHA pin names the fleet's own owner, which action-release-age exempts.
+wr_wf() {
+    local v=${1:-} push='  push:
+    branches: [main]
+' perms='permissions:
+  contents: read
+' conc='' job='  test:
+' jobconc='' timeout='' paths='' pin='actions/checkout@v7.0.1' run='echo "$SHA"'
+    case "$v" in
+        push-any) push='  push:
+' ;;
+        push-wild) push="  push:
+    branches: [main, 'feature/**']
+" ;;
+        no-perms) perms='' ;;
+        tag-unlocked) pin='actions/setup-node@v7.2.0' ;;
+        run-expr) run='echo "${{ github.sha }}"' ;;
+        job-conc) jobconc='    concurrency: ci-${{ github.ref }}
+' ;;
+        pr-paths) paths='    paths: [src/**]
+' ;;
+        lint-conc) job='  lint:
+'; jobconc='    concurrency: lint
+'; timeout='    timeout-minutes: 5
+' ;;
+        no-timeout) ;;
+        limited) timeout='    timeout-minutes: 5
+' ;;
+        lint-no-timeout) job='  lint:
+' ;;
+        call-tag|call-cms|matrix-conc)
+            local ref='example-org/shared/.github/workflows/x.yml@v1' extra=''
+            [[ "$v" == call-cms ]] && ref='example-adopter/example-site-platform/.github/workflows/x.yml@v0.1.221'
+            [[ "$v" == matrix-conc ]] && extra='concurrency: x
+'
+            printf 'name: w\non:\n  pull_request:\n%s%s%sjobs:\n' "$push" "$perms" "$extra"
+            if [[ "$v" == matrix-conc ]]; then
+                printf '  build:\n    runs-on: ubuntu-latest\n    strategy: {matrix: {os: [linux]}}\n    steps:\n      - run: echo hi\n'
+            else
+                printf '  call:\n    uses: %s\n' "$ref"
+            fi
+            return ;;
+    esac
+    printf 'name: w\non:\n  pull_request:\n%s%s%s%sjobs:\n%s%s    runs-on: ubuntu-latest\n%s    steps:\n      - uses: %s\n      - uses: example-adopter/act@0123456789abcdef0123456789abcdef01234567\n      - uses: ./local-action\n      - name: Read the sha\n        env:\n          SHA: ${{ github.sha }}\n        run: %s\n' \
+        "$paths" "$push" "$perms" "$conc" "$job" "$jobconc" "$timeout" "$pin" "$run"
+}
+
+test_agent_checks_workflow_rules() {
+    echo ""
+    echo "=== Test: agent-checks workflow-rules refuses the five workflow-rule breaks ==="
+    local repo="$TEST_DIR/wr-repo" head
+    if [[ ! -f "$REPO_ROOT/node_modules/yaml/package.json" ]]; then
+        fail "workflow-rules: yaml is installed in $REPO_ROOT/node_modules (run npm ci at the repo root)"
+        return
+    fi
+    echo '{}' > "$TEST_DIR/wr-empty.json"
+    cat > "$TEST_DIR/wr-api.json" <<'JSON'
+{"/repos/example-org/wr/rules/branches/main": {"status": 200, "body": [
+  {"type": "pull_request"},
+  {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "test"}, {"context": "build (linux)"}]}}
+]}}
+JSON
+    rm -rf "$repo"; mkdir -p "$repo/.github/workflows"
+    git -C "$repo" init -q --initial-branch=main
+    printf "version: 'v0.0.3'\nworkflows:\n    '.github/workflows/w.yml':\n        - 'actions/checkout@v7.0.1'\n" > "$repo/.github/workflows/actions.lock"
+    # A workflow the change does not touch breaks every rule; it is never read.
+    printf 'on: [push, pull_request]\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo ${{ github.sha }}\n' \
+        > "$repo/.github/workflows/old.yml"
+    echo base > "$repo/README.md"
+    ra_commit "$repo" base
+    WR_BASE=$(git -C "$repo" rev-parse HEAD)
+
+    wr_case "a workflow that keeps every rule" pass "$(wr_wf)"
+    wr_case "push with no branch filter beside pull_request" refuse:double-run "$(wr_wf push-any)"
+    wr_case "push on a wildcard branch beside pull_request" refuse:double-run "$(wr_wf push-wild)"
+    wr_case "no top-level permissions" refuse:permissions "$(wr_wf no-perms)"
+    wr_case "a tag the lockfile does not list" refuse:pin "$(wr_wf tag-unlocked)"
+    wr_case "a cross-repo reusable workflow on a tag" refuse:pin "$(wr_wf call-tag)"
+    wr_case "a example-site-platform reusable workflow on its release tag" pass "$(wr_wf call-cms)"
+    wr_case "an expression inside run:" refuse:run-expression "$(wr_wf run-expr)"
+    wr_case "a required check behind a concurrency group" refuse:required-check "$(wr_wf job-conc)"
+    wr_case "a required check behind pull_request paths" refuse:required-check "$(wr_wf pr-paths)"
+    wr_case "a required matrix context behind a workflow concurrency group" refuse:required-check "$(wr_wf matrix-conc)"
+    wr_case "a concurrency group on a job no rule requires" pass "$(wr_wf lint-conc)"
+    wr_case "a job with no timeout" "note:job lint has no timeout-minutes" "$(wr_wf lint-no-timeout)"
+
+    wr_case "a required check with a time limit" refuse:required-check "$(wr_wf limited)"
+    wr_case "a required check with no timeout" pass "$(wr_wf no-timeout)"
+    if [[ "$wr_got" != *"job test has no timeout-minutes"* ]]; then
+        pass "workflow-rules: a required check with no timeout is not reported (required checks keep none)"
+    else
+        fail "workflow-rules: a required check with no timeout is not reported (required checks keep none)"
+    fi
+
+    # No branch rules answer: a committed ruleset names the required checks.
+    echo '{}' > "$TEST_DIR/wr-api.json"
+    git -C "$repo" checkout -q -B case "$WR_BASE"
+    mkdir -p "$repo/.github/rulesets"
+    printf '{"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]}\n' \
+        > "$repo/.github/rulesets/main.json"
+    wr_wf job-conc > "$repo/.github/workflows/w.yml"
+    ra_commit "$repo" "ruleset"
+    head=$(git -C "$repo" rev-parse HEAD)
+    wr_run "$repo" "$WR_BASE" "$head"
+    if [[ $wr_rc -ne 0 && "$wr_got" == *"(workflow-rules: required-check)"* ]]; then
+        pass "workflow-rules: with no rules API, .github/rulesets/ names the required checks"
+    else
+        fail "workflow-rules: with no rules API, .github/rulesets/ names the required checks — exit $wr_rc: $(head -2 <<< "$wr_got")"
+    fi
+
+    # Neither answers: the required-check rule is skipped, and a note says so.
+    git -C "$repo" rm -q -r .github/rulesets
+    ra_commit "$repo" "no ruleset"
+    head=$(git -C "$repo" rev-parse HEAD)
+    wr_run "$repo" "$WR_BASE" "$head"
+    if [[ $wr_rc -eq 0 && "$wr_got" == *"the required checks could not be read"* ]]; then
+        pass "workflow-rules: with no source of required checks, that rule is skipped and named"
+    else
+        fail "workflow-rules: with no source of required checks, that rule is skipped and named — exit $wr_rc: $(head -2 <<< "$wr_got")"
+    fi
+
+    # A default branch name GitHub would not write never reaches the API: the
+    # fixture answers for it, and still nothing is read.
+    printf '{"/repos/example-org/wr/rules/branches/a%%3Fb": {"status": 200, "body": [{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "test"}]}}]}}\n' \
+        > "$TEST_DIR/wr-api.json"
+    wr_run "$repo" "$WR_BASE" "$head" '{"repository":{"default_branch":"a?b"},"pull_request":{"body":"## TLDR\nA change.","user":{"login":"someone"}}}'
+    if [[ $wr_rc -eq 0 && "$wr_got" == *"the required checks could not be read"* ]]; then
+        pass "workflow-rules: a default branch name that is not a branch name is not sent to the API"
+    else
+        fail "workflow-rules: a default branch name that is not a branch name is not sent to the API — exit $wr_rc: $(head -2 <<< "$wr_got")"
+    fi
+    echo '{}' > "$TEST_DIR/wr-api.json"
+
+    # A push event (the default branch after a merge) does not run it.
+    wr_wf no-perms > "$repo/.github/workflows/w.yml"
+    ra_commit "$repo" "push"
+    head=$(git -C "$repo" rev-parse HEAD)
+    wr_run "$repo" "$WR_BASE" "$head" '{}' GITHUB_EVENT_NAME=push
+    if [[ $wr_rc -eq 0 && -z "$wr_got" ]]; then
+        pass "workflow-rules: a push event does not run it"
+    else
+        fail "workflow-rules: a push event does not run it — exit $wr_rc"
+    fi
+
+    # The repo's own workflows pass it, read in full.
+    wr_run "$REPO_ROOT" "" HEAD
+    if [[ "$wr_got" != *"(workflow-rules: "* ]]; then
+        pass "workflow-rules: every workflow in this repo keeps the five rules"
+    else
+        fail "workflow-rules: every workflow in this repo keeps the five rules — $(grep -F '(workflow-rules: ' <<< "$wr_got" | head -3)"
+    fi
+    cmp -s "$REPO_ROOT/templates/agent-checks/workflow-rules.js" "$REPO_ROOT/.githooks/workflow-rules.js" \
+        && pass "workflow-rules: .githooks/ carries the template's script" \
+        || fail "workflow-rules: .githooks/ carries the template's script"
+}
+
 # action-release-age (issue 712): a pull request may not pin a third-party
 # action to a release under 7 days old. Hermetic: the API is a fixture file
 # (AGENT_CHECKS_RELEASE_AGE_API), the clock is fixed (AGENT_CHECKS_NOW), and
@@ -29555,6 +30198,15 @@ test_ci_scope() {
     printf 'see read-by-code.md\n' > "$dir/scripts/reader.sh"
     printf 'p = "docs/agent-checks-lessons.md"\n' > "$dir/scripts/agent_check_lane.py"
     printf 'x = 1\n' > "$dir/scripts/code.py"
+    # A vendor changelog file and two routine specs, with their real readers'
+    # names, for the DATA_FILES rows added for #757 H4.
+    mkdir -p "$dir/docs/reference" "$dir/docs/routines"
+    printf '# log\n' > "$dir/docs/reference/agent-codex.CHANGELOG.md"
+    printf '# curation\n' > "$dir/docs/routines/memory-curation.md"
+    printf '# worker\n' > "$dir/docs/routines/fleet-worker.md"
+    printf 'read("agent-codex.CHANGELOG.md")\n' > "$dir/scripts/routine-merge-gate.js"
+    printf 'p = "memory-curation.md"\n' > "$dir/scripts/memory_audit.py"
+    printf 'spec: fleet-worker.md\n' > "$dir/repos.yml"
     git -C "$dir" add -A; git -C "$dir" commit -qm base
     base=$(git -C "$dir" rev-parse HEAD)
 
@@ -29590,6 +30242,19 @@ test_ci_scope() {
     scope_case "the adoption kit runs everything" "scope=full run=true" "bump" \
         docs/reference/adopt-the-whole-system/kit.md
     scope_case "an empty diff runs everything" "scope=full run=true" "bump"
+    scope_case "a vendor changelog file runs only self_hosted" \
+        "scope=self_hosted run=true" "drift sweep_retry self_hosted" docs/reference/agent-codex.CHANGELOG.md
+    scope_case "a vendor changelog file skips a shard without self_hosted" \
+        "scope=self_hosted run=false" "runner bump" docs/reference/agent-codex.CHANGELOG.md
+    scope_case "a routine spec runs each group that tests a reader" \
+        "scope=memory_audit self_hosted run=true" "memory_audit" docs/routines/memory-curation.md
+    scope_case "a changelog file and a routine spec take the union" \
+        "scope=memory_audit self_hosted run=false" "bump" \
+        docs/reference/agent-codex.CHANGELOG.md docs/routines/memory-curation.md
+    scope_case "a routine spec with no DATA_FILES row that a file reads runs everything" \
+        "scope=full run=true" "bump" docs/routines/fleet-worker.md
+    scope_case "a mapped doc beside an unmapped read doc runs everything" \
+        "scope=full run=true" "bump" docs/reference/agent-codex.CHANGELOG.md docs/routines/fleet-worker.md
 
     # A reader the table does not list puts the ledger back to full scope.
     git -C "$dir" checkout -q "$base"
@@ -29618,6 +30283,33 @@ test_ci_scope() {
     [[ "$out" == "scope=full run=true " ]] && pass "ci-scope: a git grep error runs everything" \
         || fail "ci-scope: a git grep error runs everything — got '$out'"
 
+    # The push run on main after a merge (issue 754, decision 1) reads the
+    # same range from the event's before and after, and runs everything when
+    # that range is all-zero, unknown or empty.
+    push_case() {   # <label> <want> <before> <after>
+        local got
+        jq -n --arg b "$3" --arg a "$4" '{before:$b, after:$a}' > "$ev"
+        got=$(GITHUB_EVENT_NAME=push GITHUB_EVENT_PATH="$ev" MATRIX_GROUPS="bump" \
+            bash "$REPO_ROOT/scripts/ci-scope.sh" "$dir" | tr '\n' ' ' | sed 's/ $//')
+        [[ "$got" == "$2" ]] && pass "ci-scope (push): $1 -> $2" \
+            || fail "ci-scope (push): $1 -> got '$got', want '$2'"
+    }
+    git -C "$dir" checkout -q "$base"
+    printf 'more\n' >> "$dir/docs/unread.md"
+    git -C "$dir" add -A; git -C "$dir" commit -qm "push: unread doc"
+    local push_doc push_code
+    push_doc=$(git -C "$dir" rev-parse HEAD)
+    printf 'more\n' >> "$dir/scripts/code.py"
+    git -C "$dir" add -A; git -C "$dir" commit -qm "push: code"
+    push_code=$(git -C "$dir" rev-parse HEAD)
+    push_case "a merge of an unread doc skips the shard" "scope=none run=false" "$base" "$push_doc"
+    push_case "a merge of code runs everything" "scope=full run=true" "$push_doc" "$push_code"
+    push_case "an all-zero before (a new branch) runs everything" "scope=full run=true" \
+        0000000000000000000000000000000000000000 "$push_doc"
+    push_case "a before the checkout lacks runs everything" "scope=full run=true" \
+        1111111111111111111111111111111111111111 "$push_doc"
+    push_case "an empty range runs everything" "scope=full run=true" "$push_doc" "$push_doc"
+
     out=$(GITHUB_EVENT_NAME=workflow_dispatch bash "$REPO_ROOT/scripts/ci-scope.sh" "$dir" | tr '\n' ' ')
     [[ "$out" == "scope=full run=true " ]] && pass "ci-scope: a dispatch runs everything" \
         || fail "ci-scope: a dispatch runs everything — got '$out'"
@@ -29634,6 +30326,27 @@ test_ci_scope() {
     [[ "$readers" == "scripts/agent_check_lane.py scripts/ci-scope.sh test/run-tests.sh test/test_agent_check_lane.py " ]] \
         && pass "ci-scope: the ledger's readers match DATA_FILES" \
         || fail "ci-scope: the ledger's readers match DATA_FILES — found '$readers'"
+
+    # Every row of the real table: the doc exists, and every file outside docs/
+    # that names it is one of the row's allowed readers, so the shortcut is
+    # live and each group named is a real test group. A new reader puts that
+    # doc back to full scope (safe, only slower); this check says so.
+    local row path allowed covers g known bad_rows=""
+    # Without TEST_GROUPS_ONLY, which a shard sets and which narrows the list.
+    known=" $(env -u TEST_GROUPS_ONLY "$REPO_ROOT/test/run-tests.sh" --list-groups | tr '\n' ' ') "
+    while IFS= read -r row; do
+        IFS='|' read -r path allowed covers <<<"$row"
+        [[ -f "$REPO_ROOT/$path" ]] || { bad_rows+=" $path(missing)"; continue; }
+        while IFS= read -r r; do
+            [[ -z "$r" || " $allowed " == *" $r "* ]] || bad_rows+=" $path(reader $r)"
+        done < <(git -C "$REPO_ROOT" grep -lF -e "${path##*/}" -- . ':(exclude)docs/')
+        for g in $covers; do [[ "$known" == *" $g "* ]] || bad_rows+=" $path(group $g)"; done
+    done < <(sed -n 's/^    "\(docs\/[^"]*\)"$/\1/p' "$REPO_ROOT/scripts/ci-scope.sh")
+    local nrows
+    nrows=$(sed -n 's/^    "\(docs\/[^"]*\)"$/\1/p' "$REPO_ROOT/scripts/ci-scope.sh" | wc -l)
+    [[ -z "$bad_rows" && "$nrows" -ge 16 ]] \
+        && pass "ci-scope: all $nrows DATA_FILES rows name a real doc, only listed readers and real groups" \
+        || fail "ci-scope: DATA_FILES rows ($nrows, need >= 16) —$bad_rows"
 
     # And ci.yml gates every suite step after the scope step on it. `checks`
     # stays unconditional: its gates are cheap and other tests pin them as always-on.
@@ -29771,6 +30484,7 @@ TEST_GROUPS=(
     sweep_merge
     sweep_retry
     sweep_cleanup
+    sweep_reuse
     hook_pin
     self_hosted
     codex
@@ -29781,6 +30495,7 @@ TEST_GROUPS=(
     gitattr
     automerge
     agent_checks
+    agent_checks_sync
     guidance_record
 )
 
@@ -29959,6 +30674,10 @@ GROUP_sweep_retry=(
 )
 GROUP_sweep_cleanup=(
     test_bump_sweep_branch_cleanup
+)
+# Split from sweep_cleanup (#757 H2): together they were the second-longest
+# group (78 to 136 s); each group gets its own fresh fixtures.
+GROUP_sweep_reuse=(
     test_bump_branch_reuse_race
 )
 
@@ -30012,11 +30731,19 @@ GROUP_self_hosted=(
     test_discrepancy_alert
     test_routine_merge_gate
     test_base_md_merge_window
+    test_actions_minutes
     test_stale_claims
+    test_lockfile_scan
+    test_persistent_log
+    test_worker_preflight
+    test_spec_reading_order
     test_stamped_heads
+    test_workflow_timeouts
+    test_health_escalation
     test_live_work
     test_guidance_overlap
     test_language_fit
+    test_workflow_run_expressions
     test_eval_protected
     test_fleet_guidance_mirror
     test_check_agent_markdown
@@ -30475,6 +31202,7 @@ GROUP_agent_checks=(
     test_agent_checks_privacy
     test_agent_checks_privacy_ci
     test_agent_checks_agents_md_size
+    test_agent_checks_claude_md_pointer
     test_agent_checks_ci_annotation
     test_agent_checks_gha_injection
     test_agent_checks_lint
@@ -30482,11 +31210,18 @@ GROUP_agent_checks=(
     test_agent_checks_british_spelling
     test_agent_checks_dated_phrasing_lock
     test_agent_checks_release_age
+    test_agent_checks_workflow_rules
     test_self_agent_checks
-    test_privacy_comment_alert
-    test_sync_agent_checks
     test_agent_check_lane_cases
     test_agent_check_lane_module
+)
+# Split from agent_checks (#757 H2), which was the longest group (94 to 144
+# s). The runner and lane tests stay in agent_checks, the group the fleet
+# worker's lesson procedure runs on its own; the sync delivery lane and the
+# privacy alert workflow, about a third of its time, move here.
+GROUP_agent_checks_sync=(
+    test_privacy_comment_alert
+    test_sync_agent_checks
 )
 
 # The guidance-load-record lane: the hook's unit tests use temp HOMEs and a

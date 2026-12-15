@@ -4,7 +4,7 @@
 repo: agentskills
 kit_name: agent-skills
 source: adam-agentskills
-source_sha: 3c6133c4c054cad577184b30dd8ca7b1301c91d3
+source_sha: fce4f5a2cfbb9cbf3487eff465225a35fe50920a
 after: [_agent-guidance]
 
 exclude:
@@ -153,8 +153,8 @@ edits:
   - path: .github/workflows/ci.yml
     stage: output
     count: 2
-    old: "        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto\n"
-    new: "        run: shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto\n"
+    old: "        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25\n"
+    new: "        run: shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25\n"
     why: >-
       X9. With no skill shipping tests or scripts the two plugin globs match
       nothing, bash passes them through literally and pytest exits 4 (file
@@ -171,7 +171,7 @@ edits:
         auditing each file for a footer. The one command that actually runs this
         repo's suite is the one CI runs, minus its flags:
         `python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`
-        (CI adds `-rfEs -n auto`, parallel through `pytest-xdist`; the plain form
+        (CI adds `-rfEs -n auto --durations=25`, parallel through `pytest-xdist`; the plain form
         is the same tests run serially, so slower),
         and read its result from `$?` directly rather than through a pipe.
     new: |2
@@ -181,7 +181,7 @@ edits:
         auditing each file for a footer. The one command that actually runs this
         repo's suite is the one CI runs, minus its flags:
         `shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`
-        (CI adds `-rfEs -n auto`, parallel through `pytest-xdist`; the plain form
+        (CI adds `-rfEs -n auto --durations=25`, parallel through `pytest-xdist`; the plain form
         is the same tests run serially, so slower),
         and read its result from `$?` directly rather than through a pipe.
         (`nullglob` because a registry with no skill tests yet leaves the two

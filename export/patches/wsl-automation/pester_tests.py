@@ -227,17 +227,13 @@ DISCOVERY_NEW = """                # Every wsl.exe action runs one Bash entry fr
                 if ($expanded.Value -match '--exec /bin/bash \\./([A-Za-z0-9._-]+\\.sh)$') { $Matches[1] }
 """
 
-COVERS_OLD = """    It 'covers all twelve script actions among fourteen registered task actions' {
-        $script:actionCount | Should -Be 14
-        $script:actionScripts.Count | Should -Be 12
+COVERS_OLD = """    It 'covers every script action the installer registers' {
         @($script:actionScripts | Sort-Object) | Should -Be @(
             'ensure-claude-session.ps1', 'ensure-docker-wsl-integration.ps1', 'log-wsl-memory.ps1', 'publish-task-health.sh', 'publish-usage-census.sh', 'publish-waiting-feed.sh', 'run-memory-curation.sh', 'run-session-miner.sh',
             'sync-ccstatusline-config.ps1', 'sync-claude-settings.ps1', 'sync-codex-cloud-environments.ps1', 'wsl-restic-backup.ps1'
         )
 """
-COVERS_NEW = """    It 'covers all eight script actions among eight registered task actions' {
-        $script:actionCount | Should -Be 8
-        $script:actionScripts.Count | Should -Be 8
+COVERS_NEW = """    It 'covers every script action the installer registers' {
         @($script:actionScripts | Sort-Object) | Should -Be @(
             'ensure-docker-wsl-integration.ps1', 'log-wsl-memory.ps1', 'publish-usage-census.sh', 'publish-waiting-feed.sh', 'run-memory-curation.sh', 'run-session-miner.sh',
             'sync-ccstatusline-config.ps1', 'sync-codex-cloud-environments.ps1'

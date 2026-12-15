@@ -287,7 +287,8 @@ class WiringTests(unittest.TestCase):
                 self.assertEqual(steps[name]["run"].strip(), command)
                 self.assertEqual(steps[name]["if"],
                                  "steps.salient.outputs.run == 'true' && matrix.shard == 1")
-        self.assertIn("docs/**", doc[True]["push"]["paths"])
+        salient = next(s for s in doc["jobs"]["suite"]["steps"] if s.get("id") == "salient")
+        self.assertIn("docs/**", salient["env"]["SALIENT_PATHS"].splitlines())
 
     def test_the_fleet_workflow_is_scheduled_read_only_and_names_no_repo(self):
         path = ROOT / ".github" / "workflows" / "rules-consistency.yml"

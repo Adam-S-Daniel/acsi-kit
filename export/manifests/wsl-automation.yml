@@ -16,7 +16,7 @@
 repo: wsl-automation
 kit_name: wsl-automation
 source: wsl-automation
-source_sha: a25222c01641a4728e26a52c4701379912388891
+source_sha: a98f7f704a235856978324c04fa399f4aa7b95b1
 # Its sync-delivered files (AGENTS.md managed half, the fleet payload mirror,
 # the agent-checks runner) are rebuilt from the exported _agent-guidance.
 after: [_agent-guidance]
@@ -139,8 +139,8 @@ edits:
       The kit's bootstrap test requires a starter tree's .gitignore to name
       each path copy-starter.sh skips; none was present here.
   - path: .github/workflows/ci.yml
-    old: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/wsl-restic-backup.sh tests/wsl-restic-backup.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/publish-task-health.sh tests/publish-task-health.test.sh scripts/publish-loop-status.sh tests/publish-loop-status.test.sh\n"
-    new: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/unix/run-task.sh scripts/unix/tool-path.sh scripts/unix/install-schedule.sh tests/unix-schedule.test.sh\n"
+    old: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/wsl-restic-backup.sh tests/wsl-restic-backup.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/publish-task-health.sh tests/publish-task-health.test.sh scripts/publish-loop-status.sh tests/publish-loop-status.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh\n"
+    new: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/unix/run-task.sh scripts/unix/tool-path.sh scripts/unix/install-schedule.sh tests/unix-schedule.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh\n"
     why: >-
       X10 drops the restic script and its test from ShellCheck, and the task
       health publisher with them (DECISIONS "Re-pin (2026-11-03)"); the kit's
@@ -154,14 +154,6 @@ edits:
       scheduling test takes their place, gated on the salient step like every
       other step (CiWorkflow.Tests.ps1); the source runs the session-miner
       test itself now.
-  - path: .github/workflows/ci.yml
-    old: "      - name: Pester (agent workspace trust and stub .git probe, Linux)\n"
-    new: "      - name: Pester (agent workspace trust, Linux)\n"
-    why: X10. The stub .git probe is left out with the keeper, its only caller.
-  - path: .github/workflows/ci.yml
-    old: "          $cfg.Run.Path = @('./tests/AgentWorkspaceTrust.Tests.ps1', './tests/ClaudeStubGitDir.Tests.ps1')\n"
-    new: "          $cfg.Run.Path = @('./tests/AgentWorkspaceTrust.Tests.ps1')\n"
-    why: X10. tests/ClaudeStubGitDir.Tests.ps1 is left out with Test-ClaudeStubGitDir.
   - path: scripts/run-memory-curation.sh
     old: "/mnt/d/repos"
     new: "/mnt/c/repos"

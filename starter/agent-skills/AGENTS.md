@@ -93,6 +93,17 @@ workflow, or a rename of the file, must be mirrored in that policy first**.
 Otherwise its runs are blocked and every pull request here becomes
 unmergeable.
 
+`.github/workflows/plugin-runtime-review-cleanup.yml` cancels the gate's runs
+left `waiting` on a pull request's superseded heads. It runs on
+`pull_request_target` type `synchronize` only, with `actions: write`, and cancels
+a run only when it is older than its own run and on neither the pushed head nor
+the pull request's live head, so it never leaves a cancelled run owning
+`plugin-runtime-approval`. It is **not a required check**, on purpose: it is
+housekeeping, and a required context a skipped cleanup never reported would
+block every merge. repo-settings' `fleet.yml` holds a separate Actions event
+policy for this file, so a new trigger here must be added there first.
+`scripts/test_plugin_runtime_cleanup.py` pins every condition.
+
 ### Plugin hooks run in Claude Code AND Codex
 
 Codex loads a plugin's `hooks/hooks.json` too
@@ -168,7 +179,7 @@ The cloud-safety hooks (`plugins/acsi-anything-anywhere/hooks/cloud-safety/`, wi
   auditing each file for a footer. The one command that actually runs this
   repo's suite is the one CI runs, minus its flags:
   `shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`
-  (CI adds `-rfEs -n auto`, parallel through `pytest-xdist`; the plain form
+  (CI adds `-rfEs -n auto --durations=25`, parallel through `pytest-xdist`; the plain form
   is the same tests run serially, so slower),
   and read its result from `$?` directly rather than through a pipe.
   (`nullglob` because a registry with no skill tests yet leaves the two
@@ -335,6 +346,20 @@ restarts that skill's eval evidence; a wording change goes through skills-evals'
 improve lane instead, whose bot-opened `eval-improve/`, `retire-skill/` and
 `draft-skill/` PRs are exempt. After adding the line, re-run the check: it reads
 the body from the API.
+
+### The Windows suite runs in shards
+
+`pytest-windows`, a required check, runs no tests: it passes only when every
+leg of `ci.yml`'s `pytest-windows-shard` matrix succeeded. The legs report as
+`pytest-windows-shard (N)` and are deliberately **not** required checks: a
+matrix leg's context changes whenever the matrix does, and a required context
+that nothing reports blocks every pull request. The shard count lives in two
+places that must agree, `matrix.shard` and `PYTEST_SHARD_TOTAL`
+(`scripts/test_ci_workflow.py` pins it); `conftest.py` keeps the tests whose
+node id hashes to the leg's index and ends the run on a value it cannot use.
+Do not give `pytest-windows` a `name:`, a matrix, a `concurrency:` block or a
+timeout. One shard locally:
+`PYTEST_SHARD_INDEX=0 PYTEST_SHARD_TOTAL=4 python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`.
 
 ### Workflow edits
 

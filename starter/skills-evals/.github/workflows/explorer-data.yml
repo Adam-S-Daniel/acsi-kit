@@ -571,7 +571,8 @@ jobs:
       # workflow runs and the workflow definitions (their names decide which
       # runs are the loop's). Bodies are dropped here; explorer_data.py keeps
       # only the loop's rows, validates every row again and builds every URL.
-      # Any failed call drops the file.
+      # Four repositories are read at a time, each into its own directory,
+      # and joined in the list's order. Any failed call drops the file.
       - name: List recent activity in the public repositories
         continue-on-error: true
         env:
@@ -588,27 +589,59 @@ jobs:
           fetched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           since=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
           rc=0
+          rm -rf "$work"
           mkdir -p "$work"
-          : > "$work/pulls.jsonl"; : > "$work/issues.jsonl"; : > "$work/runs.jsonl"; : > "$work/workflows.jsonl"
+          # One repository's four listings, into its own directory ($1, its place
+          # in the list) so that four repositories can be read at once: the
+          # calls are waiting, not work (34 to 99 seconds one at a time,
+          # 2026-12-14). Any failed call fails the repository.
+          list_repo() {
+            local dir="$work/$1" repo="$2"
+            mkdir -p "$dir" \
+              && gh api --method GET "repos/$repo/pulls?state=all&sort=updated&direction=desc&per_page=100" \
+                > "$dir/page.json" 2>/dev/null \
+              && jq -c --arg repo "$repo" '.[] | {repo: $repo, number, title, head_ref: .head.ref, state, created_at, updated_at, closed_at, merged_at}' \
+                "$dir/page.json" > "$dir/pulls.jsonl" \
+              && gh api --method GET "repos/$repo/issues?state=open&per_page=100" \
+                > "$dir/page.json" 2>/dev/null \
+              && jq -c --arg repo "$repo" '.[] | select(.pull_request == null) | {repo: $repo, number, title, labels: [.labels[].name], state, created_at, updated_at}' \
+                "$dir/page.json" > "$dir/issues.jsonl" \
+              && gh api --method GET -f "created=>=$since" -f per_page=100 "repos/$repo/actions/runs" \
+                > "$dir/page.json" 2>/dev/null \
+              && jq -c --arg repo "$repo" '.workflow_runs[] | {repo: $repo, id, path, workflow: .name, title: .display_title, event, status, conclusion, created_at, updated_at}' \
+                "$dir/page.json" > "$dir/runs.jsonl" \
+              && gh api --method GET -f per_page=100 "repos/$repo/actions/workflows" \
+                > "$dir/page.json" 2>/dev/null \
+              && jq -c --arg repo "$repo" '.workflows[] | {repo: $repo, path, name}' \
+                "$dir/page.json" > "$dir/workflows.jsonl"
+          }
+          # Four repositories at a time; a batch with a failed call stops the
+          # listing, which stays all or nothing.
+          n=0
+          pids=()
+          : > "$work/list"
           for repo in $(jq -r '.repos[] | select(.private == false) | .full_name' "$repos"); do
             [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || continue
-            { gh api --method GET "repos/$repo/pulls?state=all&sort=updated&direction=desc&per_page=100" \
-                > "$work/page.json" 2>/dev/null \
-              && jq -c --arg repo "$repo" '.[] | {repo: $repo, number, title, head_ref: .head.ref, state, created_at, updated_at, closed_at, merged_at}' \
-                "$work/page.json" >> "$work/pulls.jsonl" \
-              && gh api --method GET "repos/$repo/issues?state=open&per_page=100" \
-                > "$work/page.json" 2>/dev/null \
-              && jq -c --arg repo "$repo" '.[] | select(.pull_request == null) | {repo: $repo, number, title, labels: [.labels[].name], state, created_at, updated_at}' \
-                "$work/page.json" >> "$work/issues.jsonl" \
-              && gh api --method GET -f "created=>=$since" -f per_page=100 "repos/$repo/actions/runs" \
-                > "$work/page.json" 2>/dev/null \
-              && jq -c --arg repo "$repo" '.workflow_runs[] | {repo: $repo, id, path, workflow: .name, title: .display_title, event, status, conclusion, created_at, updated_at}' \
-                "$work/page.json" >> "$work/runs.jsonl" \
-              && gh api --method GET -f per_page=100 "repos/$repo/actions/workflows" \
-                > "$work/page.json" 2>/dev/null \
-              && jq -c --arg repo "$repo" '.workflows[] | {repo: $repo, path, name}' \
-                "$work/page.json" >> "$work/workflows.jsonl"; } || { rc=$?; break; }
+            n=$((n + 1))
+            echo "$n" >> "$work/list"
+            list_repo "$n" "$repo" &
+            pids+=("$!")
+            if [ "${#pids[@]}" -eq 4 ]; then
+              for pid in "${pids[@]}"; do wait "$pid" || rc=$?; done
+              pids=()
+              [ "$rc" -eq 0 ] || break
+            fi
           done
+          for pid in "${pids[@]}"; do wait "$pid" || rc=$?; done
+          if [ "$rc" -eq 0 ]; then
+            # Joined in the list's order, as the one-at-a-time loop wrote them.
+            for kind in pulls issues runs workflows; do
+              : > "$work/$kind.jsonl"
+              while read -r place; do
+                cat "$work/$place/$kind.jsonl" >> "$work/$kind.jsonl" || rc=$?
+              done < "$work/list"
+            done
+          fi
           if [ "$rc" -eq 0 ]; then
             jq -n --arg fetched_at "$fetched_at" --slurpfile pulls "$work/pulls.jsonl" \
               --slurpfile issues "$work/issues.jsonl" --slurpfile runs "$work/runs.jsonl" \

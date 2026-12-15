@@ -40,12 +40,13 @@ The main (Opus) session reads only this section and does only these steps.
 Each Opus call re-reads the whole thread, so keep its turns few and its tool
 output small: no README reads, no listings, no `add_repo` other than the first.
 
-1. Update the checklist once: "Daily dashboard refresh" with the lines
-   "Listings (Haiku)", "Build and publish (Sonnet)", "Done".
-2. `add_repo` example-adopter/skills-evals with push access, then
+1. **One message, three calls:** update the checklist once ("Daily dashboard refresh" with
+   the lines "Listings (Haiku)", "Build and publish (Sonnet)", "Done"); `add_repo`
+   example-adopter/skills-evals with push access; and in Bash
    `git clone --depth 1 https://github.com/example-adopter/skills-evals <dir>`
    (or `git -C <dir> fetch origin main && git -C <dir> checkout --detach origin/main`
-   if it exists).
+   if it exists). They do not depend on each other, so the session spends one turn on them.
+2. (Folded into step 1; the number stays so the step references below keep their meaning.)
 3. In ONE message, start three Agent calls with `subagent_type: "general-purpose"`
    and `run_in_background: false`, so they run together and the session takes
    one turn for all three. Each prompt is the worker brief below with its steps:
@@ -72,8 +73,15 @@ output small: no README reads, no listings, no `add_repo` other than the first.
    Fleet worker's queue stalls nobody reads it; on 2026-12-09 two such alarms
    (skills-evals#1310 and #1311) sat unread until the owner noticed 46 open issues on
    2026-12-11.
-7. Update the checklist to done and resolve the thread. Post nothing unless
-   step 5 needs the owner.
+7. In one message, update the checklist to done and resolve the thread. Post nothing
+   unless step 5 needs the owner.
+
+Turn budget: steps 1, 3, 4 and 7 are one Opus turn each, so a clean run is about five
+Opus calls. Why: on 2026-12-14 the thread made 16 Opus calls; its cache write of the
+~100k-token starting context is fixed (about two thirds of the Opus cost), so every extra
+call is a re-read of that context and is the part this file can cut. The Opus thread was
+still 42% of that run's cost, so the rest of its share comes from the project's model, not
+from this procedure (skills-evals#1374, owner decision 3).
 
 Worker brief (fill in the steps, the checkout path and the private folder):
 

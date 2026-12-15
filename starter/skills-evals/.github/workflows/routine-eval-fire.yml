@@ -764,7 +764,8 @@ jobs:
       # the data-only checkout, and scripts/overlay_private_results.py adds
       # the runs to the tree in the workspace. No App, or no branch yet:
       # nothing is added, and an unmatched private fire stays charged as
-      # pending, the guard's safe side.
+      # pending, the guard's safe side. A lookup that fails for any other
+      # reason than an absent branch fails the fire (scripts/branch_exists.sh).
       - name: Mint the read-only token for the private results
         id: private-token
         if: vars.REGISTRY_READ_APP_CLIENT_ID != ''
@@ -782,12 +783,10 @@ jobs:
           PRIVATE_READ_TOKEN: ${{ steps.private-token.outputs.token }}
         run: |
           set -euo pipefail
-          if GH_TOKEN="$PRIVATE_READ_TOKEN" gh api repos/example-adopter/acsi-agentskills-private/branches/persistent/eval-results \
-               --silent 2>/dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+          # Absent is exists=false; any other failed read retries, then
+          # fails the job rather than planning without the branch.
+          GH_TOKEN="$PRIVATE_READ_TOKEN" bash scripts/branch_exists.sh \
+            example-adopter/acsi-agentskills-private persistent/eval-results >> "$GITHUB_OUTPUT"
       - name: Check out the private results (data only)
         if: steps.private-results.outputs.exists == 'true'
         uses: actions/checkout@v7.0.1

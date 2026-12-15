@@ -6,7 +6,10 @@ parsed with PyYAML, never a line scan. No network, no sleeps, no wall clock.
 
 from __future__ import annotations
 
+import argparse
+import contextlib
 from datetime import datetime, timedelta, timezone
+import io
 import json
 import os
 from pathlib import Path
@@ -14,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -365,6 +369,61 @@ class ApplyTests(unittest.TestCase):
         comment_call = gh.calls[-1]
         self.assertEqual(comment_call[:3], ["issue", "comment", "9"])
         self.assertIn(sf.CONFIG_MARKER, comment_call[comment_call.index("--body") + 1])
+
+
+class FireCommandTests(unittest.TestCase):
+    """`fire` posts its marker comment whatever the API answered, and fails
+    the step unless a session was started: skills-evals#1038 holds nine
+    refused fires (HTTP 403 and 400) from runs that all ended green."""
+
+    BEARER = "fixture-bearer-value"
+
+    def fire(self, status: str, kind: str):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        text = tmp / "fire.txt"
+        text.write_text("Site freshness issue: https://example.com/issues/42\n", encoding="utf-8")
+        gh, out = FakeGh(), io.StringIO()
+        env = {"ROUTINE_ID": "trig_fixture", "FIRE_BEARER": self.BEARER, "ISSUE_NUMBER": "42"}
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(sf, "post_fire", return_value=(status, kind)) as post, \
+                mock.patch.object(sf, "gh", gh), \
+                mock.patch.object(sf, "utcnow", return_value=NOW), \
+                contextlib.redirect_stdout(out):
+            code = sf.cmd_fire(argparse.Namespace(fire_text=str(text)))
+        self.assertEqual(post.call_count, 1)
+        return code, gh.calls, out.getvalue()
+
+    def test_a_fire_the_api_refused_fails_the_step_after_one_comment(self):
+        for status, kind in (("403", "permission_error"), ("400", "invalid_request_error"),
+                             ("500", "other"), ("000", "none")):
+            with self.subTest(status=status):
+                code, calls, out = self.fire(status, kind)
+                self.assertEqual(code, 1)
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(calls[0][:5], ["issue", "comment", "42", "-R", sf.EVALS_REPO])
+                body = calls[0][calls[0].index("--body") + 1]
+                # The cooldown reads this line: it must stay the marker alone.
+                self.assertEqual(body.splitlines()[0], sf.fire_marker(NOW, status))
+                self.assertIn("was not started", body)
+                self.assertNotIn("Fired the site freshness routine", body)
+                self.assertIn(f"::error::the fire did not start the routine: HTTP status "
+                              f"{status}, error type {kind}", out)
+                self.assertNotIn(self.BEARER, out + body)
+                plan = sf.plan_issue(bad(), issue(timedelta(days=1),
+                                                  [comment(body, timedelta(hours=1))]), NOW, True)
+                self.assertFalse(plan["fire"])
+
+    def test_a_fire_the_api_accepted_passes_with_one_comment(self):
+        for status in ("200", "201"):
+            with self.subTest(status=status):
+                code, calls, out = self.fire(status, "none")
+                self.assertEqual(code, 0)
+                self.assertEqual(len(calls), 1)
+                body = calls[0][calls[0].index("--body") + 1]
+                self.assertEqual(body.splitlines()[0], sf.fire_marker(NOW, status))
+                self.assertIn("Fired the site freshness routine", body)
+                self.assertNotIn("::error::", out)
 
 
 class ParseTests(unittest.TestCase):

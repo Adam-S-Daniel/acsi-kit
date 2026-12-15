@@ -64,6 +64,10 @@ ALLOWED: dict[str, dict[str, int]] = {
     # email.
     "starter/skills-evals/test/issues/test_issue_real_work_scaffold.py": {"email": 1},
     "starter/skills-evals/test/issues/test_issue_repo_tests.py": {"email": 1},
+    # _agent-guidance: the claude-md-pointer check's test writes a CLAUDE.md
+    # that imports AGENTS.md; the printf escape before the import's at-sign reads
+    # as an address, but it is an import line, not an email.
+    "starter/agent-guidance/test/run-tests.sh": {"email": 1},
     # skills-evals: the Claude Code CLI's built-in plugin store file for the
     # agents-md plugin (the harness, its cross-check notes and the arm-hardening
     # tests name it). Its `@` and `disk.txt` suffix read as an address; it is a

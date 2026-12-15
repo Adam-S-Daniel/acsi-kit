@@ -60,6 +60,7 @@ for i in want:
   v=live[i]
   t[i]={'enabled':v.get('enabled'),'next_run_at':v.get('next_run_at'),'last_run':v.get('last_run'),'read_at':now}
   if 'cron_expression' in v: t[i]['cron_expression']=v['cron_expression']
+  if 'attached_repos' in v: t[i]['attached_repos']=v['attached_repos']
 # A schedule change shows here: the config's schedule text was written for
 # source.cron, so a different live cron means that text is now wrong.
 bad=[]

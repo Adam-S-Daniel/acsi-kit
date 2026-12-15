@@ -1653,7 +1653,9 @@ automatically. A pause by itself never makes a subject `ceiling` (see
 The half of the scope call that needs judgment (new subjects against the five
 criteria, rechecking three earlier calls, removal candidates) is a claude.ai
 scheduled task, `eval scope review`, Wednesdays at 3:47 PM US Eastern (daily
-until 2026-11-14). Its prompt holds the procedure. It runs on Opus 5.5 on
+until 2026-11-14). Its procedure is [`docs/routines/eval-scope-review.md`](routines/eval-scope-review.md),
+which it reads from `origin/main` on every fire; its prompt keeps only what it
+may write. It runs on Opus 5.5 on
 purpose: the owner kept it there on 2026-11-08 for the judgment calls, so do not
 propose moving it to a cheaper model. A run weighs about 0.06 to 0.11
 weekly-allowance points.

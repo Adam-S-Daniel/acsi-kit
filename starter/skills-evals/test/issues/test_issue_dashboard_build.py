@@ -225,6 +225,29 @@ class DashboardBuildTests(unittest.TestCase):
                 row = build.routines([cfg], triggers, runs, NOW)[0]
                 self.assertEqual((row["health"], row["last_result"]), (health, result))
 
+    def test_repo_drift_counts_attached_repos_against_the_spec_list(self):
+        trig = {"kind": "trigger", "id": "t"}
+        ok = {"enabled": True, "last_run": {"fired_at": "2026-01-06T12:00:00Z", "status": "ROUTINE_RUN_STATUS_SUCCEEDED"}}
+
+        def row(repos=None, attached="absent", **over):
+            t = {**ok, **over}
+            if attached != "absent":
+                t["attached_repos"] = attached
+            cfg = routine(source=trig, expect_every_hours=24) if repos is None else routine(source=trig, expect_every_hours=24, repos=repos)
+            return build.routines([cfg], {"t": t}, {}, NOW)[0]
+
+        r = row(["o/a", "o/b", "o/c"], ["o/a", "o/x", "o/y"])
+        self.assertEqual(r["repo_drift"], {"missing": 2, "extra": 2})
+        self.assertEqual(r["health"], "Check", "drift turns an OK row to Check")
+        self.assertNotIn("o/x", str(r), "no repo names go on the row")
+        r = row(["O/Alpha"], ["o/alpha"])
+        self.assertEqual((r["repo_drift"], r["health"]), ({"missing": 0, "extra": 0}, "OK"), "case-insensitive")
+        self.assertIsNone(row(None, ["o/a"])["repo_drift"], "no `repos` in config")
+        self.assertIsNone(row(["o/a"])["repo_drift"], "no `attached_repos` read")
+        self.assertEqual(row(["o/a", "o/b"], [])["repo_drift"], {"missing": 2, "extra": 0}, "empty list: all missing")
+        failed = row(["o/a"], ["o/b"], last_run={"fired_at": "2026-01-06T12:00:00Z", "status": "ROUTINE_RUN_STATUS_FAILED"})
+        self.assertEqual((failed["health"], failed["repo_drift"]), ("Failing", {"missing": 1, "extra": 1}))
+
     def test_a_workflow_that_never_ran_goes_late_once_twice_its_interval_has_passed_since_it_was_added(self):
         wf = {"kind": "workflow", "repo": "o/r", "workflow": "w.yml", "cron": "0 7 * * 2"}  # next slot is always ahead
         health = lambda **kw: build.routines([routine(source=wf, expect_every_hours=168, **kw)], {}, {}, NOW)[0]["health"]

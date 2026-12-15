@@ -89,7 +89,9 @@ for a single workflow,
 `acsi-agentskills`' `.github/workflows/plugin-runtime-review.yml`, which
 publishes the required `plugin-runtime-approval` check, and the engine
 applies that policy with the other settings. Add any new trigger for that
-workflow to the policy first.
+workflow to the policy first. Its companion in `acsi-agentskills`, `.github/workflows/plugin-runtime-review-cleanup.yml`,
+cancels runs of it left waiting on a pull request's superseded commits, and is
+allowed the same way.
 
 `fleet.yml` refers to the two bypass Apps by id, as
 `"${GUIDANCE_SYNC_APP_ID}"` and `"${ROSTER_WRITER_APP_ID}"`. Those come from

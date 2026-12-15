@@ -315,6 +315,56 @@ class TitleAndOutcomeTests(unittest.TestCase):
                                      get=get, until=NOW)
         self.assertEqual(sorted(r["id"] for r in got), list(range(2500)))
 
+    def test_a_window_past_the_cap_splits_on_its_first_page(self):
+        # #1376 item A: reading all ten pages of a window before splitting it
+        # cost 50 of a 30-day read's 84 calls (2026-12-14). The first page's
+        # total_count says the window is past the cap, so it splits at once,
+        # into slices sized for SPLIT_TARGET runs, read FETCH_WORKERS at once.
+        import threading
+        runs = [fire(i, "t", NOW - timedelta(minutes=i)) for i in range(2500)]
+        since = NOW - timedelta(minutes=2499)
+        asked, live, peak, lock = [], [0], [0], threading.Lock()
+
+        def get(path, token, **kw):
+            with lock:
+                live[0] += 1
+                peak[0] = max(peak[0], live[0])
+                asked.append(path)
+            try:
+                query = urllib.parse.parse_qs(path.split("?", 1)[1])
+                created, page = query["created"][0], int(query["page"][0])
+                if created.startswith(">="):
+                    lo, hi = io_mod.parse_time(created[2:]), None
+                else:
+                    lo, hi = (io_mod.parse_time(x) for x in created.split(".."))
+                hits = [r for r in runs if io_mod.parse_time(r["created_at"]) >= lo
+                        and (hi is None or io_mod.parse_time(r["created_at"]) <= hi)]
+                return {"total_count": len(hits),
+                        "workflow_runs": hits[:1000][(page - 1) * 100:page * 100]}
+            finally:
+                with lock:
+                    live[0] -= 1
+        got = io_mod.fetch_fire_runs("example-adopter/skills-evals", "t", since,
+                                     get=get, until=NOW)
+        self.assertEqual(sorted(r["id"] for r in got), list(range(2500)))
+        # Newest first, as one unsplit query returns them.
+        self.assertEqual([r["id"] for r in got], list(range(2500)))
+        # The whole window cost one call; its slices of about 800 runs (4 of
+        # 625) need 7 pages each: 1 + 4 * 7 = 29 calls, against 10 wasted
+        # pages per full window before.
+        self.assertEqual(len(asked), 1 + 4 * 7)
+        self.assertLessEqual(peak[0], io_mod.FETCH_WORKERS)
+
+    def test_slices_are_sized_by_the_run_count_and_never_below_the_floor(self):
+        start = NOW - timedelta(days=10)
+        self.assertEqual(len(io_mod._slices(start, NOW, 2500)) - 1, 4)
+        self.assertEqual(len(io_mod._slices(start, NOW, None)) - 1, 2)
+        self.assertEqual(len(io_mod._slices(start, NOW, 1001)) - 1, 2)
+        short = NOW - io_mod.MIN_SPLIT * 3
+        self.assertEqual(len(io_mod._slices(short, NOW, 10_000)) - 1, 3)
+        bounds = io_mod._slices(start, NOW, 2500)
+        self.assertEqual((bounds[0], bounds[-1]), (start, NOW))
+
     def test_fetchers_page_and_read_branch_summaries_as_data(self):
         pages = {1: [fire(i, "t", NOW) for i in range(100)], 2: [fire(100, "t", NOW)]}
         seen = []
@@ -346,12 +396,98 @@ class TitleAndOutcomeTests(unittest.TestCase):
             raise urllib.error.HTTPError(request.full_url, 502, "Bad", {},
                                          io.BytesIO(b"private-body-marker"))
         with self.assertRaises(io_mod.EvidenceError) as caught:
-            io_mod.github_get("/x", "t", opener=failing)
+            io_mod.github_get("/x", "t", opener=failing, sleep=lambda s: None)
         self.assertEqual(str(caught.exception), "the GitHub API answered 502")
 
         def missing(request, timeout):
             raise urllib.error.HTTPError(request.full_url, 404, "No", {}, io.BytesIO(b""))
         self.assertIsNone(io_mod.github_get("/x", "t", opener=missing))
+
+    def test_github_get_retries_a_transient_answer_then_succeeds(self):
+        calls, pauses = [], []
+
+        class Ok:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, n):
+                return b'{"ok": true}'
+
+        def flaky(request, timeout):
+            calls.append(1)
+            if len(calls) < 3:
+                raise urllib.error.HTTPError(request.full_url, 502, "Bad", {}, io.BytesIO(b""))
+            return Ok()
+        self.assertEqual(io_mod.github_get("/x", "t", opener=flaky, sleep=pauses.append),
+                         {"ok": True})
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(pauses), 2)
+
+    def test_github_get_does_not_retry_a_client_error(self):
+        calls = []
+
+        def denied(request, timeout):
+            calls.append(1)
+            raise urllib.error.HTTPError(request.full_url, 403, "No", {}, io.BytesIO(b""))
+        with self.assertRaises(io_mod.EvidenceError):
+            io_mod.github_get("/x", "t", opener=denied, sleep=lambda s: None)
+        self.assertEqual(len(calls), 1)
+
+    def test_github_get_retries_a_connection_failure_then_succeeds(self):
+        calls, pauses = [], []
+
+        class Ok:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, n):
+                return b'{"ok": true}'
+
+        def flaky(request, timeout):
+            calls.append(1)
+            if len(calls) == 1:
+                raise urllib.error.URLError("unreachable")
+            if len(calls) == 2:
+                raise OSError("connection reset")
+            return Ok()
+        self.assertEqual(io_mod.github_get("/x", "t", opener=flaky, sleep=pauses.append),
+                         {"ok": True})
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(pauses), 2)
+
+    def test_github_get_persistent_5xx_makes_four_calls_then_fails_closed(self):
+        calls, pauses = [], []
+
+        def down(request, timeout):
+            calls.append(1)
+            raise urllib.error.HTTPError(request.full_url, 503, "Down", {}, io.BytesIO(b""))
+        with self.assertRaises(io_mod.EvidenceError) as caught:
+            io_mod.github_get("/x", "t", opener=down, sleep=pauses.append)
+        self.assertEqual(str(caught.exception), "the GitHub API answered 503")
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(pauses), 3)
+
+    def test_github_get_does_not_retry_a_value_error(self):
+        calls, pauses = [], []
+
+        def bad(request, timeout):
+            calls.append(1)
+            raise ValueError("unknown url type")
+        with self.assertRaises(io_mod.EvidenceError) as caught:
+            io_mod.github_get("/x", "t", opener=bad, sleep=pauses.append)
+        self.assertEqual(str(caught.exception), "the GitHub API could not be reached")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(pauses, [])
 
 
 def measured_summary(run_dir: Path, delta: float, name="k/20261019T100000Z/with_skill"):
@@ -1198,11 +1334,158 @@ class DispatchLegTests(unittest.TestCase):
         return [fire(n, "Fire eval routine: improve a ", NOW - timedelta(minutes=1))
                 for n in (1, 2, 3)]
 
+    def running_cap(self):
+        """Three fires still running, so any of them may yet be refused."""
+        return [fire(n, "t", NOW - timedelta(minutes=1), conclusion=None, status="in_progress")
+                for n in (1, 2, 3)]
+
+    @staticmethod
+    def waiter(runs, at, late=0):
+        """wait_slot's injected fetch, clock and sleep over `runs` from `at`,
+        each poll running `late` seconds late:
+        (fetch, clock, sleep, the fetches made, the sleeps taken)."""
+        clock = [at]
+        fetched, slept = [], []
+
+        def fetch(since):
+            fetched.append(since)
+            return runs
+
+        def sleep(seconds):
+            slept.append(seconds)
+            clock[0] += timedelta(seconds=seconds + late)
+        return fetch, (lambda: clock[0]), sleep, fetched, slept
+
+    def test_the_budget_counts_from_the_sweeps_first_fire(self):
+        # Regression: sweep 49312600852 (2026-12-14). Its plan started the
+        # budget 352 seconds before the first fire; legs 0 to 2 fired 215
+        # seconds apart, and leg 3 polled eight times (487 seconds) for a
+        # slot that freed 55 seconds after the budget ended. Counted from
+        # the first fire (the owner, #1376 owner decision 3), the budget ends at
+        # 1,500 seconds after it, so leg 3 waits for the slot at 1,200 and
+        # fires.
+        runs = [fire(n, "Fire eval routine: eval evals/x m", NOW + timedelta(seconds=at))
+                for n, at in ((1, 0), (2, 215), (3, 430))]
+        started = NOW - timedelta(seconds=352)
+        fetch, clock, sleep, fetched, slept = self.waiter(runs, NOW + timedelta(seconds=640))
+        self.assertTrue(plan_week.wait_slot(fetch, 1500, clock, sleep, sweep_started=started))
+        self.assertEqual(slept, [60] * 10)
+        self.assertEqual(clock(), NOW + timedelta(seconds=1240))
+        # Fires from before the sweep are not its first fire: the budget
+        # counts from the plan, as it does while the sweep has fired nothing.
+        self.assertEqual(plan_week.first_fire(runs, NOW + timedelta(seconds=431)), None)
+        self.assertEqual(plan_week.first_fire(runs, NOW + timedelta(seconds=1)),
+                         NOW + timedelta(seconds=215))
+        self.assertEqual(plan_week.first_fire(runs + ["not a run"], started), NOW)
+
+    def test_a_leg_gives_up_at_once_on_a_slot_the_budget_cannot_reach(self):
+        # The slot frees 1,600 seconds after the first fire: past the budget
+        # and its last poll (640 + 14 polls of up to 62 seconds = 1,508), so
+        # the leg skips without polling.
+        late = NOW + timedelta(seconds=1600) - plan_week.EVAL_FLIGHT
+        runs = [fire(1, "Fire eval routine: eval evals/x m", NOW)] + [
+            fire(n, "Fire eval routine: eval evals/x m", late) for n in (2, 3, 4)]
+        runs[0]["conclusion"] = "cancelled"  # the first fire, refused: holds no slot
+        fetch, clock, sleep, fetched, slept = self.waiter(runs, NOW + timedelta(seconds=640))
+        self.assertFalse(plan_week.wait_slot(fetch, 1500, clock, sleep,
+                                             sweep_started=NOW - timedelta(seconds=352)))
+        self.assertEqual((len(fetched), slept), (1, []))
+        # The same holds for a cap of improve fires, held three hours each.
+        fetch, clock, sleep, fetched, slept = self.waiter(self.full_cap(), NOW)
+        self.assertFalse(plan_week.wait_slot(fetch, 1500, clock, sleep, sweep_started=NOW))
+        self.assertEqual((len(fetched), slept), (1, []))
+
+    def test_a_leg_still_polls_for_a_slot_inside_its_budget(self):
+        # The same three fires under a plan that took 240 seconds: the first
+        # slot frees at 20:00 and the budget ends at 21:00, so the leg polls
+        # for it (640 + 9 * 60 = 1180 < 1200 <= 1240) and fires.
+        runs = [fire(n, "Fire eval routine: eval evals/x m", NOW + timedelta(seconds=at))
+                for n, at in ((1, 0), (2, 215), (3, 430))]
+        started = NOW - timedelta(seconds=240)
+        fetch, clock, sleep, fetched, slept = self.waiter(runs, NOW + timedelta(seconds=640))
+        self.assertTrue(plan_week.wait_slot(fetch, 1500, clock, sleep, sweep_started=started))
+        self.assertEqual((len(fetched), slept), (11, [60] * 10))
+
+    def test_a_slot_a_late_poll_would_reach_is_still_polled_for(self):
+        # Each real poll also reads the API, so the loop's last check comes
+        # a little after max_wait. On a clock where every poll runs
+        # POLL_DRIFT seconds late, the slot the last poll reaches is still
+        # waited for and fired on; a slot one second later, which that
+        # polling would have missed too, ends the wait before it starts.
+        eval_title = "Fire eval routine: eval evals/x m"
+        last_poll = 4 * (plan_week.POLL_SECONDS + plan_week.POLL_DRIFT)
+        for frees_after, expected, sleeps in ((last_poll, True, [60] * 4),
+                                              (last_poll + 1, False, [])):
+            frees = NOW + timedelta(seconds=frees_after)
+            runs = [fire(n, eval_title, frees - plan_week.EVAL_FLIGHT) for n in (1, 2, 3)]
+            fetch, clock, sleep, _, slept = self.waiter(runs, NOW, late=plan_week.POLL_DRIFT)
+            with self.subTest(frees_after=frees_after):
+                self.assertIs(plan_week.wait_slot(fetch, 240, clock, sleep), expected)
+                self.assertEqual(slept, sleeps)
+
+    def test_a_running_fire_keeps_the_leg_polling(self):
+        # Two held slots and a fire still running: a refusal ends that run
+        # cancelled and frees its slot, so nothing says the cap stays full.
+        runs = self.full_cap()[:2] + self.running_cap()[:1]
+        self.assertEqual(plan_week.in_flight(runs, NOW), 3)
+        fetch, clock, sleep, fetched, slept = self.waiter(runs, NOW)
+        self.assertFalse(plan_week.wait_slot(fetch, 300, clock, sleep))
+        self.assertEqual(slept, [60] * 5)
+        # A fourth holder: the running fire's slot alone no longer opens the
+        # cap, and the next one out is an improve fire hours away.
+        fetch, clock, sleep, fetched, slept = self.waiter(self.full_cap() + self.running_cap()[:1],
+                                                          NOW)
+        self.assertFalse(plan_week.wait_slot(fetch, 300, clock, sleep))
+        self.assertEqual(slept, [])
+
+    def test_the_early_exit_is_judged_again_at_every_poll(self):
+        # A running fire that finishes with success holds its slot for the
+        # full flight: the poll that sees it stops the wait.
+        held = self.full_cap()[:2]
+        running = fire(3, "Fire eval routine: improve a ", NOW, conclusion=None,
+                       status="in_progress")
+        done = fire(3, "Fire eval routine: improve a ", NOW)
+        _, clock, sleep, _, slept = self.waiter([], NOW)
+        self.assertFalse(plan_week.wait_slot(
+            lambda since: held + [running if len(slept) < 2 else done], 1500, clock, sleep))
+        self.assertEqual(slept, [60] * 2)
+
+    def test_a_spent_budget_is_one_check(self):
+        # Spent from the plan (no fire yet in this sweep) or from the
+        # sweep's first fire (its fires are the cap's own holders).
+        spent = NOW - timedelta(seconds=plan_week.SWEEP_MAX_WAIT)
+        before = spent - timedelta(minutes=1)
+        improve = [fire(n, "Fire eval routine: improve a ", before) for n in (1, 2, 3)]
+        running = [fire(n, "t", before, conclusion=None, status="in_progress") for n in (1, 2, 3)]
+        own = [fire(n, "t", spent, conclusion=None, status="in_progress") for n in (1, 2, 3)]
+        for runs, started, expected in ((improve, spent, False), (running, spent, False),
+                                        (own, spent - timedelta(minutes=5), False),
+                                        ([], spent, True)):
+            fetch, clock, sleep, fetched, slept = self.waiter(runs, NOW)
+            with self.subTest(runs=len(runs)):
+                self.assertIs(plan_week.wait_slot(
+                    fetch, 1500, clock, sleep, sweep_started=started), expected)
+                self.assertEqual((len(fetched), slept), (1, []))
+
+    def test_slot_holders_say_when_each_slot_frees(self):
+        eval_started, improve_started = NOW - timedelta(minutes=5), NOW - timedelta(hours=2)
+        runs = [fire(1, "Fire eval routine: eval evals/x m", eval_started),
+                fire(2, "Fire eval routine: improve a ", improve_started),
+                fire(3, "t", NOW - timedelta(minutes=1), conclusion=None, status="queued"),
+                fire(4, "Fire eval routine: eval evals/x m", NOW - timedelta(hours=1)),
+                fire(5, "t", NOW, conclusion="failure"), "not a run"]
+        self.assertEqual(plan_week.slot_holders(runs, NOW),
+                         [eval_started + plan_week.EVAL_FLIGHT,
+                          improve_started + plan_week.IMPROVE_FLIGHT, NOW])
+        self.assertEqual(plan_week.in_flight(runs, NOW), 3)
+
     def test_the_sweep_shares_one_wait_budget(self):
         # Regression: the 2026-11-02 22:50 UTC sweep waited 25 minutes in
         # each of its serial legs and ran until 04:30. Legs share
         # SWEEP_MAX_WAIT from the plan; once it is spent a leg checks once.
-        runs = self.full_cap()
+        # The cap is held by fires still running: the guard can refuse one
+        # within the minute, so the legs keep polling for them.
+        runs = self.running_cap()
         clock = [NOW]
         slept = []
 
@@ -1245,6 +1528,7 @@ class DispatchLegTests(unittest.TestCase):
                 stdout = io.StringIO()
                 with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(output), "GH_TOKEN": "t"}), \
                         mock.patch.object(io_mod, "fetch_fire_runs", return_value=runs), \
+                        mock.patch.object(plan_week, "fetch_runs", return_value=[]), \
                         mock.patch.object(plan_week.time, "sleep"), \
                         contextlib.redirect_stdout(stdout):
                     code = plan_week.main(["wait-slot", "--max-wait", "0",
@@ -1257,8 +1541,82 @@ class DispatchLegTests(unittest.TestCase):
 
     def test_a_malformed_sweep_start_is_refused(self):
         with mock.patch.object(io_mod, "fetch_fire_runs", return_value=[]), \
+                mock.patch.object(plan_week, "fetch_runs", return_value=[]), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertNotEqual(plan_week.main(["wait-slot", "--sweep-started", "soon"]), 0)
+
+    @staticmethod
+    def pushed(run_id, conclusion="success", branch=None):
+        """One routine-eval-results-pushed.yml run, as the API lists it."""
+        return {"id": 1, "event": "push", "conclusion": conclusion, "status": "completed",
+                "head_branch": branch or f"claude/eval-{run_id}"}
+
+    def test_an_eval_fire_frees_its_slot_once_its_results_are_pushed(self):
+        # The owner, 2026-12-14 (#1376 owner decision 4): a run takes p50 3.5
+        # minutes, so a fixed 20-minute hold kept most slots for nothing.
+        # The fire stamps its run id inside its own run (40 seconds here).
+        title = "Fire eval routine: eval evals/x m"
+        runs = [fire(n, title, NOW - timedelta(minutes=m)) for n, m in ((1, 9), (2, 6), (3, 3))]
+        stamp = lambda m: (NOW - timedelta(minutes=m) + timedelta(seconds=14)).strftime(
+            "%Y%m%dT%H%M%SZ") + "-abc123"
+        self.assertEqual(len(plan_week.slot_holders(runs, NOW)), 3)
+        self.assertEqual(plan_week.slot_holders(runs, NOW, []), [NOW] * 3)
+        pushes = [self.pushed(stamp(9)), self.pushed(stamp(3))]
+        self.assertEqual(plan_week.in_flight(runs, NOW, pushes), 1)
+        # Only a successful push of an eval results branch counts; a cost
+        # branch, a failed run and a stamp outside every fire's run do not.
+        for push in (self.pushed(stamp(6), conclusion="failure"),
+                     self.pushed(stamp(6), branch=f"claude/eval-cost-{stamp(6)}"),
+                     self.pushed(stamp(30)), "not a run"):
+            with self.subTest(push=push):
+                self.assertEqual(plan_week.in_flight(runs, NOW, [push]), 3)
+        # One push frees one fire: two fires bracketing one stamp keep one.
+        twins = [fire(n, title, NOW - timedelta(minutes=3)) for n in (1, 2)]
+        self.assertEqual(plan_week.in_flight(twins, NOW, [self.pushed(stamp(3))]), 1)
+
+    def test_a_pair_fire_frees_on_its_one_push_and_improve_fires_never_do(self):
+        pair = fire(1, "Fire eval routine: eval evals/x m1,m2", NOW - timedelta(minutes=5))
+        improve = fire(2, "Fire eval routine: improve a ", NOW - timedelta(minutes=5))
+        stamp = (NOW - timedelta(minutes=5)).strftime("%Y%m%dT%H%M%SZ") + "-abc123"
+        self.assertEqual(plan_week.slot_holders([pair, improve], NOW, [self.pushed(stamp)]),
+                         [NOW - timedelta(minutes=5) + plan_week.IMPROVE_FLIGHT])
+
+    def test_a_leg_waits_for_results_rather_than_the_fixed_flight(self):
+        # Three eval fires 1 to 3 minutes old would hold the cap 17 minutes
+        # more; their results land at the second poll and the leg fires.
+        title = "Fire eval routine: eval evals/x m"
+        runs = [fire(n, title, NOW - timedelta(minutes=n)) for n in (1, 2, 3)]
+        landed = [self.pushed((NOW - timedelta(minutes=n)).strftime("%Y%m%dT%H%M%SZ") + "-abc123")
+                  for n in (1, 2, 3)]
+        fetch, clock, sleep, fetched, slept = self.waiter(runs, NOW)
+        self.assertTrue(plan_week.wait_slot(
+            fetch, 1500, clock, sleep,
+            fetch_pushes=lambda since: landed[:1] if len(slept) >= 2 else []))
+        self.assertEqual(slept, [60, 60])
+        # Without results the leg keeps polling (they can land at any poll)
+        # and gives up only when its budget is spent.
+        fetch, clock, sleep, fetched, slept = self.waiter(runs, NOW)
+        self.assertFalse(plan_week.wait_slot(fetch, 300, clock, sleep,
+                                             fetch_pushes=lambda since: []))
+        self.assertEqual(slept, [60] * 5)
+
+    def test_wait_slot_reads_the_results_pushes(self):
+        recent = datetime.now(timezone.utc) - timedelta(minutes=1)
+        runs = [fire(n, "Fire eval routine: eval evals/x m", recent) for n in (1, 2, 3)]
+        landed = [self.pushed(recent.strftime("%Y%m%dT%H%M%SZ") + "-abc123")]
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "out"
+            with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(output), "GH_TOKEN": "t"}), \
+                    mock.patch.object(io_mod, "fetch_fire_runs", return_value=runs), \
+                    mock.patch.object(plan_week, "fetch_runs", return_value=landed) as pushes, \
+                    mock.patch.object(plan_week.time, "sleep"), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(plan_week.main(["wait-slot", "--max-wait", "0"]), 0)
+            self.assertEqual(output.read_text(), "open=true\n")
+        workflow, token, query = pushes.call_args.args
+        self.assertEqual((workflow, token), (plan_week.RESULTS_PUSHED_WORKFLOW, "t"))
+        self.assertEqual(query["event"], "push")
+        self.assertTrue(query["created"].startswith(">="))
 
     def test_validate_fire_accepts_only_planned_shapes(self):
         good = {"MODE": "eval", "ARMS": "both", "FIXTURE": "evals/writing-adrs/bootstrap",
@@ -1412,6 +1770,24 @@ class DispatchLegTests(unittest.TestCase):
         # The spacing step needs the slot step's output, which a skipped slot
         # step never sets.
         self.assertEqual(steps["Space the next fire"]["if"], "steps.slot.outputs.open == 'true'")
+
+    def test_the_plan_step_logs_its_wall_and_cpu_time(self):
+        # The plan step printed nothing for its 240 to 407 seconds (seven
+        # sweeps, 2026-12-14), so no run said whether the planner computed
+        # or waited on the API. The step ends with both clocks, after the
+        # planner: under `set -e` a failed plan stops before them.
+        doc = yaml.safe_load(
+            (ROOT / ".github/workflows/routine-eval-weekly.yml").read_text())
+        steps = {s["name"]: s for s in doc["jobs"]["plan"]["steps"]}
+        run = steps["Plan the week's fires by band within the weekly allowance"]["run"]
+        lines = [line.strip() for line in run.splitlines()
+                 if line.strip() and not line.strip().startswith("#")]
+        self.assertEqual(lines[0], "set -euo pipefail")
+        self.assertTrue(lines[-2].startswith('echo "plan wall: ${SECONDS}s'), lines[-2])
+        self.assertEqual(lines[-1], "times")
+        planner = [i for i, line in enumerate(lines) if "scripts/plan_week.py plan " in line]
+        self.assertEqual(len(planner), 1)
+        self.assertLess(planner[0], len(lines) - 2)
 
 
 class PlanCommandTests(unittest.TestCase):

@@ -1556,7 +1556,6 @@ class WorkflowTests(unittest.TestCase):
     def test_ci_runs_the_suite_when_the_workflow_changes(self):
         ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
         path = ".github/workflows/explorer-data.yml"
-        self.assertIn(path, ci["on"]["push"]["paths"])
         salient = next(s for s in ci["jobs"]["suite"]["steps"] if s.get("id") == "salient")
         self.assertIn(path, salient["env"]["SALIENT_PATHS"].splitlines())
 

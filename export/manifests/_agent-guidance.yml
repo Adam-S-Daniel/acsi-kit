@@ -6,7 +6,7 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: 010c608bb1bc383a6e05567c20403c6b79c5c3f2
+source_sha: 8f15093884c8d0127a59d0b377374abfbaf6ddee
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md
@@ -379,6 +379,45 @@ edits:
       >   [Repeated guidance across repos](../../README.md#repeated-guidance-across-repos)
       >   decides what each overlap entry should become.
     why: Overlap judgment. The note linked the excluded Fleet health audit.
+  # ---- Re-pin round 34 (2026-12-15): the escalation email's alert repo is the owner's mail repo (C11)
+  - path: .github/workflows/health-escalation.yml
+    stage: output
+    old: "          repositories: fastmail-actions\n"
+    new: ""
+    why: >-
+      C11. The source scopes the alert App's token to the owner's mail
+      repository, which the kit does not ship (test_config_names_only_kit_repos).
+      The App is installed on the self-alert repository only (the page says
+      so), so the token reaches only that repository without the line.
+  - path: .github/workflows/health-escalation.yml
+    stage: output
+    old: "          SELF_ALERT_REPO: example-adopter/fastmail-actions\n"
+    new: "          SELF_ALERT_REPO: ${{ vars.SELF_ALERT_REPO }}\n"
+    why: >-
+      C11. The repository the email is sent from is the adopter's own,
+      named in the SELF_ALERT_REPO variable the privacy comment alert reads
+      (bootstrap/README.md).
+  - path: .github/workflows/health-escalation.yml
+    stage: output
+    old: "          if [ -n \"$APP_ID\" ] && [ \"$HAS_KEY\" = true ]; then\n"
+    new: "          if [ -n \"$APP_ID\" ] && [ \"$HAS_KEY\" = true ] && [ -n \"$ALERT_REPO\" ]; then\n"
+    why: C11. The email stays off until the repository variable is set too.
+  - path: .github/workflows/health-escalation.yml
+    stage: output
+    old: "          APP_ID: ${{ vars.SELF_ALERT_APP_ID }}\n          HAS_KEY:"
+    new: "          APP_ID: ${{ vars.SELF_ALERT_APP_ID }}\n          ALERT_REPO: ${{ vars.SELF_ALERT_REPO }}\n          HAS_KEY:"
+    why: C11. The step reads the variable it now requires.
+  - path: docs/health-escalation.md
+    stage: output
+    old: "2. **Install it on `example-adopter/fastmail-actions` only.**"
+    new: "2. **Install it only on the repository that holds your `send-self-alert.yml`, and name that repository in the repository variable `SELF_ALERT_REPO` (`owner/name`).**"
+    why: C11. The source names the owner's mail repo, which the kit does not ship.
+  - path: docs/health-escalation.md
+    stage: output
+    old: "fastmail-actions is public, so the email's subject"
+    new: "If that repository is public, the email's subject"
+    why: C11. The same repository, named by the variable.
+
   # ---- Re-pin round (2026-11-16): the article-lift page names a repo the kit does not ship (C11)
   - path: docs/routines/article-lift.md
     old: "runs on GitHub Actions and reaches it directly. A git clone of\n`Adam-S-Daniel/rss-inator` shows how the feed is built (its scraper reads\nthe upstream page), not the feed's items. For the items, read\n"
@@ -681,15 +720,15 @@ edits:
   - path: test/run-tests.sh
     stage: output
     old: |-
-      "$pass_n" == "35" && "$fail_n" == "0" ]]; then
-              pass "fleet worker fire workflow: 35 passed"
+      "$pass_n" == "38" && "$fail_n" == "0" ]]; then
+              pass "fleet worker fire workflow: 38 passed"
           else
-              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=35, fail=0)
+              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=38, fail=0)
     new: |-
-      "$pass_n" == "36" && "$fail_n" == "0" ]]; then
-              pass "fleet worker fire workflow: 36 passed"
+      "$pass_n" == "39" && "$fail_n" == "0" ]]; then
+              pass "fleet worker fire workflow: 39 passed"
           else
-              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=36, fail=0)
+              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=39, fail=0)
     why: 'kit departure: base-only track. The fire-URL-of-none test below is one test more than the source has.'
   - path: test/test-fleet-worker-fire.js
     stage: output

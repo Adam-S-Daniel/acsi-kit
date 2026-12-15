@@ -21,8 +21,13 @@ then does what the EVAL STEPS paragraph used to ask of the session:
    job installs them (read from that file with a YAML parser, so the two
    cannot drift), with `python3 -m pip install --user`.
 3. Reads the fixture's fixture.yaml with yaml.safe_load. A top-level
-   `context` mapping means --pairing in_place, after every sibling checkout
-   is made full history with a current origin/main; `judge.mode: pairwise`
+   `context` mapping means --pairing in_place, after the sibling checkouts
+   the harness reads at a pinned revision are made full history with a
+   current origin/main: _agent-guidance and each registry the context
+   repository's skills.lock names at the pinned revision, while the context
+   repository gets only its pinned commit (every sibling made full history
+   when any of that cannot be established);
+   `judge.mode: pairwise`
    means --no-judge; a guidance fixture gets --guidance and a skill fixture
    one --registry per harness/registries.yml entry it may read (the three
    public registries, and acsi-agentskills-private only for a fixture whose
@@ -120,9 +125,22 @@ GUIDANCE_CHECKOUT = "_agent-guidance"
 #: The routine's cloned repositories beside skills-evals (the RULES list).
 SIBLINGS = ("_agent-guidance", "acsi-agentskills", "acsi-agentskills-private",
             "wsl-automation", "repo-settings")
+#: The public siblings the routine only reads, each cloned from this fixed
+#: URL when it is not attached to the routine (never from fixture, lock or
+#: payload text): each attached repository adds its AGENTS.md to every fire's
+#: context, so the owner may detach these two (skills-evals#1374).
+PUBLIC_SIBLING_URLS = {name: f"https://github.com/example-adopter/{name}"
+                       for name in ("wsl-automation", "repo-settings")}
+#: The depth of the routine's own clones; `full_history` deepens one when needed.
+CLONE_DEPTH = 50
 REPOSITORY = {"skills-evals": "example-adopter/skills-evals",
               PRIVATE_REGISTRY: "example-adopter/acsi-agentskills-private"}
 BRANCH_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}")
+#: A fixture's `context.repository` and `context.revision`, as
+#: harness/context.py validates them.
+CONTEXT_REPOSITORY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+")
+REVISION_RE = re.compile(r"[0-9a-fA-F]{40}")
+SKILLS_LOCK = "skills.lock"
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 TRIAL_DIR_RE = re.compile(r"trial-[0-9]+")
 GUARD_TAIL_LINES = 12
@@ -162,6 +180,10 @@ class Fixture:
     private: bool
     #: Agent arms one run_eval.py command starts per trial.
     arm_count: int
+    #: The `context` mapping's OWNER/REPO and 40-character revision, both
+    #: None unless both are well formed.
+    context_repository: str | None = None
+    context_revision: str | None = None
 
 
 @dataclass
@@ -334,11 +356,20 @@ def load_fixture(checkout: Path, payload: Payload) -> Fixture:
         arm_count = 2
     else:
         arm_count = 1
+    context = doc.get("context")
+    repository = revision = None
+    if isinstance(context, dict):
+        repository, revision = context.get("repository"), context.get("revision")
+        if not (isinstance(repository, str) and isinstance(revision, str)
+                and CONTEXT_REPOSITORY_RE.fullmatch(repository)
+                and REVISION_RE.fullmatch(revision)):
+            repository = revision = None
     fixture = Fixture(path=payload.fixture, guidance=guidance,
-                      in_place=isinstance(doc.get("context"), dict),
+                      in_place=isinstance(context, dict),
                       pairwise=pairwise,
                       private=doc.get("registry") == PRIVATE_REGISTRY_URL,
-                      arm_count=arm_count)
+                      arm_count=arm_count,
+                      context_repository=repository, context_revision=revision)
     runs = fixture.arm_count * payload.trials
     if runs > MAX_AGENT_RUNS_PER_MODEL:
         raise Refused(f"the fire would start {runs} agent runs per model, over the "
@@ -448,6 +479,8 @@ class Steps:
         self.runner, self.checkout, self.siblings = runner, checkout, siblings
         self.logs, self.clock, self.start = logs, clock, start
         self.fetched: set[Path] = set()
+        self.unshallowed: set[str] = set()
+        self.clone_tried: set[str] = set()
         self.notes: list[str] = []
 
     def setup_left(self) -> float:
@@ -476,7 +509,18 @@ class Steps:
         return pins
 
     def clone(self, name: str) -> Path | None:
+        """The sibling checkout `name`, or None. A public sibling that is not
+        attached is cloned once, read-only, from PUBLIC_SIBLING_URLS; while
+        both stay attached this clones nothing."""
         path = self.siblings / name
+        if (not (path / ".git").exists() and name in PUBLIC_SIBLING_URLS
+                and name not in self.clone_tried):
+            self.clone_tried.add(name)
+            code, _ = self.runner.run(
+                ["git", "clone", "--quiet", "--depth", str(CLONE_DEPTH),
+                 PUBLIC_SIBLING_URLS[name], str(path)], timeout=self.setup_left())
+            if code != 0:
+                self.notes.append(f"public clone {name} failed (git exit {code})")
         return path if (path / ".git").exists() else None
 
     def fetch_main(self, repo: Path) -> None:
@@ -484,11 +528,14 @@ class Steps:
             self.git(repo, "fetch", "origin", "main", what=f"git fetch in {repo.name}")
             self.fetched.add(repo)
 
-    def unshallow_siblings(self) -> None:
-        """Every sibling checkout full history with a current origin/main:
-        the harness reads each context repository at a pinned revision from
-        the clone of its name beside skills-evals."""
+    def full_history(self, names: set[str] | tuple[str, ...]) -> None:
+        """Each sibling in `names` that is cloned, full history with a
+        current origin/main, once. Paths come from SIBLINGS, never from a
+        fixture's or a lock's text."""
         for name in SIBLINGS:
+            if name not in names or name in self.unshallowed:
+                continue
+            self.unshallowed.add(name)
             repo = self.clone(name)
             if repo is None:
                 continue
@@ -498,6 +545,75 @@ class Steps:
                 self.git(repo, "fetch", "--unshallow", "origin",
                          what=f"git fetch --unshallow in {name}")
             self.fetch_main(repo)
+
+    def lock_registries(self, repo: Path, revision: str) -> set[str] | None:
+        """The siblings the context repository's skills.lock names as a
+        registry at `revision`, or None when that cannot be established: no
+        lock there, one that is not the JSON harness/context.py reads, or a
+        registry that is not a string. The lock is untrusted: nothing of it
+        is logged or printed, and only a name already in SIBLINGS is kept."""
+        code, out = self.runner.run(
+            ["git", "-C", str(repo), "show", f"{revision}:{SKILLS_LOCK}"],
+            timeout=self.setup_left())
+        if code != 0:
+            return None
+        try:
+            lock = json.loads(out)
+        except (ValueError, RecursionError):
+            return None
+        if not isinstance(lock, dict):
+            return None
+        sources = lock.get("sources", [])
+        if not isinstance(sources, list):
+            return None
+        names = set()
+        for source in (lock, *sources):
+            registry = source.get("registry") if isinstance(source, dict) else None
+            if not isinstance(registry, str):
+                return None
+            names.add(registry.rsplit("/", 1)[-1])
+        return names & set(SIBLINGS)
+
+    def unshallow_siblings(self, fixture: Fixture) -> None:
+        """Full history, with a current origin/main, for the sibling
+        checkouts the harness reads at a pinned revision (harness/context.py
+        `resolve_context`): _agent-guidance and each registry the fixture's
+        context repository's skills.lock names at the pinned revision. The
+        context repository itself needs only that commit (`pinned_commit`). The rest stay as cloned: a `fetch --unshallow`
+        of a large sibling no in-place read touches was most of an in-place
+        fire's setup time. Every sibling, as before, whenever the set cannot
+        be established."""
+        context = (fixture.context_repository or "").rsplit("/", 1)[-1]
+        repo = self.clone(context) if context in SIBLINGS else None
+        if repo is None or fixture.context_revision is None:
+            self.full_history(SIBLINGS)
+            return
+        self.full_history({GUIDANCE_CHECKOUT})
+        if not self.pinned_commit(repo, fixture.context_revision):
+            self.full_history(SIBLINGS)
+            return
+        registries = self.lock_registries(repo, fixture.context_revision)
+        self.full_history(SIBLINGS if registries is None else registries)
+
+    def pinned_commit(self, repo: Path, revision: str) -> bool:
+        """True once the context checkout holds `revision` (40 hex,
+        validated by load_fixture), fetching that one commit at depth 1 when
+        it is missing. The harness reads the context repository only at that
+        commit, so its history is not needed: unshallowing example-site-a was
+        about 50 s of a fire. A plain fetch, not a partial clone, so no later
+        read lazily fetches through the harness's object reader, which runs
+        Git with no global config. False when the commit cannot be had."""
+        def present() -> bool:
+            code, _ = self.runner.run(
+                ["git", "-C", str(repo), "cat-file", "-e", f"{revision}^{{commit}}"],
+                timeout=self.setup_left())
+            return code == 0
+        if present():
+            return True
+        code, _ = self.runner.run(
+            ["git", "-C", str(repo), "fetch", "--depth", "1", "origin", revision],
+            timeout=self.setup_left())
+        return code == 0 and present()
 
     def detach_registries(self, names: list[str]) -> list[tuple[str, Path]]:
         """Each registry clone the run reads, detached at a fetched
@@ -761,7 +877,7 @@ def fire(args, runner, clock, wall, sleep, python, err) -> tuple[list[str], str]
         steps.install_pins(python)
         if fixture.in_place and payload.arms != "bare":
             print("routine_eval: fetching the sibling checkouts", file=err, flush=True)
-            steps.unshallow_siblings()
+            steps.unshallow_siblings(fixture)
         registries = ([] if fixture.guidance
                       else steps.detach_registries(registry_names(checkout, fixture)))
         budget = None

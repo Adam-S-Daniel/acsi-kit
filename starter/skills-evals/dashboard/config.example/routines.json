@@ -19,6 +19,7 @@
    "id": "trig_example_worker"
   },
   "expect_every_hours": 1,
+  "repos": ["example-owner/example-repo", "example-owner/skills-evals"],
   "note": "",
   "link": null
  },

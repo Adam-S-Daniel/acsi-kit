@@ -302,6 +302,17 @@ RUN_RESULT = {"success": "Succeeded", "failure": "Failed", "cancelled": "Cancell
               "skipped": "Skipped"}
 
 
+def repo_drift(expected, attached):
+    """Counts of repositories a task's spec expects but it lacks (missing) and that it has beyond
+    the spec (extra), compared case-insensitively on owner/name. None unless both lists are known.
+    Counts only: a private repository's name never reaches the row."""
+    if not isinstance(expected, list) or not isinstance(attached, list):
+        return None
+    want = {str(x).lower() for x in expected}
+    have = {str(x).lower() for x in attached}
+    return {"missing": len(want - have), "extra": len(have - want)}
+
+
 def routines(cfg, triggers, workflow_runs, now, workflow_states=None):
     """One row per routine. Config gives the words (and `added`, the date it started);
     the last and next run and health come from reads."""
@@ -312,6 +323,7 @@ def routines(cfg, triggers, workflow_runs, now, workflow_states=None):
         src = r.get("source") or {}
         last_run = last_result = next_run = None
         enabled = True
+        t = {}
         if src.get("kind") == "trigger":
             t = (triggers.get(src["id"]) or {}).get("trigger") or triggers.get(src["id"]) or {}
             lr = t.get("last_run") or {}
@@ -354,10 +366,13 @@ def routines(cfg, triggers, workflow_runs, now, workflow_states=None):
             health = "Late"
         else:
             health = "OK"
+        drift = repo_drift(r.get("repos"), t.get("attached_repos"))
+        if drift and drift["missing"] + drift["extra"] and health == "OK":
+            health = "Check"
         rows.append({"name": r["name"], "what": r["what"], "schedule": r["schedule"], "last_run": last_run,
                      "last_result": last_result, "next_run": next_run,
                      "health": health, "note": r.get("note", ""), "id": src.get("id") or src.get("workflow"),
-                     "link": r.get("link")})
+                     "link": r.get("link"), "repo_drift": drift})
     return rows
 
 

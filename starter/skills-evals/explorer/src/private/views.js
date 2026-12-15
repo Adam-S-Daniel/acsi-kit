@@ -339,10 +339,15 @@ export function healthStrip(doc, rh, stale) {
     link(hashFor('summary'), P.hsDataRead(when(doc.generated_at))), '. ', link(hashFor('changes'), P.hsChanged), ' · ', link(hashFor('spend'), P.hsCost), '.'];
 }
 
+/* A routine's attached repositories against its spec: counts only, set by build.py. */
+const driftCount = (r) => (r.repo_drift ? (Number(r.repo_drift.missing) || 0) + (Number(r.repo_drift.extra) || 0) : 0);
+const repoDriftText = (r) => (driftCount(r) ? P.repoDrift(Number(r.repo_drift.missing) || 0, Number(r.repo_drift.extra) || 0) : '');
+
 function routineTable(rows) {
   return table([
     { label: P.colRoutine, sort: (r) => r.name, cell: (r) => plink(r.link, clean(r.name)) },
     col(P.colHealth, 'health', pill),
+    { label: P.colRepoDrift, sort: (r) => driftCount(r), cell: repoDriftText },
     col(P.colLastRun, 'last_run', at)], rows);
 }
 

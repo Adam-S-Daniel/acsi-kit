@@ -59,7 +59,12 @@ FIXTURES = {
     # An in-place skill fixture: a top-level `context` mapping.
     "evals/skill-b/deployed": {"skill": "skill-b", "prompt": "x",
                                "registry": "https://github.com/example-adopter/example-site-platform",
-                               "context": {"repository": "example-adopter/example-site-a",
+                               "context": {"repository": "example-adopter/wsl-automation",
+                                           "revision": REVISION}},
+    # An in-place skill fixture whose context repository is not the large one.
+    "evals/skill-d/consumer": {"skill": "skill-d", "prompt": "x",
+                               "registry": "https://github.com/example-adopter/acsi-agentskills",
+                               "context": {"repository": "example-adopter/repo-settings",
                                            "revision": REVISION}},
     # A pairwise-judged skill fixture.
     "evals/skill-c/paired": {"skill": "skill-c", "prompt": "x",
@@ -89,6 +94,13 @@ def git(repo: Path, *args: str) -> str:
                           capture_output=True, text=True).stdout.strip()
 
 
+def lock(primary, *extra) -> str:
+    """A skills.lock naming `primary` and each of `extra` as a registry."""
+    return json.dumps({"registry": primary, "ref": "main", "bundles": [], "skills": {},
+                       "sources": [{"registry": name, "ref": "main", "bundles": []}
+                                   for name in extra]})
+
+
 class FakeClock:
     """A monotonic clock and a UTC wall clock that move together, only when
     told to."""
@@ -116,11 +128,18 @@ class FakeClock:
 class FakeRunner:
     """Records every command. Git runs for real (`real_git`) or answers with
     canned output; pip is recorded; run_eval.py writes what the harness would
-    write for its --arm, unless `writes` is False."""
+    write for its --arm, unless `writes` is False. `locks` maps a sibling's
+    name to the skills.lock text `git show <revision>:skills.lock` prints
+    there; a sibling it does not name has no lock at that revision. A
+    sibling in `missing` lacks the pinned commit (`cat-file -e` fails) until
+    a `fetch --depth 1` there."""
 
     def __init__(self, clock: FakeClock, *, real_git=False, shallow=(), codes=None,
-                 seconds=None, writes=True, fail=None, setup_seconds=0.0):
+                 seconds=None, writes=True, fail=None, setup_seconds=0.0, locks=None,
+                 missing=()):
         self.clock, self.real_git, self.shallow = clock, real_git, set(shallow)
+        self.missing = set(missing)
+        self.locks = locks or {}
         self.codes, self.seconds = codes or {}, seconds or {}
         self.writes, self.fail, self.setup_seconds = writes, fail, setup_seconds
         self.calls: list[list[str]] = []
@@ -133,12 +152,29 @@ class FakeRunner:
             return 0, "Successfully installed\n"
         if self.fail is not None and self.fail(argv):
             return 1, "fatal: refused by the fake remote\n"
+        if argv[1] == "clone":
+            # Never the network: with real Git a clone is refused; otherwise
+            # it leaves an empty checkout where it was asked to.
+            if self.real_git:
+                return 128, "fatal: no network in tests\n"
+            (Path(argv[-1]) / ".git").mkdir(parents=True)
+            return 0, ""
         if self.real_git:
             done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
                                   timeout=timeout, check=False)
             return done.returncode, done.stdout + done.stderr
+        if argv[3:6] == ["fetch", "--depth", "1"]:
+            self.missing.discard(Path(argv[2]).name)
+            return 0, ""
+        if argv[3:5] == ["cat-file", "-e"]:
+            return (1, "") if Path(argv[2]).name in self.missing else (0, "")
         if "--is-shallow-repository" in argv:
             return 0, "true\n" if Path(argv[2]).name in self.shallow else "false\n"
+        if argv[3] == "show":
+            text = self.locks.get(Path(argv[2]).name)
+            if text is None:
+                return 128, "fatal: path 'skills.lock' does not exist\n"
+            return 0, text
         return 0, ""
 
     def run_eval(self, argv, *, cwd, timeout, log):
@@ -477,16 +513,41 @@ class CommandTests(CheckoutCase):
         self.assertTrue(made, "the fire made no temp directory")
         self.assertTrue(all(name.startswith("skills-evals-routine-") for name in made), made)
 
-    def test_an_in_place_skill_fixture_unshallows_every_sibling_first(self):
+    def history_calls(self, name: str, shallow=False) -> list[list[str]]:
+        calls = [["-C", self.sibling(name), "rev-parse", "--is-shallow-repository"]]
+        if shallow:
+            calls.append(["-C", self.sibling(name), "fetch", "--unshallow", "origin"])
+        return [*calls, ["-C", self.sibling(name), "fetch", "origin", "main"]]
+
+    def pinned_calls(self, name: str, missing=False) -> list[list[str]]:
+        present = ["-C", self.sibling(name), "cat-file", "-e", f"{REVISION}^{{commit}}"]
+        if not missing:
+            return [present]
+        return [present, ["-C", self.sibling(name), "fetch", "--depth", "1", "origin", REVISION],
+                present]
+
+    def history_checked(self) -> set[str]:
+        """The siblings asked whether they are shallow."""
+        return {Path(call[1]).name for call in self.git_calls() if "rev-parse" in call}
+
+    def test_an_in_place_skill_fixture_unshallows_only_the_siblings_its_context_reads(self):
         self.fire(payload(fixture="evals/skill-b/deployed"), writes=False,
-                  shallow={"wsl-automation", "repo-settings"})
-        expected = []
-        for name in routine_eval.SIBLINGS:
-            expected.append(["-C", self.sibling(name), "rev-parse", "--is-shallow-repository"])
-            if name in ("wsl-automation", "repo-settings"):
-                expected.append(["-C", self.sibling(name), "fetch", "--unshallow", "origin"])
-            expected.append(["-C", self.sibling(name), "fetch", "origin", "main"])
+                  shallow={"wsl-automation", "repo-settings", "repo-settings"},
+                  missing={"wsl-automation"},
+                  locks={"wsl-automation": lock("example-adopter/acsi-agentskills",
+                                               "example-adopter/repo-settings")})
+        # _agent-guidance first, then the context repository's pinned commit
+        # alone: the lock is read at a revision a shallow clone may not hold
+        # yet, and the context repository is never unshallowed.
+        expected = [*self.history_calls("_agent-guidance"),
+                    *self.pinned_calls("wsl-automation", missing=True),
+                    ["-C", self.sibling("wsl-automation"), "show", f"{REVISION}:skills.lock"],
+                    *self.history_calls("acsi-agentskills"),
+                    *self.history_calls("repo-settings", shallow=True)]
         for name in ("acsi-agentskills",):
+            if name == "wsl-automation":
+                # Also a registry the arms read: fetched when it is detached.
+                expected.append(["-C", self.sibling(name), "fetch", "origin", "main"])
             expected.append(["-C", self.sibling(name), "checkout", "--quiet", "--detach",
                              "origin/main"])
         self.assertEqual(self.git_calls(), expected)
@@ -495,16 +556,113 @@ class CommandTests(CheckoutCase):
                                    pairing=["--pairing", "in_place"]))
         self.assertIn("pairing: in_place", self.report)
 
+    def test_a_fixture_whose_context_reads_no_large_sibling_leaves_it_shallow(self):
+        self.fire(payload(fixture="evals/skill-d/consumer"), writes=False,
+                  shallow={"wsl-automation", "repo-settings"},
+                  locks={"repo-settings": lock("example-adopter/acsi-agentskills")})
+        self.assertEqual(self.history_checked(), {"_agent-guidance", "acsi-agentskills"})
+        in_large = [call for call in self.git_calls()
+                    if call[1] == self.sibling("wsl-automation")]
+        self.assertFalse([c for c in in_large if "rev-parse" in c or "--unshallow" in c])
+        # Not a registry in the kit, so no arm reads it and nothing else touches it.
+        self.assertEqual(in_large, [])
+        # The context repository: its pinned commit, already in the clone.
+        self.assertEqual([c[2:] for c in self.git_calls()
+                          if c[1] == self.sibling("repo-settings")][:2],
+                         [["cat-file", "-e", f"{REVISION}^{{commit}}"],
+                          ["show", f"{REVISION}:skills.lock"]])
+        self.assertNotIn(["-C", self.sibling("repo-settings"), "fetch", "--unshallow", "origin"],
+                         self.git_calls())
+        self.assertIn("pairing: in_place", self.report)
+
+    def test_a_pinned_commit_that_cannot_be_fetched_unshallows_every_sibling(self):
+        self.fire(payload(fixture="evals/skill-d/consumer"), writes=False,
+                  shallow={"repo-settings"}, missing={"repo-settings"},
+                  fail=lambda argv: argv[3:6] == ["fetch", "--depth", "1"],
+                  locks={"repo-settings": lock("example-adopter/acsi-agentskills")})
+        self.assertEqual(self.history_checked(), set(routine_eval.SIBLINGS))
+        self.assertIn(["-C", self.sibling("repo-settings"), "fetch", "--unshallow", "origin"],
+                      self.git_calls())
+        self.assertFalse([c for c in self.git_calls() if "show" in c])
+
+    def test_an_unreadable_lock_unshallows_every_sibling(self):
+        self.fire(payload(fixture="evals/skill-d/consumer"), writes=False,
+                  shallow={"wsl-automation"})
+        self.assertEqual(self.history_checked(), set(routine_eval.SIBLINGS))
+        self.assertIn(["-C", self.sibling("wsl-automation"), "fetch", "--unshallow", "origin"],
+                      self.git_calls())
+
+    def test_a_malformed_lock_unshallows_every_sibling(self):
+        good = "example-adopter/acsi-agentskills"
+        for text in ("not JSON", "[]", json.dumps({"registry": 5}),
+                     json.dumps({"registry": good, "sources": {}}),
+                     json.dumps({"registry": good, "sources": ["repo-settings"]}),
+                     json.dumps({"registry": good, "sources": [{"registry": None}]})):
+            with self.subTest(lock=text):
+                self.fire(payload(fixture="evals/skill-d/consumer"), writes=False,
+                          locks={"repo-settings": text})
+                self.assertEqual(self.history_checked(), set(routine_eval.SIBLINGS))
+
+    def test_a_lock_registry_that_is_not_a_sibling_is_ignored(self):
+        self.fire(payload(fixture="evals/skill-d/consumer"), writes=False,
+                  locks={"repo-settings": lock("example-adopter/acsi-agentskills",
+                                              f"someone/{MARKER}", "../../outside",
+                                              "https://example.com/x/skills-evals")})
+        self.assertEqual(self.history_checked(), {"_agent-guidance", "acsi-agentskills"})
+        known = {self.sibling(name) for name in routine_eval.SIBLINGS} | {str(self.checkout)}
+        self.assertLessEqual({call[1] for call in self.git_calls()}, known)
+        self.assertNotIn(MARKER, self.report)
+        logged = "".join(path.read_text(encoding="utf-8")
+                         for path in self.temproot.rglob("setup.log"))
+        self.assertIn("rev-parse", logged)
+        self.assertNotIn(MARKER, logged)
+
     def test_a_missing_sibling_is_skipped_and_a_missing_registry_noted(self):
         shutil.rmtree(self.tmp / "wsl-automation")
+        shutil.rmtree(self.tmp / "repo-settings")
+        self.fire(payload(fixture="evals/skill-b/deployed"), writes=False,
+                  fail=lambda argv: argv[1] == "clone")
+        touched = {Path(call[1]).name for call in self.git_calls() if call[0] == "-C"}
+        self.assertNotIn("wsl-automation", touched)
+        self.assertNotIn("repo-settings", touched)
+        self.assertEqual([self.eval_argv()[i + 1] for i, a in enumerate(self.eval_argv())
+                          if a == "--registry"],
+                         [f"acsi-agentskills={self.sibling('acsi-agentskills')}"])
+        self.assertIn("note: public clone wsl-automation failed (git exit 1)", self.report)
+        self.assertIn("note: public clone repo-settings failed (git exit 1)", self.report)
+
+    def test_a_missing_registry_clone_is_noted_and_left_out(self):
         shutil.rmtree(self.tmp / "acsi-agentskills")
         self.fire(payload(fixture="evals/skill-b/deployed"), writes=False)
         touched = {Path(call[1]).name for call in self.git_calls()}
-        self.assertNotIn("wsl-automation", touched)
         self.assertNotIn("acsi-agentskills", touched)
         self.assertEqual([self.eval_argv()[i + 1] for i, a in enumerate(self.eval_argv())
                           if a == "--registry"], [])
         self.assertIn("note: registry clone acsi-agentskills is not checked out", self.report)
+
+    def test_an_unattached_public_sibling_is_cloned_from_its_fixed_url(self):
+        shutil.rmtree(self.tmp / "repo-settings")
+        shutil.rmtree(self.tmp / "acsi-agentskills-private")
+        self.fire(payload(fixture="evals/skill-b/deployed"), writes=False)
+        clones = [call for call in self.git_calls() if call[0] == "clone"]
+        # Once, from the allowlist; a missing private sibling is never cloned.
+        self.assertEqual(clones, [["clone", "--quiet", "--depth", "50",
+                                   "https://github.com/example-adopter/repo-settings",
+                                   self.sibling("repo-settings")]])
+        # Cloned, it is then made full history like any sibling.
+        self.assertIn(["-C", self.sibling("repo-settings"), "rev-parse", "--is-shallow-repository"],
+                      self.git_calls())
+
+    def test_attached_siblings_clone_nothing(self):
+        self.fire(payload(fixture="evals/skill-b/deployed"), writes=False)
+        self.assertFalse([call for call in self.git_calls() if call[0] == "clone"])
+
+    def test_the_clone_allowlist_is_the_two_public_read_only_siblings(self):
+        self.assertEqual(set(routine_eval.PUBLIC_SIBLING_URLS),
+                         {"wsl-automation", "repo-settings"})
+        self.assertLessEqual(set(routine_eval.PUBLIC_SIBLING_URLS), set(routine_eval.SIBLINGS))
+        for name, url in routine_eval.PUBLIC_SIBLING_URLS.items():
+            self.assertEqual(url, f"https://github.com/example-adopter/{name}")
 
     def test_bare_is_one_isolation_without_arm_and_no_sibling_fetch(self):
         self.fire(payload(fixture="evals/skill-b/deployed", arms="bare", trials=3),

@@ -62,6 +62,31 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-14 — acsi-coding-local/launch-top-level-claude-session — rejected
+- Motivation: a CI handoff session in _agent-guidance (issues #754, #757, #759) had every check green and was refused the merge of its own pull requests until the owner approved in the chat; with no person in the room, a session's permission check will not let it merge its own work
+- Change: proposed a paragraph telling the agent writing a handoff to state, in the owner's words, who may merge (which pull requests, which method, on what condition), and without it to leave pull requests green and report them ready; plugin 2.4.2 -> 2.4.3 (PR #236)
+- Eval: routine run `20261214T190546Z-82c124`, fixture `long-handoff-prompt-file`: with_skill objective 7/7, without_skill 3/7 (1 trial per arm; the routine reads main, so a baseline; no fixture asserts the paragraph)
+- Outcome: rejected 2026-12-14 by the owner. The rule lives in _agent-guidance's `docs/handoffs/README.md`, where handoffs are written, and a copy here could drift from it. This skill covers starting a session on the owner's machine, not what a handoff says, and cloud handoffs never pass through it. The skill is eval-protected, and new guidance is not a correctness fix: a session that stops and asks is the safe outcome, not a `safety-gap`. Reopen only with evidence that a session launched through this skill stalled for want of merge authority while the README rule was in place, as a fixture that asserts it
+
+## 2026-12-14 — acsi-anything-anywhere/scheduled-task-setup — edit
+- Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B8, from the session working on routine prompts: a task that merges pull requests in the repo holding its own spec could widen its own grants by editing that spec; the owner approved the wording on 2026-12-14
+- Change: new rule that such a task keeps every grant and limit in its prompt, says the spec cannot grant more, and never changes its own spec in a pull request it merges; plugin 1.4.1 -> 1.4.2
+- Eval: baseline on main before the edit: run `49367715589` (skills-evals eval.yml, fixture `evals/scheduled-task-setup/daily-merged-pr-summary`, 1 trial per arm, Sonnet arms): with_skill objective 7/7, without_skill 3/7, judge skipped as objective-decided. The fixture does not exercise the new rule; the eval lane takes no candidate branch
+- Outcome: pending review
+
+## 2026-12-14 — acsi-anything-anywhere/scheduled-task-setup — edit
+- Motivation: correcting entry: the 2026-12-09 edit entry (PR #227) merged with its Eval line still pending
+- Change: none; records the eval of the text PR #227 merged
+- Eval: run `20261214T192124Z-a8dc7d`, fixture `evals/scheduled-task-setup/daily-merged-pr-summary`: with_skill objective 7/7, without_skill 4/7 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skills-evals f54ab40, acsi-agentskills 18c8f9c, Sonnet arms, judge skipped, exit 0). The without arm missed date-from-date-u, prompt-points-at-spec-on-origin-main and model-named. The 2026-12-09 attempt (`20261209T221221Z-5ac3c1`) scored nothing: an account budget stop, and a harness bug fixed in skills-evals#1324
+- Outcome: merged 2026-12-10 (PR #227)
+
+## 2026-12-14 — acsi-coding-anywhere/workflow-path-audit — edit
+
+- Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B7, found in [wsl-automation#158](https://github.com/Adam-S-Daniel/wsl-automation/issues/158): the always-run + early-skip example handled only `pull_request` and `workflow_dispatch`. On a `push` its `git diff` got two empty shas, exited 128 and failed the job; repositories that patched around it ran their full suite on every push to `main`.
+- Change: the example also triggers on `push`, diffs `github.event.before`..`github.sha` there, and runs in full on an empty or all-zero base or a failed diff; `acsi-coding-anywhere` 2.1.0 -> 2.1.1.
+- Eval: baseline on main before the edit: routine run `20261214T092212Z-95d83f` (companion-skip-pair: with 8/8, without 5/8, twice); the new example's step body was run from SKILL.md against a fixture repository in 9 event cases, all as intended. No fixture asserts the push branch.
+- Outcome: pending review.
+
 ## 2026-12-09 — acsi-anything-anywhere/scheduled-task-setup — edit
 - Motivation: the owner decided on 2026-12-09 (loop sweep rows 1, 3-6, 11) that agents create, delete and attach repos to scheduled tasks themselves; the skill still said the owner pastes the setup (_agent-guidance ADR 0053)
 - Change: agents create, change, delete and attach repos to tasks from the setup in the repo, paste only when the tools refuse; edit in place rather than delete (a delete takes the task's sessions); price a new task against its cap; read the model back after creating; plugin 1.4.0 -> 1.4.1

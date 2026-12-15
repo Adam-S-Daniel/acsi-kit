@@ -244,14 +244,38 @@ def _fixture_class(evals_dir: Path, skill: str, fixture, trials: list) -> tuple:
     alias = gates.FIXTURE_ALIASES.get((skill, fixture or ""))
     if alias is not None and not path.is_file():
         path = evals_dir / skill / alias / run_eval.FIXTURE_FILE
-    try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError):
-        doc = None
-    if isinstance(doc, dict):
-        return (bool(run_eval._judge_is_pairwise(doc) or not doc.get("objective_checks")),
-                bool(doc.get("objective_checks")))
+    known = _fixture_kind(path)
+    if known is not None:
+        return known
     return any(t.get("pairwise") for t in trials), None
+
+
+#: `_fixture_kind`'s answers by the SHA-256 of the fixture file's bytes.
+#: The index asks once per arm run (7,919 runs of 144 fixtures on
+#: 2026-12-14), and parsing each fixture again took most of the plan step's
+#: CPU (#1376 item A). Reading the bytes is cheap; a changed file has a new
+#: key, so it is parsed again.
+_FIXTURE_KINDS: dict = {}
+
+
+def _fixture_kind(path: Path) -> tuple | None:
+    """(judge-carried, has objective checks) from the fixture file at
+    `path`, or None when it is missing, unreadable or not a mapping."""
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    key = hashlib.sha256(raw).digest()
+    if key not in _FIXTURE_KINDS:
+        try:
+            doc = yaml.safe_load(raw.decode("utf-8"))
+        except (UnicodeDecodeError, yaml.YAMLError):
+            doc = None
+        _FIXTURE_KINDS[key] = (
+            (bool(run_eval._judge_is_pairwise(doc) or not doc.get("objective_checks")),
+             bool(doc.get("objective_checks")))
+            if isinstance(doc, dict) else None)
+    return _FIXTURE_KINDS[key]
 
 
 def _runs_in_place(evals_dir: Path, skill: str, fixture) -> bool:

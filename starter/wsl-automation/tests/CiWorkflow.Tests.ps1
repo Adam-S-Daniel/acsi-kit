@@ -64,12 +64,14 @@ Describe 'CI workflow shape (required-check readiness)' -Skip:(-not $script:Yaml
         }
     }
 
-    It 'has exactly the jobs shell, test and test-linux, with no name, matrix or timeout-minutes' {
+    It 'has exactly the jobs shell, test and test-linux, with no name or matrix, and a 15-minute timeout' {
         @($script:Ci.jobs.Keys | Sort-Object) | Should -Be @('shell', 'test', 'test-linux')
         foreach ($id in $script:Ci.jobs.Keys) {
             $job = $script:Ci.jobs[$id]
             $job.Contains('name') | Should -BeFalse -Because "job $id is a required check by id"
-            $job.Contains('timeout-minutes') | Should -BeFalse -Because "job $id must not set timeout-minutes"
+            # A hung job would otherwise hold a runner for the 360-minute default;
+            # the longest job in the 2026-12 baseline took 148 s (#158, D3).
+            $job['timeout-minutes'] | Should -Be 15 -Because "job $id must time out after 15 minutes"
             if ($job.Contains('strategy')) {
                 $job.strategy.Contains('matrix') | Should -BeFalse -Because "job $id must not use a matrix"
             }
@@ -89,8 +91,154 @@ Describe 'CI workflow shape (required-check readiness)' -Skip:(-not $script:Yaml
             $step = $steps[$i]
             # The lockfile check decides for itself whether to verify.
             if ($_ -eq 'shell' -and $step.name -eq 'Verify action lockfile') { continue }
-            $step.if | Should -BeExactly "steps.salient.outputs.run == 'true'" -Because "step $i of job $_ must be gated on the salient step"
+            $expected = "steps.salient.outputs.run == 'true'"
+            # The Windows Pester step also runs after a failed PSScriptAnalyzer
+            # step, so a lint finding does not hide the test results. It is
+            # the only step allowed a status function, and it stays gated.
+            if (($_ -eq 'test' -and $step.name -eq 'Pester') -or ($_ -eq 'test-linux' -and "$($step.run)" -match 'ci-pester\.ps1')) {
+                $expected = '${{ !cancelled() && steps.salient.outputs.run == ''true'' }}'
+            }
+            $step.if | Should -BeExactly $expected -Because "step $i of job $_ must be gated on the salient step"
         }
+    }
+
+    It 'decides salience with the shared gate script in job <_>, for pull_request and push' -ForEach @('shell', 'test', 'test-linux') {
+        # One tested script (tests/ci-salient.test.sh), not three inline
+        # copies. On a push the pull_request fields are empty, so the
+        # expressions fall back to the push's before and after commits.
+        $step = @($script:Ci.jobs[$_].steps | Where-Object { $_.id -eq 'salient' })[0]
+        $step.run | Should -BeExactly 'bash .github/scripts/ci-salient.sh'
+        $step.shell | Should -BeExactly 'bash'
+        $step.Contains('if') | Should -BeFalse -Because 'the gate itself always runs'
+        $step.env.EVENT_NAME | Should -BeExactly '${{ github.event_name }}'
+        $step.env.BASE_SHA | Should -BeExactly '${{ github.event.pull_request.base.sha || github.event.before }}'
+        $step.env.HEAD_SHA | Should -BeExactly '${{ github.event.pull_request.head.sha || github.sha }}'
+    }
+
+    It 'lints and tests the gate script in the shell job' {
+        Test-Path -LiteralPath (Join-Path $PSScriptRoot '..' '.github' 'scripts' 'ci-salient.sh') | Should -BeTrue
+        $steps = @($script:Ci.jobs.shell.steps)
+        $shellcheck = @($steps | Where-Object { $_.name -eq 'ShellCheck' })
+        $shellcheck.Count | Should -Be 1
+        $linted = -split $shellcheck[0].run
+        $linted | Should -Contain '.github/scripts/ci-salient.sh'
+        $linted | Should -Contain 'tests/ci-salient.test.sh'
+        @($steps | Where-Object { $_.run -eq 'bash tests/ci-salient.test.sh' }).Count | Should -Be 1
+    }
+
+    It 'lints every tracked shell script and runs every shell behavior test in the shell job' {
+        # The ShellCheck file list and the one-step-per-test list are kept by
+        # hand, so a new script or test could be committed and never run.
+        $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+        $tracked = @(git -C $repoRoot ls-files -- 'scripts/*.sh' 'tests/*.sh' '.github/scripts/*.sh')
+        $LASTEXITCODE | Should -Be 0 -Because 'git ls-files must succeed'
+        $tracked.Count | Should -BeGreaterThan 0
+
+        $steps = @($script:Ci.jobs.shell.steps)
+        $shellcheck = @($steps | Where-Object { $_.name -eq 'ShellCheck' })
+        $shellcheck.Count | Should -Be 1
+        $words = @(-split $shellcheck[0].run)
+        $words[0] | Should -BeExactly 'shellcheck'
+        $linted = @($words | Select-Object -Skip 1)
+
+        foreach ($file in $tracked) {
+            $linted | Should -Contain $file -Because "$file is tracked, so the ShellCheck step must name it"
+        }
+        foreach ($file in $linted) {
+            $tracked | Should -Contain $file -Because "the ShellCheck step names $file, which is not a tracked script"
+        }
+        foreach ($test in @($tracked | Where-Object { $_ -like 'tests/*.test.sh' })) {
+            @($steps | Where-Object { $_.run -eq "bash $test" }).Count |
+                Should -Be 1 -Because "$test needs exactly one step in the shell job"
+        }
+    }
+
+    It 'runs PSScriptAnalyzer before Pester in job <_>, with no continue-on-error' -ForEach @('test', 'test-linux') {
+        # Both jobs lint (#158, D2): Linux reports sooner, and Windows stays the
+        # authority on alias findings, which Linux does not see.
+        $steps = @($script:Ci.jobs[$_].steps)
+        $names = @($steps | ForEach-Object { "$($_.name)" })
+        $lint = [array]::IndexOf($names, 'PSScriptAnalyzer')
+        $pester = @(for ($i = 0; $i -lt $steps.Count; $i++) { if ("$($steps[$i].run)" -match 'ci-pester\.ps1') { $i } })
+        $lint | Should -BeGreaterThan -1
+        $pester.Count | Should -Be 1
+        $pester[0] | Should -BeGreaterThan $lint
+        foreach ($step in $steps) {
+            $step.Contains('continue-on-error') | Should -BeFalse -Because 'a failed lint or test step must fail the required check'
+        }
+        # The lint step is one tested script (tests/CiLint.Tests.ps1).
+        $steps[$lint].run | Should -BeExactly './.github/scripts/ci-lint.ps1'
+        $steps[$lint].shell | Should -BeExactly 'pwsh'
+        Test-Path -LiteralPath (Join-Path $PSScriptRoot '..' '.github' 'scripts' 'ci-lint.ps1') | Should -BeTrue
+    }
+
+    It 'runs the whole suite in test-linux and excludes this file from the Windows test job' {
+        # test-linux runs every test file (#158, D5), this one included, since only it installs
+        # powershell-yaml. The Windows job excludes this file and CiPester.Tests.ps1 by wildcard
+        # (Pester matches ExcludePath against the full path).
+        $linux = @($script:Ci.jobs['test-linux'].steps | Where-Object { "$($_.run)" -match 'ci-pester\.ps1' })
+        $linux.Count | Should -Be 1
+        $linux[0].run | Should -Match ' -CiPesterTestPath \./tests$' -Because 'test-linux must run the whole suite'
+        $linux[0].run | Should -Not -Match 'CiPesterExcludePath' -Because 'test-linux excludes nothing'
+        @($script:Ci.jobs['test-linux'].steps | Where-Object { "$($_.run)" -match 'Install-Module -Name powershell-yaml' }).Count |
+            Should -Be 1 -Because 'test-linux installs the module this file needs'
+
+        $windows = @($script:Ci.jobs.test.steps | Where-Object { "$($_.run)" -match 'ci-pester\.ps1' })
+        $windows.Count | Should -Be 1
+        $windows[0].run | Should -BeExactly "./.github/scripts/ci-pester.ps1 -CiPesterTestPath ./tests -CiPesterExcludePath '*CiWorkflow.Tests.ps1', '*CiPester.Tests.ps1'" -Because 'the Windows job has no powershell-yaml, and CiPester.Tests.ps1 runs on Linux'
+        @($script:Ci.jobs.test.steps | Where-Object { "$($_.run)" -match 'powershell-yaml' -and "$($_.run)" -match 'Install-Module' }).Count |
+            Should -Be 0 -Because 'the Windows job no longer installs powershell-yaml'
+    }
+
+    It 'runs the Linux suite in its own PID namespace as the runner user' {
+        # tests/InvokeWslBackup.Tests.ps1 signals processes; a namespace keeps a stray signal
+        # from reaching the runner's own processes.
+        $linux = @($script:Ci.jobs['test-linux'].steps | Where-Object { "$($_.run)" -match 'ci-pester\.ps1' })
+        $linux[0].shell | Should -BeExactly 'bash'
+        $linux[0].run | Should -Match '^sudo -E unshare --pid --fork --mount-proc -- setpriv --reuid="\$\(id -u\)" --regid="\$\(id -g\)" --init-groups '
+    }
+
+    It 'runs Pester through the tested ci-pester.ps1 script in both test jobs' {
+        # The script decides the exit code from the result (tests/CiPester.Tests.ps1),
+        # so a step that called Invoke-Pester directly would bypass it.
+        foreach ($id in @('test', 'test-linux')) {
+            $steps = @($script:Ci.jobs[$id].steps | Where-Object { "$($_.run)" -match 'ci-pester\.ps1' })
+            $steps.Count | Should -Be 1 -Because "job $id runs Pester exactly once"
+        }
+        @($script:Ci.jobs.test.steps | Where-Object { "$($_.run)" -match 'ci-pester\.ps1' })[0].shell | Should -BeExactly 'pwsh'
+        foreach ($id in $script:Ci.jobs.Keys) {
+            foreach ($step in @($script:Ci.jobs[$id].steps)) {
+                "$($step.run)" | Should -Not -Match 'Invoke-Pester' -Because "job $id, step '$($step.name)' must call ci-pester.ps1, not Invoke-Pester"
+            }
+        }
+        Test-Path -LiteralPath (Join-Path $PSScriptRoot '..' '.github' 'scripts' 'ci-pester.ps1') | Should -BeTrue
+    }
+
+    It 'pins every module install in a pwsh step to an exact version' {
+        # Nothing updates a PowerShell Gallery pin (Dependabot has no such
+        # ecosystem), so an install without a version would float to whatever
+        # is newest on the day of the run.
+        $installs = 0
+        foreach ($id in $script:Ci.jobs.Keys) {
+            foreach ($step in @($script:Ci.jobs[$id].steps)) {
+                if (-not $step.Contains('run') -or "$($step.shell)" -ne 'pwsh') { continue }
+                $ast = [System.Management.Automation.Language.Parser]::ParseInput([string]$step.run, [ref]$null, [ref]$null)
+                $commands = @($ast.FindAll({
+                            param($node)
+                            $node -is [System.Management.Automation.Language.CommandAst] -and
+                            $node.GetCommandName() -in 'Install-Module', 'Install-PSResource'
+                        }, $true))
+                foreach ($command in $commands) {
+                    $installs++
+                    $parameters = @($command.CommandElements |
+                            Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] } |
+                            ForEach-Object { $_.ParameterName })
+                    ($parameters -contains 'RequiredVersion' -or $parameters -contains 'Version') |
+                        Should -BeTrue -Because "job $id, step '$($step.name)': $($command.Extent.Text) must name an exact version"
+                }
+            }
+        }
+        $installs | Should -BeGreaterThan 0 -Because 'test-linux installs powershell-yaml; if no step installs a module any more, remove this floor'
     }
 
     It 'runs the shared lockfile check exactly once in the shell job, ungated' {

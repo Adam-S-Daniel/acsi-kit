@@ -121,6 +121,8 @@ instead of text:
   | `privacy` | a push whose branch name, commit messages or commit identities hold this machine's account name or hostname, or a pattern from your privacy denylist (pre-push only) |
   | `agents-md-size` | a root `AGENTS.md` over the 32 KiB Codex reads |
   | `gha-template-injection` | a workflow expression that zizmor's template-injection audit flags |
+  | `claude-md-pointer` | a change that adds a Markdown heading, list item or code fence line to the root `CLAUDE.md` of a repo with an `AGENTS.md` (it should only import it) |
+  | `workflow-rules` | a workflow that runs twice for one push, has no top-level `permissions`, leaves an action unpinned, puts a `${{ }}` expression in a `run` block, or gives a required check a concurrency group, a time limit or a `paths` filter (CI only) |
   | `pr-tldr` | a pull request whose description does not open with `## TLDR` (CI only) |
   | `action-release-age` | a pull request that pins a third-party GitHub Action to a release under 7 days old, or that cannot check (CI only) |
 

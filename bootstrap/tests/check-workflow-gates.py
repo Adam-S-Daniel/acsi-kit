@@ -81,33 +81,47 @@ def run_step(step, env, event_name="schedule", fakes=("curl", "git", "gh", "pyth
 
 # ---- fleet-worker-fire.yml
 fire_doc = load("fleet-worker-fire.yml")
-fire = step_of(fire_doc, "fire", "Fire the")
+decide = step_of(fire_doc, "fire", "Decide whether to fire")
+send = step_of(fire_doc, "fire", "Send the fire")
+
+
+def run_fire(_unused, env, event_name="schedule"):
+    """The job's two steps in order: the send step runs only when the decide
+    step wrote fire=true, as its `if` says (checked below)."""
+    rc, out, calls, output = run_step(decide, env, event_name=event_name)
+    if rc != 0 or "fire=true" not in output:
+        return rc, out, calls, output
+    rc2, out2, calls2, output2 = run_step(send, env, event_name=event_name)
+    return rc2, out + out2, calls + calls2, output + output2
+
+
 FIRE_ENV = {"FIRE_URL": "https://api.example.com/fire", "FLEET_BEARER": "fleet-placeholder", "LOOP_BEARER": "loop-placeholder",
             "EVERY_HOURS": "", "WORKER": "fleet", "URL_VAR": "FLEET_WORKER_FIRE_URL", "BEARER_VAR": "FLEET_WORKER_FIRE_BEARER",
-            "EVERY_VAR": "FLEET_WORKER_EVERY_HOURS", "EVERY_REQUIRED": "false", "FIRE_TEXT": "test fire", "EVALS_REPO": ""}
-check("fire step: env keys are the ones this test supplies", set(fire["env"]) == set(FIRE_ENV))
+            "EVERY_VAR": "FLEET_WORKER_EVERY_HOURS", "EVERY_REQUIRED": "false", "FIRE_TEXT": "test fire", "EVALS_REPO": "", "GH_TOKEN": "placeholder"}
+check("fire steps: env keys are the ones this test supplies", set(decide["env"]) | set(send["env"]) == set(FIRE_ENV))
+check("the send step waits on the decide step's fire output", send.get("if") == "steps.decide.outputs.fire == 'true'")
 LOOP = {"WORKER": "loop", "URL_VAR": "LOOP_WORKER_FIRE_URL", "BEARER_VAR": "LOOP_WORKER_FIRE_BEARER",
         "EVERY_VAR": "LOOP_WORKER_EVERY_HOURS", "EVERY_REQUIRED": "true", "EVERY_HOURS": "168"}
 
 NOTICE = "::notice::skipped: EVALS_REPO is none, so there is no eval loop for the Loop worker to serve"
 for desc, extra in (("with its usual values", {}),
                     ("with no cadence, no URL and no bearer", {"EVERY_HOURS": "", "FIRE_URL": "", "LOOP_BEARER": ""})):
-    rc, out, calls, _ = run_step(fire, {**FIRE_ENV, **LOOP, "EVALS_REPO": "none", **extra})
+    rc, out, calls, _ = run_fire(None, {**FIRE_ENV, **LOOP, "EVALS_REPO": "none", **extra})
     check(f"loop worker, EVALS_REPO=none, {desc}: exits 0", rc == 0)
     check(f"loop worker, EVALS_REPO=none, {desc}: prints the skipped notice", NOTICE in out)
     check(f"loop worker, EVALS_REPO=none, {desc}: calls no curl or git", calls == [])
-rc, out, calls, _ = run_step(fire, {**FIRE_ENV, **LOOP, "EVALS_REPO": "none"}, event_name="workflow_dispatch")
+rc, out, calls, _ = run_fire(None, {**FIRE_ENV, **LOOP, "EVALS_REPO": "none"}, event_name="workflow_dispatch")
 check("loop worker, EVALS_REPO=none, dispatched: skipped too, nothing called", rc == 0 and NOTICE in out and calls == [])
-rc, out, calls, _ = run_step(fire, {**FIRE_ENV, **LOOP, "EVALS_REPO": ""})
+rc, out, calls, _ = run_fire(None, {**FIRE_ENV, **LOOP, "EVALS_REPO": ""})
 check("loop worker, EVALS_REPO unset: exits 1", rc == 1)
 check("loop worker, EVALS_REPO unset: names the variable and what to set",
       "variable EVALS_REPO" in out and "none" in out and "<owner>/skills-evals" in out)
 check("loop worker, EVALS_REPO unset: calls nothing", calls == [])
-rc, out, calls, _ = run_step(fire, {**FIRE_ENV, **LOOP, "EVALS_REPO": "not a repo"})
+rc, out, calls, _ = run_fire(None, {**FIRE_ENV, **LOOP, "EVALS_REPO": "not a repo"})
 check("loop worker, EVALS_REPO malformed: exits 1 naming it", rc == 1 and "EVALS_REPO" in out and calls == [])
-rc, out, calls, _ = run_step(fire, {**FIRE_ENV, "EVALS_REPO": ""}, event_name="workflow_dispatch")
+rc, out, calls, _ = run_fire(None, {**FIRE_ENV, "EVALS_REPO": ""}, event_name="workflow_dispatch")
 check("fleet worker, EVALS_REPO unset: still fires", rc == 0 and any(c.startswith("curl ") for c in calls))
-rc, out, calls, _ = run_step(fire, {**FIRE_ENV, "EVALS_REPO": "none"}, event_name="workflow_dispatch")
+rc, out, calls, _ = run_fire(None, {**FIRE_ENV, "EVALS_REPO": "none"}, event_name="workflow_dispatch")
 check("fleet worker, EVALS_REPO=none: still fires", rc == 0 and any(c.startswith("curl ") for c in calls) and NOTICE not in out)
 
 # A worker's fire URL of none is "not set up yet" (exit 0, a notice naming the
@@ -119,13 +133,13 @@ for role, env, step in (("fleet", FIRE_ENV, 27), ("loop", {**FIRE_ENV, **LOOP, "
     # (The loop's scheduled case needs a cron line in the event; the starter's
     # own test-fleet-worker-fire.js runs it on one.)
     for ev in (("schedule", "workflow_dispatch") if role == "fleet" else ("workflow_dispatch",)):
-        rc, out, calls, _ = run_step(fire, {**env, "FIRE_URL": "none", "FLEET_BEARER": "", "LOOP_BEARER": ""}, event_name=ev)
+        rc, out, calls, _ = run_fire(None, {**env, "FIRE_URL": "none", "FLEET_BEARER": "", "LOOP_BEARER": ""}, event_name=ev)
         check(f"{role} worker, URL none ({ev}): exits 0 with the not-set-up notice naming step {step}",
               rc == 0 and note in out and f"Step {step} of the kit" in out)
         check(f"{role} worker, URL none ({ev}): calls nothing", calls == [])
-    rc, out, calls, _ = run_step(fire, {**env, "FIRE_URL": ""}, event_name="workflow_dispatch")
+    rc, out, calls, _ = run_fire(None, {**env, "FIRE_URL": ""}, event_name="workflow_dispatch")
     check(f"{role} worker, URL empty (deleted): still fails naming it", rc == 1 and f"variable {var}" in out and note not in out)
-rc, out, calls, _ = run_step(fire, {**FIRE_ENV, "FLEET_BEARER": ""}, event_name="workflow_dispatch")
+rc, out, calls, _ = run_fire(None, {**FIRE_ENV, "FLEET_BEARER": ""}, event_name="workflow_dispatch")
 check("fleet worker, URL set and bearer missing: exits 1 naming the secret",
       rc == 1 and "secret FLEET_WORKER_FIRE_BEARER" in out and calls == [])
 
