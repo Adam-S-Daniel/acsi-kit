@@ -420,7 +420,8 @@ def _scope(tmp_path, repo, event_name, event, sha=""):
     ev.write_text(json.dumps(event), encoding="utf-8")
     out.write_text("", encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GITHUB_EVENT_NAME=event_name, GITHUB_EVENT_PATH=str(ev), GITHUB_OUTPUT=str(out), GITHUB_SHA=sha)
+    env.update(GITHUB_EVENT_NAME=event_name, GITHUB_EVENT_PATH=str(ev), GITHUB_OUTPUT=str(out), GITHUB_SHA=sha,
+               GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     p = subprocess.run(["bash", "-c", _scope_step()], cwd=repo, env=env, capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     return out.read_text(encoding="utf-8").strip()
@@ -451,6 +452,14 @@ def test_the_suites_gate_skips_only_a_known_diff_that_misses_the_salient_paths(t
     starter = git("rev-parse", "HEAD")
     git("commit", "-q", "--allow-empty", "-m", "empty")
     empty = git("rev-parse", "HEAD")
+    # A force-push: main goes from `starter` back to a sibling of it that
+    # only touches docs, so starter/ differs from the previous main.
+    git("checkout", "-q", "-b", "forced", docs)
+    (repo / "docs" / "b.md").write_text("b\n"); git("add", "-A"); git("commit", "-qm", "forced")
+    forced = git("rev-parse", "HEAD")
+    # An unrelated history: no merge base, so a pull request's base...head fails.
+    git("checkout", "-q", "--orphan", "lone"); git("commit", "-qm", "lone")
+    lone = git("rev-parse", "HEAD")
 
     def push(before, sha):
         return _scope(tmp_path, repo, "push", {"before": before, "after": "f" * 40}, sha)
@@ -461,8 +470,11 @@ def test_the_suites_gate_skips_only_a_known_diff_that_misses_the_salient_paths(t
     assert push("0" * 40, docs) == "run=true"         # a new branch
     assert push("e" * 40, docs) == "run=true"         # a sha git cannot find
     assert push(base, "") == "run=true"               # no GITHUB_SHA
+    assert push(starter, forced) == "run=true"        # force-push dropped a starter/ change
     pr = {"pull_request": {"base": {"sha": base}, "head": {"sha": docs}}}
     assert _scope(tmp_path, repo, "pull_request", pr) == "run=false"
     pr["pull_request"]["head"]["sha"] = starter
     assert _scope(tmp_path, repo, "pull_request", pr) == "run=true"
+    pr["pull_request"]["head"]["sha"] = lone
+    assert _scope(tmp_path, repo, "pull_request", pr) == "run=true"   # the diff fails: no merge base
     assert _scope(tmp_path, repo, "workflow_dispatch", {}) == "run=true"

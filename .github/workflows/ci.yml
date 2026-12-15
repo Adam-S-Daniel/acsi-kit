@@ -123,7 +123,9 @@ jobs:
       # gated the same way as a pull request. Anything that leaves the change
       # unknown runs the suites in full rather than skipping them: a dispatch,
       # an all-zero `before` (a new branch), a sha that cannot be found, a
-      # diff that fails, or an empty diff.
+      # diff that fails, or an empty diff. A pull request diffs from the
+      # merge base (`base...head`); a push compares the two trees
+      # (`before head`), so a force-push that drops a change still counts it.
       - name: Detect starter or export changes
         id: scope
         run: |
@@ -135,10 +137,12 @@ jobs:
                           head=${GITHUB_SHA:-} ;;
             *)            base="" head="" ;;
           esac
+          range=("$base...$head")
+          [ "$GITHUB_EVENT_NAME" != push ] || range=("$base" "$head")
           run=true
           if [[ "$base" =~ ^[0-9a-f]{40}$ && "$head" =~ ^[0-9a-f]{40}$ && ! "$base" =~ ^0+$ ]] \
              && git cat-file -e "$base^{commit}" 2>/dev/null && git cat-file -e "$head^{commit}" 2>/dev/null \
-             && changed=$(git diff --name-only "$base...$head") && [ -n "$changed" ]; then
+             && changed=$(git diff --name-only "${range[@]}") && [ -n "$changed" ]; then
             if ! grep -qE '^(starter/|export/|\.github/workflows/(ci\.yml|actions\.lock)$)' <<<"$changed"; then
               run=false
             fi
