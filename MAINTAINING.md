@@ -145,6 +145,16 @@ wrapper every command of that walk goes through: it runs in an isolated HOME
 and refuses unless `gh` is signed in as the test account. Its settings file
 names the test account, so it stays outside the repo.
 
+## Scheduled workflows stay on GitHub's cron
+
+Every scheduled workflow here keeps its own `on: schedule` trigger. Never add
+`.github/scheduler.yml` or `.github/scheduler.d/`, and never run the owner's
+workflow-scheduler migration script on this repo. The kit is public and
+adopters clone it, so it must not depend on the owner's private AWS
+scheduler: a clone has nothing to dispatch its runs. #201 moved the crons
+there and was reverted. The scheduler, its migration script and
+`_agent-guidance`'s `repos.yml` record the same exclusion.
+
 ## Outside pull requests
 
 Outside pull requests never get that secret, so `test` always fails on them.
