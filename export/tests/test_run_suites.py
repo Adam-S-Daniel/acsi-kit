@@ -405,3 +405,64 @@ def test_ci_runs_one_leg_per_owner_form_behind_one_required_job():
     assert "!= success" in gate["steps"][0]["run"] and "exit 1" in gate["steps"][0]["run"]
     # A required check that can fire twice on one head takes no concurrency group.
     assert "concurrency" not in legs and "concurrency" not in gate
+
+
+def _scope_step():
+    import yaml
+    jobs = yaml.safe_load((KIT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    (step,) = [s for s in jobs["suites"]["steps"] if s.get("id") == "scope"]
+    return step["run"]
+
+
+def _scope(tmp_path, repo, event_name, event, sha=""):
+    import json
+    ev, out = tmp_path / "event.json", tmp_path / "out"
+    ev.write_text(json.dumps(event), encoding="utf-8")
+    out.write_text("", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GITHUB_EVENT_NAME=event_name, GITHUB_EVENT_PATH=str(ev), GITHUB_OUTPUT=str(out), GITHUB_SHA=sha)
+    p = subprocess.run(["bash", "-c", _scope_step()], cwd=repo, env=env, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return out.read_text(encoding="utf-8").strip()
+
+
+def test_the_suites_gate_skips_only_a_known_diff_that_misses_the_salient_paths(tmp_path):
+    # The suites legs' scope step, run for real on a scratch repo. A push to
+    # main is gated like a pull request (before..GITHUB_SHA); an all-zero
+    # before, a sha git cannot find, a dispatch and an empty diff all run the
+    # suites in full (the owner's decision on post-merge reruns).
+    repo = tmp_path / "repo"
+    env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
+           "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+           "PATH": os.environ["PATH"]}
+
+    def git(*a):
+        return subprocess.run(["git", *a], cwd=repo, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    repo.mkdir()
+    git("init", "-q")
+    (repo / "docs").mkdir(); (repo / "docs" / "a.md").write_text("a\n")
+    git("add", "-A"); git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    (repo / "docs" / "a.md").write_text("b\n"); git("commit", "-qam", "docs only")
+    docs = git("rev-parse", "HEAD")
+    (repo / "starter").mkdir(); (repo / "starter" / "x").write_text("x\n")
+    git("add", "-A"); git("commit", "-qm", "starter")
+    starter = git("rev-parse", "HEAD")
+    git("commit", "-q", "--allow-empty", "-m", "empty")
+    empty = git("rev-parse", "HEAD")
+
+    def push(before, sha):
+        return _scope(tmp_path, repo, "push", {"before": before, "after": "f" * 40}, sha)
+
+    assert push(base, docs) == "run=false"            # known diff, no salient path
+    assert push(docs, starter) == "run=true"          # starter/ changed
+    assert push(starter, empty) == "run=true"         # empty diff runs in full
+    assert push("0" * 40, docs) == "run=true"         # a new branch
+    assert push("e" * 40, docs) == "run=true"         # a sha git cannot find
+    assert push(base, "") == "run=true"               # no GITHUB_SHA
+    pr = {"pull_request": {"base": {"sha": base}, "head": {"sha": docs}}}
+    assert _scope(tmp_path, repo, "pull_request", pr) == "run=false"
+    pr["pull_request"]["head"]["sha"] = starter
+    assert _scope(tmp_path, repo, "pull_request", pr) == "run=true"
+    assert _scope(tmp_path, repo, "workflow_dispatch", {}) == "run=true"
