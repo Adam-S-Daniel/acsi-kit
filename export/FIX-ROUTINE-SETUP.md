@@ -25,7 +25,12 @@ run costs more.
   19 and 20 in `DECISIONS.md` were finished by hand for this reason). The
   public sources need no attachment; they are fetched without a credential.
 - **Environment:** a slim one that skips loading the fleet guidance and
-  whose network allows github.com and the package registries.
+  whose network allows github.com and the package registries. Skipping is
+  on purpose: set `FLEET_GUIDANCE_SKIP=1` in the environment. The fixer's
+  rules are all in `export/FIX-ROUTINE.md`, so the always-on guidance would
+  only add context to every fire (the owner chose the cheapest setup that
+  works). The guidance-load record then marks its sessions `opted_out`, so
+  usage counts read them as a choice, not as a failed delivery.
 - **Schedule:** none. **Connectors:** none.
 - **Trigger:** an **API trigger**. Copy its URL and generate its token for
   step 2.
