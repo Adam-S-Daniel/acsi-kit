@@ -429,6 +429,86 @@ def test_the_fix_routine_leaves_the_pull_request_to_the_workflow():
     assert "Do not open a pull request" in guide
 
 
+def _commit_step():
+    guide = (EXPORT_DIR / "FIX-ROUTINE.md").read_text(encoding="utf-8")
+    return guide, guide[guide.index("8. **Commit and push.**"):guide.index("9. **Confirm.**")]
+
+
+AUTHOR_FILTER = r"--author='<[0-9]+\+<owner>@users\.noreply\.github\.com>'"
+
+
+def test_the_fix_routine_never_asks_the_api_for_the_author_id():
+    # A cloud session's credential reaches only the attached repositories, so
+    # the users endpoint is refused. Its error body was committed as the
+    # author address, and the refusal headed a chain, so nothing after it ran.
+    guide, step = _commit_step()
+    assert "gh api users/" not in guide
+    assert AUTHOR_FILTER in step
+    assert "If it prints nothing, stop without\n   committing" in step
+
+
+def test_the_fix_routine_stages_the_whole_tree_and_checks_it_before_the_one_push():
+    # The pull request opens from the first push only, and step 7 stages four
+    # folders: a push went out without export/patches/ and export/DECISIONS.md.
+    guide, step = _commit_step()
+    commands = [line.split("#")[0].strip() for line in step.splitlines()]
+    add, commit = commands.index("git add -A"), commands.index("git commit -F <file>")
+    assert add < commit
+    # Staging everything in a public repo is only safe after a look at what
+    # lies outside the folders a round writes.
+    assert "git status --short -- . ':!starter' ':!library' ':!docs' ':!export'" in commands[:add]
+    after = commands[commit + 1:]
+    assert "git status --short" in after and "git log -1 --format=%ae" in after
+    assert step.index("Do not push a branch that fails either check") < step.index("git ls-remote origin")
+    # An exported GIT_AUTHOR_EMAIL beats `git config user.email` and survives
+    # `--reset-author`; only an explicit --author corrects the commit. The
+    # address comes from the config, because a shell variable from an earlier
+    # command does not survive into the next one.
+    fix = 'git commit --amend --no-edit --author="$(git log -1 --format=%an) <$(git config user.email)>"'
+    assert fix in commands
+    assert commands.index("git log -1 --format=%ae") < commands.index(fix)
+    # The message file is not in the clone, or `git add -A` ships it.
+    assert "Keep that file outside the clone" in step
+    # An early push is the one the workflow uses, so the stop hook waits too.
+    assert "Decline it until step 8" in guide[guide.index("## Limits"):]
+
+
+def test_the_author_filter_picks_the_owners_numbered_address_and_nothing_else(tmp_path):
+    # The guide's own filter, run for real: the newest commits carry the
+    # three shapes that are wrong (an API error body for the id, no id, a
+    # bot), and only the older, well-formed one may come back.
+    _, step = _commit_step()
+    assert AUTHOR_FILTER in step
+    pattern = AUTHOR_FILTER.split("'")[1].replace("<owner>", "kit-owner")
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_AUTHOR_NAME": "t"}
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=env)
+
+    def commit(email):
+        subprocess.run(["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "c"],
+                       check=True, env={**env, "GIT_AUTHOR_EMAIL": email})
+
+    def newest():
+        done = subprocess.run(["git", "-C", str(repo), "log", "-1", "-E", "-i", "--format=%ae", f"--author={pattern}"],
+                              check=True, env=env, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    # Joined here so the leak scan sees no real-looking numbered address.
+    def address(local):
+        return local + "@users.noreply." + "github.com"
+
+    commit("someone@example.com")
+    assert newest() == ""
+    commit(address("12345+Kit-Owner"))
+    commit(address("kit-owner"))
+    commit(address("67890+dependabot[bot]"))
+    commit(address("67890+not-kit-owner"))
+    commit(address("67890+kit-owner-bot"))
+    commit(address('{"message":"not available"}+kit-owner'))
+    assert newest() == address("12345+Kit-Owner")
+
+
 # ── The fire step, run for real against a stub gh ───────────────────────────
 
 HEAD_OLD, HEAD_NEW = "a" * 40, "1" * 40
@@ -664,3 +744,80 @@ def test_the_long_hold_step_runs_after_the_issue_step_and_before_the_fire():
     order = [s.get("name") for s in job["steps"]]
     assert order.index("Open or update the held-back issue") < order.index("Hand a long hold to the fleet worker") < order.index("Fire the fix routine")
     assert _step(job, "Hand a long hold to the fleet worker")["env"]["ISSUE_NUMBER"] == "${{ steps.heldissue.outputs.number }}"
+
+
+# ── The fix pull request opens only for the owner's numbered address ────────
+
+STUB_GH_OPEN = """#!/usr/bin/env bash
+{ printf 'CALL'; printf ' [%s]' "$@"; printf '\\n'; } >> "$STUB/log"
+jq_expr=""; prev=""
+for a in "$@"; do [ "$prev" = --jq ] && jq_expr=$a; prev=$a; done
+case "$1 $2" in
+  "pr list") echo 0 ;;
+  "pr create") echo "https://github.com/example-owner/kit/pull/9" ;;
+  "pr edit"|"issue comment") ;;
+  "issue list") ;;
+  "api repos/"*)
+    case "$jq_expr" in
+      .commit.author.email) cat "$STUB/author" ;;
+      .commit.message) printf 'Re-pin round 1\\n\\n## TLDR\\n\\nBody.\\n' ;;
+      *) ;;
+    esac ;;
+  *) echo "unexpected gh call" >&2; exit 9 ;;
+esac
+"""
+
+
+def _run_open_step(tmp_path, author):
+    stub, bin_dir, temp = tmp_path / "stub", tmp_path / "bin", tmp_path / "runner"
+    for d in (stub, bin_dir, temp):
+        d.mkdir()
+    (bin_dir / "gh").write_text(STUB_GH_OPEN, encoding="utf-8")
+    (bin_dir / "gh").chmod(0o755)
+    (stub / "log").write_text("", encoding="utf-8")
+    (stub / "author").write_text(author + "\n", encoding="utf-8")
+    _, job = _fix_job()
+    step = _step(job, "Open the pull request and link it on the issue")
+    env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "STUB": str(stub), "RUNNER_TEMP": str(temp),
+           "GITHUB_REPOSITORY": "example-owner/kit", "GH_TOKEN": "app", "ISSUE_TOKEN": "job",
+           "BRANCH": "resync-fix/2026-12-14", "HEAD_SHA": "1" * 40, "BASE_BRANCH": "main",
+           "ISSUE_TITLE": "Re-sync from sources is failing", "OWNER": "Example-Owner"}
+    done = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=60)
+    return done, (stub / "log").read_text(encoding="utf-8")
+
+
+def test_the_fix_pr_step_reads_the_owner_from_the_event():
+    _, job = _fix_job()
+    step = _step(job, "Open the pull request and link it on the issue")
+    assert step["env"]["OWNER"] == "${{ github.repository_owner }}"
+    run = step["run"]
+    assert run.index(".commit.author.email") < run.index("gh pr create")
+
+
+# Joined so the leak scan sees no real-looking numbered address.
+def _noreply(local):
+    return local + "@users.noreply." + "github.com"
+
+
+@pytest.mark.parametrize("author", [
+    _noreply('{"message":"not available"}+example-owner'),
+    _noreply("example-owner"),
+    _noreply("67890+dependabot[bot]"),
+    _noreply("67890+not-example-owner"),
+    _noreply("67890+example-owner-bot"),
+    "someone@example.com",
+    "",
+])
+def test_a_head_with_any_other_author_opens_no_pull_request_and_never_prints_it(tmp_path, author):
+    done, log = _run_open_step(tmp_path, author)
+    assert done.returncode == 1
+    assert "[pr] [create]" not in log
+    assert "no pull request opened" in done.stdout
+    if author:
+        assert author not in done.stdout + done.stderr
+
+
+def test_a_head_by_the_owners_numbered_address_opens_the_pull_request(tmp_path):
+    done, log = _run_open_step(tmp_path, _noreply("12345+example-owner"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "[pr] [create]" in log

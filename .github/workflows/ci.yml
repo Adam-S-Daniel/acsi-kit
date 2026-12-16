@@ -19,8 +19,13 @@ permissions:
   contents: read
 
 jobs:
+  # Timeouts are about 3 times each job's measured max (the owner's rule,
+  # 2026-12-14). test: its max since the bootstrap test sped up was about
+  # 28 minutes, and 53.9 before (2026-12-01 to 12-15), so 90 also lets a
+  # slide back to the old speed finish.
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -104,6 +109,8 @@ jobs:
   suites:
     name: suites (${{ matrix.form }})
     runs-on: ubuntu-24.04
+    # 3 x the invented leg's max, 29.6 minutes (2026-12-01 to 12-15).
+    timeout-minutes: 90
     permissions:
       contents: read
     strategy:
@@ -118,9 +125,14 @@ jobs:
           # whatever the base branch is.
           fetch-depth: 0
 
-      # The event's shas are read from $GITHUB_EVENT_PATH, never interpolated
-      # into the script. A dispatch, a new branch's first push or a base that
-      # cannot be found runs the suites rather than skipping them.
+      # The event's shas are read from $GITHUB_EVENT_PATH (a push's head is
+      # $GITHUB_SHA), never interpolated into the script. A push to main is
+      # gated the same way as a pull request. Anything that leaves the change
+      # unknown runs the suites in full rather than skipping them: a dispatch,
+      # an all-zero `before` (a new branch), a sha that cannot be found, a
+      # diff that fails, or an empty diff. A pull request diffs from the
+      # merge base (`base...head`); a push compares the two trees
+      # (`before head`), so a force-push that drops a change still counts it.
       - name: Detect starter or export changes
         id: scope
         run: |
@@ -129,13 +141,15 @@ jobs:
             pull_request) base=$(jq -r '.pull_request.base.sha // empty' "$GITHUB_EVENT_PATH")
                           head=$(jq -r '.pull_request.head.sha // empty' "$GITHUB_EVENT_PATH") ;;
             push)         base=$(jq -r '.before // empty' "$GITHUB_EVENT_PATH")
-                          head=$(jq -r '.after // empty' "$GITHUB_EVENT_PATH") ;;
+                          head=${GITHUB_SHA:-} ;;
             *)            base="" head="" ;;
           esac
+          range=("$base...$head")
+          [ "$GITHUB_EVENT_NAME" != push ] || range=("$base" "$head")
           run=true
           if [[ "$base" =~ ^[0-9a-f]{40}$ && "$head" =~ ^[0-9a-f]{40}$ && ! "$base" =~ ^0+$ ]] \
-             && git cat-file -e "$base^{commit}" 2>/dev/null && git cat-file -e "$head^{commit}" 2>/dev/null; then
-            changed=$(git diff --name-only "$base...$head")
+             && git cat-file -e "$base^{commit}" 2>/dev/null && git cat-file -e "$head^{commit}" 2>/dev/null \
+             && changed=$(git diff --name-only "${range[@]}") && [ -n "$changed" ]; then
             if ! grep -qE '^(starter/|export/|\.github/workflows/(ci\.yml|actions\.lock)$)' <<<"$changed"; then
               run=false
             fi
@@ -177,12 +191,15 @@ jobs:
           yq --version
 
       # bubblewrap for skills-evals' workspace-executing scorers (they fail
-      # closed without it), and jq for several suites.
+      # closed without it), and jq for several suites. The update reads only
+      # Ubuntu's own sources: the image's third-party lists (such as
+      # packages.microsoft.com) serve neither package, and one of them
+      # failing used to fail the leg.
       - name: Install bubblewrap and jq
         if: steps.scope.outputs.run == 'true'
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
+          sudo apt-get update -qq -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
           sudo apt-get install -y -qq --no-install-recommends bubblewrap jq
 
       # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor,
@@ -222,6 +239,10 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           RUN_ALL_FORMS: ${{ matrix.form }}
+          # The starters' agent-checks ask the GitHub API for action release ages;
+          # without a token that is 60 requests an hour per runner address, and a
+          # 403 fails the suite (it did on this branch). The job token is read-only.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
           unshare --user --map-current-user --pid --fork --mount-proc -- bash starter/run-all-tests.sh
@@ -237,6 +258,8 @@ jobs:
     needs: [suites]
     if: always()
     runs-on: ubuntu-24.04
+    # It takes seconds; 5 minutes is the floor for any job here.
+    timeout-minutes: 5
     permissions: {}
     steps:
       - name: Every owner form's suites passed

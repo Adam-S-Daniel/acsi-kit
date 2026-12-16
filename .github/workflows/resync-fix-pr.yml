@@ -3,7 +3,10 @@
 # but cannot open a pull request or comment on an issue (GitHub answers 403),
 # so this workflow does both when the branch arrives: it opens the pull request
 # from the pushed commit's message, labels it, and comments the link on the
-# "Re-sync from sources is failing" issue.
+# "Re-sync from sources is failing" issue. It opens nothing, and fails, when
+# the head commit's author is not the owner's numbered noreply address
+# (export/FIX-ROUTINE.md step 8); the check lives here, not in
+# resync-fix-pushed.yml, because the pushed branch controls that file.
 #
 # It runs on `workflow_run` of resync-fix-pushed.yml, not on the push itself. A
 # `push` workflow runs the file from the pushed branch, so whoever can push a
@@ -31,6 +34,9 @@ permissions:
 jobs:
   open-pr:
     runs-on: ubuntu-latest
+    # It takes seconds; 5 minutes is the floor for any job here (about 3 x
+    # the measured max otherwise, the owner's rule of 2026-12-14).
+    timeout-minutes: 5
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
@@ -81,6 +87,7 @@ jobs:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          OWNER: ${{ github.repository_owner }}
           ISSUE_TITLE: Re-sync from sources is failing
         run: |
           set -euo pipefail
@@ -98,6 +105,19 @@ jobs:
             echo "::notice::a pull request from $branch is already open"
             exit 0
           fi
+          # The routine commits as the owner's numbered noreply address
+          # (export/FIX-ROUTINE.md step 8). A head authored any other way (an
+          # error body where the id belongs, no id, another account) opens no
+          # pull request. The address is never printed.
+          [[ "$OWNER" =~ ^[A-Za-z0-9-]+$ ]] || { echo "::error::unexpected owner login"; exit 1; }
+          author=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq .commit.author.email) \
+            || { echo "::error::could not read the head commit"; exit 1; }
+          shopt -s nocasematch
+          if ! [[ "$author" =~ ^[0-9]+\+${OWNER}@users\.noreply\.github\.com$ ]]; then
+            echo "::error::the head commit is not authored by the owner's numbered noreply address; no pull request opened"
+            exit 1
+          fi
+          shopt -u nocasematch
           message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq .commit.message) \
             || { echo "::error::could not read the head commit"; exit 1; }
           title=$(head -n 1 <<<"$message")

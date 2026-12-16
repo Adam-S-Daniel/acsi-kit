@@ -115,21 +115,71 @@ to them, comment on them, or open pull requests on them.
    session: if a held source changed any `.ps1` file the kit ships, say so
    in the pull request so the owner runs Pester on Windows.
 8. **Commit and push.** Commit as the owner's GitHub noreply address
-   (`<id>+<owner>@users.noreply.github.com`, with `<id>` from
-   `gh api users/<owner> --jq .id`). You can't open a pull request or
-   comment, so `.github/workflows/resync-fix-pr.yml` does both when the
-   branch arrives, using the commit message as the pull request text. The
-   first line is the title. After a blank line comes the full body. Write it
-   to a file and commit with `git commit -F <file>`, because an editor
-   commit drops `#` lines such as `## TLDR`. Start the body with `## TLDR`
-   (one to three plain sentences), then give the changes, the test commands
-   with their counts and exit codes, and anything you couldn't verify. End
-   it with `<sub>🤖 Written by Claude Code on behalf of @<owner></sub>`. The
-   workflow opens the pull request from the head commit of the branch's
-   first push and ignores later pushes, so push once, after the last commit.
-   Verify the push (`git ls-remote origin refs/heads/<branch>` equals
-   `git rev-parse HEAD`). Do not open a pull request, label it, or comment on
-   the issue.
+   (`<id>+<owner>@users.noreply.github.com`). Take it from this
+   repository's own history, with no pipe and no API call, and set it for
+   this clone:
+
+   ```bash
+   A=$(git log origin/main -1 -E -i --format=%ae \
+     --author='<[0-9]+\+<owner>@users\.noreply\.github\.com>')
+   [ -n "$A" ] && git config user.email "$A" && git config user.email
+   ```
+
+   Replace only `<owner>` with the owner's login. The outer `<` and `>` stay:
+   they are the angle brackets git puts around an address. The command
+   prints the newest author address on `main` that is a numeric id, a plus
+   sign and the owner's login. If it prints nothing, stop without
+   committing and say so in your final message. Never ask the GitHub API
+   for the id: a cloud session's credential reaches only the attached
+   repositories, so that call is refused, and its error text has been
+   committed as the author address. Never type the address from memory or
+   leave the id out.
+
+   You can't open a pull request or comment, so
+   `.github/workflows/resync-fix-pr.yml` does both when the branch arrives,
+   using the commit message as the pull request text. The first line is the
+   title. After a blank line comes the full body. Write it to a file and
+   commit with `git commit -F <file>`, because an editor commit drops `#`
+   lines such as `## TLDR`. Keep that file outside the clone (under `/tmp`),
+   or the commit ships it. Start the body with `## TLDR` (one to three plain
+   sentences), then give the changes, the test commands with their counts
+   and exit codes, and anything you couldn't verify. End it with
+   `<sub>🤖 Written by Claude Code on behalf of @<owner></sub>`.
+
+   The workflow opens the pull request from the head commit of the branch's
+   first push and ignores later pushes, so push once, after the last commit,
+   and make that one push complete. Step 7 staged only four folders, and a
+   push has gone out without `export/patches/` and `export/DECISIONS.md`.
+   Run each of these as its own command, not chained to anything else, and
+   read each result before the next:
+
+   ```bash
+   git status --short        # every path listed is one you meant to change
+   git status --short -- . ':!starter' ':!library' ':!docs' ':!export'
+   git add -A                # the whole tree, not a list of folders
+   git commit -F <file>
+   git status --short        # must print nothing
+   git log -1 --format=%ae   # must print the address set above
+   ```
+
+   A round's list is long, so the second command shows only what lies
+   outside the four folders a round writes. Each path it prints must be one
+   this guide told you to edit (for example `bootstrap/lib/time_zone.py`).
+   If either list holds a file you did not mean to change (a scratch file,
+   a log), delete it before you stage: every pushed file is public. If the
+   `git status --short` after the commit prints anything, stage and commit
+   what is left and check again. If the last command prints any other address,
+   an environment variable such as `GIT_AUTHOR_EMAIL` is overriding the
+   config, and only an explicit author beats it. Correct the unpushed commit
+   with this, then check again:
+
+   ```bash
+   git commit --amend --no-edit --author="$(git log -1 --format=%an) <$(git config user.email)>"
+   ```
+
+   Do not push a branch that fails either check. Then push, and verify the push
+   (`git ls-remote origin refs/heads/<branch>` equals `git rev-parse HEAD`).
+   Do not open a pull request, label it, or comment on the issue.
 
    This repository is public, so the commit message, the pull request it
    becomes and every pushed file are public the moment you push. Never
@@ -158,3 +208,8 @@ the tests pass, do not throw the work away: commit what you have and push it
 as step 8 says, with a title that starts `Partial:` and a body that lists
 what is done, which tests still fail, and what is left. The pull request it
 opens is red, so nothing merges it, and the next fire builds on it (step 1).
+
+A cloud session's stop hook may tell you to commit and push whenever the
+tree has uncommitted changes. Decline it until step 8. The workflow opens the
+pull request from the first push only, so an early push is the one that
+counts, and whatever it left out never reaches the pull request.
