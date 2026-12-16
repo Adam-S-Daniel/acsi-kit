@@ -211,12 +211,16 @@ _RUN_ID_RE = re.compile(r"\d{8}T\d{6}Z(?:-[0-9a-f]{1,12})?")
 
 
 def build_evals(tree: Path, report_base: str, skill_names: set, section_ids: set,
-                spend: bool) -> dict:
+                spend: bool, evals_dir: Path | None = None,
+                arm_ids: set | None = None) -> dict:
     """The dashboard's eval facts for listed subjects only: `runs` (every
     scored paired run), `latest` (the newest per test and model), `summary`
     (skill vs no skill per model), `latest_summary`, `bare_runs` and
     `bare_summary`. A row whose subject is not listed is dropped before any
-    summary is made, so a private run moves no number."""
+    summary is made, so a private run moves no number. `latest` and
+    `latest_summary` count only current tests (#1287): a fixture directory with
+    a `fixture.yaml` under `evals_dir` and a model in `arm_ids`; either left
+    None skips that filter. `runs` stays every scored run, retired ones too."""
     rows, bare = eval_facts.scored_runs(str(tree), report_base, guidance_results=True)
 
     def listed(row) -> bool:
@@ -235,9 +239,12 @@ def build_evals(tree: Path, report_base: str, skill_names: set, section_ids: set
 
     runs = [r for r in (clean(r, RUN_KEYS) for r in rows if listed(r)) if r is not None]
     bare_runs = [r for r in (clean(r, BARE_KEYS) for r in bare if listed(r)) if r is not None]
-    return {"runs": runs, "latest": eval_facts.latest_per_test(runs),
+    current = [r for r in runs
+               if (arm_ids is None or r["model"] in arm_ids)
+               and (evals_dir is None or (Path(evals_dir) / str(r["fixture"]) / "fixture.yaml").is_file())]
+    return {"runs": runs, "latest": eval_facts.latest_per_test(current),
             "summary": eval_facts.skill_vs_no_skill(runs),
-            "latest_summary": eval_facts.latest_summary(runs),
+            "latest_summary": eval_facts.latest_summary(current),
             "bare_runs": bare_runs, "bare_summary": eval_facts.bare_summary(bare_runs)}
 
 

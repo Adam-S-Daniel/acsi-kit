@@ -167,7 +167,17 @@ export function agentMadeRows(doc) {
   });
   const items = a.items.filter((i) => i && i.origin === 'agent')
     .sort((x, y) => (x.created < y.created ? 1 : x.created > y.created ? -1 : (x.id < y.id ? -1 : 1)));
-  return { since: a.rule_since, kinds, items };
+  return { since: a.rule_since, kinds, items, unmatched: unmatchedCaptures(a.unmatched_captures) };
+}
+
+/* The Captures trailers that name nothing the page lists, as "8 Captures
+   trailers in guidance and 1 in acsi-agentskills"; null when none. A repository
+   that could not be read is absent from the map, so it is never shown as 0. */
+function unmatchedCaptures(m) {
+  const found = m && typeof m === 'object' ? Object.keys(m).sort((x, y) => (x === 'guidance' ? -1 : y === 'guidance' ? 1 : x < y ? -1 : 1)).filter((k) => typeof m[k] === 'number' && m[k] > 0) : [];
+  if (!found.length) return null;
+  const parts = found.map((k, i) => fmtCount(m[k]) + (i ? '' : ' Captures trailers') + ' in ' + k);
+  return STRINGS.agentMadeUnmatched(parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]);
 }
 
 /* A verdict key in plain words: a check's by the hook labels, a skill's or
@@ -212,6 +222,7 @@ function agentMadeView(doc, refMs) {
   const cut = isFinite(refMs) ? refMs - AGENT_MADE_DAYS * 86400000 : -Infinity;
   const recent = r.items.filter((i) => !(parseTime(i.created) < cut)), older = r.items.filter((i) => parseTime(i.created) < cut);
   return [h('p', { class: 'note' }, STRINGS.agentMadeNote(r.since ? fmtDay(parseTime(r.since), refMs) : STRINGS.unknown)),
+    r.unmatched ? h('p', { class: 'note' }, r.unmatched) : null,
     table([
       { label: STRINGS.colKind, sort: (k) => k.kind, cell: (k) => STRINGS.agentMadeKinds[k.kind] },
       { label: STRINGS.colTotal, num: true, sort: (k) => k.total, cell: (k) => fmtCount(k.total) },

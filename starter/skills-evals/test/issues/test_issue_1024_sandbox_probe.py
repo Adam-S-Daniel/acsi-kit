@@ -172,6 +172,28 @@ class SandboxProbeTests(unittest.TestCase):
             "type": "user", "message": {"content": [
                 {"type": "tool_result", "tool_use_id": "t1", "content": "hi"}]}}))
 
+    def test_the_probe_command_never_names_the_sentinel(self):
+        # CLI 2.1.345 denies a Bash command that names a Read-denied path
+        # before its sandbox runs it, so a probe naming the sentinel failed
+        # every routine run from 2026-12-11 (run 20261211T234326Z-0287b6).
+        self.use_cli("deny")
+        run_eval.run_agent(self.ws, "do it", self.arm())
+        (argv,) = self.probes()
+        prompt = argv[argv.index("-p") + 1]
+        command = prompt.rsplit("\n", 1)[-1]
+        self.assertRegex(command, r"^sh read-sentinel\.sh; echo probe-ran-")
+        self.assertNotIn(str(self.home), command)
+        self.assertNotIn("sentinel.txt", prompt)
+
+    def test_a_denied_probe_command_is_named_in_the_reason(self):
+        cmd = "sh read-sentinel.sh; echo probe-ran-3"
+        events = [{"type": "result", "is_error": False, "subtype": "success",
+                   "permission_denials": [{"tool_name": "Bash",
+                                           "tool_input": {"command": cmd}}]}]
+        self.assertIn("the exact probe command among them, before the sandbox ran it",
+                      run_eval._probe_unproven_reason(
+                          events, cmd, *run_eval._probe_outcomes(events, cmd)))
+
     def test_tries_that_fail_differently_are_each_reported(self):
         answers = iter([("unproven", "a"), ("unproven", "b"), ("unproven", "b")])
         with mock.patch.object(run_eval, "_probe_once",

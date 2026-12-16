@@ -747,6 +747,20 @@ class CommittedScopeAutoTests(unittest.TestCase):
                 self.assertTrue(unscheduled[row["path"]].startswith(
                     f"Auto scope ({row['rule']}), "), row["path"])
 
+    def test_a_removed_pause_digest_matches_its_fixture(self):
+        # The coverage census (scripts/eval_coverage.py count_fixtures) treats
+        # a removed-skill fixture whose directory no longer matches the row's
+        # digest as live work, so it reports an orphan fixture and the daily
+        # skill-coverage census refuses to publish (#1262: skills-evals#1305
+        # annotated consumer-repo-provisioning, and only the scheduled run
+        # noticed). Editing a kept fixture means refreshing its digest here.
+        doc = yaml.safe_load((ROOT / "evals/scope-auto.yml").read_text(encoding="utf-8"))
+        stale = [row["path"] for row in doc["rows"]
+                 if row["rule"] == "removed"
+                 and eval_scope.fixture_digest(ROOT / row["path"]) != row["fixture_digest"]]
+        self.assertEqual(stale, [], "refresh fixture_digest in evals/scope-auto.yml for "
+                         "each path (eval_scope.fixture_digest(<dir>))")
+
     def test_a_synthetic_bad_file_would_fail_the_agreement(self):
         # The loader's own check, run on a tree where a paused path is
         # scheduled: apply_plan refuses to leave that state.

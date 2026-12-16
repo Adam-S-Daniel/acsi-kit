@@ -352,15 +352,9 @@ def scheduled_paths(repo: Path) -> frozenset:
 
 
 def pace_held(tree: Path, budget: Path, now: datetime) -> bool:
-    """Whether the allowance guard's pace hold refuses every fire at `now`,
-    read as `allowance_guard.py hold` reads it; False when it cannot be read."""
-    try:
-        limits = budget_file.load_budget(budget)
-        _, used, elapsed = allowance_guard.pace(
-            allowance_guard.ingested_runs(tree, now), limits, now)
-        return allowance_guard.ahead_of_pace(used, elapsed, limits)
-    except (allowance_guard.GuardError, budget_file.BudgetError, OSError, ValueError):
-        return False
+    """Whether the allowance guard's pace hold refuses every fire at `now`
+    (`explorer_data.pace_held`); False when it cannot be read."""
+    return explorer_data.pace_held(tree, budget, now)
 
 
 def build_report(issues: list, pulls: list, fixtures: list, runs: dict, by_run: dict,

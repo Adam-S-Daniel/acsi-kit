@@ -13,10 +13,14 @@ Hermetic: synthetic records, invented ids, `now` passed in, `gh` not called.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -58,7 +62,7 @@ class LocalRecordTests(unittest.TestCase):
             path = Path(tmp) / "sessions.jsonl"
             path.write_text("".join((l if isinstance(l, str) else json.dumps(l)) + "\n"
                                     for l in lines), encoding="utf-8")
-            return census.local_version_records(path, NOW, 4)
+            return census.local_version_records([path], NOW, 4)
 
     def test_only_full_local_sessions_with_a_well_formed_version_count(self):
         got = self.read([
@@ -81,7 +85,61 @@ class LocalRecordTests(unittest.TestCase):
         self.assertEqual([(r["version"], r["when"]) for r in got], [(OLD, at(3))])
 
     def test_a_missing_file_is_empty(self):
-        self.assertEqual(census.local_version_records(Path("/nonexistent/x.jsonl"), NOW), [])
+        self.assertEqual(census.local_version_records([Path("/nonexistent/x.jsonl")], NOW), [])
+
+    def write(self, path, lines):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(l) + "\n" for l in lines), encoding="utf-8")
+        return path
+
+    def test_several_files_are_read_and_a_session_counts_once_across_them(self):
+        """WSL's and the Windows side's records (#1223): both are read, a
+        missing one is skipped, and a session seen in two files is one
+        session at its earliest line."""
+        with tempfile.TemporaryDirectory() as tmp:
+            wsl = self.write(Path(tmp) / "wsl" / "sessions.jsonl",
+                             [local_line("w1", at(1), surface="cli"),
+                              local_line("both", at(1), surface="cli", version=CURRENT)])
+            win = self.write(Path(tmp) / "win" / "sessions.jsonl",
+                             [local_line("d1", at(2), surface="claude-desktop", version=OLD),
+                              local_line("both", at(3), surface="cli", version=OLD)])
+            got = census.local_version_records([wsl, Path(tmp) / "gone.jsonl", win], NOW, 4)
+        self.assertEqual(sorted((r["name"], r["version"], r["when"]) for r in got),
+                         [("claude-desktop", OLD, at(2)), ("cli", CURRENT, at(1)),
+                          ("cli", OLD, at(3))])
+
+    def test_the_cli_takes_repeated_and_separated_guidance_records(self):
+        """--guidance-records repeats like --projects, and each value may hold
+        several paths split by the OS path separator; every file is read."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = [self.write(root / f"{n}.jsonl",
+                                [local_line(n, at(1), surface=surface)])
+                     for n, surface in (("one", "cli"), ("two", "claude-desktop"),
+                                        ("three", "sdk-cli"))]
+            cloud = root / "private" / "events" / "2026-12" / "cloud-guidance.jsonl"
+            cloud.parent.mkdir(parents=True)
+            cloud.write_text(json.dumps({"ts": stamp(at(0.5)), "session": "c1",
+                                         "state": "full", "surface": "remote_projects",
+                                         "guidance_version": CURRENT}) + "\n",
+                             encoding="utf-8")
+            (root / "projects").mkdir()
+            out, weekly = root / "out.json", root / "weekly.json"
+            argv = ["model_usage_census.py", "--projects", str(root / "projects"),
+                    "--out", str(out), "--weekly-out", str(weekly),
+                    "--hook-logs", "", "--now", stamp(NOW),
+                    "--cloud-guidance", str(root / "private"),
+                    "--guidance-records", str(files[0]),
+                    "--guidance-records", f"{files[1]}{os.pathsep}{files[2]}"]
+            with mock.patch.object(sys, "argv", argv), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(census.main(), 0)
+            doc = json.loads(weekly.read_text(encoding="utf-8"))
+        self.assertEqual(sorted((r["surface"], r["name"], r["outcome"]) for r in doc["rows"]
+                                if r["kind"] == "guidance-version"),
+                         [("cloud", "remote_projects", "current"),
+                          ("local", "claude-desktop", "current"),
+                          ("local", "cli", "current"), ("local", "sdk-cli", "current")])
 
     def test_the_cloud_tally_carries_version_records(self):
         with tempfile.TemporaryDirectory() as tmp:

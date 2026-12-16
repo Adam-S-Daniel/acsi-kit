@@ -323,7 +323,12 @@ jobs:
       # alone, with its system libraries.
       - name: Install Chromium for the Explorer page test
         if: steps.salient.outputs.run == 'true'
-        run: python3 -m playwright install --with-deps chromium >/dev/null
+        # `--with-deps` runs `apt-get install` and never `apt-get update`: a
+        # runner image whose package index is stale failed run 48612789113
+        # with "Unable to locate package fonts-unifont" (#1262).
+        run: |
+          sudo apt-get update -qq
+          python3 -m playwright install --with-deps chromium >/dev/null
       - name: Set up Node for the browser-testing AST fixture
         if: steps.salient.outputs.run == 'true'
         uses: actions/setup-node@v7.2.0
