@@ -3597,3 +3597,24 @@ The prompt-audit sweep of 2026-12-12 found three things in the starters. Edits i
 - The kit's own `adopt` and `adopt-evals` skills point to the model list in `docs/before-you-start.md` instead of restating it.
 
 Reverse: revert this commit and re-run the export.
+
+## Re-pin round 35 (2026-12-16), partial
+
+The sources moved their schedules out of each workflow's `on: schedule` and into a workflow scheduler the kit does not have (`.github/scheduler.yml` in each source, and the workflows keep only `workflow_dispatch`). The kit's clones have no scheduler to dispatch them (MAINTAINING.md: the kit's crons stay on GitHub), so this round is **not finished**: a starter exported as-is would carry workflows that never run. What follows is the part that is mechanical.
+
+- `_agent-guidance`: the source split `test/run-tests.sh` into `test/groups/*.sh`. The edits and patches that anchored on a test function now anchor on the group file that holds it (`self_hosted.sh`, `codex.sh`, `agent_checks.sh`, `agent_checks_tools.sh`, `sync.sh`, `memory_home.sh`); the calls stay in `run-tests.sh`. The `agent-checks` pre-push anchor, the `kit_repos.py` cuts (the fleet list no longer keeps two of the entries adjacent, and gained two more) and the fleet-worker-fire count (38 in the source, 39 in the kit) follow the new text.
+- `agentskills`: the CI run lines gain `--durations=25`; the edits that name them follow. The scheduled-run-health caller keeps its marker, now placed in a bare `on:` block.
+- `repo-settings`: the scheduled-run-health caller as above; the engine's test counts (27 and 22); `PYTHONUNBUFFERED` joins the workflow's env block. The source's drift report now compares against the base branch's `fleet.yml` itself, but it still fails when the base drifts too, so the kit keeps its own report step (a first starter pull request has drift the base shares).
+- `skills-evals`: the status-board sentence of `docs/how-it-works.md` and the scheduled-fixtures test import follow the source.
+
+Not done: the rest of `skills-evals`'s cold-start test adaptation (`test_issue_routine_eval_script.py` changed its fixtures), and the question of how the starters get their crons back (restore `on: schedule` from each source's scheduler file, with the dispatch-input defaults and the scheduler-bot checks the source's workflows now rely on). That second one needs the owner's decision.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `ac2556bb6f96` | `b5f61b01b79a` |
+| agentskills | `3c6133c4c054` | `444314809337` |
+| repo-settings | `e1e7e811517b` | `13035dd53638` |
+| skills-evals | `c36bf3dfd39d` | `e3c407380caa` |
+| wsl-automation | `93488152b0e7` | `7d4355fdcb74` |
+
+Reverse: revert this round's commit and re-run the export.

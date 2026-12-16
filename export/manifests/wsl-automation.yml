@@ -16,7 +16,7 @@
 repo: wsl-automation
 kit_name: wsl-automation
 source: wsl-automation
-source_sha: a25222c01641a4728e26a52c4701379912388891
+source_sha: 7d4355fdcb74376942fbc9782e6b91c505baa407
 # Its sync-delivered files (AGENTS.md managed half, the fleet payload mirror,
 # the agent-checks runner) are rebuilt from the exported _agent-guidance.
 after: [_agent-guidance]
@@ -329,20 +329,20 @@ edits:
     stage: output
     old: |
       on:
-        schedule:
-          # Off-peak offset minute (house precedent). GitHub cron lag (measured
-          # 4-5h on daily crons) is absorbed by the reusable's 48h scan window.
-          - cron: '47 8 * * *'
         workflow_dispatch:
+          inputs:
     new: |
       on:
         # The schedule starts with the pin: bootstrap/regenerate.sh run-health-sha
         # replaces the forty-zero sha below and turns the next line into the daily
         # schedule (47 8 * * *, an off-peak minute; GitHub's cron lag is absorbed
         # by the reusable's 48h scan window). A schedule at the placeholder would
-        # fail at "Set up job" every day until then.
+        # fail at "Set up job" every day until then. The source dispatches this
+        # workflow from its own scheduler; a clone has none, so the kit's starter
+        # carries the cron itself.
         # schedule-starts-with-the-pin: - cron: '47 8 * * *'
         workflow_dispatch:
+          inputs:
     why: 'kit departure: base-only track. The caller ships at a placeholder sha that only regenerate.sh (step 16) replaces, so its daily run failed from the starter merge until then; the schedule now arrives with the pin, in the same pull request.'
 
   # ---- Base-only track, review fix (DECISIONS "Base-only track runs green"):

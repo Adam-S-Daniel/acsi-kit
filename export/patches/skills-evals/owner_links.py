@@ -42,10 +42,14 @@ EDITS = {
          "  operational state is HANDOFF.md's \"Current state\" section.\n"),
     ],
     "docs/how-it-works.md": [
-        ("operating record in [`HANDOFF.md`](../HANDOFF.md), and the live status board is\n"
-         "[issue #126](https://github.com/Adam-S-Daniel/skills-evals/issues/126).\n",
-         "operating record, with a link to your live status board, in\n"
-         "[`HANDOFF.md`](../HANDOFF.md).\n"),
+        ("operating record in [`HANDOFF.md`](../HANDOFF.md); its \"Current state\" section\n"
+         "is the status board now that\n"
+         "[issue #126](https://github.com/Adam-S-Daniel/skills-evals/issues/126) is\n"
+         "closed and no longer updated. Live progress is in the open pull requests and\n"
+         "issues.",
+         "operating record in [`HANDOFF.md`](../HANDOFF.md); its \"Current state\" section\n"
+         "is the status board. Live progress is in the open pull requests and\n"
+         "issues."),
     ],
     "scripts/propose_guidance_edit.py": [
         ('#: The issue the PR body refers to; never with a closing keyword.\n'

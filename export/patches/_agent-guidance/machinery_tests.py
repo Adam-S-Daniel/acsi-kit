@@ -191,9 +191,16 @@ test_agent_checks_bump_branch_push() {
      '''grep -qE '"checks":\\["secret-file","skill-shell"(,"lesson-[a-z0-9-]+")*,"dated-phrasing"\\],"failed":\\[\\]' '''),
 ]
 
-# What the rules-dir library item puts back in test/run-tests.sh.
+# The source keeps each test's function in a group file under test/groups/
+# and only the call in test/run-tests.sh. The first three edits above are in the
+# function bodies, the fourth is the call, the fifth is in the tools group.
+AGENT_CHECKS_GROUP = "test/groups/agent_checks.sh"
+TOOLS_GROUP = "test/groups/agent_checks_tools.sh"
+GROUP_EDITS, CALL_EDITS, TOOLS_EDITS = RUN_TESTS_EDITS[:3], RUN_TESTS_EDITS[3:4], RUN_TESTS_EDITS[4:]
+
+# What the rules-dir library item puts back in the tools group.
 RUN_TESTS_RULES_DIR_OPS = [
-    {"op": "replace", "file": "test/run-tests.sh",
+    {"op": "replace", "file": TOOLS_GROUP,
      "old": '''grep -qE '"checks":\\["secret-file","skill-shell"(,"lesson-[a-z0-9-]+")*,"dated-phrasing"\\],"failed":\\[\\]' ''',
      "new": '''grep -qE '"checks":\\["rules-dir","secret-file","skill-shell"(,"lesson-[a-z0-9-]+")*,"dated-phrasing"\\],"failed":\\[\\]' '''},
 ]
@@ -204,18 +211,23 @@ def apply(root: Path, ctx) -> None:
     _cases(root, lib)
     _sub(root, "test/test_agent_check_lane.py", LANE_EDITS)
     lib.add_ops("git-hook", "rules-dir", "agent-guidance", LANE_RULES_DIR_OPS)
-    _sub(root, "test/run-tests.sh", RUN_TESTS_EDITS)
+    _sub(root, AGENT_CHECKS_GROUP, GROUP_EDITS)
+    _sub(root, "test/run-tests.sh", CALL_EDITS)
+    _sub(root, TOOLS_GROUP, TOOLS_EDITS)
     # The captures-cause check serves the source owner's evals dashboard and
     # is not shipped (re-pin round 32), so its test and group entry go too.
     rt = root / "test" / "run-tests.sh"
-    text = rt.read_text()
+    grp = root / AGENT_CHECKS_GROUP
+    text = grp.read_text()
     text, n_fn = re.subn(
         r"(?ms)^# captures-cause: a commit whose Captures trailer.*?^test_agent_checks_captures_cause\(\) \{\n.*?^\}\n\n",
         "",
         text,
     )
-    text, n_grp = re.subn(r"(?m)^    test_agent_checks_captures_cause\n", "", text)
-    if n_fn != 1 or n_grp != 1 or "captures_cause" in text:
+    grp.write_text(text)
+    calls = rt.read_text()
+    calls, n_grp = re.subn(r"(?m)^    test_agent_checks_captures_cause\n", "", calls)
+    if n_fn != 1 or n_grp != 1 or "captures_cause" in text or "captures_cause" in calls:
         raise SystemExit(f"machinery_tests: captures-cause test not removed whole ({n_fn}, {n_grp})")
-    rt.write_text(text)
+    rt.write_text(calls)
     lib.add_ops("git-hook", "rules-dir", "agent-guidance", RUN_TESTS_RULES_DIR_OPS)

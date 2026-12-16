@@ -81,7 +81,7 @@ TEST = (
 
 EDITS = {
     "scripts/check-guidance-touch.js": [GATE],
-    "test/run-tests.sh": [TEST],
+    "test/groups/self_hosted.sh": [TEST],
 }
 
 

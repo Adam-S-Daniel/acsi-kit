@@ -500,6 +500,7 @@ ROOT = Path(__file__).resolve().parents[2]
 @@@ new
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lockfile_pins import lock_problem  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 import example_evals  # noqa: E402
 
 # The kit ships no fixtures and an empty schedule (its DECISIONS X9): these
@@ -511,6 +512,7 @@ ROOT = example_evals.checkout()
 @@@ old
 sys.path.insert(0, str(ROOT / "test"))
 from lockfile_pins import lock_problem  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 REVIEWED = ["evals/embeddable-tool-pages",
             "evals/review-bash-ci-reliability/release-pipeline",
             "evals/skills-doctor/bucketed-account-store",

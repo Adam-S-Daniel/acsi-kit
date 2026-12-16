@@ -22,7 +22,7 @@ EDITS = {
         "is absent; the fleet keeps the bridge for older CLIs pending the owner\n"
         "decision recorded in [The CLAUDE.md bridge](https://github.com/${ORG}/${SELF_REPO}#the-claudemd-bridge). An\n",
     )],
-    "test/run-tests.sh": [(
+    "test/groups/sync.sh": [(
         '    assert_prose_contains "$pr_body_dir/protorg_repo-protected.body" '
         '"https://github.com/Adam-S-Daniel/_agent-guidance/issues/172" '
         '"protected: PR body links the owner bridge decision"\n',
