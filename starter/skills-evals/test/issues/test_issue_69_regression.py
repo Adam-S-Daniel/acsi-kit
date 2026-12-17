@@ -37,6 +37,7 @@ import gates  # noqa: E402
 import regression  # noqa: E402
 import regression_issue  # noqa: E402
 import retire_skill  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 
 BOT = "github-actions[bot]"
 SONNET, OPUS = "claude-sonnet-5-5", "claude-opus-5-5"
@@ -995,7 +996,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.job["if"], "github.ref == 'refs/heads/main' "
                          "&& github.event_name != 'workflow_run'")
         self.assertNotIn("needs", self.job)
-        self.assertEqual(set(self.doc[True]), {"schedule", "workflow_run", "workflow_dispatch"})
+        on = scheduled_on(self.doc[True], "skill-coverage.yml")
+        self.assertEqual(set(on), {"schedule", "workflow_run", "workflow_dispatch"})
 
     def test_no_interpolation_in_run_and_every_action_is_locked(self):
         for step in self.job["steps"]:

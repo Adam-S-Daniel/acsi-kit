@@ -67,11 +67,6 @@ on:
       - "evals/non-coverage.yml"
   push:
     branches: [main]
-  # :41 rather than :00 because GitHub queues the whole platform's cron on the
-  # hour and delays it, and staggered off acsi-agentskills' 06:17 census so
-  # the fleet's daily audits do not all land at once.
-  schedule:
-    - cron: "41 5 * * *" # daily, 05:41 UTC
   # A probe you cannot run on demand is a probe you cannot VERIFY on demand. A
   # fix to the arms merged and there was no way to confirm it: a dispatch came
   # back `422 Workflow does not have 'workflow_dispatch' trigger`, so checking
@@ -117,9 +112,10 @@ permissions:
 # share a ref: without it they cancel each other, and a cancelled run is not
 # failure(), so `report` would stay silent about a day's probe never having
 # run. Two pushes to the same pull request still share a group, which is what
-# keeps iteration cheap.
+# keeps iteration cheap. The workflow scheduler's dispatch (asd-fleet-workflow-scheduler[bot]) is
+# the scheduled run, so it takes the schedule's group, not a manual run's.
 concurrency:
-  group: propagation-${{ github.event_name }}-${{ github.ref }}
+  group: propagation-${{ github.actor == 'asd-fleet-workflow-scheduler[bot]' && 'schedule' || github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -157,7 +153,7 @@ jobs:
       # tolerated and also skips the checkout.
       - name: Mint the GitHub App token for the optional private registry
         id: registry-token
-        if: github.event_name == 'schedule' && vars.REGISTRY_READ_APP_CLIENT_ID != ''
+        if: (github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && vars.REGISTRY_READ_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@v3.4.0
         continue-on-error: true
         with:
@@ -168,7 +164,7 @@ jobs:
           permission-contents: read
 
       - name: Check out optional private registry for scheduled census
-        if: github.event_name == 'schedule' && steps.registry-token.outcome == 'success'
+        if: (github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && steps.registry-token.outcome == 'success'
         uses: actions/checkout@v7.0.1
         continue-on-error: true
         with:
@@ -215,7 +211,8 @@ jobs:
         if: steps.census.outputs.result != '0'
         env:
           CENSUS_RESULT: ${{ steps.census.outputs.result }}
-          EVENT_NAME: ${{ github.event_name }}
+          # The workflow scheduler's dispatch stands for the schedule.
+          EVENT_NAME: ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]' && 'schedule' || github.event_name }}
         run: |
           if [ "$CENSUS_RESULT" = 2 ] && [ "$EVENT_NAME" != schedule ]; then
             echo "::warning::coverage census unresolved; see the safe summary"
@@ -230,7 +227,7 @@ jobs:
   # coverage/ and badges/coverage.json belong to skill-coverage.yml's
   # scaffold_skill_gaps.py, whose shape the explorer reads (#660).
   coverage-publish:
-    if: github.event_name == 'schedule' && needs.coverage.result == 'success'
+    if: (github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && needs.coverage.result == 'success'
     needs: coverage
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -505,7 +502,7 @@ jobs:
     # job to file, to comment, and to dry-run.
     if: >-
       (success() || failure())
-      && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && ((github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -553,6 +550,10 @@ jobs:
           # keeps the scheduled run on the write path with no second
           # condition: only the literal string "true" withholds the write.
           PROBE_DRY_RUN: ${{ inputs.dry_run }}
+          # The workflow scheduler (.github/scheduler.yml) starts the
+          # scheduled run by dispatch, as its bot; that run may close the
+          # tracking issue like a schedule event.
+          SCHEDULED_RUN: ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]' }}
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/propagation-failure.md" <<EOF
@@ -631,7 +632,7 @@ jobs:
             # expands like any other text here — and `set -u` turns a
             # misspelling into a loud failure rather than a silently skipped
             # guard.
-            if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
+            if [ "$GITHUB_EVENT_NAME" != "schedule" ] && [ "$SCHEDULED_RUN" != true ]; then
               echo "the probes passed, but only a scheduled run may close the tracking issue"
             elif [ -n "$number" ]; then
               gh issue close "$number" --repo "$GITHUB_REPOSITORY" \

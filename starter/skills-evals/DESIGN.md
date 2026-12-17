@@ -1659,7 +1659,7 @@ only on his own computer ([ADR 0015](docs/decisions/0015-mine-real-sessions-only
 `scripts/mine_sessions.py` keeps real-work sessions, turns corrections,
 redirections, stated rules, interruptions, repeated tool failures, red CI
 after a push and unfinished endings into short redacted **lesson records**,
-and routes them into **proposal files**: `agent-check` first when a git hook
+and routes them into **proposal files**: `agent-check` first when a check
 could enforce the lesson, else `skill-edit`, `new-skill`, `guidance-edit`,
 `memory-note` or `fixture-candidate`. `new-skill` comes only from a cluster
 of failures with no suspected subject: repeated tool failures grouped by tool

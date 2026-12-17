@@ -14,6 +14,14 @@ source_sha: 13035dd536388898fad8081a700373be1e243e53
 after: [_agent-guidance]
 
 edits:
+  # ---- Re-pin round 36: the fleet's required checks name a repo the kit leaves out
+  - path: tests/test_repo_settings.py
+    old: "        \"Adam-S-Daniel/claude-platform\": [\"agent-checks\", \"check\"],\n"
+    new: ""
+    why: >-
+      Round 36. The source's test expects its platform repository in
+      fleet.yml, which the kit leaves out (DECISIONS C11), so the entry would
+      fail with a missing repo. The other four expectations stay.
   - path: AGENTS.md
     old: "unless this file says why not\n([issue #86](https://github.com/Adam-S-Daniel/repo-settings/issues/86)).\n"
     new: "unless this file says why not.\n"

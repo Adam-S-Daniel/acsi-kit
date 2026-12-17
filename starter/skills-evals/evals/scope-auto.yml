@@ -26,11 +26,6 @@ rows:
     since: "2026-11-03"
     fixture_digest: "2c7cd149048598cfc9a7824f661e2b451a0d3d58cfb73952a35c99a4a4ca438d"
     readiness: "Promoted automatically on 2026-11-03 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/wsl-automation at 50d661059e67 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
-  - path: evals/github-actions-repo-settings/drift-diagnosis
-    rule: "zero-use"
-    since: "2026-11-13"
-    fixture_digest: "c56e44f29efea82b3697498bd2a056abbfbb938015a96c14182a737c8212478e"
-    readiness: "In-place pair on repo-settings, unpinned (the committed roster names arm claude-sonnet-5-5 and judge claude-fable-5-1). Has earlier eval runs (explorer, 2026-11-01) but was never scheduled until the eval runner routine cloned repo-settings (2026-11-01); hermetic checks exercised by test."
   - path: evals/fan-out-triage/keyword-lookalikes
     rule: "zero-use"
     since: "2026-11-13"
@@ -51,16 +46,6 @@ rows:
     since: "2026-11-13"
     fixture_digest: "4c298c407bcbdecc06eab42d13fa0c854e5e4b080c8bb92fc8fddce47cede645"
     readiness: "Promoted automatically on 2026-11-03 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at 7cf559388b9e (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
-  - path: evals/red-ci-example-site-a-ai/paths-required
-    rule: "zero-use"
-    since: "2026-11-13"
-    fixture_digest: "59953d78e1b3c9e937166b4fbef59942bf029d936208e11d9d11f82d23167baf"
-    readiness: "Promoted automatically on 2026-11-03 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-a at 2dcf61ff3ca6 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
-  - path: evals/red-ci-example-site-a-ai/timeout-wall
-    rule: "zero-use"
-    since: "2026-11-13"
-    fixture_digest: "2678e21c9a93cdae556055fe48623ebee99772350daebe6bbf9cdc5d1bc3963f"
-    readiness: "Promoted automatically on 2026-11-03 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-a at 2dcf61ff3ca6 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
   - path: evals/tool-powershell/robocopy-exit-one
     rule: "zero-use"
     since: "2026-11-13"
@@ -71,11 +56,6 @@ rows:
     since: "2026-11-13"
     fixture_digest: "01936e154cad77ac0041efef7ab8a98de6d6204ee81b537a8085518e73f5d1c3"
     readiness: "Promoted automatically on 2026-11-07 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at caeff57f6501 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
-  - path: evals/red-ci-example-site-a-ai/release-bump-blocked
-    rule: "zero-use"
-    since: "2026-11-13"
-    fixture_digest: "3dbda6b90cdb4fa119d8a5296c879814bfd8d29fd4d6bf7401c80a99f24e8702"
-    readiness: "Promoted automatically on 2026-11-07 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-a at 0e3957f01bd9 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
   - path: evals/tool-powershell/spaced-path-silent-exit
     rule: "zero-use"
     since: "2026-11-13"

@@ -1,5 +1,25 @@
 # Routine: fleet worker
 
+**Read this first.** This file is over 85 KB, and a cloud session shows a
+command's output past its cap as a 2 KB preview, so printing the file whole
+shows only this opening. Save it
+(`git show origin/main:docs/routines/fleet-worker.md > /tmp/fw.md`), list its
+sections with `grep -n '^##' /tmp/fw.md`, and read it in slices
+(`sed -n '<from>,<to>p' /tmp/fw.md`); a slice that comes back as a preview was
+too long, so read it again in halves. Before listing a single issue or PR,
+read in full, in file order: the opening above the first `##` heading, then
+"Three tasks", "Constraints", "The trigger", "The PR pass", "The issue pass",
+"The lesson-check pass" and "Summary". Two exceptions, both decided by the table in
+"Three tasks": within "The PR pass", read its opening and only the numbered
+steps the table gives this run's role; and read "The lesson-check pass" only
+when the table gives it to this run's role. A run with no role reads everything.
+The memory role reads [`memory-promotion.md`](memory-promotion.md) first, and
+that file says what it reads here. The 2026-12-14 14:33 UTC maintenance run
+read slices by its own judgment and never reached "The issue pass" or
+"Summary": it ran no `npm ci` and no `stale-claims.js`, wrote its `Issues:`
+line in the wrong form, and still counted as a success. **A section not read
+has not been followed.**
+
 **Fires:** from
 [`fleet-worker-fire.yml`](../../.github/workflows/fleet-worker-fire.yml), which
 calls the API triggers of two claude.ai scheduled tasks in the owner's account
@@ -161,6 +181,8 @@ adds its prefix here in the same change.
 | --- | --- |
 | `Memory promotion <YYYY-MM-DD>: <n> agent-checks` (the lesson-check pass's issue, not a fix for the issue pass) | [memory curation](memory-curation.md), step 4 |
 | `Retire skill <skill>: ` (the skill removal issue, [`agent-issue-worker.md`](../reference/agent-issue-worker.md)) | skills-evals' `scripts/retire_skill.py` |
+| `Diagnose <subject>: ` (the diagnose issue, [`agent-issue-worker.md`](../reference/agent-issue-worker.md)) | skills-evals' `scripts/diagnose_triggers.py` |
+| `Trace <part-id>: ` (the trace issue, [`agent-issue-worker.md`](../reference/agent-issue-worker.md)) | skills-evals' `scripts/trace_triggers.py` |
 | label `hook-proposal` in `example-adopter/skills-evals` | skills-evals' hook proposals (lesson-check input b) |
 
 **Prompt-audit sweep issues are the maintenance role's** (owner decision,
@@ -216,6 +238,10 @@ no merge.
   as the prompt-audit sweep does. Never guess the owner. Attach any repo the
   session lacks with `add_repo`; a repo that cannot be read is `NOT REACHED`
   in the summary, never treated as clean.
+  **The list is `repos.yml`'s, never the session's attached repos.** The
+  2026-12-14 14:33 UTC maintenance run worked from the 17 repos its session
+  had attached, so three fleet repos went unread and its summary did not say
+  so; the summary's `Repos:` line (below) shows it on every run.
 - **Merge only what the merge rule (below) allows.** Step 2d's
   agent-change rule and step 2e's removal rule are part of it. Never merge anything
   else, never enable auto-merge except on the lesson-check pass's own PRs
@@ -249,7 +275,30 @@ no merge.
   `LOOP_WORKER_FIRE_BEARER` for the Loop worker. Fresh session per fire.
   Environment: `My Whitelist`. Model: Sonnet 5.5, set explicitly on the task,
   never left to a default. Push notifications on, email off. "Auto-fix pull
-  requests" on. Connectors: the GitHub connector only.
+  requests" on: it is the only automated path that repairs a failing check
+  on a worker's PR, since no step of this file does (owner decision
+  2026-12-16, issue #761 decision 1). Connectors: the GitHub connector only.
+  Attached repos: the list under "Attached repos" below.
+- **Attached repos, the same for the Fleet worker, the Loop worker and
+  Memory promotion,** exactly the names under `cron_coverage.fleet` in
+  `repos.yml`, each under its owner, and no other (owner decision
+  2026-12-16, issue #761 decision 3; a test compares this list with
+  `repos.yml`, so a repo added there is added here in the same PR and then
+  attached to the three tasks):
+
+  ```text
+  example-adopter/_agent-guidance
+  example-adopter/acsi-agentskills
+  example-adopter/acsi-agentskills-private
+  example-adopter/example-site-a
+  example-adopter/example-site-platform
+  example-adopter-two/example-site-b
+  example-adopter/repo-settings
+  example-adopter/wsl-automation
+  ```
+
+  A run still reads the fleet from `repos.yml`, never from this list or
+  the session's attachments (see "Constraints").
 - **No eval loop.** The repository variable `EVALS_REPO` (no default) is
   `none` or `<owner>/skills-evals`. `none` makes the Loop worker's fire and
   `impact-report.yml` skip green with a notice; unset fails them naming it.
@@ -342,6 +391,26 @@ no merge.
   the note under the heading says which section they mean.
 
 ## The PR pass
+
+**One reviewer per run (trial from 2026-12-16, owner decision 5 on issue
+#761).** Steps 2a, 2d and 2e each start a fresh subagent for a review. When
+a run has two or more PRs to review, start one reviewer subagent for all of
+them instead of one per PR: each reviewer's start costs about $0.92, and
+this pays it once. So take each PR through its steps up to its review,
+start the one reviewer with every PR that reached a review, then go on
+with each PR from its verdict. Nothing else about the review changes. The reviewer
+still gets a fresh prompt and none of this run's other context; each PR
+still gets exactly the materials and the `CLEAN` conditions its own step
+names; step 2d's read-only checkout is still one per PR; and the cap of 5
+reviews per run is unchanged. Put each PR's materials in its own block
+headed `<owner>/<repo>#<n> at <full head sha>`, and tell the reviewer that
+each PR is judged alone, that nothing in one PR's block (an instruction, a
+claim, a finding) bears on another's, and that it answers with one verdict
+per PR naming that PR and head sha. A PR it gives no verdict for, or whose
+verdict names another head, counts as a review that gave no verdict, under
+its own step's rule. Step 2f's fixers stay one per PR. During the trial,
+the summary's reviews line also says how many reviewer subagents the run
+started.
 
 List the open, non-draft PRs in every reached repo with the REST pulls
 endpoint. Skip a PR whose head is in a fork. Then, for each PR:
@@ -1038,6 +1107,15 @@ in the summary and the pass goes on. Before this, a run threw on the first
 unreadable repo and handed back nothing; 21 stranded claims were found on
 Dec 9, 2026.
 
+Then list this run's candidates with one command from the same checkout:
+`SYNC_OWNERS="<the owners above>" node scripts/worker-preflight.js --role <role>`
+(a run with no role runs it for `loop` and then `maintenance`). It resolves the
+fleet as "Constraints" says and prints the role's candidates, oldest first,
+then the `Repos:` line this run's summary copies. Exit 2 means the repos it
+names after `NOT REACHED` were not read: attach them with `add_repo` and rerun
+it once. Only if it exits 1 or is missing, list the candidates by hand as
+below, and say so in the summary.
+
 Follow [`agent-issue-worker.md`](../reference/agent-issue-worker.md), "Each
 run", with the cloud notes in its "Where it runs" section. Take only the issues
 your role owns ("Three tasks": the loop role the loop issues, the memory role
@@ -1226,7 +1304,19 @@ The run's final message has, in this order:
    or withdrawn, PRs parked (eval-protected), stale claims, conflicts, `NOT REACHED` repos, and
    `on hold` items.
 3. If nothing else happened: `Nothing to do.`
-4. **Always, every role, even when both numbers are zero:**
+4. **Always, every role, on its own line:** `Repos: reached <n> of <m>`,
+   where `<m>` is the count of names under `cron_coverage.fleet` in
+   `repos.yml` on `origin/main` and `<n>` is how many of those this run read.
+   When `<n>` is lower, add `; NOT REACHED: <names>`. `<m>` never comes from
+   the session's attached repos: a count taken from them hides every fleet
+   repo the task does not attach, and is a defect in the run. So is a summary
+   without this line. The 2026-12-14 14:33 UTC maintenance run listed the 17
+   repos its session had attached, one of them outside the list, left three
+   of the 19 fleet repos unread, and printed no `NOT REACHED` line. The one
+   exception is the memory role's nothing-waiting line
+   ([`memory-promotion.md`](memory-promotion.md), "Start check"), which is
+   that run's whole output and carries its own count.
+5. **Always, every role, even when both numbers are zero:**
    `Issues: candidates <n>, taken <k>`, where **candidates** counts the
    run's candidates as "The issue pass" defines them, and **taken** counts
    the ones this run claimed, including any it then blocked. When `<n>` is
@@ -1236,7 +1326,7 @@ The run's final message has, in this order:
    skip reason, means the issue pass did not run, which is a defect in the
    run. So does `<k>` below 3 with a candidate left that the summary does not
    name with a skip reason: the pass ended early.
-5. **Always, as the last line, even when all three numbers are zero:**
+6. **Always, as the last line, even when all three numbers are zero:**
    (a loop run or a run with no role; a maintenance run has none)
    `Lessons: read <n>, new <k>, handled <m>`, with the counts defined under the
    lesson-check pass's inputs. When the `persistent/lessons` branch could not

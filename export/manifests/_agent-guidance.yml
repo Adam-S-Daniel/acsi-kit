@@ -6,7 +6,7 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: b5f61b01b79aa061b256a5e3f79b1d27483d4d39
+source_sha: f94cce72150e59cbaa9019a6d564c83a3300b1ea
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md
@@ -361,6 +361,26 @@ edits:
             # report from publishing, so it says so in the report and moves on. The
             # README's "Repeated guidance across repos" says who acts on each entry.
     why: Overlap judgment. The comment named the excluded Fleet health audit.
+  - path: .github/workflows/health-escalation.yml
+    old: "          repositories: fastmail-actions\n"
+    new: "          repositories: ${{ vars.SELF_ALERT_REPO && split(vars.SELF_ALERT_REPO, '/')[1] }}\n"
+    why: >-
+      The email goes through the owner's own mail-sending repository. The kit
+      reads the route from the SELF_ALERT_REPO variable, as the privacy comment
+      alert does, so an adopter names theirs; unset, the mint step fails
+      without stopping the job and the sweep logs that email is off.
+  - path: .github/workflows/health-escalation.yml
+    old: "          SELF_ALERT_REPO: Adam-S-Daniel/fastmail-actions\n"
+    new: "          SELF_ALERT_REPO: ${{ vars.SELF_ALERT_REPO }}\n"
+    why: The same route variable (the previous edit).
+  - path: docs/routines/fleet-worker.md
+    stage: output
+    old: "  example-adopter/_agent-guidance\n  example-adopter/acsi-kit\n  example-adopter/acsi-agentskills\n  example-adopter/acsi-agentskills-private\n  example-adopter/example-site-a\n  example-adopter/ai-usage-dashboard\n  example-adopter/aws-estate\n  example-adopter/claude-memory-map\n  example-adopter/claude-plan-usage-estimator\n  example-adopter/claude-platform\n  example-adopter/example-site-platform\n  example-adopter/fastmail-actions\n  example-adopter/repo-settings\n  example-adopter/rss-inator\n  example-adopter/security-alerts\n  example-adopter/skills-evals\n  example-adopter/verify-actions-lock\n  example-adopter/wsl-automation\n  example-adopter-two/example-site-b\n"
+    new: "  example-adopter/_agent-guidance\n  example-adopter/acsi-agentskills\n  example-adopter/acsi-agentskills-private\n  example-adopter/example-site-a\n  example-adopter/example-site-platform\n  example-adopter-two/example-site-b\n  example-adopter/repo-settings\n  example-adopter/wsl-automation\n"
+    why: >-
+      Re-pin round 36. The source lists the repos attached to its worker tasks,
+      its own fleet. The kit lists the repos in its repos.yml fleet, which a
+      test holds the list to (C11).
   - path: scripts/guidance-overlap.js
     old: " * hard check, or simply be deleted) is the weekly Fleet health audit's, which\n * reads this section of the drift report (docs/routines/fleet-health-audit.md).\n"
     new: " * hard check, or simply be deleted) is made weekly by the rules in the\n * README's \"Repeated guidance across repos\" section.\n"

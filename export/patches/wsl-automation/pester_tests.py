@@ -114,23 +114,23 @@ FIXTURE_NEW = """        $script:scriptsDir = Join-Path $TestDrive 'scripts'
 
 ARGS_OLD = " -BackupDir $script:backupDir -ResticRepoDir $script:resticRepoDir `\n"
 ARGS_NEW = " `\n"
-EXPECTED_ARGS = 58  # -BackupDir/-ResticRepoDir argument lines left once the dropped Its and Contexts are gone
+EXPECTED_ARGS = 64  # -BackupDir/-ResticRepoDir argument lines left once the dropped Its and Contexts are gone
 
-S4U_OLD = """        It 'runs all eleven background tasks as S4U in session 0, where no desktop window can flash' {
+S4U_OLD = """        It 'runs all twelve background tasks as S4U in session 0, where no desktop window can flash' {
             Set-WslAutomationScheduledTasks -ScriptsDir $script:scriptsDir `
                 -PwshPath 'C:\\fake\\pwsh.exe' -Confirm:$false
 
             # The backup, keeper, ccstatusline sync, memory log, Claude settings sync, Codex Cloud sync, usage census, session miner,
-            # memory curation, waiting feed publish, and task health publish are windowless background tasks.
-            Should -Invoke -ModuleName WslAutomation New-ScheduledTaskPrincipal -Times 11 -Exactly -ParameterFilter {
+            # memory map refresh, memory curation, waiting feed publish, and task health publish are windowless background tasks.
+            Should -Invoke -ModuleName WslAutomation New-ScheduledTaskPrincipal -Times 12 -Exactly -ParameterFilter {
 """
-S4U_NEW = """        It 'runs all seven background tasks as S4U in session 0, where no desktop window can flash' {
+S4U_NEW = """        It 'runs all eight background tasks as S4U in session 0, where no desktop window can flash' {
             Set-WslAutomationScheduledTasks -ScriptsDir $script:scriptsDir `
                 -PwshPath 'C:\\fake\\pwsh.exe' -Confirm:$false
 
             # The ccstatusline sync, memory log, Codex Cloud sync, usage census, session miner,
-            # memory curation and waiting feed publish are windowless background tasks.
-            Should -Invoke -ModuleName WslAutomation New-ScheduledTaskPrincipal -Times 7 -Exactly -ParameterFilter {
+            # memory map refresh, memory curation and waiting feed publish are windowless background tasks.
+            Should -Invoke -ModuleName WslAutomation New-ScheduledTaskPrincipal -Times 8 -Exactly -ParameterFilter {
 """
 
 SHARED_SETTINGS_OLD = """            # Usage census, session miner and task health share the catch-up settings.
@@ -168,10 +168,10 @@ INTERACTIVE_NEW = """        It 'runs only the Docker watchdog interactively; th
 
 """
 
-CENSUS_PRINCIPAL_OLD = """            Should -Invoke -ModuleName WslAutomation New-ScheduledTaskPrincipal -Times 11 -Exactly -ParameterFilter {
+CENSUS_PRINCIPAL_OLD = """            Should -Invoke -ModuleName WslAutomation New-ScheduledTaskPrincipal -Times 12 -Exactly -ParameterFilter {
                 $LogonType -eq 'S4U' -and $UserId -eq "$env:USERDOMAIN\\$env:USERNAME"
 """
-CENSUS_PRINCIPAL_NEW = """            Should -Invoke -ModuleName WslAutomation New-ScheduledTaskPrincipal -Times 7 -Exactly -ParameterFilter {
+CENSUS_PRINCIPAL_NEW = """            Should -Invoke -ModuleName WslAutomation New-ScheduledTaskPrincipal -Times 8 -Exactly -ParameterFilter {
                 $LogonType -eq 'S4U' -and $UserId -eq "$env:USERDOMAIN\\$env:USERNAME"
 """
 
@@ -218,6 +218,7 @@ HISTORY_NEW = """            Should -Invoke -ModuleName WslAutomation Register-W
 
 DISCOVERY_OLD = """                if ($expanded.Value.EndsWith('--exec /bin/bash ./publish-usage-census.sh')) { 'publish-usage-census.sh' }
                 if ($expanded.Value.EndsWith('--exec /bin/bash ./run-session-miner.sh')) { 'run-session-miner.sh' }
+                if ($expanded.Value.EndsWith('--exec /bin/bash ./run-memory-map-refresh.sh')) { 'run-memory-map-refresh.sh' }
                 if ($expanded.Value.EndsWith('--exec /bin/bash ./run-memory-curation.sh')) { 'run-memory-curation.sh' }
                 if ($expanded.Value.EndsWith('--exec /bin/bash ./publish-waiting-feed.sh')) { 'publish-waiting-feed.sh' }
                 if ($expanded.Value.EndsWith('--exec /bin/bash ./publish-task-health.sh')) { 'publish-task-health.sh' }
@@ -227,19 +228,15 @@ DISCOVERY_NEW = """                # Every wsl.exe action runs one Bash entry fr
                 if ($expanded.Value -match '--exec /bin/bash \\./([A-Za-z0-9._-]+\\.sh)$') { $Matches[1] }
 """
 
-COVERS_OLD = """    It 'covers all twelve script actions among fourteen registered task actions' {
-        $script:actionCount | Should -Be 14
-        $script:actionScripts.Count | Should -Be 12
+COVERS_OLD = """    It 'covers every script action the installer registers' {
         @($script:actionScripts | Sort-Object) | Should -Be @(
-            'ensure-claude-session.ps1', 'ensure-docker-wsl-integration.ps1', 'log-wsl-memory.ps1', 'publish-task-health.sh', 'publish-usage-census.sh', 'publish-waiting-feed.sh', 'run-memory-curation.sh', 'run-session-miner.sh',
+            'ensure-claude-session.ps1', 'ensure-docker-wsl-integration.ps1', 'log-wsl-memory.ps1', 'publish-task-health.sh', 'publish-usage-census.sh', 'publish-waiting-feed.sh', 'run-memory-curation.sh', 'run-memory-map-refresh.sh', 'run-session-miner.sh',
             'sync-ccstatusline-config.ps1', 'sync-claude-settings.ps1', 'sync-codex-cloud-environments.ps1', 'wsl-restic-backup.ps1'
         )
 """
-COVERS_NEW = """    It 'covers all eight script actions among eight registered task actions' {
-        $script:actionCount | Should -Be 8
-        $script:actionScripts.Count | Should -Be 8
+COVERS_NEW = """    It 'covers every script action the installer registers' {
         @($script:actionScripts | Sort-Object) | Should -Be @(
-            'ensure-docker-wsl-integration.ps1', 'log-wsl-memory.ps1', 'publish-usage-census.sh', 'publish-waiting-feed.sh', 'run-memory-curation.sh', 'run-session-miner.sh',
+            'ensure-docker-wsl-integration.ps1', 'log-wsl-memory.ps1', 'publish-usage-census.sh', 'publish-waiting-feed.sh', 'run-memory-curation.sh', 'run-memory-map-refresh.sh', 'run-session-miner.sh',
             'sync-ccstatusline-config.ps1', 'sync-codex-cloud-environments.ps1'
         )
 """

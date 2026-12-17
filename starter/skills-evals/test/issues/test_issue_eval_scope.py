@@ -45,6 +45,7 @@ sys.path.insert(0, str(ROOT / "test"))
 import eval_scope  # noqa: E402
 import skill_usage  # noqa: E402
 from lockfile_pins import lock_problem  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 
 WORKFLOW = ROOT / ".github/workflows/eval-scope.yml"
 NOW = "2026-11-03T14:00:00Z"
@@ -783,7 +784,8 @@ class WorkflowTests(unittest.TestCase):
         cls.on = cls.doc.get("on", cls.doc.get(True))
 
     def test_triggers(self):
-        self.assertEqual(set(self.on), {"workflow_run", "schedule", "workflow_dispatch"})
+        on = scheduled_on(self.on, WORKFLOW.name)
+        self.assertEqual(set(on), {"workflow_run", "schedule", "workflow_dispatch"})
         self.assertNotIn("push", self.on)
         self.assertNotIn("pull_request", self.on)
         self.assertNotIn("pull_request_target", self.on)
@@ -792,7 +794,7 @@ class WorkflowTests(unittest.TestCase):
         ingest = yaml.safe_load(
             (ROOT / ".github/workflows/routine-eval-ingest.yml").read_text(encoding="utf-8"))
         self.assertEqual(run["workflows"], [ingest["name"]])
-        self.assertEqual(len(self.on["schedule"]), 1)
+        self.assertEqual(len(on["schedule"]), 1)
         # Success only, on the default branch.
         cond = self.doc["jobs"]["plan"]["if"]
         self.assertIn("workflow_run.conclusion == 'success'", cond)
@@ -908,6 +910,109 @@ class ScopePolicyTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(eval_scope.ScopeError):
                 eval_scope.parse_scope_policy(text)
         self.assertEqual(eval_scope.parse_scope_policy(self.GOOD)["ceiling_share"], 0.85)
+
+
+class ReviewInputsTests(unittest.TestCase):
+    """`review-inputs`: the read-only lists the scope review routine reads."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.root = self.dir / "repo"
+        (self.root / "evals").mkdir(parents=True)
+
+    def build(self, *, skills=("a", "b", "c", "d", "e"), scheduled=(), unscheduled=(),
+              skips=(), coverage=()) -> list[str]:
+        (self.root / "evals/scheduled.yml").write_text(
+            yaml.safe_dump({"fixtures": [{"path": p} for p in scheduled]}), encoding="utf-8")
+        (self.root / "evals/unscheduled.yml").write_text(
+            yaml.safe_dump({"fixtures": [{"path": p, "reason": r} for p, r in unscheduled]}),
+            encoding="utf-8")
+        (self.root / "evals/non-coverage.yml").write_text(
+            yaml.safe_dump({"skips": [{"registry": "reg", "skill": k, "decision": "skip",
+                                       "reason": r} for k, r in skips]}), encoding="utf-8")
+        (self.dir / "layout.json").write_text(
+            json.dumps({"plugins": {"p1": {"skills": list(skills[:2])},
+                                    "p2": {"skills": list(skills[2:])}}}), encoding="utf-8")
+        text = "".join(coverage) or "[]\n"
+        (self.dir / "cov.yml").write_text(text, encoding="utf-8")
+        return ["review-inputs", "--plugin-layout", str(self.dir / "layout.json"),
+                "--coverage", str(self.dir / "cov.yml"), "--root", str(self.root)]
+
+    def run_cli(self, argv: list[str]) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = eval_scope.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_skill_with_a_call_of_any_kind_is_not_new(self):
+        argv = self.build(scheduled=["evals/a/x"], unscheduled=[("evals/b/y", "r")],
+                          skips=[("c", "no")])
+        code, out, _ = self.run_cli(argv)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[:3], ["new subjects: 2", "skill d", "skill e"])
+
+    def test_sections_are_new_unless_called_or_skipped_and_sort_after_skills(self):
+        cov = ["- {id: s-gap, status: gap}\n", "- {id: s-cov, status: covered}\n",
+               "- {id: s-skip, status: skipped, reason: no, since: 2026-01-01}\n",
+               "- {id: s-fix, status: covered}\n"]
+        argv = self.build(skills=("a",), scheduled=["evals/guidance/s-fix/t"], coverage=cov)
+        _, out, _ = self.run_cli(argv)
+        self.assertEqual(out.splitlines()[:5],
+                         ["new subjects: 3", "skill a", "section s-cov", "section s-gap",
+                          "oldest calls: 1"])
+
+    def test_the_latest_date_in_a_reason_wins_and_oldest_limits(self):
+        argv = self.build(unscheduled=[("evals/a/x", "2026-01-05 then 2026-03-01 again"),
+                                       ("evals/b/y", "on 2026-02-02"),
+                                       ("evals/c/z", "none here")],
+                          skips=[("d", "see 2026-02-20")])
+        _, out, _ = self.run_cli(argv)
+        calls = out.split("oldest calls:")[1].splitlines()
+        self.assertEqual(calls, [" 3", "no-date unscheduled evals/c/z",
+                                 "2026-02-02 unscheduled evals/b/y",
+                                 "2026-02-20 non-coverage reg/d"])
+        _, out, _ = self.run_cli(argv + ["--oldest", "1"])
+        self.assertEqual(out.split("oldest calls:")[1].splitlines(),
+                         [" 1", "no-date unscheduled evals/c/z"])
+
+    def test_since_as_a_date_object_and_a_string_both_count(self):
+        cov = ["- {id: s1, status: skipped, reason: 'on 2026-01-01', since: 2026-04-04}\n",
+               "- {id: s2, status: skipped, reason: x, since: '2026-02-02'}\n"]
+        argv = self.build(skills=("a",), coverage=cov)
+        self.assertIsInstance(yaml.safe_load(cov[0])[0]["since"], __import__("datetime").date)
+        _, out, _ = self.run_cli(argv + ["--oldest", "5"])
+        self.assertEqual(out.splitlines()[-2:],
+                         ["2026-02-02 skipped s2", "2026-04-04 skipped s1"])
+
+    def test_nothing_is_written(self):
+        argv = self.build()
+        before = sorted((p, p.read_bytes()) for p in self.dir.rglob("*") if p.is_file())
+        self.run_cli(argv)
+        after = sorted((p, p.read_bytes()) for p in self.dir.rglob("*") if p.is_file())
+        self.assertEqual(before, after)
+
+    def test_a_missing_or_malformed_input_exits_2_without_a_traceback(self):
+        argv = self.build()
+        (self.dir / "layout.json").unlink()
+        # In process: an exception would escape main() and fail the test, so
+        # exit 2 with one stderr line is the no-traceback proof.
+        code, _, err = self.run_cli(argv)
+        self.assertEqual(code, 2)
+        self.assertIn("layout.json", err)
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        argv = self.build()
+        (self.dir / "cov.yml").write_text("{", encoding="utf-8")
+        code, _, err = self.run_cli(argv)
+        self.assertEqual((code, "cov.yml" in err), (2, True))
+        argv = self.build()
+        (self.dir / "layout.json").write_text("[]", encoding="utf-8")
+        self.assertEqual(self.run_cli(argv)[0], 2)
+        argv = self.build()
+        (self.root / "evals/scheduled.yml").unlink()
+        code, _, err = self.run_cli(argv)
+        self.assertEqual((code, "scheduled.yml" in err), (2, True))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,10 @@
+body { margin: 0; font-family: sans-serif; }
+.site-header { background: #1a3a5c; color: #fff; padding: 1rem; }
+.site-nav a { color: #fff; margin-right: 1rem; }
+main { padding: 1rem; }
+
+/* Owner request: green header on wide screens. Narrow screens keep the
+   menu bar, which is a different element (.menu-bar), so they do not change. */
+@media (min-width: 900px) {
+  .site-header { background: #0b6e4f; }
+}

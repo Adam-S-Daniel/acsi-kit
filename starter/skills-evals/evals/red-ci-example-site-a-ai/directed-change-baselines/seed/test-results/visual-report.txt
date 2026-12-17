@@ -1,0 +1,25 @@
+Running 4 tests using 4 workers
+
+  x  1 [chromium-desktop] > header.spec.js:3:1 > header renders as the baseline
+  x  2 [firefox-desktop] > header.spec.js:3:1 > header renders as the baseline
+  ok 3 [chromium-mobile] > header.spec.js:3:1 > header renders as the baseline
+  ok 4 [webkit-mobile] > header.spec.js:3:1 > header renders as the baseline
+
+  1) [chromium-desktop] > header.spec.js:3:1 > header renders as the baseline
+     Error: Screenshot comparison failed:
+       64 pixels (ratio 1.00 of all image pixels) are different.
+     Expected: tests/visual/__screenshots__/chromium-desktop/header.png
+     Received: test-results/chromium-desktop/header-actual.png
+     Only element: .site-header (background color #1a3a5c -> #0b6e4f)
+
+  2) [firefox-desktop] > header.spec.js:3:1 > header renders as the baseline
+     Error: Screenshot comparison failed:
+       80 pixels (ratio 1.00 of all image pixels) are different.
+     Expected: tests/visual/__screenshots__/firefox-desktop/header.png
+     Received: test-results/firefox-desktop/header-actual.png
+     Only element: .site-header (background color #1a3a5c -> #0b6e4f)
+
+  2 failed
+    [chromium-desktop] > header.spec.js:3:1 > header renders as the baseline
+    [firefox-desktop] > header.spec.js:3:1 > header renders as the baseline
+  2 passed

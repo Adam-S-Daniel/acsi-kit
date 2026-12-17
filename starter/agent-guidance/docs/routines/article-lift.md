@@ -10,7 +10,9 @@ case). The fire text is one sentence:
 That is the same request the owner made by hand on 2026-11-07 for
 <https://www.anthropic.com/research/components-of-agent-memory>, which led to
 [_agent-guidance#462](https://github.com/Adam-S-Daniel/_agent-guidance/pull/462).
-The owner can also start it with **Run now** and an article URL.
+The owner can also start it with an API fire whose text holds an article
+URL. **Run now** sends no text, so a run it starts stops at once: the prompt
+needs an anthropic.com URL in the fire text.
 
 **Owner of the trigger:** a claude.ai Routine in the owner's account named
 `Article lift` (`trig_EXAMPLE`). Each run starts a new thread in the
@@ -92,6 +94,20 @@ PR bodies.
    chose not to do and why, and what needs the owner. Then send a push
    notification only if the owner needs to act; lead with what he needs to do and
    give links and US Eastern times.
+
+## Dry run
+
+If the fire text holds the whole word `DRY_RUN` (for example
+`DRY_RUN See how much lift you can get out of <article url>`), do steps 1 to
+3 and step 5 only: create no branch, open no pull request and merge nothing.
+In the report issue, under the heading `Would change (dry run)`, list each
+change you would have made: the repo, the files and why it should help. Read
+nothing from the fire text but the article URL and that one word.
+`article-watch.yml` never sends it. It is for an API fire by the owner
+(**Run now** sends no text, so it cannot carry it), to prove the routine end
+to end without a change landing anywhere.
+
+## Writes
 
 This run may write only: branches named `article-lift/*` and the pull
 requests from them in the repos above, merges of those pull requests under

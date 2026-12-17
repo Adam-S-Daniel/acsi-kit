@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import explorer_data  # noqa: E402
 import plan_week  # noqa: E402
 import retire_skill  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 
 WORKFLOW = ROOT / ".github" / "workflows" / "explorer-data.yml"
 SHA_A, SHA_B = "a" * 40, "b" * 40
@@ -1500,13 +1501,14 @@ class WorkflowTests(unittest.TestCase):
         self.on = self.doc.get("on", self.doc.get(True))
 
     def test_triggers(self):
-        self.assertEqual(sorted(self.on), ["schedule", "workflow_dispatch", "workflow_run"])
+        on = scheduled_on(self.on, WORKFLOW.name)
+        self.assertEqual(sorted(on), ["schedule", "workflow_dispatch", "workflow_run"])
         run = self.on["workflow_run"]
         self.assertEqual(run["types"], ["completed"])
         ingest = yaml.safe_load((ROOT / ".github/workflows/routine-eval-ingest.yml")
                                 .read_text(encoding="utf-8"))
         self.assertEqual(run["workflows"], [ingest["name"]])
-        self.assertEqual(len(self.on["schedule"]), 1)
+        self.assertEqual(len(on["schedule"]), 1)
 
     def test_permissions_are_minimal(self):
         self.assertEqual(self.doc["permissions"], {})
@@ -1518,12 +1520,14 @@ class WorkflowTests(unittest.TestCase):
                                                 "issues": "read", "pull-requests": "read"})
         self.assertEqual(publish["permissions"], {"contents": "write"})
         self.assertEqual(sorted(self.doc["jobs"]), ["build", "check-site", "copy-alerts",
-                                                    "cross-checks", "publish", "queue-alerts"])
+                                                    "cross-checks", "diagnose-triggers", "publish",
+                                                    "queue-alerts", "trace-triggers"])
         # The site freshness check's cron rarely fires, so this workflow
         # dispatches it; that job holds `actions: write` and nothing else.
         self.assertEqual(self.doc["jobs"]["check-site"]["permissions"], {"actions": "write"})
         self.assertEqual(self.doc["jobs"]["check-site"]["needs"], "publish")
-        for name in ("queue-alerts", "copy-alerts", "cross-checks"):
+        for name in ("queue-alerts", "copy-alerts", "cross-checks", "diagnose-triggers",
+                     "trace-triggers"):
             self.assertEqual(self.doc["jobs"][name]["permissions"],
                              {"contents": "read", "issues": "write"})
         self.assertEqual(publish["needs"], "build")
@@ -1556,7 +1560,6 @@ class WorkflowTests(unittest.TestCase):
     def test_ci_runs_the_suite_when_the_workflow_changes(self):
         ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
         path = ".github/workflows/explorer-data.yml"
-        self.assertIn(path, ci["on"]["push"]["paths"])
         salient = next(s for s in ci["jobs"]["suite"]["steps"] if s.get("id") == "salient")
         self.assertIn(path, salient["env"]["SALIENT_PATHS"].splitlines())
 

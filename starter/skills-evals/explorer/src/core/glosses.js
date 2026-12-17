@@ -57,7 +57,7 @@ function buildTerms(you) {
   return {
   skill: { label: 'Skill', text: 'A page of instructions Claude reads before a certain kind of task. The improvement loop evaluates each skill and keeps, revises or removes it by the results.' },
   section: { label: 'Guidance section', text: 'One topic, under its own heading, in the guidance Claude reads at the start of every working session on ' + whose + ' projects.' },
-  subject: { label: 'Target', text: 'What is being measured: a git hook check, a skill or a guidance section.' },
+  subject: { label: 'Target', text: 'What is being measured: a hard check, a skill or a guidance section.' },
   eval: { label: 'Eval', text: 'One fixed task (the fixture) plus the checks that score it.' },
   fixture: { label: 'Fixture', text: 'The fixed task inside an eval: one small practice task, the same every time.' },
   arm: { label: 'Arm', text: 'One way of running a task, such as with the skill or without it. Each eval run compares arms.' },
@@ -77,7 +77,7 @@ function buildTerms(you) {
   gain: { label: 'Gain', text: 'Checks passed with the target minus checks passed without it, as a share of all checks. Plus means it helped.' },
   advantage: { label: 'Advantage', text: 'The average score with the target minus the average score without it, on a scale from 0 to 1. Plus means it helped.' },
   trending: { label: 'Trending toward removal', text: 'Recent eval runs score below the eval runs before them, or the target stopped beating the arm without it. This is expected and the system acts on it: if the trend holds, the loop removes the target automatically.' },
-  blockedHooks: { label: 'Blocked', text: 'A git hook check refused a commit or push (on a local computer), or failed a pull request check in CI.' }
+  blockedHooks: { label: 'Blocked', text: 'A check refused a commit or push (in a local git hook on a computer), or failed a pull request check in CI.' }
   };
 }
 export function useTermVoice(v) {

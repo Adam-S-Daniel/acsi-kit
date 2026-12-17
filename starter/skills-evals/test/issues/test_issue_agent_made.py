@@ -168,6 +168,14 @@ class AgentMadeTests(unittest.TestCase):
         self.assertIsNone(none["rule_since"])
         self.assertIsNone(self.item(none, "check", "new-check")["origin"])
 
+    def test_ci_run_check_keeps_counted_runs(self):
+        d = doc()
+        d["hooks"]["checks"][1]["window_totals"] = {"invocations": None, "invocations_counted": 4, "blocked": 2}
+        out = agent_made.build(d, self.guidance.path, {"reg": self.registry.path}, self.manifest, traced={})
+        impact = self.item(out, "check", "new-check")["impact"]
+        self.assertEqual((impact["runs"], impact["runs_counted"]), (None, 4))
+        self.assertEqual(out["summary"]["check"]["agent_runs"], 4)
+
     def test_summary_sums_agent_impact(self):
         s = self.build()["summary"]
         self.assertEqual(s["check"]["by_origin"], {"agent": 1, "loop": 0, "person": 1, "unknown": 0})

@@ -12,7 +12,7 @@ field again before the document is written.
     `plan_week.private_skills`, or a listed guidance section). The meter
     readings (`meter_points`, `account_week_after`) are spend: null unless
     evals/public-export.yml has `include_spend: true`.
-  * `hooks`: the git hook checks. The catalog is the fleet runner's check ids
+  * `hooks`: the checks. The catalog is the fleet runner's check ids
     (_agent-guidance templates/agent-checks/agent-checks, parsed with the
     pinned Tree-sitter Bash grammar: every literal `note_ran <id>` call and
     the `lesson_checks` list; `repo-local` is listed per repository instead)

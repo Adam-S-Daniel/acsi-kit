@@ -928,8 +928,10 @@ class PublicationWorkflow(unittest.TestCase):
         # that its tag is locked in actions.lock.
         self.assertTrue(mint["uses"].startswith("actions/create-github-app-token@"))
         self.assertIsNone(lock_problem(mint["uses"], PROPAGATION_YML))
+        # The scheduler's dispatch (asd-fleet-workflow-scheduler[bot]) is the
+        # scheduled run now that the cron lives in .github/scheduler.yml.
         self.assertEqual(mint["if"],
-                         "github.event_name == 'schedule' && "
+                         "(github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && "
                          "vars.REGISTRY_READ_APP_CLIENT_ID != ''")
         self.assertEqual(mint["continue-on-error"], "true")
         self.assertEqual(mint["with"], {
@@ -939,7 +941,7 @@ class PublicationWorkflow(unittest.TestCase):
             "repositories": "acsi-agentskills-private",
             "permission-contents": "read"})
         self.assertEqual(private["if"],
-                         "github.event_name == 'schedule' && "
+                         "(github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && "
                          "steps.registry-token.outcome == 'success'")
         self.assertEqual(private["with"]["token"],
                          "${{ steps.registry-token.outputs.token }}")
@@ -953,7 +955,7 @@ class PublicationWorkflow(unittest.TestCase):
     def test_publication_is_schedule_only_and_write_auth_is_step_local(self):
         job = self.workflow["jobs"]["coverage-publish"]
         self.assertEqual(job["if"],
-                         "github.event_name == 'schedule' && needs.coverage.result == 'success'")
+                         "(github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && needs.coverage.result == 'success'")
         self.assertEqual(job["needs"], "coverage")
         self.assertEqual(job["permissions"], {"contents": "write"})
         self.assertEqual(job["concurrency"]["group"], "real-eval")
@@ -1159,7 +1161,9 @@ class PublicationWorkflow(unittest.TestCase):
                                           capture_output=True, text=True, timeout=10)
                     self.assertEqual(proc.returncode, expected, proc.stderr)
         ci = yaml.load(CI_YML.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-        self.assertIn(".github/workflows/propagation.yml", ci["on"]["push"]["paths"])
+        salient = next(s for s in ci["jobs"]["suite"]["steps"] if s.get("id") == "salient")
+        self.assertIn(".github/workflows/propagation.yml",
+                      salient["env"]["SALIENT_PATHS"].splitlines())
 
 
 def ast_imports(path: Path) -> set[str]:

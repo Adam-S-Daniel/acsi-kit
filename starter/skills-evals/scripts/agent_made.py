@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""agent_made.py — which git hook checks, skills and guidance sections agents
+"""agent_made.py — which checks, skills and guidance sections agents
 made, and what they did since (the explorer document's `agent_made`).
 
 The fleet guidance's "Turn lessons into checks, skills and guidance" section
@@ -307,6 +307,12 @@ def _apply_traced(item: dict, row: dict | None, rule: str | None,
 _SENTENCE_END = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\betc)(?<!\bvs)(?<!\bcf)[.!?](?=\s+[\"'(\[]?[A-Z])")
 
 
+def _known_runs(impact: dict) -> int:
+    """A check's runs, or the counted part when CI's runs make the total unknown."""
+    runs = impact.get("runs")
+    return runs if isinstance(runs, int) else (impact.get("runs_counted") or 0)
+
+
 def first_sentence(text: str | None) -> str | None:
     """The first sentence of a description (a skill's carries trigger phrases
     after it); None for no text."""
@@ -349,8 +355,10 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
             continue
         ident = chk["name"]
         totals = chk.get("window_totals") or {}
-        impact = {"runs": totals.get("invocations"), "blocked": totals.get("blocked"),
-                  "verdict": chk.get("verdict")}
+        # `runs` is None when a CI run counts no executions (CI counts only
+        # blocks); `runs_counted` is what the counting sources add up to.
+        impact = {"runs": totals.get("invocations"), "runs_counted": totals.get("invocations_counted"),
+                  "blocked": totals.get("blocked"), "verdict": chk.get("verdict")}
         commit, method = g_caps.get(("check", ident)), "trailer"
         if commit is None and g_ok:
             commit, method = first(guidance, "-S", ident, "--", CHECKS_DIR), "first-appearance"
@@ -435,7 +443,8 @@ def summarize(items: list[dict]) -> dict:
         if kind == "check":
             # Summed over checks: one hook run runs every check, so this
             # counts check executions, not hook runs; the page says so.
-            row["agent_runs"] = sum(i["impact"].get("runs") or 0 for i in agent)
+            # A check CI ran has no full count; its counted runs stand in.
+            row["agent_runs"] = sum(_known_runs(i["impact"]) for i in agent)
             row["agent_blocked"] = sum(i["impact"].get("blocked") or 0 for i in agent)
         if kind == "skill":
             row["agent_invocations"] = sum((i["impact"].get("invocations") or 0)

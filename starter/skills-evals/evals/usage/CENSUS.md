@@ -192,7 +192,11 @@ file; `merge_events` already refuses a machine named `cloud-…`), and publishes
 
 - `kind: "guidance"`, `surface: "cloud"`, `name` the session's `state` through
   the fixed set `full`, `stub-only`, `neither`, `unknown` (anything else is
-  `invalid`);
+  `invalid`), except that a `stub-only` record carrying `opted_out: true` is
+  `opted-out`: its environment set `FLEET_GUIDANCE_SKIP` on purpose (the slim
+  eval-runner environment, `docs/routine/eval-runner-environment.md`), so it
+  is not a delivery gap (_agent-guidance#819). Records from before the hook
+  wrote the key cannot say so and stay `stub-only`;
 - `kind: "guidance-check"`, `surface: "cloud"`, `name` the session's
   `check_reported` through `match`, `mismatch`, `none`, `absent` (anything
   else, or a record without one, is `unknown`).
@@ -398,7 +402,7 @@ four of the census's eight weeks until that is raised.
 
 ## Hook rows
 
-The fleet's git hook runner (agent-checks, managed in `_agent-guidance`)
+The fleet's checks runner (agent-checks, managed in `_agent-guidance`)
 appends one JSON line per local hook run to
 `${AGENT_CHECKS_LOG:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-checks/runs.jsonl}`:
 `{"v":1,"ts":"…Z","event":"pre-commit|pre-push","repo":"owner/name"|null,"checks":[ids],"failed":[ids]}`.
@@ -428,7 +432,7 @@ and `USAGE_HOOK_LOGS` replaces the list) and adds `kind: "hook"` rows:
 
 ### Cloud hook records
 
-Cloud sessions run the same git hooks (agent-checks `pre-commit` and
+Cloud sessions run the same checks from git hooks (agent-checks `pre-commit` and
 `pre-push`), and their runs are counted as a third surface, `cloud`, beside
 `local` and `ci`. The cloud Stop hook in `_agent-guidance` uploads one record
 per run-log line to `events/<YYYY-MM>/cloud-hooks/<16 hex>.jsonl` on the

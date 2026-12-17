@@ -639,7 +639,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("concurrency", job)
         writers = [name for name, j in self.wf["jobs"].items()
                    if (j.get("permissions") or {}).get("issues") == "write"]
-        self.assertEqual(writers, ["queue-alerts", "copy-alerts", "cross-checks"])
+        self.assertEqual(writers, ["queue-alerts", "copy-alerts", "cross-checks", "diagnose-triggers",
+                          "trace-triggers"])
         checkout = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@"))
         self.assertIs(checkout["with"]["persist-credentials"], False)
         run = next(s for s in job["steps"] if "fixture_queue.py alerts" in s.get("run", ""))

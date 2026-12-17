@@ -211,7 +211,7 @@ describes all of it, and `main` validates the document against it after
 `finish` and before writing (no jsonschema: nothing is written). The new
 sections are built in scripts/explorer_public.py, each from public inputs
 only: `evals` (the dashboard's scored runs and summaries,
-scripts/eval_facts.py, for listed subjects only), `hooks` (the git hook
+scripts/eval_facts.py, for listed subjects only), `hooks` (the
 check catalog, its weekly use with non-public repositories folded into one
 bucket, and a verdict from evals/hook-policy.yml), `lesson_funnel` (lessons
 by outcome), `activity` (pull requests, open issues and workflow runs in the

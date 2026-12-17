@@ -37,9 +37,17 @@ name: Weekly routine evals
 # * Dispatch: one leg at a time (`max-parallel: 1`). Each leg waits until
 #   fewer than MAX_IN_FLIGHT fires are in flight (`plan_week.py wait-slot`), fires,
 #   then waits 200 seconds before the next leg (the routine's fire limit).
-#   All legs share 25 minutes of waiting from the plan; a leg that finds the
-#   cap still full after that skips its fire and ends green, and the next
-#   re-plan (an ingest or the watchdog) plans the cell again.
+#   All legs share 25 minutes of waiting, counted from the sweep's first
+#   fire (from the plan until there is one; the owner, 2026-12-14, #1376); a leg
+#   that finds the cap still full after that skips its fire and ends green,
+#   and the next
+#   re-plan (an ingest or the watchdog) plans the cell again. A leg skips
+#   the same way without polling once no fire in flight can free a slot in
+#   what is left of the 25 minutes (plan_week.py `slot_holders`): an
+#   improve fire holds its slot for a fixed time, so that is known. An eval
+#   fire frees its slot as soon as its results are pushed
+#   (routine-eval-results-pushed.yml; the owner, 2026-12-14, #1376), at most
+#   20 minutes per model after it started.
 #   Improve fires are planned last, so a long improve run never holds up
 #   the evals.
 # * Pair fires (plan_week.py, PAIR FIRES): two planned eval cells of one
@@ -75,8 +83,6 @@ name: Weekly routine evals
 #   check. Inputs are never interpolated into `run:`; matrix values reach
 #   the shell through `env` and are revalidated before the dispatch.
 on:
-  schedule:
-    - cron: "0 7 * * 2"
   workflow_run:
     workflows: ["Ingest routine eval results", "Scheduled-run health audit"]
     types: [completed]
@@ -110,8 +116,9 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
-      # The dispatch legs share one wait budget counted from here
-      # (plan_week.py SWEEP_MAX_WAIT).
+      # The dispatch legs share one wait budget, counted from here until the
+      # sweep's first fire and from that fire after (plan_week.py
+      # SWEEP_MAX_WAIT).
       - name: Record the sweep start
         id: sweep
         run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
@@ -155,12 +162,10 @@ jobs:
           PRIVATE_READ_TOKEN: ${{ steps.private-token.outputs.token }}
         run: |
           set -euo pipefail
-          if GH_TOKEN="$PRIVATE_READ_TOKEN" gh api repos/example-adopter/acsi-agentskills-private/branches/persistent/eval-results \
-               --silent 2>/dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+          # Absent is exists=false; any other failed read retries, then
+          # fails the job rather than planning without the branch.
+          GH_TOKEN="$PRIVATE_READ_TOKEN" bash scripts/branch_exists.sh \
+            example-adopter/acsi-agentskills-private persistent/eval-results >> "$GITHUB_OUTPUT"
       - name: Check out the private results (data only)
         if: steps.private-results.outputs.exists == 'true'
         uses: actions/checkout@v7.0.1
@@ -195,12 +200,10 @@ jobs:
           PRIVATE_READ_TOKEN: ${{ steps.private-token.outputs.token }}
         run: |
           set -euo pipefail
-          if GH_TOKEN="$PRIVATE_READ_TOKEN" gh api repos/example-adopter/acsi-agentskills-private/branches/persistent/lessons \
-               --silent 2>/dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+          # Absent is exists=false; any other failed read retries, then
+          # fails the job rather than planning without the branch.
+          GH_TOKEN="$PRIVATE_READ_TOKEN" bash scripts/branch_exists.sh \
+            example-adopter/acsi-agentskills-private persistent/lessons >> "$GITHUB_OUTPUT"
       - name: Check out the lessons (data only)
         if: steps.lessons-branch.outputs.exists == 'true'
         uses: actions/checkout@v7.0.1
@@ -256,6 +259,11 @@ jobs:
             --ranking-out "$RUNNER_TEMP/improve-ranking.json" \
             --batch-policy evals/batch-policy.yml \
             --batch-out "$RUNNER_TEMP/batch.json"
+          # The step's wall time beside its CPU time, so any run's log says
+          # whether a slow plan computed or waited. `times` prints user and
+          # system time for the shell, then for its children (the planner).
+          echo "plan wall: ${SECONDS}s; CPU, user and system, shell then children:"
+          times
       - name: Upload the improve ranking
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -458,7 +466,8 @@ jobs:
         run: python3 scripts/plan_week.py validate-fire
       # A leg whose fixture was unscheduled after the plan exits 0 with
       # fire=false and skips the rest. A cap still full when the sweep's
-      # wait budget is spent skips this leg's fire (exit 0, open=false);
+      # wait budget is spent, or that no fire in flight can free inside
+      # what is left of it, skips this leg's fire (exit 0, open=false);
       # the next re-plan plans it again.
       - name: Wait until a fire slot is free
         id: slot

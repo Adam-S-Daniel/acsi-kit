@@ -1,5 +1,5 @@
 /* Spend and use: what the loop cost, what agents made (checks, skills,
-   guidance sections), and real-work use of skills and git hook checks by week. */
+   guidance sections), and real-work use of skills and checks by week. */
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, dayKeyMs, fmtUtcDay, fmtDay, fmtDayKey, fmtWeekStart, fmtDateTime, fmtCount, fmtUsd } from '../core/format.js';
 import { h, link } from '../core/h.js';
@@ -189,9 +189,16 @@ function verdictLabel(kind, v) {
   return STRINGS.chips[chip] || clean(v);
 }
 
+/* A check CI ran has null runs (CI counts only blocks): say so rather than "0 runs". */
+function checkUse(m) {
+  const A = STRINGS.agentMadeImpact, blocked = fmtCount(m.blocked || 0);
+  if (Number.isInteger(m.runs)) return A.check(fmtCount(m.runs), blocked);
+  return m.runs_counted ? A.checkAtLeast(fmtCount(m.runs_counted), blocked) : A.checkCi(blocked);
+}
+
 function itemImpact(i) {
   const m = i.impact || {};
-  const use = i.kind === 'check' ? STRINGS.agentMadeImpact.check(fmtCount(m.runs || 0), fmtCount(m.blocked || 0))
+  const use = i.kind === 'check' ? checkUse(m)
     : i.kind === 'skill' ? STRINGS.agentMadeImpact.skill(fmtCount(m.invocations || 0)) : '';
   return [use, m.verdict ? verdictLabel(i.kind, m.verdict) : null].filter(Boolean).join('; ') || STRINGS.noValue;
 }

@@ -38,7 +38,7 @@ const hrefSet = (hrefs) => new Set(hrefs);
 import { hashFor, parseRoute, GROUPS as ROUTE_GROUPS } from '../src/core/route.js';
 import { sectionItems, skillItems } from '../src/core/items.js';
 import { trendingRows, changeNodes } from '../src/views/trending.js';
-import { changeRows, pullKind, pullSubject } from '../src/views/changes.js';
+import { changeRows, pullKind, pullSubject, checkWhy } from '../src/views/changes.js';
 import { LOOP_KINDS, LOOP_TITLE, LOOP_BRANCH, isLoopPull, LIST_CAP } from '../src/views/loop.js';
 import { fmtUsd, fmtDay, fmtCalendarDay, fmtDayKey, fmtWeekStart, fmtWeekOf, fmtResetLabel, weekKeyOf, dayKeysBetween } from '../src/core/format.js';
 import { weekChart } from '../src/views/weekchart.js';
@@ -573,16 +573,16 @@ await test('times line: the summary dates every source by its own time, and a pa
   const fold = findAll(node, (n) => n.tag === 'details' && String(n.attrs && n.attrs.class || '').includes('asof-times'))[0];
   ok(fold && !fold.attrs.open, 'the data times fold is shut by default');
   const days = findAll(fold, (n) => n.tag === 'li').map((n) => textOf(n).replace(/\s+/g, ' ').trim());
-  eq(days[0], 'Nov 14 removal PRs (opened by "remove" verdicts), lesson funnel, fixture checks 7:37 PM \u00b7 local skill use 12:37 PM \u00b7 local hook counts 12:37 PM \u00b7 CI hook counts 8:49 AM', 'newest Eastern day first, newest time first, what the build read merged into its day: ' + days.join(' | '));
+  eq(days[0], 'Nov 14 removal PRs (opened by "remove" verdicts), lesson funnel, fixture checks 7:37 PM \u00b7 local skill use 12:37 PM \u00b7 local check counts 12:37 PM \u00b7 CI check counts 8:49 AM', 'newest Eastern day first, newest time first, what the build read merged into its day: ' + days.join(' | '));
   eq(days[1], 'Nov 12 skills census 11:53 AM');
   eq(days[2], 'Nov 11 newest eval run 9:26 PM');
   eq(days.length, 3, 'no "Read at build" row: ' + days.join(' | '));
   const alone = findAll(renderRoute(doc({ generated_at: '2026-11-15T00:37:06Z', newest_run: '2026-11-12T02:26:42Z' }), { name: 'summary', id: null }, {}), (n) => n.tag === 'li' && /fixture checks/.test(textOf(n))).map((n) => textOf(n).replace(/\s+/g, ' ').trim());
   ok(alone.length === 1 && /^Nov 14 .*fixture checks 7:37 PM/.test(alone[0]), 'the build day gets a row when no source shares it: ' + alone.join(' | '));
   ok(!sum.includes('Data read between'), sum);
-  ok(!sum.includes('cloud hook counts'), 'an undated source is left out, never given the document time: ' + sum);
+  ok(!sum.includes('cloud check counts'), 'an undated source is left out, never given the document time: ' + sum);
   const hooks = textOf(renderRoute(d, { name: 'hooks', id: null }, {})).replace(/\s+/g, ' ');
-  ok(hooks.includes('Data times: local hook counts Nov 14, 2026, 12:37 PM ET \u00b7 CI hook counts Nov 14, 2026, 8:49 AM ET.'), hooks);
+  ok(hooks.includes('Data times: local check counts Nov 14, 2026, 12:37 PM ET \u00b7 CI check counts Nov 14, 2026, 8:49 AM ET.'), hooks);
   ok(!hooks.includes('skills census'), 'the hooks page does not date the census: ' + hooks);
   const old = textOf(renderRoute(doc({ generated_at: '2026-11-15T00:37:06Z', hooks: Object.assign({}, d.hooks, { read_at: undefined }) }), { name: 'hooks', id: null }, {})).replace(/\s+/g, ' ');
   ok(old.includes('carries no time of its own; the results document was built Nov 14, 2026, 7:37 PM ET.'), 'undated hook counts are not stamped with the build time as if it were theirs: ' + old);
@@ -1248,11 +1248,11 @@ await test('R3 recommendation 5: the changes list is the last 30 days, newest fi
 });
 await test('R3 recommendation 5: the page shows the list with When, Change, Target, Why, Pull request and Undo, and removals only on #/changes/removed', () => {
   const t = flat(renderRoute(CHDOC(), { name: 'changes', id: null }, {}));
-  for (const w of ['What the loop changed', 'Edited skill', 'New skill', 'Removed skill', 'New git hook check', 'Removed guidance section', 'Why', 'Undo', 'Nov 10', 'acsi-agentskills #142', 'Revert']) ok(t.includes(w), w);
+  for (const w of ['What the loop changed', 'Edited skill', 'New skill', 'Removed skill', 'New hard check', 'Removed guidance section', 'Why', 'Undo', 'Nov 10', 'acsi-agentskills #142', 'Revert']) ok(t.includes(w), w);
   ok(t.indexOf('Nov 10') < t.indexOf('Nov 7') && t.indexOf('Nov 7') < t.indexOf('Nov 5'), 'newest first');
   const only = flat(renderRoute(CHDOC(), parseRoute('#/removed', '', Object.keys(ROUTE_GROUPS)), {}));
   ok(only.includes('old-skill') && only.includes('old-section') && only.includes('ancient'), 'every removal, whenever');
-  ok(!only.includes('Edited skill') && !only.includes('New git hook check'), 'nothing else');
+  ok(!only.includes('Edited skill') && !only.includes('New hard check'), 'nothing else');
   const hrefs = findAll(renderRoute(CHDOC(), { name: 'changes', id: null }, {}), (n) => n.tag === 'a').map((n) => n.attrs.href);
   ok(hrefSet(hrefs).has('#/changes/removed') && hrefSet(hrefs).has('#/skills/workflow-path-audit'), 'the filter and the subject pages');
 });
@@ -1344,6 +1344,15 @@ await test('PR 984: the changes list and the loop filter share one table of kind
   ok(!isLoopPull({ head_ref: 'feature/x', title: 'New skill: x' }));
   eq(pullKind({ title: 'Fix a typo' }), null);
   ok(!STRINGS.changeWhy.checkRan(1, 1).includes('lesson') && !STRINGS.changeWhy.checkNew.includes('lesson'), 'no claim the data cannot back');
+});
+await test('a check CI ran never reads as not run: blocks or counted runs show it ran', () => {
+  // workflow-rules (CI only, 10 blocks) and privacy (counted locally, CI uncounted) read "not run yet" on Dec 15.
+  const notRun = STRINGS.changeWhy.checkNew;
+  ok(checkWhy({ runs: null, runs_counted: 0, blocked: 10 }) !== notRun && checkWhy({ runs: null, runs_counted: 0, blocked: 10 }).includes('10'), 'CI blocks count as runs');
+  ok(checkWhy({ runs: null, runs_counted: 5597, blocked: 10 }).includes('at least 5597'), 'counted runs are a floor');
+  ok(checkWhy({ runs: 12, runs_counted: 12, blocked: 3 }).includes('12 times'), 'a full count stays exact');
+  eq(checkWhy({ runs: 0, runs_counted: 0, blocked: 0 }), notRun, 'nothing recorded');
+  ok(!/has not run/.test(notRun), 'no claim the data cannot back: CI runs are not counted');
 });
 await test('PR 984: private Spend shows the weekly money once, the cost table folded, and explains approximate points once', () => {
   const weeks = [{ week: '2026-11-09', eval_runs: 3, plan_meter_points: 1, api_usd: 14.41, thread_spend_usd: 335.49, run_usd: 91.75 }];

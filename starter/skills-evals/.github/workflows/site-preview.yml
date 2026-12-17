@@ -54,6 +54,8 @@ jobs:
   mirror:
     if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    # The 5-minute floor: 3 times the longest of 39 recent runs (0.3 minutes, 2026-12-14) is less.
+    timeout-minutes: 5
     steps:
       - name: Does this PR change tool/index.html?
         id: relevance
@@ -201,6 +203,8 @@ jobs:
   teardown:
     if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    # The 5-minute floor: 3 times the longest of 41 recent runs (0.2 minutes, 2026-12-14) is less.
+    timeout-minutes: 5
     steps:
       - name: Resolve the site repository
         id: site

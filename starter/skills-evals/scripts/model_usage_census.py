@@ -1136,14 +1136,19 @@ def _bump(counts: dict, key: str, week: str) -> None:
 # "kind":"guidance-load","session","state","check_expected","check_reported",
 # "cli","repos","guidance_version","registry_sha","sources",...}. Only
 # `session`, `ts`, `state`, `check_reported`, `sources` (a list of {"registry":
-# "owner/repo", "ref"}, or null) and an optional `listing` (`full` or
-# `truncated`, how the session's skill listing read) are read.
+# "owner/repo", "ref"}, or null), an optional `listing` (`full` or
+# `truncated`, how the session's skill listing read) and an optional
+# `opted_out` (true: the environment set FLEET_GUIDANCE_SKIP) are read.
 
 CLOUD_GUIDANCE_FILE = "cloud-guidance.jsonl"
 #: The registry whose skills the usage census is about.
 SKILLS_REGISTRY = "example-adopter/acsi-agentskills"
 GUIDANCE_INVALID = "invalid"
 GUIDANCE_STATES = (GUIDANCE_FULL, GUIDANCE_STUB, GUIDANCE_NEITHER, GUIDANCE_UNKNOWN)
+#: A cloud row only: a stub-only session whose record says `opted_out` (its
+#: environment set FLEET_GUIDANCE_SKIP on purpose, _agent-guidance#819), counted
+#: apart so a chosen stub never reads as a delivery gap.
+GUIDANCE_OPTED_OUT = "opted-out"
 CHECK_UNKNOWN = "unknown"
 CHECK_RESULTS = ("match", "mismatch", "none", "absent")
 
@@ -1204,8 +1209,10 @@ def cloud_guidance_tally(root, now: datetime, weeks: int = DEFAULT_WEEKS) -> dic
              "earliest": min((when for when, _ in first.values()), default=None)}
     for when, record in first.values():
         week = iso_week(when)
-        _bump(tally["guidance"], _enum(record.get("state"), GUIDANCE_STATES,
-                                       GUIDANCE_INVALID), week)
+        state = _enum(record.get("state"), GUIDANCE_STATES, GUIDANCE_INVALID)
+        if state == GUIDANCE_STUB and record.get("opted_out") is True:
+            state = GUIDANCE_OPTED_OUT
+        _bump(tally["guidance"], state, week)
         _bump(tally["checks"], _enum(record.get("check_reported"), CHECK_RESULTS,
                                      CHECK_UNKNOWN), week)
         sources, listing = record.get("sources"), record.get("listing")

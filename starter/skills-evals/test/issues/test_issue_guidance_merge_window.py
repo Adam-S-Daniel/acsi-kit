@@ -27,6 +27,7 @@ import guidance_merge_window as gmw  # noqa: E402
 import plan_week  # noqa: E402
 import retire_skill as rs  # noqa: E402
 from ingest_routine_results import Rejected  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "guidance-merge-window.yml"
 # The bounds _agent-guidance ships (ADR 0039, 2026-11-13 addendum): Monday
@@ -275,7 +276,7 @@ class OpenerTests(unittest.TestCase):
 
 class WorkflowTests(unittest.TestCase):
     doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    on = doc.get("on", doc.get(True))
+    on = scheduled_on(doc.get("on", doc.get(True)), WORKFLOW.name)
 
     def test_triggers_are_the_monday_window_schedule_the_ingest_backstop_and_dispatch(self):
         self.assertEqual(set(self.on), {"schedule", "workflow_run", "workflow_dispatch"})
@@ -295,7 +296,7 @@ class WorkflowTests(unittest.TestCase):
     def test_skill_coverage_has_a_pass_inside_the_window(self):
         doc = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "skill-coverage.yml")
                              .read_text(encoding="utf-8"))
-        on = doc.get("on", doc.get(True))
+        on = scheduled_on(doc.get("on", doc.get(True)), "skill-coverage.yml")
         w = gmw.parse_window(BOUNDS)
         inside = []
         for entry in on["schedule"]:

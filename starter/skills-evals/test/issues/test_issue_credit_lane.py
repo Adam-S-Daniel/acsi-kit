@@ -24,6 +24,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import credit_lane  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 
 OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
 # A Saturday, well outside the Monday guidance merge window.
@@ -284,7 +285,7 @@ class Workflow(unittest.TestCase):
         cls.job = cls.doc["jobs"]["plan-and-dispatch"]
 
     def test_triggers_permissions_and_concurrency(self):
-        on = self.doc[True]  # PyYAML reads `on` as True
+        on = scheduled_on(self.doc[True], self.PATH.name)  # PyYAML reads `on` as True
         self.assertEqual(set(on), {"schedule", "workflow_dispatch"})
         self.assertEqual(on["schedule"], [{"cron": "41 */3 * * *"}])
         dry = on["workflow_dispatch"]["inputs"]["dry_run"]

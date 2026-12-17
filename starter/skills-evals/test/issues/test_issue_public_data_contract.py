@@ -20,7 +20,10 @@ import copy
 import importlib.util
 import io
 import json
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,12 +33,14 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "test" / "issues"))
+sys.path.insert(0, str(ROOT / "test"))
 
 import eval_facts  # noqa: E402
 import spend_weeks  # noqa: E402
 import allowance_points  # noqa: E402 - harness/, on sys.path through spend_weeks
 import explorer_data  # noqa: E402
 import explorer_public as pub  # noqa: E402
+from prereqs import require_executable  # noqa: E402
 from test_issue_72_explorer_data import AS_OF, SHA_A, SHA_B, Tree  # noqa: E402
 from test_issue_spend_weeks import add_routine_runs  # noqa: E402
 
@@ -1028,6 +1033,103 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(".activity.fetched_at, .activity.since)'", publish)
         listing = self.steps["List the public repositories"]["run"]
         self.assertIn("for owner in example-adopter example-adopter-two", listing)
+
+    #: A stand-in `gh` for the activity listing: one recorded page per
+    #: listing, named for the repository, a line per call in $CALLS, and
+    #: exit 1 for $FAIL_REPO's workflow runs.
+    FAKE_GH = """#!/usr/bin/env python3
+import json, os, sys
+path = next(a for a in sys.argv[1:] if a.startswith("repos/"))
+repo = "/".join(path.split("/")[1:3])
+kind = path.split("?")[0].rsplit("/", 1)[1]
+with open(os.environ["CALLS"], "a") as calls:
+    calls.write(f"{repo} {kind}\\n")
+if kind == "runs" and repo == os.environ.get("FAIL_REPO"):
+    print("a failed call's body", file=sys.stderr)
+    sys.exit(1)
+at = "2026-12-01T00:00:00Z"
+row = {"number": 7, "title": repo, "state": "open", "created_at": at, "updated_at": at,
+       "closed_at": None, "merged_at": None, "body": "never kept"}
+print(json.dumps({
+    "pulls": [dict(row, head={"ref": "eval-improve/x"})],
+    "issues": [dict(row, labels=[{"name": "agent-ready"}]),
+               dict(row, number=8, labels=[], pull_request={"url": "x"})],
+    "runs": {"workflow_runs": [{"id": 1, "path": ".github/workflows/ci.yml", "name": "CI",
+                                "display_title": repo, "event": "push", "status": "completed",
+                                "conclusion": "success", "created_at": at, "updated_at": at}]},
+    "workflows": {"workflows": [{"path": ".github/workflows/ci.yml", "name": "CI"}]},
+}[kind]))
+"""
+
+    def list_activity(self, names, fail_repo=""):
+        """Run the activity listing step's script over `names` against the
+        stand-in `gh`: (the finished process, activity.json or None, the
+        calls made, what is left in RUNNER_TEMP)."""
+        require_executable("jq")
+        script = self.steps["List recent activity in the public repositories"]["run"]
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "bin").mkdir()
+            gh = base / "bin" / "gh"
+            gh.write_text(self.FAKE_GH, encoding="utf-8")
+            gh.chmod(0o755)
+            temp = base / "temp"
+            temp.mkdir()
+            (temp / "public-repos.json").write_text(json.dumps(
+                {"repos": [{"full_name": name, "private": name.startswith("private/")}
+                           for name in names]}), encoding="utf-8")
+            calls = base / "calls"
+            calls.write_text("")
+            env = dict(os.environ, PATH=str(base / "bin") + os.pathsep + os.environ["PATH"],
+                       RUNNER_TEMP=str(temp), CALLS=str(calls), FAIL_REPO=fail_repo)
+            done = subprocess.run(["bash", "-c", script], cwd=base, env=env, text=True,
+                                  capture_output=True)
+            out = temp / "activity.json"
+            doc = json.loads(out.read_text(encoding="utf-8")) if out.exists() else None
+            return (done, doc, [line.split() for line in calls.read_text().splitlines()],
+                    sorted(p.name for p in temp.iterdir()))
+
+    #: Ten public repositories, so three batches of four, four and two.
+    LISTED = [f"example/repo-{n}" for n in range(10)]
+
+    def test_the_activity_listing_reads_four_at_a_time_and_keeps_the_list_order(self):
+        # The four calls a repository were made one repository after the
+        # other (34 to 99 seconds of a 297-second build on 2026-12-14, all of
+        # it waiting). Each repository now writes its own directory and the
+        # rows are joined in the list's order, whichever call ends first.
+        names = self.LISTED[:5] + ["private/hidden", "example/bad;name"] + self.LISTED[5:]
+        done, doc, calls, left = self.list_activity(names)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+        self.assertEqual(left, ["activity.json", "public-repos.json"])
+        for kind in ("pulls", "issues", "runs", "workflows"):
+            with self.subTest(kind):
+                self.assertEqual([row["repo"] for row in doc[kind]], self.LISTED)
+        self.assertEqual(doc["pulls"][0], {
+            "repo": "example/repo-0", "number": 7, "title": "example/repo-0",
+            "head_ref": "eval-improve/x", "state": "open",
+            "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T00:00:00Z",
+            "closed_at": None, "merged_at": None})
+        # A pull request among the issues is left out; labels are names.
+        self.assertEqual([(row["number"], row["labels"]) for row in doc["issues"]],
+                         [(7, ["agent-ready"])] * 10)
+        self.assertEqual(sorted(calls), sorted(
+            [name, kind] for name in self.LISTED
+            for kind in ("pulls", "issues", "runs", "workflows")))
+        self.assertRegex(doc["fetched_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_a_failed_activity_call_drops_the_file_and_stops_the_listing(self):
+        for fail, batches in ((self.LISTED[1], 1), (self.LISTED[9], 3)):
+            done, doc, calls, left = self.list_activity(self.LISTED, fail_repo=fail)
+            with self.subTest(fail):
+                # Soft: the step ends 0 with its one fixed line and no file,
+                # and the failed call's own output is not printed.
+                self.assertEqual((done.returncode, done.stdout, done.stderr),
+                                 (0, "activity unavailable (exit 1)\n", ""))
+                self.assertIsNone(doc)
+                self.assertEqual(left, ["public-repos.json"])
+                # The batch with the failure is the last one started.
+                self.assertEqual({name for name, _ in calls},
+                                 set(self.LISTED[:4 * batches]))
 
     def test_the_install_carries_the_schema_and_parser_pins(self):
         install = self.steps["Install the offline verdict dependency"]["run"].split()

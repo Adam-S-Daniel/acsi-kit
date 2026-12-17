@@ -5,7 +5,7 @@ function Set-WslAutomationScheduledTasks {
     .SYNOPSIS
         Registers or updates the scheduled tasks that drive ccstatusline config sync, the WSL
         memory log, Codex Cloud environment sync, the daily usage census publish, the daily
-        session miner, the daily memory curation, the every-minute waiting feed publish, and the
+        session miner, the weekly memory curation, the every-minute waiting feed publish, and the
         Docker Desktop WSL integration watchdog.
 
     .DESCRIPTION
@@ -210,6 +210,13 @@ function Set-WslAutomationScheduledTasks {
         [string]$SessionMinerTaskName = 'Session Miner',
 
         [string]$SessionMinerTime = '07:17',
+
+        [string]$MemoryMapRefreshTaskName = 'Memory Map Refresh',
+
+        [ValidateSet('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')]
+        [string]$MemoryMapRefreshDay = 'Sunday',
+
+        [string]$MemoryMapRefreshTime = '09:17',
 
         [string]$MemoryCurationTaskName = 'Memory Curation',
 
@@ -647,6 +654,7 @@ function Set-WslAutomationScheduledTasks {
     Write-Information -MessageData "Codex Cloud task '$CodexCloudEnvironmentSyncTaskName' (background/S4U, $codexTaskState): $codexCloudSyncArguments (daily at 00:00 and 12:00)" -InformationAction Continue
     Write-Information -MessageData "Usage census task '$UsageCensusTaskName' (background/S4U): $WslExePath $usageCensusArguments (daily at $UsageCensusTime)" -InformationAction Continue
     Write-Information -MessageData "Session miner task '$SessionMinerTaskName' (background/S4U): $WslExePath $sessionMinerArguments (daily at $SessionMinerTime)" -InformationAction Continue
+    Write-Information -MessageData "Memory map refresh task '$MemoryMapRefreshTaskName' (background/S4U): $WslExePath $memoryMapRefreshArguments (weekly on $MemoryMapRefreshDay at $MemoryMapRefreshTime)" -InformationAction Continue
     Write-Information -MessageData "Memory curation task '$MemoryCurationTaskName' (background/S4U): $WslExePath $memoryCurationArguments (daily at $MemoryCurationTime)" -InformationAction Continue
     Write-Information -MessageData "Waiting feed task '$WaitingFeedTaskName' (background/S4U): $WslExePath $waitingFeedArguments (repeats every 1 min, indefinitely)" -InformationAction Continue
     Write-Information -MessageData "Docker watchdog task '$DockerWatchdogTaskName' (interactive, headless): $ConhostPath $dockerWatchdogArguments (at logon after $DockerWatchdogLogonDelayMinutes min, then every $DockerWatchdogIntervalMinutes min, indefinitely)" -InformationAction Continue

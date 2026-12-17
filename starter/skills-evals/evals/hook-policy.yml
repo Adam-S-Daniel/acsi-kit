@@ -1,4 +1,4 @@
-# The use-based verdict of each git hook check in the public explorer document
+# The use-based verdict of each check in the public explorer document
 # (scripts/explorer_public.py `verdict`, the document's `hooks`).
 #
 #   earning           blocked at least once in the window, and overridden in at
@@ -9,7 +9,7 @@
 #   overridden-often  overridden in more than max_override_rate of its blocks
 #
 # Current values in plain English: docs/rules.md (generated from this file).
-# No rule removes a hook check: these verdicts are reported, never acted on.
+# No rule removes a check: these verdicts are reported, never acted on.
 #
 # A check that blocked but whose overrides no source counts (the local hook
 # log records none; only the CI file does) is `earning` with

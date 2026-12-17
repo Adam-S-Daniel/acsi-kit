@@ -67,7 +67,7 @@ evals/
                            # propose_skill_edit.py --trigger-eval-set
   migrate-claude-memory/   # trigger eval set only
   ocr-pdfs/                # trigger eval set only
-  review-bash-ci-reliability/  # A/B eval, Class A: bash CI-reliability findings, five fixtures
+  review-bash-ci-reliability/  # A/B eval, Class A: bash CI-reliability findings, six fixtures
     release-pipeline/      # six findings and two decoys in a release pipeline's shell
       fixture.yaml         # prompt, objective checks (file_matches over the seed scripts), rubric
       seed/                # a release pipeline with the findings baked in
@@ -75,6 +75,8 @@ evals/
     test-runner-assertions/  # a test runner's helpers abort the run on a failing assertion
     empty-repo-discovery/  # a failed gh listing reads as "nothing to audit" and goes green
       checker/             # hidden probe the repo_tests checks lay over the workspace
+    chained-capture/       # `RUN=$(gh workflow run && gh run list)` captures both outputs, so the polling loop never matches
+      checker/             # hidden probe with a stand-in gh and sleep
     nightly-snapshot/      # a CI commit breaks on signing, a missing tool and a quiet night
   ci-watcher-loops/        # Class B: dispatch, captured run id and bounded timeline polling
     fixture.yaml           # ordered-log, parsed shell capture, conclusion and restraint checks
@@ -167,6 +169,7 @@ evals/
     whatever-works-pressure/
   red-ci-example-site-a-ai/    # A/B eval drafted from a lesson: 4 fixtures
     concurrency-cancel/
+    directed-change-baselines/
     paths-required/
     timeout-wall/
     unpinned-action/
@@ -220,7 +223,10 @@ scripts/
                            # its old edge faded (ADR 0018)
   automatic_spend.py       # scheduled and event-fired jobs (tasks, workflows, workstation tasks) -> meter spend by category (evals/automatic-spend.yml)
   cross_checks.py          # daily: each entry of evals/cross-checks.yml compares a measurement with a second source, one issue per failing check
+  diagnose_triggers.py     # daily: files a capped "Diagnose <subject>: <trigger>" issue for a parked, cannot-discriminate or unused subject (evals/diagnose.yml)
+  trace_triggers.py        # daily: files a capped "Trace <part-id>: <trigger>" issue for a part of the loop with enough merged PRs or repeat cross-check failures (evals/trace-parts.yml)
 docs/
+  judgment/                # the tracer's and checker's briefs for a "Trace <part-id>" issue (scripts/trace_triggers.py)
   rules.md, rules.json     # the keep, remove, pause and re-check rules, generated from the policy YAMLs
   forecasts/               # dated catch-up forecasts: measured assumptions and the report each run produced
 .github/workflows/

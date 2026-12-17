@@ -282,6 +282,18 @@ class EventTests(Base):
         with self.assertRaises(retire_skill.RetireError):
             retire_skill.check_event({"GITHUB_EVENT_NAME": "workflow_dispatch"})
 
+    def test_check_event_accepts_the_workflow_schedulers_dispatch(self):
+        bot = {"GITHUB_EVENT_NAME": "workflow_dispatch",
+               "GITHUB_ACTOR": "asd-fleet-workflow-scheduler[bot]"}
+        retire_skill.check_event(bot)
+        retire_skill.check_event(bot, retire_skill.WITHDRAW_EVENTS)
+        for env in ({"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "someone"},
+                    {"GITHUB_EVENT_NAME": "workflow_dispatch"},
+                    {"GITHUB_EVENT_NAME": "pull_request",
+                     "GITHUB_ACTOR": "asd-fleet-workflow-scheduler[bot]"}):
+            with self.subTest(env=env), self.assertRaises(retire_skill.RetireError):
+                retire_skill.check_event(env)
+
 
 class ProposalTests(Base):
     def test_files_an_issue_when_none_is_open(self):

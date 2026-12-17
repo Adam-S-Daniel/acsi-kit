@@ -344,8 +344,14 @@ class WorkflowShapeTests(unittest.TestCase):
             self.assertEqual(str(value), "read", f"{key}={value!r}")
 
     def test_triggers_are_kept(self):
-        for event in ("push", "schedule", "workflow_dispatch", "pull_request"):
+        for event in ("push", "workflow_dispatch", "pull_request"):
             self.assertIn(event, self.on)
+        # The weekly run comes from the fleet's workflow scheduler, which
+        # dispatches it on the cron in .github/scheduler.yml; a cron here too
+        # would start a second run.
+        self.assertNotIn("schedule", self.on)
+        schedules = load_workflow(WORKFLOW.parents[1] / "scheduler.yml")
+        self.assertTrue(schedules[WORKFLOW.name]["schedules"])
 
     def test_apply_job_is_in_the_gated_environment(self):
         self.assertEqual(environment_name(self.apply), ENVIRONMENT)
@@ -621,9 +627,16 @@ class EvaluatorTests(unittest.TestCase):
 REVIEW_CASES = list(itertools.product(("false", "true", ""), repeat=len(REVIEW_OUTPUTS)))
 
 
+# The fleet's workflow scheduler starts the weekly run as a workflow_dispatch
+# by its App's bot, with every input at its default.
+SCHEDULER_BOT = "asd-fleet-workflow-scheduler[bot]"
+SCHEDULER = "scheduler"
+
+
 def apply_scenarios():
-    """Every combination of the inputs the apply job's `if:` may read."""
-    for event in ("push", "schedule", "workflow_dispatch", "pull_request"):
+    """Every combination of the inputs the apply job's `if:` may read.
+    `scheduler` is a workflow_dispatch by the scheduler's bot."""
+    for event in ("push", "schedule", SCHEDULER, "workflow_dispatch", "pull_request"):
         dispatch = event == "workflow_dispatch"
         for client_id in ("", "Iv23example"):
             for result in ("success", "failure", "skipped", "cancelled"):
@@ -647,7 +660,7 @@ def auto_should_run(sc):
     everything else needs a successful plan."""
     if sc["run_cancelled"] or not sc["client_id"] or sc["event"] == "pull_request":
         return False
-    if sc["event"] == "schedule":
+    if sc["event"] in ("schedule", SCHEDULER):
         return sc["result"] != "success" or sc["needs_apply"] == "true"
     if sc["result"] != "success":
         return False
@@ -666,13 +679,15 @@ def apply_should_run(sc):
 
 
 def apply_runs(job, sc):
+    scheduler = sc["event"] == SCHEDULER
     context = {
         "vars.REPO_SETTINGS_APP_CLIENT_ID": sc["client_id"],
-        "github.event_name": sc["event"],
+        "github.event_name": "workflow_dispatch" if scheduler else sc["event"],
+        "github.actor": SCHEDULER_BOT if scheduler else "octocat",
         "needs.plan.result": sc["result"],
         "needs.plan.outputs.needs_apply": sc["needs_apply"],
-        "inputs.dry_run": sc["dry_run"],
-        "inputs.force_apply": sc["force_apply"],
+        "inputs.dry_run": False if scheduler else sc["dry_run"],
+        "inputs.force_apply": False if scheduler else sc["force_apply"],
     }
     for name, answer in zip(REVIEW_OUTPUTS, sc["review"]):
         context[f"needs.{AUTO_JOB}.outputs.{name}"] = answer
@@ -1225,6 +1240,100 @@ class PlanStepScriptTests(unittest.TestCase):
                     self.assertNotIn("drift=", output)
 
 
+
+def drift_script_run(script, pr_rc, base_rc=0, base_same=False, fetch_rc=0):
+    """Run the drift step's real script under `bash -e` with a stub `python`
+    (exit `pr_rc` for the PR's fleet.yml, `base_rc` for main's) and a stub
+    `git` that serves main's fleet.yml. Returns (process, python calls)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        (tmp / "repo-settings").mkdir()
+        (tmp / "repo-settings" / "fleet.yml").write_text("pr: settings\n")
+        base_text = "pr: settings\n" if base_same else "main: settings\n"
+        calls = tmp / "calls"
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        py = bin_dir / "python"
+        py.write_text(
+            "#!/bin/sh\n"
+            f'echo "$*" >> "{calls}"\n'
+            'case "$*" in *"--config repo-settings/fleet.yml"*) '
+            f"exit {pr_rc} ;; esac\n"
+            f"exit {base_rc}\n"
+        )
+        git = bin_dir / "git"
+        git.write_text(
+            "#!/bin/sh\n"
+            f'if [ "$1" = fetch ]; then exit {fetch_rc}; fi\n'
+            f"if [ \"$1\" = show ]; then printf '%s' '{base_text}'; exit 0; fi\n"
+            "exit 1\n"
+        )
+        for f in (py, git):
+            f.chmod(0o755)
+        runner_temp = tmp / "runner_temp"
+        runner_temp.mkdir()
+        env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "OWNER": "example",
+               "BASE_SHA": FAKE_SHA, "RUNNER_TEMP": str(runner_temp)}
+        proc = subprocess.run(["bash", "-e", "-c", script], cwd=tmp, env=env,
+                              capture_output=True, text=True, timeout=30, check=False)
+        made = calls.read_text().splitlines() if calls.exists() else []
+        return proc, made
+
+
+class DriftStepScriptTests(unittest.TestCase):
+    """Runs the drift step's real script. It is red only when the plan could
+    not ask, or when the fleet drifts from main's fleet.yml too (drift this
+    PR did not cause); drift the PR's own fleet.yml change explains is a
+    notice (owner's decision, issue 265 item f2)."""
+
+    def setUp(self):
+        steps = load_workflow(WORKFLOW)["jobs"][DRIFT_JOB]["steps"]
+        self.script = next(s for s in steps if s.get("id") == "drift_report")["run"]
+
+    def test_no_drift_is_green_and_plans_once(self):
+        proc, calls = drift_script_run(self.script, pr_rc=0)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(len(calls), 1)
+
+    def test_drift_the_prs_own_change_explains_is_a_green_notice(self):
+        proc, calls = drift_script_run(self.script, pr_rc=1, base_rc=0)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("::notice::", proc.stdout)
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("--config repo-settings/fleet.yml", calls[1])
+        self.assertNotIn("--changes-json", calls[1])
+
+    def test_drift_that_main_has_too_is_red(self):
+        proc, _ = drift_script_run(self.script, pr_rc=1, base_rc=1)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("did not cause", proc.stdout)
+
+    def test_drift_on_a_pr_that_leaves_fleet_yml_alone_is_red_without_a_second_plan(self):
+        proc, calls = drift_script_run(self.script, pr_rc=1, base_same=True)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(len(calls), 1)
+
+    def test_could_not_ask_is_red_either_time(self):
+        for code in (2, 3, 127):
+            with self.subTest(plan="pr", code=code):
+                proc, _ = drift_script_run(self.script, pr_rc=code)
+                self.assertNotEqual(proc.returncode, 0, proc.stdout)
+            with self.subTest(plan="main", code=code):
+                proc, _ = drift_script_run(self.script, pr_rc=1, base_rc=code)
+                self.assertNotEqual(proc.returncode, 0, proc.stdout)
+
+    def test_unreadable_main_settings_is_red(self):
+        proc, calls = drift_script_run(self.script, pr_rc=1, fetch_rc=128)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertEqual(len(calls), 1)
+
+    def test_base_sha_reaches_the_script_through_env_only(self):
+        step = next(s for s in load_workflow(WORKFLOW)["jobs"][DRIFT_JOB]["steps"]
+                    if s.get("id") == "drift_report")
+        self.assertNotIn("${{", step["run"])
+        self.assertEqual(step["env"]["BASE_SHA"],
+                         "${{ github.event.pull_request.base.sha }}")
+
 GOOD_ENV = {
     "name": ENVIRONMENT,
     "protection_rules": [
@@ -1330,6 +1439,85 @@ class SelfCheckScriptTests(unittest.TestCase):
         self.assertRefused(self.check(policies_rc=1))
         self.assertRefused(self.run_check("not json", json.dumps(GOOD_POLICIES)))
         self.assertRefused(self.run_check(json.dumps(GOOD_ENV), ""))
+
+
+def subcommand_argvs(doc, subcommand):
+    """(job id, argv tokens) for every step running `repo_settings.py <subcommand>`."""
+    return [(job_id, shlex.split(step["run"], comments=True))
+            for job_id, job in doc["jobs"].items()
+            for step in job.get("steps") or []
+            if runs_subcommand(step, subcommand)]
+
+
+class DiffJobsShapeTests(unittest.TestCase):
+    """Every `diff` the workflow runs plans eight repos at once (JOBS), and the
+    unreviewed apply reads ahead four at a time (APPLY_JOBS: its admin-token
+    rate has not been measured at eight). That read-ahead only finds repos with
+    nothing to write: the engine reads a repo again immediately before writing
+    to it, which is what `--refuse-weakening` classifies on (ApplyJobsTests in
+    test_repo_settings.py). The reviewed apply reads one repo at a time."""
+
+    # Measured 2026-12-14 with the owner's token: 4 workers 18 s, 8 workers
+    # 10 s, against 126 s one at a time. Under the read App, 4 workers took
+    # 17-21 s over 3 plan runs with no "rate limit" line; 8 is the number the
+    # PR that set it measured over 3 more (issue 265, backlog B1). Raise it
+    # only with runs that show no "rate limit" in the plan log at the higher
+    # number; MAX_DIFF_JOBS caps it.
+    JOBS = "8"
+    APPLY_JOBS = "4"
+
+    def setUp(self):
+        self.doc = load_workflow(WORKFLOW)
+
+    def test_every_diff_passes_the_same_literal_jobs(self):
+        diffs = subcommand_argvs(self.doc, "diff")
+        self.assertEqual(sorted(job for job, _ in diffs),
+                         sorted([PLAN_JOB] * len(OWNERS) + [DRIFT_JOB]))
+        for job, argv in diffs:
+            with self.subTest(job=job):
+                # One `--jobs` per `diff` in the step (the drift step plans
+                # twice: with the PR's fleet.yml, then with main's).
+                self.assertEqual(argv.count("--jobs"), argv.count("diff"))
+                values = [argv[i + 1] for i, a in enumerate(argv) if a == "--jobs"]
+                # A literal, never an expression or a variable.
+                self.assertEqual(set(values), {self.JOBS})
+
+    def test_only_the_unreviewed_admin_apply_passes_jobs(self):
+        applies = subcommand_argvs(self.doc, "apply")
+        self.assertTrue(applies)
+        with_jobs = []
+        for job, argv in applies:
+            if "--jobs" in argv:
+                with_jobs.append(job)
+                with self.subTest(job=job):
+                    self.assertEqual(argv.count("--jobs"), 1)
+                    self.assertEqual(argv[argv.index("--jobs") + 1], self.APPLY_JOBS)
+                    self.assertIn("--refuse-weakening", argv)
+        self.assertEqual(with_jobs, [AUTO_JOB])
+
+
+class BoundedJobsTests(unittest.TestCase):
+    """A hung `gh` call must not hold a runner for GitHub's default 6 hours,
+    and the log must show which repo it hung on."""
+
+    def setUp(self):
+        self.doc = load_workflow(WORKFLOW)
+
+    def test_every_job_that_runs_the_engine_has_a_short_time_limit(self):
+        # The slowest run of this workflow on record took 4.7 minutes, all
+        # jobs together. The limit sits well above that and far below 360.
+        for job in (PLAN_JOB, DRIFT_JOB, AUTO_JOB, APPLY_JOB):
+            with self.subTest(job=job):
+                limit = self.doc["jobs"][job].get("timeout-minutes")
+                self.assertIsInstance(limit, int)
+                self.assertGreaterEqual(limit, 10)
+                self.assertLessEqual(limit, 30)
+
+    def test_engine_output_is_unbuffered_in_every_job(self):
+        self.assertEqual(self.doc.get("env", {}).get("PYTHONUNBUFFERED"), "1")
+        for job_id, job in self.doc["jobs"].items():
+            with self.subTest(job=job_id):
+                self.assertNotIn("PYTHONUNBUFFERED", job.get("env") or {})
 
 
 if __name__ == "__main__":

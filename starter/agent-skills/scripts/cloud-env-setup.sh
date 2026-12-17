@@ -133,7 +133,7 @@ done
 #   git -C <checkout> show origin/main:.claude/hooks/fleet-memory.sh | sha256sum
 # Merge the bump; environments pick it up when their setup snapshot expires.
 fleet_pin_commit=0ef732fdbd825e35ad6bd853855fe158b61ada2b
-fleet_pin_sha256=2a51a5dc7a097ca68bd72c3399f283eb54f89727ed52a353eaba179b2a79588d
+fleet_pin_sha256=9e6ee0f64f86155b5e995db1c84c6d617497ba74022975887ad010eb4321e139
 # The verified installer stays here: it re-reads its own file after it exits
 # (to write a delivery receipt), so it must outlive this script's temp dir.
 fleet_hook_dir=/opt/fleet-guidance

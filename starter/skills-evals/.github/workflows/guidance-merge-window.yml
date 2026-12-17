@@ -39,9 +39,6 @@ name: Arm queued guidance improvements in the merge window
 #   reads a listing and calls `gh pr merge --auto`. Default branch only.
 
 on:
-  schedule:
-    - cron: "7 17 * * 1"
-    - cron: "27 17 * * 1"
   workflow_run:
     workflows: [Ingest routine eval results]
     types: [completed]

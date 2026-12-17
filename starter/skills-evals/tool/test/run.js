@@ -929,7 +929,7 @@ test('the skills view lists new-skill and skill items with kind, source, seen, d
   const rows = lessonRows(sec);
   eq(rows.length, 6, 'three miner rows, then three issue rows');
   eq(rows[0].join(' | '), 'Bash make commands kept failing | New skill idea | Session transcripts (Windows and WSL) a tool call kept failing ×7 | 7 times | Oct 1 | Oct 29 | Draft #41 (open)');
-  eq(rows[1].join(' | '), 'Red CI after pushes in example-site | New skill idea | Session transcripts (WSL) CI went red after a push ×5 | 5 times | Oct 2 | Oct 28 | The daily drafter takes the eligible proposal with the most evidence; some are skipped for good (sent to a git hook check, already covered, or rejected).');
+  eq(rows[1].join(' | '), 'Red CI after pushes in example-site | New skill idea | Session transcripts (WSL) CI went red after a push ×5 | 5 times | Oct 2 | Oct 28 | The daily drafter takes the eligible proposal with the most evidence; some are skipped for good (sent to a hard check, already covered, or rejected).');
   eq(rows[2].join(' | '), 'example-skill-alpha | Change to a skill | Session transcripts (cloud) a rule the owner stated ×3 | 3 times | Oct 10 | Oct 20 | Queued for the loop: raises this skill\'s priority for an eval run');
   const hrefs = P.findAll(sec, (n) => n.tag === 'a').map((n) => n.attrs.href);
   eq(hrefs[0], 'https://github.com/Adam-S-Daniel/adam-agentskills/pull/41');
@@ -948,7 +948,7 @@ test('the guidance view lists guidance items by their heading', () => {
 
 test('the left-out note counts memory notes, git checks and private subjects, omitting zero parts', () => {
   const t = P.textOf(lessonsSection(fixture, 'skills'));
-  ok(t.includes('Left out on purpose: 2 personal memory notes, 1 proposed git hook check and 4 about private skills or repos. No session text is published.'), t);
+  ok(t.includes('Left out on purpose: 2 personal memory notes, 1 proposed hard check and 4 about private skills or repos. No session text is published.'), t);
   const one = P.textOf(lessonsSection({ lessons: { date: '2026-10-30', items: [], left_out: { memory_note: 0, agent_check: 0, private: 1, other: 3 } } }, 'skills'));
   ok(one.includes('Left out on purpose: 1 about private skills or repos. No session text is published.'), one);
   ok(one.includes(P.STRINGS.lessonsEmptySkills), one);
@@ -1195,7 +1195,7 @@ test('the public summary has no alerts tile or alerts list', () => {
   ok(!t.includes(P.STRINGS.alertsHeading), 'no alerts list');
 });
 
-// --- git hook table: runs, blocks and verdict words ---------------------------------------
+// --- checks table: runs, blocks and verdict words ---------------------------------------
 function hooksDoc() {
   const use = (surface, runs, blocked) => [{ week: '2026-11-02', surface, repo: 'example-adopter/example', invocations: runs, blocked, overridden: null }];
   const chk = (name, uses, totals, verdict, reason) => ({ name, where: 'fleet', repo: null, source_url: null, use: uses, window_totals: totals, verdict, verdict_reason: reason, overrides_measured: false });
@@ -1207,7 +1207,7 @@ function hooksDoc() {
     chk('agents-md-size', [], { invocations: 0, invocations_counted: 0, blocked: 0, overridden: null, override_rate: null }, 'never-ran', 'no recorded runs in 8 weeks')
   ] } });
 }
-test('the git hook table never shows a run count below its block count, and says what is not counted', () => {
+test('the checks table never shows a run count below its block count, and says what is not counted', () => {
   const t = sp(P.textOf(P.renderRoute(hooksDoc(), { name: 'hooks', id: null }, {})));
   ok(t.includes('Hook runs, not CI, 8 weeks'), 'the header names the window and says once that CI runs are not counted: ' + t);
   ok(!t.includes('local, CI not counted'), 'never said per row: ' + t);
@@ -1220,7 +1220,7 @@ test('the git hook table never shows a run count below its block count, and says
   const imp = sp(P.textOf(P.renderRoute(hooksDoc(), { name: 'spend', id: null }, {})));
   ok(/mixed-ci\s*25\b/.test(imp), 'the impact page shows the same counted runs as the hooks table: ' + imp);
 });
-test('the git hook verdicts say never blocked and never ran, not never fires', () => {
+test('the check verdicts say never blocked and never ran, not never fires', () => {
   const t = sp(P.textOf(P.renderRoute(hooksDoc(), { name: 'hooks', id: null }, {})));
   ok(t.includes('Never blocked') && t.includes('Never ran'), t);
   ok(!t.includes('Never fires'), 'the old words are gone');
@@ -1256,7 +1256,7 @@ const hookDoc = () => Object.assign({}, fixture, { generated_at: '2026-11-12T20:
     { name: 'old-check', where: 'fleet', verdict: 'never-blocked', use: [{ week: '2026-09-07', surface: 'local', invocations: 3, blocked: 0 }], window_totals: { invocations: 3, blocked: 0 } },
     { name: 'good-check', where: 'fleet', verdict: 'earning', use: [], window_totals: { invocations: 5, blocked: 2 } }] },
   agent_made: { rule_since: '2026-10-26T00:00:00Z', summary: {}, items: [{ kind: 'check', id: 'young-check', created: '2026-11-04T04:30:00Z', origin: 'agent' }] } });
-test('every git hook check that has not earned its place states what happens next, with a date in Eastern time', () => {
+test('every check that has not earned its place states what happens next, with a date in Eastern time', () => {
   const rows = tableRows(route(hookDoc(), 'hooks'));
   const by = Object.fromEntries(rows.map((r) => [r[0], r]));
   const last = (r) => r[r.length - 1], since = (r) => r[r.length - 2];
@@ -1323,12 +1323,12 @@ test('Made by agents uses plain words, pluralizes, adds Unknown when above 0, su
       { kind: 'check', id: 'old-one', created: '2026-09-01T00:00:00Z', origin: 'agent', under_rule: false, impact: { runs: 1, blocked: 0, verdict: 'never-blocked' } }] } });
   const page = route(d, 'spend');
   const t = flat(page);
-  for (const raw of ['insufficient', 'never-blocked', 'never-ran', 'earning', 'retire']) ok(!new RegExp('(^|[ ,;])' + raw + '( \\d|;|,|$)').test(t.split('Made by agents')[1].split('Git hook runs')[0]), 'raw key shown: ' + raw);
+  for (const raw of ['insufficient', 'never-blocked', 'never-ran', 'earning', 'retire']) ok(!new RegExp('(^|[ ,;])' + raw + '( \\d|;|,|$)').test(t.split('Made by agents')[1].split('Check runs')[0]), 'raw key shown: ' + raw);
   ok(t.includes('1 use') && !t.includes('1 uses'), 'singular');
   ok(heads(P.findAll(page, (n) => n.tag === 'section' && flat(n).startsWith('Made by agents'))[0]).includes('Unknown'), 'Unknown column');
   ok(t.includes('Older targets (1)'), 'older folded');
   ok(t.includes('Decided: remove 1') && !t.includes('No measurable difference 1'), 'a retire verdict reads as a decision, not as done');
-  ok(!/Removed/.test(t.split('Made by agents')[1].split('Git hook runs')[0]), 'nothing in the fixture is retired yet, so nothing says Removed');
+  ok(!/Removed/.test(t.split('Made by agents')[1].split('Check runs')[0]), 'nothing in the fixture is retired yet, so nothing says Removed');
   eq(P.STRINGS.agentVerdicts['retire-pending'], 'Removal pending');
   eq(P.STRINGS.agentVerdicts.retired, 'Removed');
   ok(t.includes('Never blocked 1') && t.includes('Not enough data 1'), 'plain labels with counts');

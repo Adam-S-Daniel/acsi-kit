@@ -1,0 +1,16 @@
+# Diagnose triggers (judgment loop, proposal 4; skills-evals#1296): when
+# scripts/diagnose_triggers.py may file a "Diagnose <subject>: <trigger>" issue.
+# The fleet worker (loop role, Sonnet) does the diagnosis in its issue pass.
+# Read in one place, `load_config`; a missing key is an error, never a default.
+#
+#   start_date    no issue is filed before this day (UTC)
+#   max_per_week  at most this many new diagnose issues per ISO week (Monday
+#                 00:00 UTC), counted over issues of any state
+#   parked_days   a subject whose verdict has been `insufficient` for more than
+#                 this many days is parked
+# What counts as cannot-discriminate and unused is read from the explorer
+# document (verdict `cannot-discriminate`; removal-policy state `due`), whose
+# rules are in docs/rules.md. No number from there is written here.
+start_date: 2026-12-29
+max_per_week: 3
+parked_days: 28

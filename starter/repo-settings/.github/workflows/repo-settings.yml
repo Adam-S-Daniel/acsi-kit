@@ -89,8 +89,6 @@ on:
         description: "Run the gated apply even if the plan finds no drift (ignored when dry_run is set)"
         type: boolean
         default: false
-  schedule:
-    - cron: "0 7 * * 1" # Mondays 07:00 UTC
   push:
     branches: [main]
     paths:
@@ -116,6 +114,7 @@ permissions:
 env:
   GUIDANCE_SYNC_APP_ID: ${{ vars.GUIDANCE_SYNC_APP_ID }}
   ROSTER_WRITER_APP_ID: ${{ vars.ROSTER_WRITER_APP_ID }}
+  PYTHONUNBUFFERED: "1"
 
 jobs:
   # The ungated plan (issue #116; issue #13, properties 1 and 2). It never
@@ -143,6 +142,16 @@ jobs:
   # yet?" below): it skips with a notice, since nothing could be applied.
   plan:
     runs-on: ubuntu-latest
+    # The longest plan job on record is under 4 minutes; GitHub's default
+    # limit is 6 hours. At the limit GitHub "automatically cancels" the job
+    # (docs: workflow syntax, `jobs.<job_id>.timeout-minutes`), so
+    # `needs.plan.result` is never `success`: every branch below that applies
+    # outside the schedule requires `success`, and the schedule's failed-plan
+    # backstop keys on `!= 'success'`, which holds for `cancelled` and
+    # `failure` alike. `cancelled()` "returns true if the workflow was
+    # canceled" (docs: expressions), not one job, so a timed-out plan does not
+    # by itself turn the dependents' `!cancelled()` false.
+    timeout-minutes: 15
     if: ${{ github.event_name != 'pull_request' }}
     permissions:
       contents: read
@@ -209,6 +218,14 @@ jobs:
       # the config is wrong. GitHub runs this under `bash -e`, so `|| rc=$?`
       # records the code instead of dying on it (the #99 bug). Anything but 0
       # or 1 fails the plan: "could not ask" must never read as "no drift".
+      #
+      # `--jobs 8` plans eight repos at once. The engine waits on GitHub for
+      # nearly all of a plan (12.5% CPU), and one repo at a time took 91-214 s
+      # for this owner; under the read App four at a time took 17-21 s (3 runs,
+      # 2026-12-14) with the same records, and eight at a time is measured in
+      # tests/test_repo_settings_workflow_token.py. A throttled read fails the
+      # diff (exit 2) and never reads as a skip. Every `apply` still reads a
+      # repo right before it writes to it.
       - name: Plan for example-adopter
         id: plan_example_adopter
         if: steps.read_app.outputs.ready == 'true'
@@ -219,7 +236,7 @@ jobs:
           set -uo pipefail
           rc=0
           python scripts/repo_settings.py diff --config repo-settings/fleet.yml --owner "$OWNER" \
-            --changes-json "changes-$OWNER.json" || rc=$?
+            --jobs 8 --changes-json "changes-$OWNER.json" || rc=$?
           case "$rc" in
             0) echo "drift=false" >> "$GITHUB_OUTPUT" ;;
             1) echo "drift=true" >> "$GITHUB_OUTPUT" ;;
@@ -237,7 +254,7 @@ jobs:
           set -uo pipefail
           rc=0
           python scripts/repo_settings.py diff --config repo-settings/fleet.yml --owner "$OWNER" \
-            --changes-json "changes-$OWNER.json" || rc=$?
+            --jobs 8 --changes-json "changes-$OWNER.json" || rc=$?
           case "$rc" in
             0) echo "drift=false" >> "$GITHUB_OUTPUT" ;;
             1) echo "drift=true" >> "$GITHUB_OUTPUT" ;;
@@ -418,6 +435,11 @@ jobs:
   # for approval holds its group, and this job must not queue behind it.
   apply-auto:
     runs-on: ubuntu-latest
+    # Longest on record: under 3 minutes. A leg that times out never reaches
+    # its last step, so its `review_<OWNER>` output stays unset. Only `false`
+    # withholds the reviewed apply, so a timeout never reads as "nothing left
+    # to review".
+    timeout-minutes: 15
     needs: plan
     # The same conditions the reviewed apply had before this job existed (issue
     # #116); tests/test_repo_settings_workflow_token.py holds the two together.
@@ -425,7 +447,7 @@ jobs:
       ${{ !cancelled()
       && vars.REPO_SETTINGS_APP_CLIENT_ID != ''
       && github.event_name != 'pull_request'
-      && ((github.event_name == 'schedule'
+      && (((github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]')
       && (needs.plan.result != 'success' || needs.plan.outputs.needs_apply == 'true'))
       || (needs.plan.result == 'success'
       && ((github.event_name == 'push' && needs.plan.outputs.needs_apply == 'true')
@@ -543,6 +565,11 @@ jobs:
       # Exit 0 (nothing left) and 3 (something left for review) both let the
       # labels leg run; the last step reads the code and fails the job on any
       # other. `|| rc=$?` because GitHub runs this under `bash -e`.
+      #
+      # `--jobs 4` reads the owner's repos four at a time first, only to skip
+      # the ones with nothing to write. A repo with drift or an error is read
+      # again immediately before its writes, after the previous repo's, and
+      # only that fresh read is classified and written from.
       - name: Apply what cannot reduce protection
         id: apply
         if: ${{ steps.auto_gate.outputs.provisioned == 'true' }}
@@ -556,7 +583,7 @@ jobs:
           rm -f "$RUNNER_TEMP/result-admin.json"
           rc=0
           python scripts/repo_settings.py apply --config repo-settings/fleet.yml --owner "$OWNER" \
-            --cms-label-only skip --refuse-weakening --result-json "$RUNNER_TEMP/result-admin.json" || rc=$?
+            --jobs 4 --cms-label-only skip --refuse-weakening --result-json "$RUNNER_TEMP/result-admin.json" || rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
       # The example-site-platform repos' labels, under the same issues-only token as in
@@ -672,6 +699,13 @@ jobs:
 
   repo-settings:
     runs-on: ubuntu-latest
+    # Longest on record: under 4 minutes once approved. Time spent waiting for
+    # approval does not count: run 45941577668's legs waited 17 days (from
+    # 2026-11-27) under the default 6-hour limit without being cancelled. A
+    # hung apply would otherwise hold its owner's concurrency group, and so
+    # every later apply for that owner, for 6 hours. A leg cut off mid-apply
+    # is red, not silent, and the next apply re-plans from a fresh read.
+    timeout-minutes: 30
     needs: [plan, apply-auto]
     # The reviewed apply. Runs only when `apply-auto` left a change behind, or
     # did not say `false` for every owner (not set up, or it died first), and
@@ -704,7 +738,7 @@ jobs:
       && github.event_name != 'pull_request'
       && (needs.apply-auto.outputs.review_EXAMPLE_ADOPTER != 'false'
       || needs.apply-auto.outputs.review_EXAMPLE_ADOPTER_TWO != 'false')
-      && ((github.event_name == 'schedule'
+      && (((github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]')
       && (needs.plan.result != 'success' || needs.plan.outputs.needs_apply == 'true'))
       || (needs.plan.result == 'success'
       && ((github.event_name == 'push' && needs.plan.outputs.needs_apply == 'true')
@@ -873,6 +907,7 @@ jobs:
   # not a required check (AGENTS.md).
   drift:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     if: >-
       ${{
         github.event_name == 'pull_request'
@@ -910,7 +945,8 @@ jobs:
           permission-issues: read
           permission-metadata: read
 
-      # The adoption kit: drift the base branch's own fleet.yml would bring
+      # Kit departure: the source's report is red when the fleet drifts from the
+      # base branch's own fleet.yml too. The adoption kit: drift the base branch's own fleet.yml would bring
       # too (settings not applied yet, as on every repo before the kit's
       # first apply) is not this pull request's, so it is listed and does
       # not fail; scripts/drift_this_pr.py compares the two plans. A base
@@ -922,13 +958,14 @@ jobs:
       # the checkout's persisted credentials: with persist-credentials:
       # false it fails, and so does the job.
       - name: Drift report
+        id: drift_report
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           OWNER: ${{ matrix.owner }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           rc=0
-          python scripts/repo_settings.py diff --config repo-settings/fleet.yml --owner "$OWNER" --changes-json changes.json || rc=$?
+          python scripts/repo_settings.py diff --config repo-settings/fleet.yml --owner "$OWNER" --jobs 8 --changes-json changes.json || rc=$?
           [ "$rc" = 1 ] || exit "$rc"
           if ! git fetch --no-tags --quiet --depth 1 origin "$BASE_SHA"; then
             echo "::warning title=drift::could not fetch the base commit; reporting every drift as this pull request's"
@@ -945,7 +982,7 @@ jobs:
             exit 1
           fi
           brc=0
-          python "$RUNNER_TEMP/base-repo_settings.py" diff --config "$RUNNER_TEMP/base-fleet.yml" --owner "$OWNER" \
+          python "$RUNNER_TEMP/base-repo_settings.py" diff --config "$RUNNER_TEMP/base-fleet.yml" --owner "$OWNER" --jobs 8 \
             --changes-json "$RUNNER_TEMP/base-changes.json" > /dev/null || brc=$?
           if [ "$brc" -gt 1 ]; then
             echo "::warning title=drift::could not plan the base branch's fleet.yml (exit $brc); reporting every drift as this pull request's"
@@ -955,7 +992,7 @@ jobs:
 
       # The same summary and notices the plan job writes, so a PR shows what
       # merging it would ask the reviewer to approve. Runs after a red drift
-      # report (red when the pull request brings drift) and may not fail the job.
+      # report too, and may not fail the job.
       - name: Summarize planned changes
         if: ${{ !cancelled() && hashFiles('changes.json') != '' }}
         continue-on-error: true

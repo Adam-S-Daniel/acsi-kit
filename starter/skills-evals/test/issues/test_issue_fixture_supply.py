@@ -54,6 +54,7 @@ import allowance_guard  # noqa: E402
 import plan_scheduled_evals as planner  # noqa: E402
 import run_eval  # noqa: E402
 import scaffold_real_work as scaffold  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 
 GIT_ENV = {
     "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
@@ -421,7 +422,8 @@ class SupplyWorkflowShapeTests(unittest.TestCase):
         return found[0]
 
     def test_triggers_and_permissions(self):
-        self.assertEqual(set(self.doc[True]), {"schedule", "workflow_dispatch"})
+        on = scheduled_on(self.doc[True], "routine-fixture-supply.yml")
+        self.assertEqual(set(on), {"schedule", "workflow_dispatch"})
         self.assertEqual(self.doc["permissions"], {})
         self.assertNotIn("concurrency", self.doc)
         self.assertEqual({name: job["permissions"] for name, job in self.jobs.items()}, {

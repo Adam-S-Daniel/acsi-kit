@@ -68,7 +68,7 @@ fails closed rather than launching without the guidance):
 #   git show origin/main:.claude/hooks/fleet-memory.sh | sha256sum
 # Then re-paste this block into every environment's setup AND maintenance script.
 fleet_pin_commit=0000000000000000000000000000000000000000
-fleet_pin_sha256=2a51a5dc7a097ca68bd72c3399f283eb54f89727ed52a353eaba179b2a79588d
+fleet_pin_sha256=9e6ee0f64f86155b5e995db1c84c6d617497ba74022975887ad010eb4321e139
 fleet_guidance_install() (
   # Every step exits on failure explicitly: a caller's `||` (as below) turns
   # off `set -e` inside this function, so `set -e` alone would let a failed

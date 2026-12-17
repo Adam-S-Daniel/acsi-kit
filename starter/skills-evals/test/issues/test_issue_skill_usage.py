@@ -749,6 +749,20 @@ class CloudGuidanceTests(unittest.TestCase):
         self.assertEqual(tally["guidance"], {"stub-only": {"2026-W36": 1},
                                              "full": {"2026-W36": 1}})
 
+    def test_an_opted_out_stub_counts_apart_from_a_delivery_gap(self):
+        # _agent-guidance#819: a session whose environment set
+        # FLEET_GUIDANCE_SKIP chose the stub; only `true` on a stub-only record
+        # moves it, and any other value or state is counted as before.
+        opted = [cloud_record("aaaa", state="stub-only"), cloud_record("bbbb", state="stub-only"),
+                 cloud_record("cccc", state="stub-only"), cloud_record("dddd", state="full"),
+                 cloud_record("eeee", state="stub-only")]
+        for record, value in zip(opted, (True, True, "true", True, 1)):
+            record["opted_out"] = value
+        self.put("2026-09", opted)
+        self.assertEqual(self.tally()["guidance"], {"opted-out": {"2026-W36": 2},
+                                                    "stub-only": {"2026-W36": 2},
+                                                    "full": {"2026-W36": 1}})
+
     def test_a_session_twice_in_one_file_counts_once(self):
         self.put("2026-09", [cloud_record("aaaa", "2026-09-02T09:00:00Z", "full"),
                              cloud_record("aaaa", "2026-09-01T09:00:00Z", "neither")])
