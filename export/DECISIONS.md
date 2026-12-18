@@ -3641,3 +3641,22 @@ Not done: the `repo-settings` drift-step tests the source added (`DriftStepScrip
 | wsl-automation | `7d4355fdcb74` | `7d4355fdcb74` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 37 (2026-12-18): following newer heads of all five sources
+
+This round builds on the partial round 36 and carries its open items over unchanged: the scheduler question (the starters still carry dispatch-only workflows, so their crons do not run in a clone) and the two `repo-settings` `DriftStepScriptTests` that describe the source's drift step, which the kit replaces.
+
+- `_agent-guidance`: the `workflow-rules` check gained a sixth rule, which refuses a workflow that adds a cron to `on: schedule` because the fleet's crons run on a workflow scheduler. The check exempts the kit by name, since a clone has no scheduler, and the starters ship the new check as is. `docs/guidance.md` now says six rules and names the cron one. The source's `scheduler.yml`, the actions-minutes workflow and its test, and the checks test group moved with it, and the agent changelog references refreshed.
+- `agentskills`, `repo-settings`: the new `workflow-rules` copy is the only change in what the kit ships from them. The edits the daily run reported as no longer matching are already followed by the round 36 manifests, and the export now matches them all.
+- `skills-evals`: the lockfile-pins test import the daily run reported is already adapted by round 36 and matches at the new head.
+- `wsl-automation`: the repo mutex gained a retry path and its Pester test grew; both ship unchanged. Pester was not run.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `f94cce72150e` | `721ed7b2add2` |
+| agentskills | `444314809337` | `2faf8ccd13ee` |
+| repo-settings | `13035dd53638` | `c68b62fad678` |
+| skills-evals | `1b93949fa7f2` | `074189dad5c0` |
+| wsl-automation | `7d4355fdcb74` | `43b276503f1b` |
+
+Reverse: revert this round's commit and re-run the export.
