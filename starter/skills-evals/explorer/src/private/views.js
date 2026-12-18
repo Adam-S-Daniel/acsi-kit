@@ -339,10 +339,15 @@ export function healthStrip(doc, rh, stale) {
     link(hashFor('summary'), P.hsDataRead(when(doc.generated_at))), '. ', link(hashFor('changes'), P.hsChanged), ' · ', link(hashFor('spend'), P.hsCost), '.'];
 }
 
+/* A routine's attached repositories against its spec: counts only, set by build.py. */
+const driftCount = (r) => (r.repo_drift ? (Number(r.repo_drift.missing) || 0) + (Number(r.repo_drift.extra) || 0) : 0);
+const repoDriftText = (r) => (driftCount(r) ? P.repoDrift(Number(r.repo_drift.missing) || 0, Number(r.repo_drift.extra) || 0) : '');
+
 function routineTable(rows) {
   return table([
     { label: P.colRoutine, sort: (r) => r.name, cell: (r) => plink(r.link, clean(r.name)) },
     col(P.colHealth, 'health', pill),
+    { label: P.colRepoDrift, sort: (r) => driftCount(r), cell: repoDriftText },
     col(P.colLastRun, 'last_run', at)], rows);
 }
 
@@ -487,7 +492,7 @@ export function makeExt(dash, opts) {
       const rows = usage().filter((r) => r.kind !== 'hook_all');
       const sources = some(dash, 'usage_sources');
       return [panel(P.useHeading, rows.length ? [h('p', { class: 'note' }, P.useNote), asOf('usage_rows'), table([
-        { label: P.colKind, sort: (g) => g.kind, cell: (g) => (g.kind === 'hook' ? 'git hook' : clean(g.kind)) },
+        { label: P.colKind, sort: (g) => g.kind, cell: (g) => (g.kind === 'hook' ? 'hard check' : clean(g.kind)) },
         col(P.colName, 'name', clean),
         col(P.colUses, 'uses', n, true),
         col(P.colSessions, 'sessions', n, true),

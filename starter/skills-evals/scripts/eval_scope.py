@@ -6,7 +6,10 @@ autonomous and automatic, and run it often. This script is that call. `plan`
 reads the committed schedule, the explorer document and the usage census and
 writes the pauses and resumes the rules below produce; `apply` makes them in
 the tree; `summary` renders a plan as Markdown. `.github/workflows/eval-scope.yml`
-runs the three and opens one auto-merging pull request.
+runs the three and opens one auto-merging pull request. `review-inputs` is
+read-only: it lists the subjects with no call yet and the oldest earlier calls
+(unscheduled rows, non-coverage skips, skipped coverage rows) for the eval
+scope review routine, so the routine does not derive them by hand.
 
 Rules, each deterministic (thresholds in evals/scope-policy.yml, current
 values in docs/rules.md):
@@ -82,7 +85,7 @@ from __future__ import annotations
 
 import argparse
 import functools
-from datetime import datetime
+from datetime import date, datetime
 import hashlib
 import json
 import math
@@ -720,6 +723,124 @@ def summary(plan: dict) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
+# --- review inputs -------------------------------------------------------
+
+NON_COVERAGE = "evals/non-coverage.yml"
+NO_DATE = "no-date"
+
+
+class InputError(ValueError):
+    """An input file of `review-inputs` is missing or has the wrong shape."""
+
+
+def _is_word(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def latest_date(*values: object) -> str | None:
+    """The latest ISO date (word-bounded YYYY-MM-DD) in the given values; a
+    date object counts as its ISO text. None when there is none."""
+    found: list[str] = []
+    for value in values:
+        text = value.isoformat() if isinstance(value, date) else value
+        if not isinstance(text, str):
+            continue
+        for i in range(len(text) - 9):
+            w = text[i:i + 10]
+            if not (w[:4].isdigit() and w[4] == "-" and w[5:7].isdigit()
+                    and w[7] == "-" and w[8:].isdigit()):
+                continue
+            if (i > 0 and _is_word(text[i - 1])) or (i + 10 < len(text) and _is_word(text[i + 10])):
+                continue
+            found.append(w)
+    return max(found) if found else None
+
+
+def _read_input_yaml(path: Path):
+    try:
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise InputError(f"{path}: could not be read as YAML") from exc
+
+
+def _rows(root: Path, rel: str, key: str) -> list[dict]:
+    if not (root / rel).is_file():
+        raise InputError(f"{root / rel}: file not found")
+    try:
+        return read_rows(root, rel, key)
+    except ScopeError as exc:
+        raise InputError(f"{root / rel}: {exc}") from exc
+
+
+def _fixture_paths(rows: list[dict], rel: str) -> list[str]:
+    paths = []
+    for row in rows:
+        if not isinstance(row.get("path"), str):
+            raise InputError(f"{rel}: each fixture needs a path")
+        paths.append(row["path"])
+    return paths
+
+
+def review_inputs(layout: Path, coverage: Path, root: Path, oldest: int) -> str:
+    """The subjects with no call yet and the `oldest` earlier calls, as text."""
+    try:
+        plugins = json.loads(layout.read_text(encoding="utf-8"))["plugins"]
+        skills = {name for plugin in plugins.values() for name in plugin["skills"]}
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise InputError(f"{layout}: could not be read as JSON") from exc
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise InputError(f"{layout}: expected {{plugins: {{<plugin>: {{skills: [...]}}}}}}") from exc
+    if not all(isinstance(n, str) for n in skills):
+        raise InputError(f"{layout}: skill names must be strings")
+    cover = _read_input_yaml(coverage)
+    if not isinstance(cover, list) or not all(
+            isinstance(r, dict) and isinstance(r.get("id"), str) for r in cover):
+        raise InputError(f"{coverage}: expected a list of mappings with an id")
+
+    scheduled = _rows(root, SCHEDULED, "fixtures")
+    unscheduled = _rows(root, UNSCHEDULED, "fixtures")
+    skips = _rows(root, NON_COVERAGE, "skips")
+    called: set[tuple[str, str]] = {
+        subject_of(path)
+        for rows, rel in ((scheduled, SCHEDULED), (unscheduled, UNSCHEDULED))
+        for path in _fixture_paths(rows, rel)}
+    called |= {("skill", str(row.get("skill"))) for row in skips}
+    skipped = [row for row in cover if row.get("status") == "skipped"]
+    called |= {("guidance", row["id"]) for row in skipped}
+
+    new = [("skill", n) for n in sorted(skills) if ("skill", n) not in called]
+    new += [("section", i) for i in sorted({r["id"] for r in cover})
+            if ("guidance", i) not in called]
+
+    calls: list[tuple[str, str, str]] = []
+    for row in unscheduled:
+        calls.append((latest_date(row.get("reason")) or NO_DATE, "unscheduled", row["path"]))
+    for row in skips:
+        key = f"{row.get('registry')}/{row.get('skill')}"
+        calls.append((latest_date(row.get("reason")) or NO_DATE, "non-coverage", key))
+    for row in skipped:
+        calls.append((latest_date(row.get("reason"), row.get("since")) or NO_DATE,
+                      "skipped", row["id"]))
+    # An empty date sorts before every ISO date; NO_DATE prints.
+    calls.sort(key=lambda c: ("" if c[0] == NO_DATE else c[0], c[1], c[2]))
+
+    lines = [f"new subjects: {len(new)}"] + [f"{kind} {name}" for kind, name in new]
+    shown = calls[:oldest]
+    lines.append(f"oldest calls: {len(shown)}")
+    lines += [f"{d} {kind} {key}" for d, kind, key in shown]
+    return "\n".join(lines) + "\n"
+
+
+def _positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"{text!r} is not an integer") from exc
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
 # --- command line --------------------------------------------------------
 
 
@@ -749,7 +870,20 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--repo-root", type=Path, default=Path("."))
     s = sub.add_parser("summary")
     s.add_argument("--plan", type=Path, required=True)
+    r = sub.add_parser("review-inputs", help="read-only inputs for the scope review")
+    r.add_argument("--plugin-layout", type=Path, required=True)
+    r.add_argument("--coverage", type=Path, required=True)
+    r.add_argument("--root", type=Path, default=REPO_ROOT)
+    r.add_argument("--oldest", type=_positive_int, default=3)
     args = parser.parse_args(argv)
+    if args.command == "review-inputs":
+        try:
+            sys.stdout.write(review_inputs(args.plugin_layout, args.coverage,
+                                           args.root, args.oldest))
+        except InputError as exc:
+            print(f"eval_scope: {exc}", file=sys.stderr)
+            return 2
+        return 0
     try:
         if args.command == "plan":
             explorer = _read_json(args.explorer)

@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: c36bf3dfd39d1ed113f43ae4e89891232d77e05c
+source_sha: 074189dad5c080f0f7bd4aaa61f661c0cb4a8575
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -147,6 +147,67 @@ exclude:
     why: X9. Every test in it locks the ci-job-performance fixture, which the kit does not ship.
 
 edits:
+  # ---- Re-pin round 36: the source owner's time zone is never a setting here
+  # (diagnose_triggers.py counts a week from Monday 00:00 US Eastern).
+  - path: scripts/diagnose_triggers.py
+    old: "EASTERN = ZoneInfo(\"America/New_York\")"
+    new: "EASTERN = ZoneInfo(\"UTC\")"
+    why: >-
+      Round 36. The diagnose triggers' week and start date are read in the zone
+      the source fixes at the owner's (US Eastern). The kit never ships that zone,
+      so they are read as UTC, the kit's neutral zone; the test follows.
+  - path: scripts/diagnose_triggers.py
+    old: "(Monday 00:00 US Eastern)"
+    new: "(Monday 00:00 UTC)"
+    why: Round 36. The same zone change, followed here.
+  - path: scripts/diagnose_triggers.py
+    old: "\"\"\"Monday 00:00 US Eastern of"
+    new: "\"\"\"Monday 00:00 UTC of"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "# Wednesday 2026-12-30 15:00 UTC = 10:00 Eastern; the week began"
+    new: "# Wednesday 2026-12-30 15:00 UTC; the week began"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "        # Sunday 23:59 Eastern is still last week; Monday 00:00 starts the new one.\n"
+    new: "        # Sunday 23:59 UTC is still last week; Monday 00:00 starts the new one.\n"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "created=\"2026-12-28T04:59:59Z\"),\n                 issue(2, \"y\", \"parked\", created=\"2026-12-28T04:59:59Z\"),\n                 issue(3, \"z\", \"parked\", created=\"2026-12-28T04:59:59Z\")]"
+    new: "created=\"2026-12-27T23:59:59Z\"),\n                 issue(2, \"y\", \"parked\", created=\"2026-12-27T23:59:59Z\"),\n                 issue(3, \"z\", \"parked\", created=\"2026-12-27T23:59:59Z\")]"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "\"created_at\": \"2026-12-28T05:00:00Z\""
+    new: "\"created_at\": \"2026-12-28T00:00:00Z\""
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "early = dt.datetime(2026, 12, 29, 4, 0, tzinfo=dt.timezone.utc)  # Dec 28, 23:00 ET"
+    new: "early = dt.datetime(2026, 12, 28, 23, 0, tzinfo=dt.timezone.utc)  # Dec 28, 23:00 UTC"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "on = dt.datetime(2026, 12, 29, 5, 0, tzinfo=dt.timezone.utc)  # Dec 29, 00:00 ET"
+    new: "on = dt.datetime(2026, 12, 29, 0, 0, tzinfo=dt.timezone.utc)  # Dec 29, 00:00 UTC"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "test_week_start_is_monday_midnight_eastern_across_dst"
+    new: "test_week_start_is_monday_midnight_utc_in_every_season"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "dt.datetime(2026, 7, 13, 4, 0, tzinfo=dt.timezone.utc)"
+    new: "dt.datetime(2026, 7, 13, 0, 0, tzinfo=dt.timezone.utc)"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "dt.datetime(2026, 12, 28, 5, 0, tzinfo=dt.timezone.utc)"
+    new: "dt.datetime(2026, 12, 28, 0, 0, tzinfo=dt.timezone.utc)"
+    why: Round 36. The same zone change, followed here.
+  - path: evals/diagnose.yml
+    old: "before this day (US Eastern)"
+    new: "before this day (UTC)"
+    why: Round 36. The same zone change, followed here.
+  - path: evals/diagnose.yml
+    old: "00:00 US Eastern), counted"
+    new: "00:00 UTC), counted"
+    why: Round 36. The same zone change, followed here.
   # ---- Re-pin round 32: the source owner's time zone is never a setting here.
   - path: dashboard/build.py
     old: 'STANDING_YES_ZONE = "America/New_York"'
@@ -289,6 +350,16 @@ edits:
     old: "    # The audit scripts still come from cms-platform, at the release named\n    # in _agent-guidance's .github/health-audit-platform-ref.\n"
     new: "    # The audit script is copied into _agent-guidance too (the adoption\n    # kit's DECISIONS C4).\n"
     why: C4. The kit has no platform repo and no release pin; the script lives in _agent-guidance.
+  # ---- Re-pin round 36: the source dispatches this caller from its scheduler
+  - path: .github/workflows/scheduled-run-health.yml
+    stage: output
+    old: "on:\n  workflow_dispatch:\n    inputs:\n"
+    new: "on:\n  # The schedule starts with the pin: bootstrap/regenerate.sh run-health-sha\n  # replaces the forty-zero sha below and turns the next line into the daily\n  # schedule (47 8 * * *, an off-peak minute; GitHub's cron lag is absorbed\n  # by the reusable's 48h scan window). A schedule at the placeholder would\n  # fail at \"Set up job\" every day until then. The source dispatches this\n  # workflow from its own scheduler; a clone has none, so the kit's starter\n  # carries the cron itself.\n  # schedule-starts-with-the-pin: - cron: '47 8 * * *'\n  workflow_dispatch:\n    inputs:\n"
+    why: >-
+      kit departure: base-only track. The caller ships at a placeholder sha
+      that only regenerate.sh (step 16) replaces, and the source no longer has
+      a schedule of its own in the file, so the schedule arrives with the pin,
+      in the same pull request, as in the other callers.
   # ---- C7: the routine's trigger id is the adopter's, held in a repo variable
   - path: .github/workflows/routine-eval-fire.yml
     stage: output

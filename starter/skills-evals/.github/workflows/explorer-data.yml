@@ -57,7 +57,7 @@ name: Publish explorer data
 #   listing or report makes the field unknown (null), never empty. The
 #   report's own `generated_at` is the runner's clock, so publish ignores it
 #   beside the document's.
-# * `queue-alerts`, `copy-alerts` and `cross-checks` are the only jobs with
+# * `queue-alerts`, `copy-alerts`, `cross-checks`, `diagnose-triggers` and `trace-triggers` are the only jobs with
 #   `issues: write`. `cross-checks` (2026-12-08) is scripts/cross_checks.py: see
 #   the job's own comment.
 #   `queue-alerts` and `copy-alerts` are described next.
@@ -123,8 +123,6 @@ on:
   workflow_run:
     workflows: [Ingest routine eval results]
     types: [completed]
-  schedule:
-    - cron: "41 9 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -571,7 +569,8 @@ jobs:
       # workflow runs and the workflow definitions (their names decide which
       # runs are the loop's). Bodies are dropped here; explorer_data.py keeps
       # only the loop's rows, validates every row again and builds every URL.
-      # Any failed call drops the file.
+      # Four repositories are read at a time, each into its own directory,
+      # and joined in the list's order. Any failed call drops the file.
       - name: List recent activity in the public repositories
         continue-on-error: true
         env:
@@ -588,27 +587,59 @@ jobs:
           fetched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           since=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
           rc=0
+          rm -rf "$work"
           mkdir -p "$work"
-          : > "$work/pulls.jsonl"; : > "$work/issues.jsonl"; : > "$work/runs.jsonl"; : > "$work/workflows.jsonl"
+          # One repository's four listings, into its own directory ($1, its place
+          # in the list) so that four repositories can be read at once: the
+          # calls are waiting, not work (34 to 99 seconds one at a time,
+          # 2026-12-14). Any failed call fails the repository.
+          list_repo() {
+            local dir="$work/$1" repo="$2"
+            mkdir -p "$dir" \
+              && gh api --method GET "repos/$repo/pulls?state=all&sort=updated&direction=desc&per_page=100" \
+                > "$dir/page.json" 2>/dev/null \
+              && jq -c --arg repo "$repo" '.[] | {repo: $repo, number, title, head_ref: .head.ref, state, created_at, updated_at, closed_at, merged_at}' \
+                "$dir/page.json" > "$dir/pulls.jsonl" \
+              && gh api --method GET "repos/$repo/issues?state=open&per_page=100" \
+                > "$dir/page.json" 2>/dev/null \
+              && jq -c --arg repo "$repo" '.[] | select(.pull_request == null) | {repo: $repo, number, title, labels: [.labels[].name], state, created_at, updated_at}' \
+                "$dir/page.json" > "$dir/issues.jsonl" \
+              && gh api --method GET -f "created=>=$since" -f per_page=100 "repos/$repo/actions/runs" \
+                > "$dir/page.json" 2>/dev/null \
+              && jq -c --arg repo "$repo" '.workflow_runs[] | {repo: $repo, id, path, workflow: .name, title: .display_title, event, status, conclusion, created_at, updated_at}' \
+                "$dir/page.json" > "$dir/runs.jsonl" \
+              && gh api --method GET -f per_page=100 "repos/$repo/actions/workflows" \
+                > "$dir/page.json" 2>/dev/null \
+              && jq -c --arg repo "$repo" '.workflows[] | {repo: $repo, path, name}' \
+                "$dir/page.json" > "$dir/workflows.jsonl"
+          }
+          # Four repositories at a time; a batch with a failed call stops the
+          # listing, which stays all or nothing.
+          n=0
+          pids=()
+          : > "$work/list"
           for repo in $(jq -r '.repos[] | select(.private == false) | .full_name' "$repos"); do
             [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || continue
-            { gh api --method GET "repos/$repo/pulls?state=all&sort=updated&direction=desc&per_page=100" \
-                > "$work/page.json" 2>/dev/null \
-              && jq -c --arg repo "$repo" '.[] | {repo: $repo, number, title, head_ref: .head.ref, state, created_at, updated_at, closed_at, merged_at}' \
-                "$work/page.json" >> "$work/pulls.jsonl" \
-              && gh api --method GET "repos/$repo/issues?state=open&per_page=100" \
-                > "$work/page.json" 2>/dev/null \
-              && jq -c --arg repo "$repo" '.[] | select(.pull_request == null) | {repo: $repo, number, title, labels: [.labels[].name], state, created_at, updated_at}' \
-                "$work/page.json" >> "$work/issues.jsonl" \
-              && gh api --method GET -f "created=>=$since" -f per_page=100 "repos/$repo/actions/runs" \
-                > "$work/page.json" 2>/dev/null \
-              && jq -c --arg repo "$repo" '.workflow_runs[] | {repo: $repo, id, path, workflow: .name, title: .display_title, event, status, conclusion, created_at, updated_at}' \
-                "$work/page.json" >> "$work/runs.jsonl" \
-              && gh api --method GET -f per_page=100 "repos/$repo/actions/workflows" \
-                > "$work/page.json" 2>/dev/null \
-              && jq -c --arg repo "$repo" '.workflows[] | {repo: $repo, path, name}' \
-                "$work/page.json" >> "$work/workflows.jsonl"; } || { rc=$?; break; }
+            n=$((n + 1))
+            echo "$n" >> "$work/list"
+            list_repo "$n" "$repo" &
+            pids+=("$!")
+            if [ "${#pids[@]}" -eq 4 ]; then
+              for pid in "${pids[@]}"; do wait "$pid" || rc=$?; done
+              pids=()
+              [ "$rc" -eq 0 ] || break
+            fi
           done
+          for pid in "${pids[@]}"; do wait "$pid" || rc=$?; done
+          if [ "$rc" -eq 0 ]; then
+            # Joined in the list's order, as the one-at-a-time loop wrote them.
+            for kind in pulls issues runs workflows; do
+              : > "$work/$kind.jsonl"
+              while read -r place; do
+                cat "$work/$place/$kind.jsonl" >> "$work/$kind.jsonl" || rc=$?
+              done < "$work/list"
+            done
+          fi
           if [ "$rc" -eq 0 ]; then
             jq -n --arg fetched_at "$fetched_at" --slurpfile pulls "$work/pulls.jsonl" \
               --slurpfile issues "$work/issues.jsonl" --slurpfile runs "$work/runs.jsonl" \
@@ -952,6 +983,8 @@ jobs:
           sparse-checkout: |
             spend
             routine-results
+            checks
+            usage
           persist-credentials: false
 
       - name: Set up Python
@@ -976,4 +1009,84 @@ jobs:
           set -euo pipefail
           python3 scripts/cross_checks.py --checks evals/cross-checks.yml \
             --doc "$RUNNER_TEMP/explorer/latest.json" --results eval-results \
+            --run-url "$RUN_URL" --summary "$GITHUB_STEP_SUMMARY"
+
+  # Diagnose triggers (judgment loop, proposal 4; skills-evals#1296):
+  # scripts/diagnose_triggers.py files one `agent-ready` issue per subject that is
+  # parked, cannot-discriminate or unused (evals/diagnose.yml: start date and
+  # weekly cap), for the fleet worker to diagnose. No model call; it logs only
+  # subject names and counts.
+  diagnose-triggers:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the pin diagnose_triggers.py's imports need
+        run: python3 -m pip install pyyaml==6.0.3 markdown-it-py==4.3.0
+
+      - name: Download the explorer data
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: explorer-data
+          path: ${{ runner.temp }}/explorer/
+
+      - name: File, keep or close the diagnose issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/diagnose_triggers.py --config evals/diagnose.yml \
+            --doc "$RUNNER_TEMP/explorer/latest.json" \
+            --run-url "$RUN_URL" --summary "$GITHUB_STEP_SUMMARY"
+
+  # Trace triggers (judgment loop, proposal 5; skills-evals#1297):
+  # scripts/trace_triggers.py files one `agent-ready` issue per part of the loop
+  # that earned a trace again (merged pull requests in its files, or its
+  # cross-checks failing again; evals/trace-parts.yml: start date, weekly cap,
+  # days between traces), for the fleet worker to run. No model call; it reads
+  # public repositories' pull request lists with the job token and logs only
+  # part ids, repository names and counts.
+  trace-triggers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the pin trace_triggers.py's imports need
+        run: python3 -m pip install pyyaml==6.0.3 markdown-it-py==4.3.0
+
+      - name: File the trace issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/trace_triggers.py --config evals/trace-parts.yml \
             --run-url "$RUN_URL" --summary "$GITHUB_STEP_SUMMARY"

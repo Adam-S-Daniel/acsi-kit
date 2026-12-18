@@ -75,6 +75,13 @@ file you read; only in replies to the user.
   message first, for a sandbox-unavailable error or a config-guard refusal,
   before suspecting the fixture or the planner.
 
+- **Eval arms ending `sandbox_unavailable`: read the arm's `summary.json`
+  `error.detail` before blaming bubblewrap.** A Claude Code CLI release can
+  refuse the probe's own command (for example, one that names a Read-denied
+  path) while `bwrap` is fine, and the routine's final summary may name the
+  wrong cause. Reproduce with `probe_arm_sandbox()` in `harness/run_eval.py` on
+  the same CLI version before changing the environment.
+
 - **Two fixture pull requests that both append rows to `evals/scheduled.yml`
   conflict** once the first merges. Merge `main` into the second and keep
   `main`'s rows first, then the new row: the fixture PR gate accepts appends

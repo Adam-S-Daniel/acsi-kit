@@ -1,13 +1,13 @@
 {
   "registry": "example-adopter/acsi-agentskills",
-  "ref": "30bd7f530b500ed86c3fe14a030503b9ef98305b",
+  "ref": "fce4f5a2cfbb9cbf3487eff465225a35fe50920a",
   "bundles": [
     "acsi-anything-anywhere",
     "acsi-coding-anywhere"
   ],
   "skills": {
     "acsi-anything-anywhere/finding-unknowns": "sha256:de8ba4767b859db1109a6b866de913674f0d876205bd5293a55cdc55600f6a36",
-    "acsi-anything-anywhere/scheduled-task-setup": "sha256:813311e7f203d236ad97101a6e7c39f3c42e0d59eaebf58cfde272596aede3a5",
+    "acsi-anything-anywhere/scheduled-task-setup": "sha256:8affaf344e65173b19c0dd281b34d823dce856d67c531263171f4b8e10aab59d",
     "acsi-anything-anywhere/writing-adrs": "sha256:9dd694d2e39318ec5b3ff763c475a0ea2de3dc4eb1323ca9fdb4bd85fccbdb02",
     "acsi-coding-anywhere/audit-by-tracing": "sha256:16a708ce5447562692074fab63344fbc69b69cad27af9a26ede66e275dcc8674",
     "acsi-coding-anywhere/ci-job-performance": "sha256:83c331183416eeca814fc5608a93439d29e37d12580e3d32be7330cb3491a48d",
@@ -18,7 +18,7 @@
     "acsi-coding-anywhere/review-bash-ci-reliability": "sha256:fc025b6ccc11282445b6ce1a465b1e80e2fbcbca3cbb66fc9ee1cdfce04dfe2c",
     "acsi-coding-anywhere/skills-doctor": "sha256:ec87d6bfa64268bca0231d55ebf892d8daecd62250c40af2784de1e79f821b24",
     "acsi-coding-anywhere/vendor-release-impact-issues": "sha256:7c29bc5f0dc5f34ce510d9a98381d97eb6aa5528e28d903dbd8c304a12b10af1",
-    "acsi-coding-anywhere/workflow-path-audit": "sha256:5a382854b1931ea165ffe920589d04ae89b66c72a642f10151f774ccd23aac73"
+    "acsi-coding-anywhere/workflow-path-audit": "sha256:14a34e175ffb1e2ce205a68949987fadd97a4f244fe8c6ae53dda35f7ee22f03"
   },
-  "generated_from": "30bd7f530b500ed86c3fe14a030503b9ef98305b"
+  "generated_from": "fce4f5a2cfbb9cbf3487eff465225a35fe50920a"
 }

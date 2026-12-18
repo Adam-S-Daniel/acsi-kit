@@ -1,0 +1,20 @@
+name: Nightly smoke
+
+on:
+  schedule:
+    - cron: "25 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3
+      - name: Start ci.yml and wait for its conclusion
+        env:
+          GH_TOKEN: ${{ secrets.SMOKE_TRIGGER_TOKEN }}
+        run: bash scripts/run-smoke.sh

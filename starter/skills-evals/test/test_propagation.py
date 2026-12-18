@@ -1565,7 +1565,7 @@ class ReportStepBehaviourTests(_StubbedShellStep, unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.temp, ignore_errors=True)
 
     def run_step(self, *, gate, arms_result, open_issue="", dry_run="",
-                 event="schedule"):
+                 event="schedule", scheduled_run="false"):
         """(gh calls, stdout, the failure body, the recovery body).
 
         The stub answers `gh issue list` with `open_issue` — the dedupe lookup
@@ -1586,7 +1586,7 @@ class ReportStepBehaviourTests(_StubbedShellStep, unittest.TestCase):
         """
         stub_dir = (self.temp /
                     f"stub-{event}-{gate}-{arms_result}-"
-                    f"{open_issue or 'none'}-{dry_run or 'live'}")
+                    f"{open_issue or 'none'}-{dry_run or 'live'}-{scheduled_run}")
         stub_dir.mkdir(parents=True)
         runner_temp = stub_dir / "runner-temp"
         runner_temp.mkdir()
@@ -1605,6 +1605,7 @@ class ReportStepBehaviourTests(_StubbedShellStep, unittest.TestCase):
             "GATE_RESULT": gate,
             "ARMS_RESULT": arms_result,
             "GITHUB_EVENT_NAME": event,
+            "SCHEDULED_RUN": scheduled_run,
             "PROBE_DRY_RUN": dry_run,
             "GH_OPEN_ISSUE": open_issue,
             "GH_LOG": str(gh_log),
@@ -1707,6 +1708,13 @@ class ReportStepBehaviourTests(_StubbedShellStep, unittest.TestCase):
         # fencing the close off from every event including its own.
         calls, _, _, _ = self.run_step(gate="success", arms_result="success",
                                        open_issue="51", event="schedule")
+        self.assertEqual(calls, ["issue close 51"])
+        # The fleet's workflow scheduler starts the scheduled run as a
+        # workflow_dispatch of the default branch, so its green run closes too.
+        calls, _, _, _ = self.run_step(gate="success", arms_result="success",
+                                       open_issue="51",
+                                       event="workflow_dispatch",
+                                       scheduled_run="true")
         self.assertEqual(calls, ["issue close 51"])
 
     def test_a_red_dispatch_still_files_and_still_comments(self):
@@ -2060,7 +2068,13 @@ class PropagationTriggerTests(unittest.TestCase):
 
     def test_push_schedule_and_dispatch_stay_unfiltered(self):
         self.assertEqual(self.on["push"], {"branches": ["main"]})
-        self.assertIn("schedule", self.on)
+        # The fleet's workflow scheduler dispatches the daily run on the cron
+        # in .github/scheduler.yml; a cron here too would start a second run.
+        import yaml
+        self.assertNotIn("schedule", self.on)
+        schedules = yaml.safe_load(
+            (self.WORKFLOW.parents[1] / "scheduler.yml").read_text(encoding="utf-8"))
+        self.assertTrue(schedules[self.WORKFLOW.name]["schedules"])
         self.assertIn("workflow_dispatch", self.on)
         self.assertNotIn("paths-ignore", self.on["pull_request"])
 

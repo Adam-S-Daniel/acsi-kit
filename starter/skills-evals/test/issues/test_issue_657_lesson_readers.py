@@ -279,7 +279,8 @@ class WorkflowTests(unittest.TestCase):
         lookup = named(plan, "Look for the lessons branch")
         self.assertEqual(lookup["env"], {"PRIVATE_READ_TOKEN":
                                          "${{ steps.private-token.outputs.token }}"})
-        self.assertIn("branches/persistent/lessons", lookup["run"])
+        self.assertIn("scripts/branch_exists.sh", lookup["run"])
+        self.assertIn("acsi-agentskills-private persistent/lessons", lookup["run"])
         checkout = named(plan, "Check out the lessons (data only)")
         self.assertEqual(checkout["if"], "steps.lessons-branch.outputs.exists == 'true'")
         self.assertEqual(checkout["with"]["repository"], PRIVATE_REPO)

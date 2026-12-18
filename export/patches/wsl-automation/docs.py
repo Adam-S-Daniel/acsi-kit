@@ -395,9 +395,9 @@ def readme(text: str, where: str) -> str:
     text = T.sub_once(
         text,
         "Every task action that runs a repo script (backup, keeper, ccstatusline sync,\n"
-        "memory log, Claude settings sync, Codex Cloud sync, usage census, session miner, memory curation, waiting feed, task health, and the Docker watchdog) first updates",
+        "memory log, Claude settings sync, Codex Cloud sync, usage census, session miner, memory map refresh, memory curation, waiting feed, task health, and the Docker watchdog) first updates",
         "Every task action runs a repo script (ccstatusline sync, memory log, Codex Cloud\n"
-        "sync, usage census, session miner, memory curation, waiting feed, and the Docker watchdog), and first updates",
+        "sync, usage census, session miner, memory map refresh, memory curation, waiting feed, and the Docker watchdog), and first updates",
         where,
     )
     text = T.sub_once(
@@ -507,8 +507,8 @@ def readme(text: str, where: str) -> str:
     text = replace_section(text, "### Session miner task (default name: `Session Miner`)", README_MINER, where)
     text = T.sub_once(
         text,
-        "Monday at 13:47 (`-MemoryCurationTime`), an hour after the session miner. It\n",
-        "Monday at 13:47 (`-MemoryCurationTime`). It\n",
+        "13:47 (`-MemoryCurationTime`), an hour after the session miner. It\n",
+        "13:47 (`-MemoryCurationTime`). It\n",
         where,
     )
     text = insert_before(text, "## Task history", README_UNIX, where)
@@ -629,7 +629,7 @@ def agents(text: str, where: str) -> str:
     text = T.replace_between(
         text,
         "This is why `wsl-restic-backup.ps1`, the script the registered backup task runs,\n",
-        "**Recognising it:**",
+        "**Recognizing it:**",
         "So every script wired into a task must be prompt-free when it runs unattended,\n"
         "and the short-interval tasks (ccstatusline sync every 5 minutes, the waiting\n"
         "feed every minute, both `-MultipleInstances IgnoreNew`) are where it bites\n"

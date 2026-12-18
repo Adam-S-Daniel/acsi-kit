@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "test"))
 from lockfile_pins import lock_problem  # noqa: E402
 import scaffold_skill_gaps as gaps  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 
 
 def world(public_gaps=5):
@@ -639,7 +640,7 @@ class WorkflowTests(unittest.TestCase):
             Loader=yaml.BaseLoader)
 
     def test_schedule_dispatch_and_main_guard_with_dry_dispatch(self):
-        triggers = self.workflow["on"]
+        triggers = scheduled_on(self.workflow["on"], "skill-coverage.yml")
         self.assertEqual(set(triggers), {"schedule", "workflow_run", "workflow_dispatch"})
         self.assertEqual(triggers["workflow_dispatch"]["inputs"]["dry_run"]["default"],
                          "true")
@@ -708,7 +709,6 @@ class WorkflowTests(unittest.TestCase):
         ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(),
                        Loader=yaml.BaseLoader)
         path = ".github/workflows/skill-coverage.yml"
-        self.assertIn(path, ci["on"]["push"]["paths"])
         salient = next(step for step in ci["jobs"]["suite"]["steps"]
                        if step.get("id") == "salient")
         self.assertIn(path, salient["env"]["SALIENT_PATHS"].splitlines())

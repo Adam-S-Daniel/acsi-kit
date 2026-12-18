@@ -172,7 +172,8 @@ It ships `WAITING_FEED_URL=none` the same way: with no `waiting-feed`
 repository the every-minute feed task logs that it skipped and exits 0.
 Unset, it exits 2 naming the key.
 Check `LESSONS_CLONE` (session miner),
-`WAITING_FEED_URL` (waiting feed), `AGENT_GUIDANCE_URL` (memory curation),
+`WAITING_FEED_URL` (waiting feed), `MEMORY_MAP_URL` (memory map refresh),
+`AGENT_GUIDANCE_URL` (memory curation),
 and `CODEX_CLOUD_GUIDANCE_REPOSITORY` (Codex Cloud sync, as `owner/name`).
 Set `WSL_AUTOMATION_AGENT_OWNER_ROOTS` to the folder that holds your clones
 (several separated by `:`): the agent workspace trust scripts read it off

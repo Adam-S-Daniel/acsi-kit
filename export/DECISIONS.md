@@ -3597,3 +3597,66 @@ The prompt-audit sweep of 2026-12-12 found three things in the starters. Edits i
 - The kit's own `adopt` and `adopt-evals` skills point to the model list in `docs/before-you-start.md` instead of restating it.
 
 Reverse: revert this commit and re-run the export.
+
+## Re-pin round 35 (2026-12-16), partial
+
+The sources moved their schedules out of each workflow's `on: schedule` and into a workflow scheduler the kit does not have (`.github/scheduler.yml` in each source, and the workflows keep only `workflow_dispatch`). The kit's clones have no scheduler to dispatch them (MAINTAINING.md: the kit's crons stay on GitHub), so this round is **not finished**: a starter exported as-is would carry workflows that never run. What follows is the part that is mechanical.
+
+- `_agent-guidance`: the source split `test/run-tests.sh` into `test/groups/*.sh`. The edits and patches that anchored on a test function now anchor on the group file that holds it (`self_hosted.sh`, `codex.sh`, `agent_checks.sh`, `agent_checks_tools.sh`, `sync.sh`, `memory_home.sh`); the calls stay in `run-tests.sh`. The `agent-checks` pre-push anchor, the `kit_repos.py` cuts (the fleet list no longer keeps two of the entries adjacent, and gained two more) and the fleet-worker-fire count (38 in the source, 39 in the kit) follow the new text.
+- `agentskills`: the CI run lines gain `--durations=25`; the edits that name them follow. The scheduled-run-health caller keeps its marker, now placed in a bare `on:` block.
+- `repo-settings`: the scheduled-run-health caller as above; the engine's test counts (27 and 22); `PYTHONUNBUFFERED` joins the workflow's env block. The source's drift report now compares against the base branch's `fleet.yml` itself, but it still fails when the base drifts too, so the kit keeps its own report step (a first starter pull request has drift the base shares).
+- `skills-evals`: the status-board sentence of `docs/how-it-works.md` and the scheduled-fixtures test import follow the source.
+
+Not done: the rest of `skills-evals`'s cold-start test adaptation (`test_issue_routine_eval_script.py` changed its fixtures), and the question of how the starters get their crons back (restore `on: schedule` from each source's scheduler file, with the dispatch-input defaults and the scheduler-bot checks the source's workflows now rely on). That second one needs the owner's decision.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `ac2556bb6f96` | `b5f61b01b79a` |
+| agentskills | `3c6133c4c054` | `444314809337` |
+| repo-settings | `e1e7e811517b` | `13035dd53638` |
+| skills-evals | `c36bf3dfd39d` | `e3c407380caa` |
+| wsl-automation | `93488152b0e7` | `7d4355fdcb74` |
+
+Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 36 (2026-12-17): finishing round 35 and following two newer heads
+
+This round builds on the partial round 35. The scheduler question that round left open is **still open**: the starters carry the sources' dispatch-only workflows, so their crons do not run in a clone until the owner decides how to restore `on: schedule`.
+
+- `skills-evals`: the cold-start test adaptation follows the source's rewritten `test_issue_routine_eval_script.py`. The source now clones the public siblings it only reads from a fixed list, so the kit's list is the two siblings it ships (`wsl-automation`, `repo-settings`), and the fixtures' context repositories are those two instead of the owner's sites. The diagnose triggers count their week and start date in UTC, not the owner's zone, and their test follows.
+- `_agent-guidance`: the health-escalation workflow reads its email route from the `SELF_ALERT_REPO` variable like the privacy comment alert, so no repository of the owner's is named. The worker spec's attached-repos list is the kit's own fleet. Two checks (`claude-md-pointer`, `workflow-rules`) joined the checks table in `docs/guidance.md`, and one test line that reads as an address is allowed in the leak scan.
+- `wsl-automation`: the source gained a memory map refresh task and made the memory curation task daily. The ShellCheck list and the test step of its CI follow; the source dropped the two Linux Pester steps the kit edited, so those edits are dropped. The settings example's memory observer paths use the `<you>` placeholder, and `MEMORY_MAP_URL` is named on `docs/machine.md`.
+
+- `repo-settings`: the test that lists the fleet's required checks names the source's platform repository, which the kit's `fleet.yml` leaves out, so that entry is dropped.
+- The bootstrap checks follow the sources' new workflow shapes: the fleet worker fire is a decision step and a send step, the registry's new pull-request-target cleanup workflow is named on the settings page, and the `skills-evals` run-health caller keeps its schedule marker like the others.
+
+Not done: the `repo-settings` drift-step tests the source added (`DriftStepScriptTests`) describe the source's drift report, which is red when the base branch drifts too; the kit's departure ("First starter pull requests pass the diff gates") replaces that step, so two of those tests (`test_drift_that_main_has_too_is_red`, `test_drift_the_prs_own_change_explains_is_a_green_notice`) fail against the kit's step. They need adapting to the kit's step, by hand. The starter suites of `_agent-guidance`, `agentskills` and `skills-evals` could not be run in the fixing session (no package downloads, no mikefarah `yq`), and Pester was not run.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `b5f61b01b79a` | `f94cce72150e` |
+| agentskills | `444314809337` | `444314809337` |
+| repo-settings | `13035dd53638` | `13035dd53638` |
+| skills-evals | `e3c407380caa` | `1b93949fa7f2` |
+| wsl-automation | `7d4355fdcb74` | `7d4355fdcb74` |
+
+Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 37 (2026-12-18): following newer heads of all five sources
+
+This round builds on the partial round 36 and carries its open items over unchanged: the scheduler question (the starters still carry dispatch-only workflows, so their crons do not run in a clone) and the two `repo-settings` `DriftStepScriptTests` that describe the source's drift step, which the kit replaces.
+
+- `_agent-guidance`: the `workflow-rules` check gained a sixth rule, which refuses a workflow that adds a cron to `on: schedule` because the fleet's crons run on a workflow scheduler. The check exempts the kit by name, since a clone has no scheduler, and the starters ship the new check as is. `docs/guidance.md` now says six rules and names the cron one. The source's `scheduler.yml`, the actions-minutes workflow and its test, and the checks test group moved with it, and the agent changelog references refreshed.
+- `agentskills`, `repo-settings`: the new `workflow-rules` copy is the only change in what the kit ships from them. The edits the daily run reported as no longer matching are already followed by the round 36 manifests, and the export now matches them all.
+- `skills-evals`: the lockfile-pins test import the daily run reported is already adapted by round 36 and matches at the new head.
+- `wsl-automation`: the repo mutex gained a retry path and its Pester test grew; both ship unchanged. Pester was not run.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `f94cce72150e` | `721ed7b2add2` |
+| agentskills | `444314809337` | `2faf8ccd13ee` |
+| repo-settings | `13035dd53638` | `c68b62fad678` |
+| skills-evals | `1b93949fa7f2` | `074189dad5c0` |
+| wsl-automation | `7d4355fdcb74` | `43b276503f1b` |
+
+Reverse: revert this round's commit and re-run the export.

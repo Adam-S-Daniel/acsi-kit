@@ -114,9 +114,12 @@ HEALTH_WINDOW shows records going missing: HEALTH_MIN_PARTIAL or more objects
 from its last two UTC days ingested with dropped records under the current
 validator, or, with at least HEALTH_MIN_SESSIONS cloud sessions that sent a
 skill or hook line no other session sent, fewer than
-HEALTH_MIN_COVERAGE of them with a guidance record. It prints counts only. The
+HEALTH_MIN_COVERAGE of them with a guidance record, or a surface's stub-only
+share rising by JUMP_MIN_RISE or more week on week (`stub_only_jumps`, leaving
+out sessions whose environment opted out). It prints counts, and names only a
+jumped surface (an entrypoint such as `remote_trigger`). The
 private workflow runs it on every ingest, so the daily scheduled run turns red
-for the health audit while either condition lasts. On the history of the store
+for the health audit while any condition lasts. On the history of the store
 it stayed quiet through 2026-11-11 and fires from the 2026-11-12 listing drift.
 
 WRITES ARE APPEND ONLY: an existing line is never rewritten or deleted (a
@@ -194,6 +197,13 @@ HEALTH_WINDOW = timedelta(hours=48)
 HEALTH_MIN_PARTIAL = 3
 HEALTH_MIN_SESSIONS = 5
 HEALTH_MIN_COVERAGE = 0.8
+#: The stub-only jump (_agent-guidance#819): per surface, the share of
+#: stub-only sessions in the last JUMP_WINDOW against the JUMP_WINDOW before it,
+#: leaving out sessions whose environment opted out (`opted_out`).
+JUMP_WINDOW = timedelta(days=7)
+JUMP_MIN_RISE = 0.25
+JUMP_MIN_STUB = 10
+JUMP_MIN_BASE = 20
 #: A record's `ts` must lie within this window around its object's LastModified.
 MAX_BEFORE = timedelta(hours=48)
 MAX_AFTER = timedelta(minutes=10)
@@ -231,6 +241,12 @@ UPLOADED_KEY = "uploaded"
 #: omits it when the transcript holds no such listing.
 LISTING_KEY = "listing"
 LISTING_STATES = ("full", "truncated")
+#: Optional, and stored: true when the session's environment set
+#: FLEET_GUIDANCE_SKIP (_agent-guidance#819), so its stub-only state was chosen,
+#: not a failed delivery. The hook omits the key otherwise; only `true` is valid.
+OPTED_OUT_KEY = "opted_out"
+#: The keys stored beside GUIDANCE_KEYS when present.
+OPTIONAL_GUIDANCE_KEYS = frozenset({LISTING_KEY, OPTED_OUT_KEY})
 #: A record carrying more unknown keys than this is not a newer hook's.
 MAX_UNKNOWN_FIELDS = 8
 #: The transcript's `entrypoint` (remote_projects, remote_trigger, cli, ...).
@@ -293,11 +309,13 @@ def guidance_record_ok(record, modified: datetime | None = None) -> bool:
     stamped near `modified` when given."""
     if not isinstance(record, dict):
         return False
-    keys = set(record) - {UPLOADED_KEY, LISTING_KEY}
+    keys = set(record) - {UPLOADED_KEY} - OPTIONAL_GUIDANCE_KEYS
     if not keys >= GUIDANCE_KEYS or len(keys - GUIDANCE_KEYS) > MAX_UNKNOWN_FIELDS:
         return False
     if LISTING_KEY in record and not (isinstance(record[LISTING_KEY], str)
                                       and record[LISTING_KEY] in LISTING_STATES):
+        return False
+    if OPTED_OUT_KEY in record and record[OPTED_OUT_KEY] is not True:
         return False
     ts, state, expected = record["ts"], record["state"], record["check_expected"]
     sources, dropped = record["sources"], record["sources_dropped"]
@@ -723,7 +741,7 @@ def apply(incoming, store, manifest: dict, unreadable=()) -> dict:
         writes: dict = {}
         for record in guidance:
             stored = {k: v for k, v in record.items()
-                      if k in GUIDANCE_KEYS or k == LISTING_KEY}
+                      if k in GUIDANCE_KEYS or k in OPTIONAL_GUIDANCE_KEYS}
             stats["guidance_fields_ignored"] += len(set(record) - set(stored) - {UPLOADED_KEY})
             record = stored
             rel = (census.EVENTS_DIR, record["ts"][:7], census.CLOUD_GUIDANCE_FILE)
@@ -825,8 +843,56 @@ def health(store, now: datetime) -> dict:
         problems.append("objects are losing records to the validator")
     if len(sessions) >= HEALTH_MIN_SESSIONS and covered < HEALTH_MIN_COVERAGE * len(sessions):
         problems.append("sessions are missing their guidance records")
+    jumps, armed = stub_only_jumps(store, now)
+    if armed:
+        problems.extend(f"the stub-only share of {surface} sessions jumped"
+                        for surface in sorted(jumps))
     return {"partial": partial, "sessions": len(sessions), "covered": covered,
-            "problems": problems}
+            "jumps": sorted(jumps), "jump_armed": armed, "problems": problems}
+
+
+def stub_only_jumps(store, now: datetime) -> tuple:
+    """({surface: (recent stub-only, recent sessions, earlier stub-only, earlier
+    sessions)}, armed) for each surface whose stub-only share rose by JUMP_MIN_RISE or
+    more from the JUMP_WINDOW before the last one to the last one, with at
+    least JUMP_MIN_STUB stub-only sessions in the last and JUMP_MIN_BASE
+    sessions in the one before; `armed` is whether any record in the two
+    windows carries `opted_out`. READ-ONLY.
+
+    A session whose record says `opted_out` is left out of both counts: its
+    environment chose the stub (the slim eval environment, for one), so it is
+    not a delivery gap. Records written before the hook carried the key cannot
+    say so, which is why a jump only becomes a problem once the field is seen
+    (`armed`): until then the eval runner's own volume swings would read as
+    jumps. A session counts once, at its earliest record; a surface that is not
+    a SURFACE_RE string is skipped."""
+    store, start, middle = Path(store), now - 2 * JUMP_WINDOW, now - JUMP_WINDOW
+    first: dict = {}
+    for path in sorted(store.glob(f"{census.EVENTS_DIR}/*/{census.CLOUD_GUIDANCE_FILE}")):
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+            continue
+        for record in census._jsonl_dicts(path):
+            when = census.parse_ts(record.get("ts")) if isinstance(record.get("ts"), str) else None
+            if when is None or not isinstance(record.get("session"), str):
+                continue
+            when = when.astimezone(timezone.utc)
+            if start <= when < now and (record["session"] not in first
+                                        or when < first[record["session"]][0]):
+                first[record["session"]] = (when, record)
+    armed = any(r.get(OPTED_OUT_KEY) is True for _, r in first.values())
+    counts: dict = {}
+    for when, record in first.values():
+        surface = record.get("surface")
+        if record.get(OPTED_OUT_KEY) is True or not _ascii_match(SURFACE_RE, surface):
+            continue
+        cell = counts.setdefault(surface, [0, 0, 0, 0])
+        at = 0 if when >= middle else 2
+        cell[at] += record.get("state") == census.GUIDANCE_STUB
+        cell[at + 1] += 1
+    jumps = {surface: tuple(cell) for surface, cell in counts.items()
+             if cell[0] >= JUMP_MIN_STUB and cell[3] >= JUMP_MIN_BASE
+             and cell[0] / cell[1] - cell[2] / cell[3] >= JUMP_MIN_RISE}
+    return jumps, armed
 
 
 def _now_arg(value: str) -> datetime:
@@ -864,7 +930,8 @@ def main(argv=None) -> int:
         report = health(args.store, args.now or datetime.now(timezone.utc))
         print(f"usage-sink health: {report['partial']} objects with dropped records, "
               f"{report['covered']} of {report['sessions']} active sessions have a "
-              f"guidance record")
+              f"guidance record; stub-only jumps: {len(report['jumps'])}"
+              + ("" if report["jump_armed"] else " (not raised until records carry opted_out)"))
         for problem in report["problems"]:
             print(f"::error::usage-sink health: {problem}")
         return 1 if report["problems"] else 0

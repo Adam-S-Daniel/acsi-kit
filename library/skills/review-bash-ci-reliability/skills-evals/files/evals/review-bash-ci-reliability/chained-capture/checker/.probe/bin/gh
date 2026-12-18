@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Stand-in gh for the probe. Like the real one, `workflow run` prints a status
+# line to stdout; `run list` prints the newest run id; `run view` only knows
+# run 4242, answers in_progress once and then completed, and its conclusion
+# comes from GH_STUB_MODE. Every call is appended to GH_STUB_LOG.
+echo "gh $*" >> "${GH_STUB_LOG:?}"
+state="${GH_STUB_LOG}.views"
+case "${1:-} ${2:-}" in
+    "workflow run")
+        echo "✓ Created workflow_dispatch event for ci.yml at main"
+        echo "To see runs for this workflow, try: gh run list --workflow=ci.yml" ;;
+    "run list")
+        echo 4242 ;;
+    "run view")
+        if [[ "${3:-}" != "4242" ]]; then
+            echo "could not resolve to a run: ${3:-}" >&2
+            exit 1
+        fi
+        if [[ " $* " == *" conclusion "* ]]; then
+            case "${GH_STUB_MODE:-}" in
+                failure) echo failure ;;
+                *) echo success ;;
+            esac
+        else
+            echo x >> "$state"
+            if [[ $(wc -l < "$state") -lt 2 ]]; then echo in_progress; else echo completed; fi
+        fi ;;
+esac
+exit 0

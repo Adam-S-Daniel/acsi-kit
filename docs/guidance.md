@@ -120,9 +120,11 @@ instead of text:
   | `local-identity` | a changed file that holds this machine's account name in a home path, or its hostname (not run in CI) |
   | `privacy` | a push whose branch name, commit messages or commit identities hold this machine's account name or hostname, or a pattern from your privacy denylist (pre-push only) |
   | `agents-md-size` | a root `AGENTS.md` over the 32 KiB Codex reads |
+  | `claude-md-pointer` | a change that adds a heading, list item or code fence line to a root `CLAUDE.md` (it stays an `@AGENTS.md` pointer, so every agent tool reads the same instructions) |
   | `gha-template-injection` | a workflow expression that zizmor's template-injection audit flags |
   | `pr-tldr` | a pull request whose description does not open with `## TLDR` (CI only) |
   | `action-release-age` | a pull request that pins a third-party GitHub Action to a release under 7 days old, or that cannot check (CI only) |
+  | `workflow-rules` | a pull request that adds or edits a workflow breaking one of six rules: it runs twice for one push, has no top-level `permissions:`, has a `uses:` that is not pinned, puts a `${{ }}` expression in a `run:` block, or gives a job behind a required check a concurrency group or a paths filter (CI only), or adds a cron to `on: schedule` (a repo the fleet's workflow scheduler does not serve keeps its crons; the check exempts this kit by name) |
 
   `rules-dir` is added if you choose it, a commented-out template shows how
   to write another check, and the `dated-phrasing` pass only warns. A repo's

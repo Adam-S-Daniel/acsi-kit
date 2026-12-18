@@ -85,11 +85,11 @@ GitHub's
 [changelog](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2)),
 GitHub blocks that event on public repos by default unless an Actions
 policy allows it. `fleet.yml` allows it
-for a single workflow,
-`acsi-agentskills`' `.github/workflows/plugin-runtime-review.yml`, which
-publishes the required `plugin-runtime-approval` check, and the engine
-applies that policy with the other settings. Add any new trigger for that
-workflow to the policy first.
+for two workflows:
+`acsi-agentskills`' `.github/workflows/plugin-runtime-review.yml`, which publishes the required `plugin-runtime-approval` check, and
+`acsi-agentskills`' `.github/workflows/plugin-runtime-review-cleanup.yml`, which cancels that check's runs left waiting on a superseded commit. The engine applies that
+policy with the other settings. Add any new trigger for either workflow to
+the policy first.
 
 `fleet.yml` refers to the two bypass Apps by id, as
 `"${GUIDANCE_SYNC_APP_ID}"` and `"${ROSTER_WRITER_APP_ID}"`. Those come from

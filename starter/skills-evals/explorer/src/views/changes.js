@@ -46,9 +46,14 @@ function removalWhy(kind, title) {
 }
 
 const num = (v) => (Number.isInteger(v) ? v : 0);
-function checkWhy(m) {
-  const runs = num(m && m.runs), blocked = num(m && m.blocked);
-  return runs ? STRINGS.changeWhy.checkRan(fmtCount(runs), fmtCount(blocked)) : STRINGS.changeWhy.checkNew;
+/* A check's runs are null when CI ran it: CI counts only its blocks, so the
+   counted runs are a floor and blocks alone still show that it ran. */
+export function checkWhy(m) {
+  const W = STRINGS.changeWhy, blocked = num(m && m.blocked);
+  if (m && Number.isInteger(m.runs) && m.runs > 0) return W.checkRan(fmtCount(m.runs), fmtCount(blocked));
+  const counted = num(m && m.runs_counted);
+  if (counted) return W.checkRanAtLeast(fmtCount(counted), fmtCount(blocked));
+  return blocked ? W.checkCiBlocked(fmtCount(blocked)) : W.checkNew;
 }
 
 /* The rows of the list, newest first: { kind, when, subject, why, pr, undo }.

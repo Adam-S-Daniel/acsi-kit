@@ -56,33 +56,87 @@ def apply(root: Path, ctx) -> None:
     _sub(root, tre,
          '        for name in ("acsi-agentskills", "example-site-platform", "example-site-a"):\n',
          '        for name in ("acsi-agentskills",):\n', count=3)
+    # The fixtures' context repositories are siblings the kit still clones:
+    # wsl-automation stands in for the large one, repo-settings for the other
+    # (skills-evals#1374), and the registry of the in-place fixture is the
+    # kit's public one.
     _sub(root, tre,
-         '                  shallow={"example-site-a", "repo-settings"})\n',
-         '                  shallow={"wsl-automation", "repo-settings"})\n')
+         '                               "registry": "https://github.com/example-adopter/example-site-platform",\n'
+         '                               "context": {"repository": "example-adopter/example-site-a",\n',
+         '                               "registry": "https://github.com/example-adopter/acsi-agentskills",\n'
+         '                               "context": {"repository": "example-adopter/wsl-automation",\n')
     _sub(root, tre,
-         '            if name in ("example-site-a", "repo-settings"):\n',
-         '            if name in ("wsl-automation", "repo-settings"):\n')
+         '                               "context": {"repository": "example-adopter/example-site-platform",\n',
+         '                               "context": {"repository": "example-adopter/repo-settings",\n')
+    _sub(root, tre,
+         '    SIBLINGS = ("_agent-guidance", "acsi-agentskills", "example-site-platform", "example-site-a",\n'
+         '                "acsi-agentskills-private", "wsl-automation", "repo-settings")\n',
+         '    SIBLINGS = ("_agent-guidance", "acsi-agentskills",\n'
+         '                "acsi-agentskills-private", "wsl-automation", "repo-settings")\n')
+    _sub(root, tre,
+         '    SIBLINGS = ("acsi-agentskills", "example-site-platform", "example-site-a", "acsi-agentskills-private")\n',
+         '    SIBLINGS = ("acsi-agentskills", "acsi-agentskills-private")\n')
+    # The in-place fixture's setup: the context repository is no registry the
+    # arms read, so it is fetched once, with its history, and never detached.
+    _sub(root, tre,
+         '            if name == "example-site-a":\n'
+         '                # Also a registry the arms read: fetched when it is detached.\n'
+         '                expected.append(["-C", self.sibling(name), "fetch", "origin", "main"])\n',
+         '')
+    _sub(root, tre,
+         '        self.assertEqual([c[2:] for c in in_large],\n'
+         '                         [["fetch", "origin", "main"],\n'
+         '                          ["checkout", "--quiet", "--detach", "origin/main"]])\n',
+         '        self.assertEqual(in_large, [])\n')
+    _sub(root, tre,
+         '        # It is still a registry the arms read at a fetched origin/main.\n', 
+         '        # It is no registry the arms read, so nothing touches it at all.\n')
     # A missing registry clone is noted and left out: the kit's one public
-    # registry is the missing one, so no --registry flag is left.
+    # registry is the missing one, so no --registry flag is left. A missing
+    # public sibling that is a context repository is cloned, and a failed
+    # clone is noted.
     _sub(root, tre,
          '        shutil.rmtree(self.tmp / "example-site-platform")\n'
-         '        self.fire(payload(fixture="evals/skill-b/deployed"), writes=False)\n'
-         '        touched = {Path(call[1]).name for call in self.git_calls()}\n'
+         '        self.fire(payload(fixture="evals/skill-b/deployed"), writes=False,\n'
+         '                  fail=lambda argv: argv[1] == "clone")\n'
+         '        touched = {Path(call[1]).name for call in self.git_calls() if call[0] == "-C"}\n'
          '        self.assertNotIn("wsl-automation", touched)\n'
          '        self.assertNotIn("example-site-platform", touched)\n'
          '        self.assertEqual([self.eval_argv()[i + 1] for i, a in enumerate(self.eval_argv())\n'
          '                          if a == "--registry"],\n'
          '                         [f"acsi-agentskills={self.sibling(\'acsi-agentskills\')}",\n'
          '                          f"example-site-a={self.sibling(\'example-site-a\')}"])\n'
-         '        self.assertIn("note: registry clone example-site-platform is not checked out", self.report)\n',
+         '        self.assertIn("note: registry clone example-site-platform is not checked out", self.report)\n'
+         '        self.assertIn("note: public clone example-site-platform failed (git exit 1)", self.report)\n',
          '        shutil.rmtree(self.tmp / "acsi-agentskills")\n'
-         '        self.fire(payload(fixture="evals/skill-b/deployed"), writes=False)\n'
-         '        touched = {Path(call[1]).name for call in self.git_calls()}\n'
+         '        self.fire(payload(fixture="evals/skill-b/deployed"), writes=False,\n'
+         '                  fail=lambda argv: argv[1] == "clone")\n'
+         '        touched = {Path(call[1]).name for call in self.git_calls() if call[0] == "-C"}\n'
          '        self.assertNotIn("wsl-automation", touched)\n'
          '        self.assertNotIn("acsi-agentskills", touched)\n'
          '        self.assertEqual([self.eval_argv()[i + 1] for i, a in enumerate(self.eval_argv())\n'
          '                          if a == "--registry"], [])\n'
-         '        self.assertIn("note: registry clone acsi-agentskills is not checked out", self.report)\n')
+         '        self.assertIn("note: registry clone acsi-agentskills is not checked out", self.report)\n'
+         '        self.assertIn("note: public clone wsl-automation failed (git exit 1)", self.report)\n')
+    _sub(root, tre,
+         '        shutil.rmtree(self.tmp / "example-site-platform")\n'
+         '        shutil.rmtree(self.tmp / "acsi-agentskills-private")\n',
+         '        shutil.rmtree(self.tmp / "wsl-automation")\n'
+         '        shutil.rmtree(self.tmp / "acsi-agentskills-private")\n')
+    _sub(root, tre,
+         '                                   "https://github.com/example-adopter/example-site-platform",\n'
+         '                                   self.sibling("example-site-platform")]])\n'
+         '        self.assertIn(f"example-site-platform={self.sibling(\'example-site-platform\')}", self.eval_argv())\n',
+         '                                   "https://github.com/example-adopter/wsl-automation",\n'
+         '                                   self.sibling("wsl-automation")]])\n'
+         '        self.assertIn(f"acsi-agentskills={self.sibling(\'acsi-agentskills\')}", self.eval_argv())\n')
+    _sub(root, tre,
+         '    def test_the_clone_allowlist_is_the_four_public_read_only_siblings(self):\n'
+         '        self.assertEqual(set(routine_eval.PUBLIC_SIBLING_URLS),\n'
+         '                         {"example-site-platform", "example-site-a", "wsl-automation", "repo-settings"})\n',
+         '    def test_the_clone_allowlist_is_the_two_public_read_only_siblings(self):\n'
+         '        self.assertEqual(set(routine_eval.PUBLIC_SIBLING_URLS),\n'
+         '                         {"wsl-automation", "repo-settings"})\n')
     # A bare fire fetches each registry clone once: one, not three.
     _sub(root, tre,
          '                  writes=False, shallow={"example-site-a"})\n'
@@ -98,6 +152,11 @@ def apply(root: Path, ctx) -> None:
     _sub(root, tre,
          '        self.assertEqual(len(self.git_calls()), 6)\n',
          '        self.assertEqual(len(self.git_calls()), 2)\n')
+
+    # The remaining names are the context repositories of the fixtures above.
+    t = (root / tre).read_text(encoding="utf-8")
+    t = t.replace("example-site-a", "wsl-automation").replace("example-site-platform", "repo-settings")
+    (root / tre).write_text(t, encoding="utf-8")
 
     # --- test/issues/test_issue_eval_scope.py: eval-scope.yml checks out the
     # one public registry the kit lists (acsi-kit#72)

@@ -15,13 +15,6 @@ name: Publish skill eval coverage and draft public gaps
 # one checkout that uses it, as the other apps in this repo are (see
 # routine-improve-gate.yml).
 on:
-  schedule:
-    - cron: "19 8 * * *"
-    # The weekly guidance merge window (ADR 0017): a guidance removal pull
-    # request is opened only on a pass inside it, and every other job here is
-    # idempotent, so Monday's second pass is harmless. A test pins this entry
-    # inside the shipped window.
-    - cron: "19 17 * * 1"
   # Backstop (#1244, as guidance-merge-window.yml's, #915): GitHub's cron lag
   # put the last three Monday passes outside the window, so a guidance
   # removal could never open. Only the `retirement` job answers this event,
@@ -49,6 +42,8 @@ jobs:
   census:
     if: github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
+    # The 5-minute floor: 3 times the longest of 79 recent runs (1.6 minutes, 2026-12-14) is less.
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -130,10 +125,12 @@ jobs:
   publish:
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'schedule' ||
+      ((github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') ||
        (github.event_name == 'workflow_dispatch' && inputs.dry_run == false))
     needs: census
     runs-on: ubuntu-latest
+    # The 5-minute floor: 3 times the longest of 58 recent runs (1.0 minutes, 2026-12-14) is less.
+    timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
@@ -279,9 +276,11 @@ jobs:
     needs: window
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'schedule' ||
+      ((github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') ||
        (github.event_name == 'workflow_run' && needs.window.outputs.open == 'true')) }}
     runs-on: ubuntu-latest
+    # The 5-minute floor: 3 times the longest of 53 recent runs (1.6 minutes, 2026-12-14) is less.
+    timeout-minutes: 5
     permissions:
       contents: read
       issues: write
@@ -466,7 +465,7 @@ jobs:
       - name: Act on the skill retirement verdict
         # The scheduled pass only: the ingest backstop (#1244) is for the
         # guidance removal that the window gates.
-        if: ${{ !cancelled() && github.event_name == 'schedule' && steps.verdicts.outcome == 'success' }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && steps.verdicts.outcome == 'success' }}
         working-directory: skills-evals
         env:
           GH_TOKEN: ${{ github.token }}
@@ -562,6 +561,8 @@ jobs:
   regression:
     if: github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
+    # The 5-minute floor: 3 times the longest of 53 recent runs (1.4 minutes, 2026-12-14) is less.
+    timeout-minutes: 5
     permissions:
       contents: read
       issues: write
@@ -646,7 +647,7 @@ jobs:
   # regressions/latest.json, so a retry cannot conflict.
   regression-publish:
     if: >-
-      github.ref == 'refs/heads/main' && github.event_name == 'schedule'
+      github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]')
       && needs.regression.result == 'success'
     needs: regression
     runs-on: ubuntu-latest

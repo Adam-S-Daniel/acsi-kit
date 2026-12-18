@@ -33,8 +33,6 @@
 name: Site freshness
 
 on:
-  schedule:
-    - cron: '23 * * * *'
   workflow_run:
     workflows: [Site sync]
     types: [completed]
@@ -132,10 +130,15 @@ jobs:
       # step, because actions/cache is not in actions.lock. ubuntu-latest is
       # Ubuntu 26.04 now, and Playwright before 1.65 has no dependency list
       # for it (`--with-deps` exits 1), so the pin stays at 1.65 or later.
+      # A failed `apt-get update` is a warning, as in ci.yml: one broken
+      # third-party source (packages.microsoft.com, run 49209743817) fails it
+      # after the Ubuntu indexes are refreshed (#1376 item E).
       - name: Install Playwright and Chromium
         if: steps.site.outputs.skip != 'true'
         run: |
-          python3 -m pip install --quiet playwright==1.65.1 &&
+          { sudo apt-get update -qq ||
+              echo "::warning::apt-get update failed for a source; installing from the indexes it refreshed"; } &&
+            python3 -m pip install --quiet playwright==1.65.1 &&
             python3 -m playwright install --with-deps chromium >/dev/null
 
       - name: Load the live page

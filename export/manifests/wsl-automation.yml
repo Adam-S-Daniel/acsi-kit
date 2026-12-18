@@ -16,7 +16,7 @@
 repo: wsl-automation
 kit_name: wsl-automation
 source: wsl-automation
-source_sha: 93488152b0e7d0a117e44eb4c45ddfd138a41394
+source_sha: 43b276503f1b2b9b12a56e053d9469683ae4e831
 # Its sync-delivered files (AGENTS.md managed half, the fleet payload mirror,
 # the agent-checks runner) are rebuilt from the exported _agent-guidance.
 after: [_agent-guidance]
@@ -139,29 +139,21 @@ edits:
       The kit's bootstrap test requires a starter tree's .gitignore to name
       each path copy-starter.sh skips; none was present here.
   - path: .github/workflows/ci.yml
-    old: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/wsl-restic-backup.sh tests/wsl-restic-backup.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/publish-task-health.sh tests/publish-task-health.test.sh scripts/publish-loop-status.sh tests/publish-loop-status.test.sh\n"
-    new: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/unix/run-task.sh scripts/unix/tool-path.sh scripts/unix/install-schedule.sh tests/unix-schedule.test.sh\n"
+    old: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/wsl-restic-backup.sh tests/wsl-restic-backup.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/publish-task-health.sh tests/publish-task-health.test.sh scripts/publish-loop-status.sh tests/publish-loop-status.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh\n"
+    new: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/unix/run-task.sh scripts/unix/tool-path.sh scripts/unix/install-schedule.sh tests/unix-schedule.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh\n"
     why: >-
       X10 drops the restic script and its test from ShellCheck, and the task
       health publisher with them (DECISIONS "Re-pin (2026-11-03)"); the kit's
       Linux/macOS scheduling scripts join it. The session-miner wrapper is
       already listed: the source ships one now, and the kit's replaces it.
   - path: .github/workflows/ci.yml
-    old: "      - name: Task health publish behavior test\n        if: steps.salient.outputs.run == 'true'\n        run: bash tests/publish-task-health.test.sh\n      - name: Loop status publish behavior test\n        if: steps.salient.outputs.run == 'true'\n        run: bash tests/publish-loop-status.test.sh\n      - name: restic backup script behavior test\n        if: steps.salient.outputs.run == 'true'\n        run: bash tests/wsl-restic-backup.test.sh\n"
-    new: "      - name: Linux and macOS scheduling behavior test\n        if: steps.salient.outputs.run == 'true'\n        run: bash tests/unix-schedule.test.sh\n"
+    old: "      - name: Task health publish behavior test\n        timeout-minutes: 15\n        if: steps.salient.outputs.run == 'true'\n        run: bash tests/publish-task-health.test.sh\n      - name: Loop status publish behavior test\n        timeout-minutes: 15\n        if: steps.salient.outputs.run == 'true'\n        run: bash tests/publish-loop-status.test.sh\n      - name: restic backup script behavior test\n        timeout-minutes: 15\n        if: steps.salient.outputs.run == 'true'\n        run: bash tests/wsl-restic-backup.test.sh\n"
+    new: "      - name: Linux and macOS scheduling behavior test\n        timeout-minutes: 15\n        if: steps.salient.outputs.run == 'true'\n        run: bash tests/unix-schedule.test.sh\n"
     why: >-
       X10 removes the restic test step and the task health one. The kit's
       scheduling test takes their place, gated on the salient step like every
       other step (CiWorkflow.Tests.ps1); the source runs the session-miner
       test itself now.
-  - path: .github/workflows/ci.yml
-    old: "      - name: Pester (agent workspace trust and stub .git probe, Linux)\n"
-    new: "      - name: Pester (agent workspace trust, Linux)\n"
-    why: X10. The stub .git probe is left out with the keeper, its only caller.
-  - path: .github/workflows/ci.yml
-    old: "          $cfg.Run.Path = @('./tests/AgentWorkspaceTrust.Tests.ps1', './tests/ClaudeStubGitDir.Tests.ps1')\n"
-    new: "          $cfg.Run.Path = @('./tests/AgentWorkspaceTrust.Tests.ps1')\n"
-    why: X10. tests/ClaudeStubGitDir.Tests.ps1 is left out with Test-ClaudeStubGitDir.
   - path: scripts/run-memory-curation.sh
     old: "/mnt/d/repos"
     new: "/mnt/c/repos"
@@ -244,7 +236,7 @@ edits:
     new: ""
     why: X10. The task health publish is left out (DECISIONS "Re-pin (2026-11-03)").
   - path: config/settings.env.example
-    old: "# Optional. Used only by the 'Loop Status Publish' task (scripts/publish-loop-status.sh),\n# which only scripts/register-loop-status-task.ps1 registers (register-tasks.ps1 does\n# not): leave these commented out unless you enable that task (it also needs\n# SKILLS_EVALS_URL above).\n# With the task enabled, a missing one makes the task exit 2 and name the key.\n# The folder the status job keeps its own working files in (its checkouts and forecast).\n# LOOP_STATUS_WORK_DIR=~/.local/state/example-loop-status/work\n# The folder the AI Usage collector exports meter-latest.json to.\n# LOOP_STATUS_EXPORT_DIR=/mnt/c/Users/example-user/ai-usage/export\n# The status file it writes (the AI Usage collector reads this file).\n# LOOP_STATUS_OUTPUT=/mnt/c/Users/example-user/ai-usage/loop-status.json\n# The meter history CSV the loop forecast measures other usage from.\n# LOOP_STATUS_METER_HISTORY=/mnt/c/Users/example-user/ai-usage/meter-history.csv\n\n"
+    old: "# Optional. Used only by the 'Loop Status Publish' task (scripts/publish-loop-status.sh),\n# which only scripts/register-loop-status-task.ps1 registers (register-tasks.ps1 does\n# not): leave these commented out unless you enable that task (it also needs\n# SKILLS_EVALS_URL above).\n# With the task enabled, a missing one makes the task exit 2 and name the key.\n# The folder the status job keeps its own working files in (its checkouts and forecast).\n# LOOP_STATUS_WORK_DIR=~/.local/state/example-loop-status/work\n# The folder the AI Usage collector exports meter-latest.json to.\n# LOOP_STATUS_EXPORT_DIR=/mnt/c/Users/example-user/ai-usage/export\n# The status file it writes (the AI Usage collector reads this file).\n# LOOP_STATUS_OUTPUT=/mnt/c/Users/example-user/ai-usage/loop-status.json\n# The meter history CSV the loop forecast measures other usage from.\n# LOOP_STATUS_METER_HISTORY=/mnt/c/Users/example-user/ai-usage/meter-history.csv\n# Two more, each optional and independent: with one unset the job passes no matching\n# flag to loop_status.py. LOOP_STATUS_CLAUDE_SETTINGS makes it WRITE that Claude Code\n# settings.json (the one key subagentPromptCacheTtl), and only one process may write\n# that file: set it only once the AI Usage collector's own loopStatus command no\n# longer runs. LOOP_STATUS_CLAUDE_PROJECTS is only read (cache writes are tallied).\n# Both are WSL paths: ~/ is the distro's home, so a Claude Code home on Windows is\n# /mnt/c/Users/<name>/.claude/... .\n# LOOP_STATUS_CLAUDE_SETTINGS=/mnt/c/Users/example-user/.claude/settings.json\n# LOOP_STATUS_CLAUDE_PROJECTS=/mnt/c/Users/example-user/.claude/projects\n\n"
     new: ""
     why: >-
       The loop status publisher is owner-only (it feeds the source owner's AI
@@ -252,9 +244,17 @@ edits:
       skills-evals loop), so its script is left out and its optional keys have
       no reader here.
   - path: config/settings.env.example
+    old: "windows=/mnt/c/Users/example-user/"
+    new: "windows=/mnt/c/Users/<you>/"
+    count: 3
+    why: >-
+      The memory observer's example paths name a Windows account folder; the
+      kit writes the placeholder the census keys below use, so the scan finds
+      no home-directory path and an adopter knows to put their own.
+  - path: config/settings.env.example
     old: "example-owner"
     new: "example-adopter"
-    count: 4
+    count: 5
     why: >-
       The kit's invented owner, so copy-starter.sh fills in the adopter's
       login and the copied file names the adopter's own repositories.
@@ -329,20 +329,20 @@ edits:
     stage: output
     old: |
       on:
-        schedule:
-          # Off-peak offset minute (house precedent). GitHub cron lag (measured
-          # 4-5h on daily crons) is absorbed by the reusable's 48h scan window.
-          - cron: '47 8 * * *'
         workflow_dispatch:
+          inputs:
     new: |
       on:
         # The schedule starts with the pin: bootstrap/regenerate.sh run-health-sha
         # replaces the forty-zero sha below and turns the next line into the daily
         # schedule (47 8 * * *, an off-peak minute; GitHub's cron lag is absorbed
         # by the reusable's 48h scan window). A schedule at the placeholder would
-        # fail at "Set up job" every day until then.
+        # fail at "Set up job" every day until then. The source dispatches this
+        # workflow from its own scheduler; a clone has none, so the kit's starter
+        # carries the cron itself.
         # schedule-starts-with-the-pin: - cron: '47 8 * * *'
         workflow_dispatch:
+          inputs:
     why: 'kit departure: base-only track. The caller ships at a placeholder sha that only regenerate.sh (step 16) replaces, so its daily run failed from the starter merge until then; the schedule now arrives with the pin, in the same pull request.'
 
   # ---- Base-only track, review fix (DECISIONS "Base-only track runs green"):

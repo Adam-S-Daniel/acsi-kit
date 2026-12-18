@@ -1,5 +1,15 @@
 # Issue worker
 
+**Read this first.** This file is over 17 KB, so printing it whole may show
+only a 2 KB preview. Save it
+(`git show origin/main:docs/reference/agent-issue-worker.md > /tmp/iw.md`),
+list its sections with `grep -n '^##' /tmp/iw.md`, and read it in slices
+(`sed -n '<from>,<to>p' /tmp/iw.md`); a slice that comes back as a preview was
+too long, so read it again in halves. Before acting, read in full, in file
+order: the opening above the first `##` heading, then "Where it runs",
+"Constraints", "Each run", "Skill removal issues", "Diagnose issues", "Trace issues", "Security alert fix
+issues" and "Stale claims". **A section not read has not been followed.**
+
 The issue pass of the cloud [fleet worker](../routines/fleet-worker.md). It
 takes the issues that the agent changelog routine
 ([`agent-changelog-routine.md`](agent-changelog-routine.md)) and the
@@ -81,9 +91,13 @@ blocked comments. The on-hold stop overrides step 7 below.
    `_agent-guidance` checkout) on the candidates and drop every `live` one,
    naming it in the summary as `live: <reason>` (an open PR references it,
    or it changed in the last 60 minutes: a project thread may be working it
-   without `agent-working`). If the script exits 1, take no issue this run and
+   without `agent-working`). Pass it every candidate in one call, not the
+   first few. If the script exits 1, take no issue this run and
    say so (fail closed). Then apply the 3-item limit: take at most 3 this run,
-   one at a time. If there are none, say so
+   one at a time, and **keep going down the list until 3 are taken or no
+   candidate is left**. What one issue needed says nothing about the next:
+   never end the pass on a guess about issues it has not opened. If there are
+   none, say so
    and end this pass (in the fleet worker, the lesson-check pass still
    runs).
 2. **Claim it.** Re-read issue and linked PR labels before any mutation;
@@ -152,10 +166,25 @@ blocked comments. The on-hold stop overrides step 7 below.
    fix, missing access, a credential or secret only the owner can mint, a
    setting or environment approval only he can give, an action the fleet
    guidance reserves for him (widening what an agent may merge or push,
-   anything that needs paid GitHub), or a step that cannot be undone. **On a
+   anything that needs paid GitHub), a step that cannot be undone, or work
+   this session cannot do from where it runs (a measurement on the owner's
+   workstation, a tool or local data the cloud does not have). **On a
    stop,** comment what blocked it with the evidence and the exact action
-   the owner must take, swap `agent-working` for `agent-blocked`, keep any
-   branch it pushed, and move on to the next issue.
+   the owner must take (for work that needs his workstation: what to run
+   there, so a thread can be given it), swap `agent-working` for
+   `agent-blocked`, keep any branch it pushed, and move on to the next issue.
+
+   **An issue the run opens never stays as it was.** Judging that an issue
+   cannot be done here is work on it: claim it first (step 2), then stop as
+   above. Apart from the skips steps 1 and 2 and the sections below name, a
+   candidate the run has read ends the run closed, with a PR, or
+   `agent-blocked`, never still plain `agent-ready`: an issue left that way
+   is the oldest candidate again in every later run, and the queue stalls
+   behind it. On 2026-12-11 a run with 29 candidates read the five oldest,
+   left three of them `agent-ready` with no comment because it could not do
+   them in the cloud, and ended the pass saying the rest needed measurements
+   it could not make, without opening them; the worker had been taking about
+   1.3 issues a day against 27 new ones in two days.
 
    **A host the cloud network refuses is not a stop.** First fetch the same
    bytes from a host that answers and prove they are the same: a CDN file
@@ -261,6 +290,73 @@ registry repo the body names, and nowhere else.
   skill (revert the merge) and links the verdict.
 - The fleet worker's PR pass merges it under its step 2e after an
   independent review. Never arm auto-merge on it.
+
+## Diagnose issues
+
+skills-evals' `scripts/diagnose_triggers.py` (daily, no model) files one when
+a skill or guidance section is parked, `cannot-discriminate` or unused: an
+`agent-ready` issue in `example-adopter/skills-evals` titled
+`Diagnose <subject>: <trigger>`, with a `Finding-ID:
+skills-evals/diagnose-<subject>-<trigger>` line. The loop role takes it like
+any other issue, with these differences:
+
+- **The issue's brief is the task.** Read the subject's runs, the scoring
+  code and the usage data it names, and name exactly one cause: broken task,
+  harness bug, skill never triggered, description cut, wrong number or no
+  real effect. Report the cause and the evidence in a comment before closing.
+- **The outcome is one of three.** A fix PR that fixes the task or rewrites
+  the description (its body says `Refs` the issue, never a closing keyword,
+  so the issue closes with the comment above); a new issue for a harness bug
+  or a wrong number, linked from a closing comment; or, for no real effect, a
+  comment saying so and the issue closed as completed.
+- **It never proposes keep or remove.** Removal stays with the existing retire
+  path (Skill removal issues, above); a diagnosis does not open, request or
+  argue for one.
+- **An eval-protected subject follows the existing eval-protected rule.** A
+  fix PR on one passes the eval-protection gate in step 7 of the fleet
+  worker's PR pass like any other.
+- **A subject that left the state** before the worker took the issue gets
+  its comment and close from the script, not from the worker; an issue
+  labeled `on-hold` is left alone.
+
+## Trace issues
+
+skills-evals' `scripts/trace_triggers.py` (daily, no model) files one when a
+part of the loop earned a second look: enough pull requests merged in its
+files, or one of its cross-checks failed again. An `agent-ready` issue in
+`example-adopter/skills-evals` titled `Trace <part-id>: <trigger>`, with a
+`Finding-ID: skills-evals/trace-<part-id>` line. The loop role takes it like
+any other issue, with these differences:
+
+- **At most one Trace issue per run**, whatever the 3-item limit leaves. A
+  trace costs about a tenth of a point, and the script caps how many it
+  files per week.
+- **The issue's brief is the task, in four steps.**
+  1. Run **one tracer subagent**: model Opus, effort medium, read-only. Its
+     prompt is skills-evals' `docs/judgment/trace-brief.md` with the part's
+     name and paths (from `evals/trace-parts.yml`), the current issue and
+     pull request lists and the owner decisions on record filled in. It
+     clones what it needs itself.
+  2. When it has finished, run **one separate checker subagent**: model
+     Sonnet, effort medium, read-only, prompt `docs/judgment/check-brief.md`
+     with the tracer's report. Never the tracer's own session, and never a
+     second tracer.
+  3. Only findings the checker marks real and new go on. Fix each small one
+     in a PR whose body says `Refs` the issue (never a closing keyword);
+     file every other as its own issue with the evidence.
+  4. Comment the counts (findings, real and new, already on record, wrong,
+     and the PRs and issues made) and close the issue as completed.
+- **A run never edits a guidance section, or anything that changes what
+  sessions load**, on a trace's say-so. Such a finding becomes an issue, and
+  any change follows the existing eval and merge-window rules (the guidance
+  loop's weekly window, ADR 0039; the eval-protected rule). The same holds for
+  a threshold, a guard, a permission, a review step or a plugin's runtime.
+- **A trace does not argue for keep or remove** of a skill or section;
+  removal stays with the retire path (Skill removal issues, above).
+- **No script closes it.** A trace is a one-time audit, so an issue that is
+  still open when the part's numbers change stays open; an issue labeled
+  `on-hold` is left alone. The next trace of the part waits for this issue to
+  close and for the days the config sets.
 
 ## Security alert fix issues
 

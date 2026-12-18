@@ -75,13 +75,13 @@ skills_bootstrap:
   # one move was hand-made; `sha256` was recomputed from the bytes at `ref`.
   registry: example-adopter/acsi-agentskills
   path: .claude/hooks/skills-bootstrap.sh
-  ref: 42f39bd8c810cfde9bab5f344b38d17fe0c5e046
+  ref: 6f8edbd69bf05e6a184ba9e2128711dd149426e7
   # sha256 of the file at `ref`. The ref is already content-addressed, so this
   # is belt-and-braces — but the artifact executes instruction text at session
   # start with no approval prompt, so "the bytes we deliver are the bytes that
   # were reviewed" is worth making mechanical rather than assumed. A mismatch
   # disables delivery for the whole run and fails it.
-  sha256: 7f962f0ab93ad4765e873d7c1abedf570f4910ee542c48460bafc506d2ebfcd8
+  sha256: aac7bb93885ee5dde42ec112ff896e5bbf884ec554c2210580d8308131c87190
   # The allowlist. Short repo names, matched the same way `exclude` is.
   #
   # Widened from two repos to ten on 2026-08-19 (ADR 0004). The two-repo start

@@ -40,13 +40,11 @@ fixtures:
   - path: evals/tool-powershell/silent-exit-one
     reason: "Auto scope (zero-use), 2026-11-03: no recorded use of the skill in the last 8 weeks on the surfaces it reaches; it returns when the skill is used again."
   - path: evals/github-actions-repo-settings/consumer-site-excluded
-    reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling."
+    reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling. Rechecked 2026-12-16, holds: fixture.yaml still has no top-level context mapping (unchanged since 3ce62b327, 2026-11-04), unlike drift-diagnosis and onboarding."
   - path: evals/github-actions-repo-settings/fleet-bot-bypass
-    reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling."
+    reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling. Rechecked 2026-12-16, holds: fixture.yaml still has no top-level context mapping (unchanged since 3ce62b327, 2026-11-04), unlike drift-diagnosis and onboarding."
   - path: evals/github-actions-repo-settings/scratch-repo-partial-manage
-    reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling."
-  - path: evals/github-actions-repo-settings/drift-diagnosis
-    reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
+    reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling. Rechecked 2026-12-16, holds: fixture.yaml still has no top-level context mapping (unchanged since 3ce62b327, 2026-11-04), unlike drift-diagnosis and onboarding."
   - path: evals/fan-out-triage/keyword-lookalikes
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/fan-out-triage/shifted-draft
@@ -55,15 +53,9 @@ fixtures:
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/fan-out-triage/three-files
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
-  - path: evals/red-ci-example-site-a-ai/paths-required
-    reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
-  - path: evals/red-ci-example-site-a-ai/timeout-wall
-    reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/tool-powershell/robocopy-exit-one
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/fan-out-triage/indirect-surfaces
-    reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
-  - path: evals/red-ci-example-site-a-ai/release-bump-blocked
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
   - path: evals/tool-powershell/spaced-path-silent-exit
     reason: "Auto scope (zero-use), 2026-11-13: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."

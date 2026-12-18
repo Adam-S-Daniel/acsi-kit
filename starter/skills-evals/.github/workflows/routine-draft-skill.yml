@@ -44,8 +44,6 @@ name: Draft a skill from a lesson
 #   a day, and the fire's own guard bounds a manual burst.
 
 on:
-  schedule:
-    - cron: "30 6 * * *"
   workflow_dispatch:
 
 permissions: {}

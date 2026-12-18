@@ -6,7 +6,7 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: ac2556bb6f9656a8b788d847e13b234ac21baa83
+source_sha: 721ed7b2add2fb097b4fc37423c3e8e354b58e7e
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md
@@ -202,7 +202,7 @@ edits:
           '.github/workflows/health-reusable-parity.yml':
               - 'actions/checkout@v7.0.1'
               - 'actions/create-github-app-token@v3.4.0'
-              - 'actions/setup-node@v7.1.0'
+              - 'actions/setup-node@v7.2.0'
     new: ""
     why: >-
       P3. The entry of the left-out parity workflow, as `gh actions-lock`
@@ -227,7 +227,7 @@ edits:
           test_health_reusable_parity
     new: ""
     why: C4. The call of the left-out parity script's suite (its function is cut by the next edit).
-  - path: test/run-tests.sh
+  - path: test/groups/self_hosted.sh
     old: |
       test_health_reusable_parity() {
           echo ""
@@ -361,9 +361,29 @@ edits:
             # report from publishing, so it says so in the report and moves on. The
             # README's "Repeated guidance across repos" says who acts on each entry.
     why: Overlap judgment. The comment named the excluded Fleet health audit.
+  - path: .github/workflows/health-escalation.yml
+    old: "          repositories: fastmail-actions\n"
+    new: "          repositories: ${{ vars.SELF_ALERT_REPO && split(vars.SELF_ALERT_REPO, '/')[1] }}\n"
+    why: >-
+      The email goes through the owner's own mail-sending repository. The kit
+      reads the route from the SELF_ALERT_REPO variable, as the privacy comment
+      alert does, so an adopter names theirs; unset, the mint step fails
+      without stopping the job and the sweep logs that email is off.
+  - path: .github/workflows/health-escalation.yml
+    old: "          SELF_ALERT_REPO: Adam-S-Daniel/fastmail-actions\n"
+    new: "          SELF_ALERT_REPO: ${{ vars.SELF_ALERT_REPO }}\n"
+    why: The same route variable (the previous edit).
+  - path: docs/routines/fleet-worker.md
+    stage: output
+    old: "  example-adopter/_agent-guidance\n  example-adopter/acsi-kit\n  example-adopter/acsi-agentskills\n  example-adopter/acsi-agentskills-private\n  example-adopter/example-site-a\n  example-adopter/ai-usage-dashboard\n  example-adopter/aws-estate\n  example-adopter/claude-memory-map\n  example-adopter/claude-plan-usage-estimator\n  example-adopter/claude-platform\n  example-adopter/example-site-platform\n  example-adopter/fastmail-actions\n  example-adopter/repo-settings\n  example-adopter/rss-inator\n  example-adopter/security-alerts\n  example-adopter/skills-evals\n  example-adopter/verify-actions-lock\n  example-adopter/wsl-automation\n  example-adopter-two/example-site-b\n"
+    new: "  example-adopter/_agent-guidance\n  example-adopter/acsi-agentskills\n  example-adopter/acsi-agentskills-private\n  example-adopter/example-site-a\n  example-adopter/example-site-platform\n  example-adopter-two/example-site-b\n  example-adopter/repo-settings\n  example-adopter/wsl-automation\n"
+    why: >-
+      Re-pin round 36. The source lists the repos attached to its worker tasks,
+      its own fleet. The kit lists the repos in its repos.yml fleet, which a
+      test holds the list to (C11).
   - path: scripts/guidance-overlap.js
-    old: " * agent-check, or simply be deleted) is the weekly Fleet health audit's, which\n * reads this section of the drift report (docs/routines/fleet-health-audit.md).\n"
-    new: " * agent-check, or simply be deleted) is made weekly by the rules in the\n * README's \"Repeated guidance across repos\" section.\n"
+    old: " * hard check, or simply be deleted) is the weekly Fleet health audit's, which\n * reads this section of the drift report (docs/routines/fleet-health-audit.md).\n"
+    new: " * hard check, or simply be deleted) is made weekly by the rules in the\n * README's \"Repeated guidance across repos\" section.\n"
     why: Overlap judgment. The comment named the excluded Fleet health audit and its file.
   - path: scripts/guidance-overlap.js
     old: "'Nothing here fails the run. Each entry is input for the weekly Fleet health audit, which decides ' +"
@@ -398,39 +418,39 @@ edits:
     old: "    for owner in example-adopter example-adopter example-adopter-two; do\n"
     new: "    for owner in example-adopter example-adopter-two; do\n"
     why: C2 left the first owner twice; git config --add would keep the duplicate.
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: "    for owner in example-adopter example-adopter example-adopter-two; do\n"
     new: "    for owner in example-adopter example-adopter-two; do\n"
     why: The repo-local fixture lists the owners the hook does.
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: '[[ "$n" -eq 9 ]]'
     new: '[[ "$n" -eq 6 ]]'
     count: 4
     why: The hook writes 6 includeIf entries for the kit's two owners.
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: expected 9 system entries
     new: expected 6 system entries
     count: 2
     why: The hook writes 6 includeIf entries for the kit's two owners.
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: expected 9 global entries
     new: expected 6 global entries
     why: The hook writes 6 includeIf entries for the kit's two owners.
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: nine system includeIf entries (3 owners x 3 URL forms)
     new: six system includeIf entries (2 owners x 3 URL forms)
     why: The hook writes 6 includeIf entries for the kit's two owners.
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: (9 system entries)
     new: (6 system entries)
     why: The hook writes 6 includeIf entries for the kit's two owners.
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: all nine system entries
     new: all six system entries
@@ -508,25 +528,25 @@ edits:
     new: "assert.equal(writers.length, 1);\n  const readers = mints.filter((m) => m !== writers[0]);\n  assert.equal(new Set(readers.map((m) => m.with.owner)).size, readers.length, \"no owner is minted twice\");\n  assert.deepEqual(perms(writers[0]), { \"permission-contents\": \"write\" });\n"
     why: >-
       One-owner forms. With the read-token count no longer fixed at two, each owner must still be minted once.
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: "    local n\n    n=\"$(git config --file \"$sys\" --get-regexp '^includeif\\..*\\.path$' | grep -c 'agent-hooks.inc$' || true)\"\n    [[ \"$n\" -eq 6 ]] && pass \"git hooks: six system includeIf entries (2 owners x 3 URL forms)\" \\\n        || fail \"git hooks: expected 6 system entries, got $n\"\n"
     new: "    # Three URL forms for each owner the sync workflow names: one for a one-owner fleet.\n    local n want\n    want=\"$(( 3 * $(yq -r '.. | select(type == \"!!map\" and has(\"SYNC_OWNERS\")) | .SYNC_OWNERS' \"$REPO_ROOT/.github/workflows/sync.yml\" | tr ' ' '\\n' | sort -u | grep -c . || true) ))\"\n    [[ \"$want\" -ge 3 ]] || fail \"git hooks: no SYNC_OWNERS found in sync.yml\"\n    n=\"$(git config --file \"$sys\" --get-regexp '^includeif\\..*\\.path$' | grep -c 'agent-hooks.inc$' || true)\"\n    [[ \"$n\" -eq \"$want\" ]] && pass \"git hooks: the system includeIf entries (every owner x 3 URL forms)\" \\\n        || fail \"git hooks: expected $want system entries, got $n\"\n"
     why: >-
       One-owner forms. The count was 6, two owners times three URL forms. It is three per owner the sync workflow's SYNC_OWNERS names.
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: "    [[ \"$n\" -eq 6 ]] && pass \"git hooks: unwritable system config falls back to global\" \\\n        || fail \"git hooks: expected 6 global entries, got $n\"\n"
     new: "    [[ \"$n\" -eq \"$want\" ]] && pass \"git hooks: unwritable system config falls back to global\" \\\n        || fail \"git hooks: expected $want global entries, got $n\"\n"
     why: >-
       One-owner forms. The expected entry count follows the owners (see the first case above).
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: "    [[ \"$n\" -eq 6 ]] && pass \"git hooks: the entries missing from the write scope are added (6 system entries)\" \\\n        || fail \"git hooks: expected 6 system entries, got $n\"\n"
     new: "    [[ \"$n\" -eq \"$want\" ]] && pass \"git hooks: the entries missing from the write scope are added (every system entry)\" \\\n        || fail \"git hooks: expected $want system entries, got $n\"\n"
     why: >-
       One-owner forms. The expected entry count follows the owners (see the first case above).
-  - path: test/run-tests.sh
+  - path: test/groups/codex.sh
     stage: output
     old: "    [[ \"$n\" -eq 6 ]] && pass \"git hooks: repo-local includeIf entries do not suppress the system entries\" \\\n"
     new: "    [[ \"$n\" -eq \"$want\" ]] && pass \"git hooks: repo-local includeIf entries do not suppress the system entries\" \\\n"
@@ -678,18 +698,18 @@ edits:
                 missing=()
                 [[ -n "$FIRE_URL" ]] || missing+=("variable $URL_VAR")
     why: 'kit departure: base-only track. An explicit none (written by create-environments.sh until the routine exists) skips the fire with a notice; the source has no such value. Empty still fails naming the variable, so a URL deleted after setup stays red.'
-  - path: test/run-tests.sh
+  - path: test/groups/self_hosted.sh
     stage: output
     old: |-
-      "$pass_n" == "21" && "$fail_n" == "0" ]]; then
-              pass "fleet worker fire workflow: 21 passed"
+      "$pass_n" == "38" && "$fail_n" == "0" ]]; then
+              pass "fleet worker fire workflow: 38 passed"
           else
-              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=21, fail=0)
+              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=38, fail=0)
     new: |-
-      "$pass_n" == "22" && "$fail_n" == "0" ]]; then
-              pass "fleet worker fire workflow: 22 passed"
+      "$pass_n" == "39" && "$fail_n" == "0" ]]; then
+              pass "fleet worker fire workflow: 39 passed"
           else
-              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=22, fail=0)
+              fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=39, fail=0)
     why: 'kit departure: base-only track. The fire-URL-of-none test below is one test more than the source has.'
   - path: test/test-fleet-worker-fire.js
     stage: output
@@ -855,13 +875,19 @@ edits:
   - path: docs/routines/memory-curation.md
     stage: output
     old: |
-      - **Project task:** weekly, Monday 9:00 AM US Eastern
-        (`CRON_TZ=America/New_York 0 9 * * 1`: 14:00 UTC in winter, 13:00 UTC in
-        summer), fresh session per fire, push
+      - **Project task:** `Memory curation`, daily at 8:43 AM US Eastern
+        (`CRON_TZ=America/New_York 43 8 * * *`: 13:43 UTC in winter, 12:43 UTC in
+        summer; it was `0 9 * * 1`, Mondays only, until the owner changed it on
+        2026-12-11). An agent's tools cannot change the schedule of a
+        task that starts a fresh thread at each run, so a change to this line is
+        made by the owner on the Routines page. Fresh session per fire, push
     new: |
-      - **Project task:** weekly, Monday morning in your own time zone
-        (fleet.env's `TIME_ZONE`; the source owner's is Monday 9:00 AM US
-        Eastern, `CRON_TZ=America/New_York 0 9 * * 1`), fresh session per fire, push
+      - **Project task:** `Memory curation`, daily in your own time zone
+        (fleet.env's `TIME_ZONE`; the source owner's is 8:43 AM US Eastern,
+        `CRON_TZ=America/New_York 43 8 * * *`; it was `0 9 * * 1`, Mondays only,
+        until the owner changed it on 2026-12-11). An agent's tools cannot change the schedule of a
+        task that starts a fresh thread at each run, so a change to this line is
+        made by the owner on the Routines page. Fresh session per fire, push
     why: >-
       kit departure: the adopter's zone. The source owner's trigger time is US
       Eastern; an adopter sets the task in their own zone, and time_zone.py

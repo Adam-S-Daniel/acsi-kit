@@ -43,7 +43,7 @@ FROM_VARS = "${{ vars.EVALS_REPO }}"
 ALLOW = {
     # The Loop worker leg exits 0 on EVALS_REPO=none before the pace-hold
     # clone of $EVALS_REPO; the Fleet leg of the same step never clones.
-    ("agent-guidance", "fleet-worker-fire.yml", "fire", "Fire the"),
+    ("agent-guidance", "fleet-worker-fire.yml", "fire", "Decide whether to fire the"),
     # Runs on every pull request (it still checks the PR's shape with
     # --no-evidence); with the decision step's on=false it exits before
     # fetching the explorer of $EVALS_REPO.

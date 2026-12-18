@@ -243,7 +243,8 @@ def guidance_row(iso_week_label: str, state: str, sessions: int,
                  surface: str = SURFACE_LOCAL) -> dict:
     """One guidance row: `sessions` sessions that week whose loaded memory
     was in `state` (full, stub-only, neither or unknown; a cloud row may also
-    be `invalid`), on `surface`."""
+    be `invalid`, or `opted-out`: a stub-only session whose environment set
+    FLEET_GUIDANCE_SKIP on purpose), on `surface`."""
     return {**row(iso_week_label, "guidance", state, None, sessions),
             "surface": surface}
 

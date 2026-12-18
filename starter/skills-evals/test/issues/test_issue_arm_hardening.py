@@ -437,7 +437,10 @@ class GuidanceProfileTests(_StandIn):
 
     def test_what_the_cli_writes_into_the_profile_passes(self):
         for rel in ("projects/-tmp-x/s.jsonl", "sessions/12.json", ".claude.json",
-                    "shell-snapshots/s.sh", "backups/b", "session-env/u/x"):
+                    "shell-snapshots/s.sh", "backups/b", "session-env/u/x",
+                    # CLI 2.1.346's checkpoint copies (routine run
+                    # 20261212T001243Z-d65074).
+                    "file-history/713923f5-3e04-4d85-8750-9c8455e86d39/starter.json"):
             with self.subTest(rel=rel):
                 self.log.unlink(missing_ok=True)
                 out = self.run_guidance("write_config", str(self.config / rel))

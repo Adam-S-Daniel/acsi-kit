@@ -28,8 +28,6 @@ on:
   workflow_run:
     workflows: [Ingest routine eval results]
     types: [completed]
-  schedule:
-    - cron: "41 5 * * *"
   workflow_dispatch:
 
 permissions: {}

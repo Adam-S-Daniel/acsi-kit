@@ -421,6 +421,10 @@ class WorkflowTests(unittest.TestCase):
                                    "File, keep or close the loaded-copy and held-fixture issues",
                                    # cross-checks (2026-12-08) reads public repositories.
                                    "Run the cross-checks and file, keep or close their issues",
+                                   # diagnose-triggers (2026-12-15, #1296) files diagnose issues.
+                                   "File, keep or close the diagnose issues",
+                                   # trace-triggers (2026-12-15, #1297) files trace issues.
+                                   "File the trace issues",
                                    # The loaded-copy auto-heal (2026-11-29) reads the
                                    # public skills.lock bump runs.
                                    "List the skills.lock bump runs",

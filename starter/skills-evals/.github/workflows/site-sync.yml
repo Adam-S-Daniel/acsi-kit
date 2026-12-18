@@ -41,6 +41,8 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    # The 5-minute floor: 3 times the longest of 80 recent runs (1.0 minutes, 2026-12-14) is less.
+    timeout-minutes: 5
     steps:
       - name: Resolve the site repository
         id: site

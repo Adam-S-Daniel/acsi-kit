@@ -138,7 +138,8 @@ updated instead of another removal.
 REFUSALS (exit 2, nothing written):
 
   * any run that is not `--dry-run` outside the scheduled workflow
-    (`GITHUB_EVENT_NAME` must be `schedule`): never from a dispatch, a pull
+    (`GITHUB_EVENT_NAME` must be `schedule`, or `workflow_dispatch` by the
+    workflow scheduler's bot): never from any other dispatch, a pull
     request or a terminal;
   * in auto mode, any run that is not `--dry-run` outside GitHub Actions
     (`GITHUB_ACTIONS` must be `true`) on the default branch (`GITHUB_REF`
@@ -630,10 +631,21 @@ def _git(checkout: Path, *args: str) -> str:
     return proc.stdout
 
 
+#: The workflow scheduler's bot. Since 2026-12-14 it dispatches the workflow's
+#: slots on time (`.github/scheduler.yml`), so a scheduled pass arrives as a
+#: `workflow_dispatch` run whose actor is this bot, which a person cannot be.
+SCHEDULER_ACTOR = "asd-fleet-workflow-scheduler[bot]"
+
+
 def check_event(env, events=("schedule",)) -> None:
     """Only the named events write: the schedule acts on a verdict, and
-    withdrawal (`WITHDRAW_EVENTS`) also runs after every ingest."""
-    if env.get("GITHUB_EVENT_NAME") not in events:
+    withdrawal (`WITHDRAW_EVENTS`) also runs after every ingest. A dispatch
+    by the workflow scheduler's bot counts as the `schedule` event, as the
+    workflow's own `if:` lines count it."""
+    event = env.get("GITHUB_EVENT_NAME")
+    if event == "workflow_dispatch" and env.get("GITHUB_ACTOR") == SCHEDULER_ACTOR:
+        event = "schedule"
+    if event not in events:
         raise RetireError("refusing: only the scheduled workflow acts on a retire "
                           f"verdict (GITHUB_EVENT_NAME is {env.get('GITHUB_EVENT_NAME')!r})")
 

@@ -64,12 +64,23 @@
 .PARAMETER SessionMinerTime
     Time of day (HH:mm) the session miner task's daily trigger fires. Defaults to '07:17'.
 
+.PARAMETER MemoryMapRefreshTaskName
+    Name of the scheduled task that runs the weekly memory map refresh from WSL. Defaults to
+    'Memory Map Refresh'.
+
+.PARAMETER MemoryMapRefreshDay
+    Day of the week the memory map refresh task's weekly trigger fires. Defaults to 'Sunday'.
+
+.PARAMETER MemoryMapRefreshTime
+    Time of day (HH:mm) the memory map refresh task's weekly trigger fires. Defaults to '09:17',
+    away from the Monday noon to 2 PM ET window and the 12:37 to 12:47 daily census and miner slot.
+
 .PARAMETER MemoryCurationTaskName
-    Name of the scheduled task that runs the weekly memory curation from WSL. Defaults to
+    Name of the scheduled task that runs the daily memory curation from WSL. Defaults to
     'Memory Curation'.
 
 .PARAMETER MemoryCurationTime
-    Time of day (HH:mm) the memory curation task's weekly (Monday) trigger fires. Defaults to
+    Time of day (HH:mm) the memory curation task's daily trigger fires. Defaults to
     '13:47'.
 
 .PARAMETER DockerWatchdogTaskName
@@ -87,7 +98,7 @@
     'Claude Waiting Feed Publish'.
 
 .PARAMETER WslExePath
-    Path to wsl.exe used as the usage census, session miner, memory curation and waiting feed
+    Path to wsl.exe used as the usage census, session miner, memory map refresh, memory curation and waiting feed
     tasks' action. Defaults to %SystemRoot%\System32\wsl.exe.
 
 .PARAMETER ConhostPath
@@ -155,6 +166,13 @@ param(
     [string]$SessionMinerTaskName = 'Session Miner',
 
     [string]$SessionMinerTime = '07:17',
+
+    [string]$MemoryMapRefreshTaskName = 'Memory Map Refresh',
+
+    [ValidateSet('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')]
+    [string]$MemoryMapRefreshDay = 'Sunday',
+
+    [string]$MemoryMapRefreshTime = '09:17',
 
     [string]$MemoryCurationTaskName = 'Memory Curation',
 

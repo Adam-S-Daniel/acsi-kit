@@ -541,6 +541,14 @@ def skills_digest(expected: Mapping[str, str]) -> str:
 # guidance
 
 
+def _layout_line(lines: int) -> bytes:
+    """The layout pointer _agent-guidance's fleet-memory.sh writes straight
+    after the BEGIN marker of a Claude Code block that has a check value."""
+    return (f"<!-- fleet-guidance-layout: this block is {lines} lines, BEGIN to END "
+            "marker; the fleet-guidance check value is its last line before the END "
+            "marker, so read to the end -->\n").encode()
+
+
 def deliver_guidance(hook: bytes | None, payload: bytes, *, scratch: Path,
                      home: Path, config: Path) -> dict:
     """Run the pinned hook on `payload` into `config/CLAUDE.md` and prove the
@@ -570,11 +578,21 @@ def deliver_guidance(hook: bytes | None, payload: bytes, *, scratch: Path,
     # check value line, the last 8 hex of the payload's sha256; a pinned
     # revision from before it writes none.
     check = f"fleet-guidance check value: {_sha256(payload)[56:]}\n".encode()
-    wanted = {header + body + tail + _END_MARK + b"\n"
-              for body in bodies for tail in (b"", check)}
+    begin = guidance.BEGIN_MARK.encode("utf-8") + b"\n"
+    wanted = {}
+    for body in bodies:
+        for tail in (b"", check):
+            rest = header[len(begin):] + body + tail + _END_MARK + b"\n"
+            wanted[begin + rest] = len(header)
+            if tail:
+                # Since _agent-guidance 700123f (2026-12-16) a block with a
+                # check value opens with a layout pointer giving its line
+                # count, BEGIN to END marker, both counted.
+                layout = _layout_line(rest.count(b"\n") + 2)
+                wanted[begin + layout + rest] = len(header) + len(layout)
     if raw not in wanted:
         raise DeliveryError("delivery_failed", "the complete delivered file or metadata differs from the payload")
-    body = raw[len(header):]
+    body = raw[wanted[raw]:]
     return {"bytes": len(payload), "digest": _sha256(payload),
             "block_digest": _sha256(body), "hook_verdict": info["verdict"]}
 

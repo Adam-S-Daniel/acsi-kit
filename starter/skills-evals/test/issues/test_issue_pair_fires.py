@@ -166,6 +166,31 @@ class TitleTests(unittest.TestCase):
         self.assertEqual((count(PAIR, 39), count(PAIR, 40)), (1, 0))
         self.assertEqual((count(A, 19), count(A, 20)), (1, 0))
 
+    def test_wait_slot_knows_a_pair_fire_frees_its_slot_after_two_flights(self):
+        # Three pair fires 21 minutes in hold the cap 19 more minutes, where
+        # three single fires would already have let go. A leg with 10
+        # minutes left gives up at once; one with 25 polls until they free.
+        started = NOW - timedelta(minutes=21)
+        runs = [fire(n, SKILL_FIXTURE, started, PAIR) for n in (1, 2, 3)]
+        self.assertEqual(plan_week.slot_holders(runs, NOW),
+                         [started + 2 * plan_week.EVAL_FLIGHT] * 3)
+        clock = [NOW]
+        slept = []
+
+        def sleep(seconds):
+            slept.append(seconds)
+            clock[0] += timedelta(seconds=seconds)
+        for max_wait, expected, sleeps in ((600, False, 0), (1500, True, 19)):
+            clock[0] = NOW
+            slept.clear()
+            with self.subTest(max_wait=max_wait), \
+                    mock.patch.object(plan_week, "MAX_IN_FLIGHT", 3):
+                self.assertIs(plan_week.wait_slot(lambda since: runs, max_wait,
+                                                  lambda: clock[0], sleep), expected)
+                self.assertEqual(slept, [60] * sleeps)
+        singles = [fire(n, SKILL_FIXTURE, started, A) for n in (1, 2, 3)]
+        self.assertEqual(plan_week.slot_holders(singles, NOW), [])
+
     def test_the_guard_holds_a_pair_fire_in_full_until_its_deadline(self):
         # A pair fire with no results may still be running its second model
         # an hour in: it is held at the full reservation, not the overrun.

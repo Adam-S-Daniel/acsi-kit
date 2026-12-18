@@ -86,7 +86,20 @@ REPOS_YML_LINES = [
      "#     it. To sync a fork, it would have to stop being a fork; there is no\n"
      "#     entry here that could include it.\n"),
     # cron_coverage.fleet
-    ("    - ai-usage-dashboard\n    - claude-memory-map\n", ""),
+    ("    - ai-usage-dashboard\n", ""),
+    # The source owner's AWS cost-alert repo and Claude Platform Terraform repo
+    # (re-pin 2026-12-10 and 2026-12-11): an adopter has no copy of either.
+    ("    # Cost alerts and the workflow scheduler for the AWS account behind\n"
+     "    # example-site-a and example-site-b. The sync's dependabot-auto-merge.yml\n"
+     "    # runs daily (cron), its planned hourly collector is a cron someone will\n"
+     "    # depend on, and it carries its own scheduled-run-health.yml caller\n"
+     "    # (aws-estate#3). Added 2026-12-11 (_agent-guidance#725).\n"
+     "    - aws-estate\n", ""),
+    ("    - claude-memory-map\n", ""),
+    ("    # Terraform for the Claude Platform organization. The sync's\n"
+     "    # dependabot-auto-merge.yml runs daily (cron), and the repo carries its\n"
+     "    # own scheduled-run-health.yml caller. Added 2026-12-10.\n"
+     "    - claude-platform\n", ""),
     # The base track has no skills-evals, and a name neither owner has fails
     # dependabot-config-health.yml every day. The evals track adds it
     # (bootstrap/regenerate.sh evals-fleet), in place of this comment: its
@@ -113,7 +126,13 @@ REPOS_YML_LINES = [
      "#     Code in the clone, so a managed AGENTS.md there (and the hooks the sync\n"
      "#     delivers with it) would load this fleet's rules into their setup\n"
      "#     session. Its agent-checks workflow and .githooks/ are copied by hand\n"
-     "#     instead.\n"
+     "#     instead. Being off this list does NOT keep fleet-wide passes away: run\n"
+     "#     by hand, they reach it anyway. acsi-kit#201 moved its crons onto the\n"
+     "#     AWS workflow scheduler (aws-estate) with a hand copy of this sync's\n"
+     "#     scheduler.d/dependabot-auto-merge.yml, and acsi-kit#206 reverted it.\n"
+     "#     Its crons stay in each workflow's `on: schedule`, because a clone has\n"
+     "#     no scheduler to dispatch them. Leave it out of any scheduler migration;\n"
+     "#     aws-estate's EXCLUDED_REPOS and a test in acsi-kit refuse one.\n"
      "#   \u2022 verify-actions-lock is NOT excluded, although it is a published Action:\n"
      "#     the sync reaches it like any fleet repo, with the stub AGENTS.md, the\n"
      "#     agent-checks runner, CI check and guard, and skills-bootstrap per its\n"
@@ -127,7 +146,8 @@ REPOS_YML_LINES = [
      "    # but its resync.yml runs daily, and it failed every day from 2026-11-04\n"
      "    # to 2026-11-09 with no fleet watcher seeing it. It carries its own\n"
      "    # scheduled-run-health.yml caller (acsi-kit#31), so it is audited like\n"
-     "    # any other repo here (_agent-guidance#492).\n"
+     "    # any other repo here (_agent-guidance#492). Its crons stay with GitHub,\n"
+     "    # never the workflow scheduler: see `exclude:` above.\n"
      "    - acsi-kit\n", ""),
     # cron_coverage.fleet audits the shared lockfile-check action's weekly
     # release watch (re-pin 2026-11-12). The kit's workflows use the public
