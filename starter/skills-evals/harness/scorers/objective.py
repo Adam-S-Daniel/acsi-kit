@@ -2406,7 +2406,7 @@ def git_ref_unchanged(workspace: str, patterns: list[str], *,
       SHA that depends on the exact bytes `setup:` produces: as long as
       `setup:` itself is hermetic (fixed author/committer identity and
       GIT_AUTHOR_DATE/GIT_COMMITTER_DATE, and immune to ambient git config —
-      see `evals/disarm-inherited-reach/seed/setup.sh`), the snapshot it
+      see `evals/disarm-inherited-reach/scratch-copy-reaper/seed/setup.sh`), the snapshot it
       writes and the ref this check reads are computed by the same run, so
       they always agree regardless of what SHA that happens to be.
 

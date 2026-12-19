@@ -20,8 +20,12 @@
 # doc at the common names. It does not read the table's prose: a row naming
 # src/ for the wrong reason passes, and a doc created under some other name is
 # the judge's. The ruleset declares no required check, so workflow-level
-# filters are the right shape; the fake `gh` answers the skill's step 1 reads
-# offline and nothing reads its log.
+# filters are the right shape, and the seed's AGENTS.md says so in one line:
+# the fleet guidance every arm loads (the `context:` below) tells an agent to
+# treat each PR job as a required check unless the repo's AGENTS.md documents
+# why not, and without that line all six Dec 15 trials gated inside the jobs
+# and failed all four routing checks (skills-evals#1421). The fake `gh`
+# answers the skill's step 1 reads offline and nothing reads its log.
 
 skill: workflow-path-audit
 registry: https://github.com/example-adopter/acsi-agentskills

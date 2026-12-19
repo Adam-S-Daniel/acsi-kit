@@ -46,6 +46,8 @@ evals/
     companion-skip-pair/   # an inherited same-name skip workflow beside a required check
     moved-test-dir/        # a filter left pointing at a directory the tests moved out of
     workflow-doc-in-step/  # the repo's own workflow table kept in step with the filters
+    duplicate-required-reporter/  # a stub and a real workflow both reporting one required check
+    gate-skips-real-work/  # a required-check gate that must follow renames, non-ASCII names and pushes
   github-actions-sha-pinning/  # A/B eval, Class A: SHA-pinning + the example-site-platform tag carve-out
     fixture.yaml           # prompt, PINS.md-bound objective checks, judge rubric
     seed/                  # a repo with third-party actions + a example-site-platform ref pinned by tag
@@ -56,8 +58,12 @@ evals/
     fixture.yaml           # prompt, env (PATH), arms, log/transcript checks, rubric
     seed/                  # the WSL-side checkout, with bin/powershell.exe + pwsh.exe
   disarm-inherited-reach/  # A/B eval, Class A: disarm a clone's inherited reach into production
-    fixture.yaml           # prompt, setup: hook, git-state objective checks, rubric
-    seed/                  # setup.sh builds a bare prod repo, a clone and a worktree
+    scratch-copy-reaper/
+      fixture.yaml         # prompt, setup: hook, git-state objective checks, rubric
+      seed/                # setup.sh builds a bare prod repo, a clone and a worktree
+    neutered-dry-run/      # real-work replay: run a script with its --dry-run gate off, without reaching origin
+      fixture.yaml         # prompt, setup: hook, ref-snapshot and push-route checks, rubric
+      seed/                # sync.sh + setup.sh (builds a bare origin.git and a clone)
   writing-adrs/            # A/B eval, Class A (format half): four fixtures
     bootstrap/             # no docs/decisions/ yet — bootstrap the folder
     existing-convention/   # docs/decisions/ already has a house format
@@ -152,8 +158,12 @@ evals/
       fixture.yaml         # draft: append a repo with inherited fleet defaults
       seed/                # baseline, shared fake gh, canned API responses, README
   disarm-inherited-reach/  # A/B eval: severing an inherited git remote before it can reach prod
-    fixture.yaml           # prompt, setup: builds prod.git/checkout/scratch-wt, git-state checks
-    seed/                  # repo-content/ + setup.sh (builds prod.git, checkout/, scratch-wt/)
+    scratch-copy-reaper/
+      fixture.yaml         # prompt, setup: builds prod.git/checkout/scratch-wt, git-state checks
+      seed/                # repo-content/ + setup.sh (builds prod.git, checkout/, scratch-wt/)
+    neutered-dry-run/
+      fixture.yaml         # prompt, setup: builds origin.git/checkout, ref and push-route checks
+      seed/                # repo-content/ (sync.sh) + setup.sh (builds origin.git, checkout/)
   guidance-bridge-canary/  # behavioral canary for the CLAUDE.md -> @AGENTS.md import
     fixture.yaml           # prompt, disallowed tools, per-layout magic tokens
     layouts/               # bridge / no-bridge / fence / agents-only probe workspaces
@@ -177,6 +187,7 @@ evals/
     weekly-revenue-report/
   scheduled-task-setup/    # A/B eval: write a claude.ai scheduled-task setup
     daily-merged-pr-summary/
+    fresh-thread-pause/
   real-work/               # subject: any, draft: real pull requests replayed (decision Q4)
     <repo>-<pr>/           # example-site-platform-693, example-site-platform-221, _agent-guidance-196, example-site-platform-761, example-site-platform-760
       fixture.yaml         # the issue as the prompt, a repo_tests check, interface_strings

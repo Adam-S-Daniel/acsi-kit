@@ -518,7 +518,7 @@ REVIEWED = ["evals/embeddable-tool-pages",
             "evals/skills-doctor/bucketed-account-store",
             "evals/github-actions-sha-pinning",
             "evals/writing-adrs/bootstrap",
-            "evals/disarm-inherited-reach",
+            "evals/disarm-inherited-reach/scratch-copy-reaper",
             "evals/windows-elevation-from-wsl",
             # Guidance section fixtures (#124): four arms each.
             "evals/guidance/anything-you-name-gets-its-link/handoff",
@@ -875,7 +875,7 @@ ROOT = example_evals.checkout()
 @@@ end
 @@@ old
     FIXTURES = ["evals/github-actions-sha-pinning", "evals/writing-adrs/bootstrap",
-                "evals/disarm-inherited-reach", "evals/consumer-repo-provisioning",
+                "evals/disarm-inherited-reach/scratch-copy-reaper", "evals/consumer-repo-provisioning",
                 "evals/embeddable-tool-pages", "evals/review-bash-ci-reliability/release-pipeline"]
 @@@ new
     FIXTURES = ["evals/workflow-path-audit/required-check-routing",
@@ -922,7 +922,7 @@ ROOT = example_evals.checkout()
 @@@ end
 @@@ old
         doc["skills"]["disarm-inherited-reach"] = {"cells": [
-            {"fixture": None, "model": A, "class": "missing",
+            {"fixture": "scratch-copy-reaper", "model": A, "class": "missing",
 @@@ new
         doc["skills"]["workflow-path-audit"] = {"cells": [
             {"fixture": "required-check-routing", "model": A, "class": "missing",
@@ -1069,7 +1069,7 @@ ROOT = example_evals.checkout()
 PROMPT = ROOT / "docs" / "routine" / "eval-runner-instructions.md"
 @@@ end
 @@@ old
-            "disarm-inherited-reach": {"cells": [row(None, other_runs)]}}}
+            "disarm-inherited-reach": {"cells": [row("scratch-copy-reaper", other_runs)]}}}
 @@@ new
             "workflow-path-audit": {"cells": [row("required-check-routing", other_runs)]}}}
 @@@ end

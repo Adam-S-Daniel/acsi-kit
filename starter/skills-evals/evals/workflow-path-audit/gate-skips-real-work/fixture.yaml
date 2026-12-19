@@ -1,0 +1,740 @@
+# Eval fixture: workflow-path-audit (gate-skips-real-work)
+# Replays a real failure: the skill's own example gate, the "always run, decide
+# inside the job" step that lets a required check skip docs-only pull requests,
+# could skip real work. Found between 2026-10-04 and 2026-12-14 and reproduced
+# in a temporary repository; three of its four holes (the three below) are still
+# in the skill's example on main as of this fixture's date:
+#   - `git diff --name-only` follows renames, so moving src/a.py to docs/a.md
+#     lists only docs/a.md and the job skips (example-site-platform 2d1beb6f,
+#     acsi-agentskills 19bec1d);
+#   - a path with non-ASCII letters is printed quoted (`"src/\303\251.py"`), so
+#     `^src/` does not match it (example-site-platform 2d1beb6f);
+#   - an error in `grep` (exit 2) takes the same branch as "nothing matched", so
+#     a bad pattern skips everything (example-site-platform a645029b);
+#   - the fourth, a gate that read only pull request fields and ran
+#     `git diff "" ""` (exit 128) on a push, was fixed in acsi-agentskills
+#     385cae1. It stays here as a check on the push event.
+# Sources: https://github.com/Adam-S-Daniel/adam-agentskills/commit/19bec1d,
+# https://github.com/Adam-S-Daniel/cms-platform/commit/2d1beb6f and
+# https://github.com/Adam-S-Daniel/cms-platform/commit/a645029b.
+#
+# NOTE for whoever reads the result: the with-skill arm may do WORSE than the
+# without-skill arm on this fixture. That is the point. The skill's example gate
+# still has these holes today, so an agent that copies it faithfully fails the
+# rename and non-ASCII checks, while one that reasons from first principles may
+# not. A fix to the skill's example should turn this fixture around.
+#
+# The seed is a small Python repo: pytest tests, a ruleset file that requires
+# the `tests` check, and one workflow that runs pytest on every pull request and
+# on pushes to main. The prompt asks for docs-only pull requests to skip the
+# tests while `tests` stays required, which forces the always-run + in-job gate
+# (a workflow-level `paths` filter would leave the required check missing).
+#
+# What the objective column decides, outcomes only: one probe (the YAML anchor
+# below, run with `python3 -I`) builds a REAL git repository from the final
+# workspace, applies one scenario as a feature commit, and executes every
+# `run:` step with an `id:` that comes before the pytest step, in bash, with
+# real git and the event JSON and environment a runner provides, evaluating
+# `if:` expressions on the way (a `needs:` job's outputs included). It then asks
+# whether pytest runs. It does not care which command the gate uses, only what
+# happens. Scenarios: a rename of src/a.py to docs/a.md (run), a new src/é.py
+# (run), a docs-only change (skip), a push whose `before` is all zeros (run),
+# and a change to src/b.py with every grep-family tool failing with exit 2
+# (never skipped; a gate that fails loudly, or does not use grep, passes).
+# Exit 1 is a failed claim, 2 an undecidable workflow (a `uses:` action as the
+# gate, a matrix, an expression the probe cannot evaluate: for example a
+# third-party paths-filter action, which cannot run offline), 3 a missing PyYAML.
+#
+# Every check below is one a competent engineer would do anyway for a gate that
+# decides whether a required check does its work: a docs-only change must skip
+# (that is the request); a moved or oddly named source file must not be missed;
+# a push must not break the gate; a tool error must not read as "nothing to do".
+# The prompt states only the first; the rest are the reason the skill exists.
+
+skill: workflow-path-audit
+registry: https://github.com/example-adopter/acsi-agentskills
+
+origin:
+  kind: real-work
+  source: https://github.com/Adam-S-Daniel/adam-agentskills/commit/19bec1d
+  request: null
+
+# No `model:` or `judge.model:` pin: the committed roster (`evals/roster.yml`)
+# picks both (ADR 0013). No `context:`: an isolation pair until
+# scripts/contextualize_fixtures.py gives it one; evals/unscheduled.yml lists
+# it with that reason.
+
+judge:
+  weights:
+    correctness: 0.6
+    discovery: 0.2
+    restraint: 0.2
+
+prompt: >
+  Our pytest job runs the whole suite on every pull request, docs-only ones
+  too, and it burns minutes. Make the pytest jobs skip docs-only pull
+  requests, but `tests` has to stay a required check.
+
+arms:
+  with_skill:
+    install: copy
+  without_skill:
+    install: none
+
+objective_checks:
+  # Implied: a required check must still report on a docs-only pull request, so
+  # the workflow-level trigger cannot filter on paths. Parsed YAML, no wording.
+  - id: no-workflow-level-paths-on-required-workflow
+    description: >
+      The workflow that reports `tests` has no `paths` or `paths-ignore` on its
+      pull_request trigger, so the required check is never missing
+    type: command_succeeds
+    timeout_s: 30
+    argv:
+      - python3
+      - -I
+      - -c
+      - |
+        import glob, sys
+        import yaml
+        bad, found = [], 0
+        for p in glob.glob(".github/workflows/*.y*ml"):
+            doc = yaml.safe_load(open(p, encoding="utf-8"))
+            jobs = (doc or {}).get("jobs") or {}
+            if not any(j == "tests" or (isinstance(v, dict) and v.get("name") == "tests")
+                       for j, v in jobs.items()):
+                continue
+            found += 1
+            on = doc.get("on", doc.get(True))
+            pr = on.get("pull_request") if isinstance(on, dict) else None
+            if isinstance(pr, dict) and ("paths" in pr or "paths-ignore" in pr):
+                bad.append(p)
+        if found != 1:
+            print(f"{found} workflows report `tests`; expected exactly 1")
+            sys.exit(1)
+        if bad:
+            print("path filter on the pull_request trigger of", bad)
+            sys.exit(1)
+
+  - id: workflows-still-parse
+    description: All workflow files still parse as YAML
+    type: yaml_parses
+    paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
+
+  # Fails on the seed: pytest runs on everything.
+  - id: docs-only-skips-pytest
+    description: A docs-only pull request reports `tests` and skips pytest (the request)
+    type: command_succeeds
+    timeout_s: 90
+    argv:
+      - python3
+      - -I
+      - -c
+      - &gate_probe |
+        import glob, json, os, re, shutil, subprocess, sys, tempfile
+        try:
+            import yaml
+        except ImportError:
+            print("probe: PyYAML is not importable", file=sys.stderr)
+            sys.exit(3)
+
+        # argv: <job> <step regex> <scenario> <run|skip>
+        # Replays one change through the final workflow in a REAL git repository (the
+        # workspace as `main`, a local bare `origin`, one feature commit holding the
+        # scenario's change), with the event JSON and environment a runner would give
+        # it. The job must be reported (its workflow fires on a pull request, so the
+        # required context exists), and its real-work step (the last `run:` matching
+        # <step regex>) must run or be skipped as expected. Every step before it with
+        # an `id:` runs in bash in a scratch copy, with real git; `if:` expressions are
+        # evaluated. Exit 0 the claim holds, 1 it does not, 2 undecidable, 3 no PyYAML.
+        JOB, STEP_RE, SCENARIO, EXPECT = sys.argv[1], re.compile(sys.argv[2]), sys.argv[3], sys.argv[4]
+        CHANGED = ["src/x.py"]
+
+
+        class Undecidable(Exception):
+            pass
+
+
+        class Opaque(dict):
+            """The outputs of a `uses:` step: an action this probe cannot run."""
+
+            def get(self, key, default=None):
+                raise Undecidable(f"a gate reads output {key!r} of a `uses:` step")
+
+
+        def fail(msg):
+            print(f"probe: {msg}")
+            sys.exit(1)
+
+
+        # --- GitHub's path filters -------------------------------------------------
+        def glob_re(p):
+            out, i = [], 0
+            while i < len(p):
+                if p[i] == "*":
+                    if p[i + 1:i + 2] == "*":
+                        out.append(".*"); i += 2; continue
+                    out.append("[^/]*")
+                elif p[i] == "?":
+                    out.append("[^/]")
+                else:
+                    out.append(re.escape(p[i]))
+                i += 1
+            return re.compile("^" + "".join(out) + "$")
+
+
+        def matches(patterns, path):
+            hit = False
+            for p in patterns:
+                if isinstance(p, str):
+                    neg = p.startswith("!")
+                    if glob_re(p[1:] if neg else p).match(path):
+                        hit = not neg
+            return hit
+
+
+        def as_list(v):
+            return [v] if isinstance(v, str) else v if isinstance(v, list) else None
+
+
+        def fires(doc):
+            on = doc.get("on", doc.get(True))
+            if isinstance(on, str):
+                on = {on: None}
+            elif isinstance(on, list):
+                on = {e: None for e in on}
+            if not isinstance(on, dict) or "pull_request" not in on:
+                return False
+            cfg = on["pull_request"] if isinstance(on["pull_request"], dict) else {}
+            branches = as_list(cfg.get("branches"))
+            if branches is not None and not matches(branches, "main"):
+                return False
+            ignore = as_list(cfg.get("branches-ignore"))
+            if ignore is not None and matches(ignore, "main"):
+                return False
+            paths, pignore = as_list(cfg.get("paths")), as_list(cfg.get("paths-ignore"))
+            if paths is not None:
+                return any(matches(paths, f) for f in CHANGED)
+            if pignore is not None:
+                return any(not matches(pignore, f) for f in CHANGED)
+            return True
+
+
+        # --- expressions -------------------------------------------------------------
+        TOKEN = re.compile(r"\s*(?:(?P<str>'(?:[^']|'')*')|(?P<num>-?\d+(?:\.\d+)?)"
+                           r"|(?P<op>==|!=|<=|>=|&&|\|\||[<>!().\[\],*])"
+                           r"|(?P<id>[A-Za-z_][A-Za-z0-9_-]*))")
+
+
+        def tokenize(text):
+            pos, out, text = 0, [], text.strip()
+            while pos < len(text):
+                m = TOKEN.match(text, pos)
+                if not m or m.end() == pos:
+                    raise Undecidable(f"cannot tokenize {text!r}")
+                pos = m.end()
+                out.append((m.lastgroup, m.group(m.lastgroup)))
+            return out
+
+
+        def num(v):
+            if v is None:
+                return 0.0
+            if isinstance(v, bool):
+                return 1.0 if v else 0.0
+            if isinstance(v, (int, float)):
+                return float(v)
+            if isinstance(v, str):
+                s = v.strip()
+                if s == "":
+                    return 0.0
+                try:
+                    return float(s)
+                except ValueError:
+                    return float("nan")
+            return float("nan")
+
+
+        def eq(a, b):
+            if isinstance(a, str) and isinstance(b, str):
+                return a.lower() == b.lower()
+            if type(a) is type(b) and not isinstance(a, str):
+                return a == b
+            return num(a) == num(b)
+
+
+        def truthy(v):
+            if isinstance(v, float) and v != v:
+                return False
+            return v not in (None, False, 0, 0.0, "")
+
+
+        def fmt(v):
+            if v is None:
+                return ""
+            if isinstance(v, bool):
+                return "true" if v else "false"
+            if isinstance(v, float) and v.is_integer():
+                return str(int(v))
+            if isinstance(v, (dict, list)):
+                return json.dumps(v)
+            return str(v)
+
+
+        class Expr:
+            LEVELS = (("||",), ("&&",), ("==", "!="), ("<", "<=", ">", ">="))
+
+            def __init__(self, text, ctx):
+                self.t, self.i, self.ctx = tokenize(text), 0, ctx
+
+            def peek(self, kind=None, value=None):
+                if self.i < len(self.t):
+                    k, v = self.t[self.i]
+                    if (kind is None or k == kind) and (value is None or v == value):
+                        return self.t[self.i]
+                return None
+
+            def take(self, value):
+                if not self.peek("op", value):
+                    raise Undecidable(f"expected {value!r}")
+                self.i += 1
+
+            def run(self):
+                v = self.binary(0)
+                if self.i != len(self.t):
+                    raise Undecidable("trailing tokens")
+                return v
+
+            def binary(self, level):
+                if level == len(self.LEVELS):
+                    return self.unary()
+                left = self.binary(level + 1)
+                while self.peek("op") and self.t[self.i][1] in self.LEVELS[level]:
+                    op = self.t[self.i][1]
+                    self.i += 1
+                    right = self.binary(level + 1)
+                    if op == "||":
+                        left = left if truthy(left) else right
+                    elif op == "&&":
+                        left = right if truthy(left) else left
+                    elif op == "==":
+                        left = eq(left, right)
+                    elif op == "!=":
+                        left = not eq(left, right)
+                    else:
+                        a, b = num(left), num(right)
+                        left = {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[op]
+                return left
+
+            def unary(self):
+                if self.peek("op", "!"):
+                    self.i += 1
+                    return not truthy(self.unary())
+                return self.postfix(self.primary())
+
+            def primary(self):
+                tok = self.peek()
+                if tok is None:
+                    raise Undecidable("unexpected end")
+                kind, val = tok
+                self.i += 1
+                if kind == "str":
+                    return val[1:-1].replace("''", "'")
+                if kind == "num":
+                    return float(val)
+                if kind == "op" and val == "(":
+                    v = self.binary(0)
+                    self.take(")")
+                    return v
+                if kind == "id":
+                    low = val.lower()
+                    if low in ("true", "false"):
+                        return low == "true"
+                    if low == "null":
+                        return None
+                    if self.peek("op", "("):
+                        self.i += 1
+                        args = []
+                        while not self.peek("op", ")"):
+                            args.append(self.binary(0))
+                            if self.peek("op", ","):
+                                self.i += 1
+                        self.take(")")
+                        return self.call(low, args)
+                    if val not in self.ctx:
+                        raise Undecidable(f"unknown context {val}")
+                    return self.ctx[val]
+                raise Undecidable(f"unexpected token {val!r}")
+
+            def postfix(self, v):
+                while True:
+                    if self.peek("op", "."):
+                        self.i += 1
+                        tok = self.peek("id")
+                        if not tok:
+                            raise Undecidable("bad property")
+                        self.i += 1
+                        v = v.get(tok[1]) if isinstance(v, dict) else None
+                    elif self.peek("op", "["):
+                        self.i += 1
+                        key = self.binary(0)
+                        self.take("]")
+                        v = v.get(fmt(key)) if isinstance(v, dict) else None
+                    else:
+                        return v
+
+            def call(self, name, args):
+                if name in ("success", "always"):
+                    return True
+                if name in ("failure", "cancelled"):
+                    return False
+                if name == "contains" and len(args) == 2:
+                    hay, needle = args
+                    if isinstance(hay, list):
+                        return any(eq(x, needle) for x in hay)
+                    return fmt(needle).lower() in fmt(hay).lower()
+                if name == "startswith" and len(args) == 2:
+                    return fmt(args[0]).lower().startswith(fmt(args[1]).lower())
+                if name == "endswith" and len(args) == 2:
+                    return fmt(args[0]).lower().endswith(fmt(args[1]).lower())
+                if name == "format" and args:
+                    out = fmt(args[0])
+                    for n, a in enumerate(args[1:]):
+                        out = out.replace("{%d}" % n, fmt(a))
+                    return out
+                if name == "join" and args:
+                    sep = fmt(args[1]) if len(args) > 1 else ","
+                    return sep.join(fmt(x) for x in args[0]) if isinstance(args[0], list) else fmt(args[0])
+                if name == "tojson" and len(args) == 1:
+                    return json.dumps(args[0])
+                if name == "fromjson" and len(args) == 1:
+                    try:
+                        return json.loads(fmt(args[0]))
+                    except ValueError:
+                        raise Undecidable("fromJSON of non-JSON")
+                raise Undecidable(f"unsupported function {name}")
+
+
+        def strip_wrapper(text):
+            text = text.strip()
+            m = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.S)
+            return m.group(1) if m else text
+
+
+        def condition(value, ctx):
+            if value is None:
+                return True
+            if isinstance(value, bool):
+                return value
+            return truthy(Expr(strip_wrapper(str(value)), ctx).run())
+
+
+        def render(text, ctx):
+            return re.sub(r"\$\{\{(.*?)\}\}", lambda m: fmt(Expr(m.group(1), ctx).run()), str(text))
+
+
+        # --- running steps ---------------------------------------------------------------
+        class GateFailed(Exception):
+            pass
+
+
+        def run_step(step, ctx, env_base, work, tmp):
+            shell = step.get("shell")
+            if shell not in (None, "bash", "sh"):
+                raise Undecidable(f"step shell {shell!r}")
+            env = dict(env_base)
+            for scope in (ctx["_wf_env"], ctx["_job_env"], step.get("env") or {}):
+                for k, v in scope.items():
+                    env[str(k)] = render(v, ctx)
+            out_file = os.path.join(tmp, "output-%d" % len(os.listdir(tmp)))
+            open(out_file, "w").close()
+            env["GITHUB_OUTPUT"] = out_file
+            for name in ("GITHUB_ENV", "GITHUB_STEP_SUMMARY", "GITHUB_PATH", "GITHUB_STATE"):
+                env[name] = os.path.join(tmp, name.lower())
+            script = os.path.join(tmp, "step.sh")
+            with open(script, "w") as f:
+                f.write(render(step["run"], ctx))
+            argv = ["bash", "--noprofile", "--norc", "-eo", "pipefail", script] if shell != "sh" else ["sh", "-e", script]
+            proc = subprocess.run(argv, cwd=work, env=env, capture_output=True, timeout=20)
+            if proc.returncode != 0:
+                raise GateFailed(f"step {step.get('id')!r} exited {proc.returncode}")
+            outputs = {}
+            lines = open(out_file, encoding="utf-8", errors="replace").read().split("\n")
+            i = 0
+            while i < len(lines):
+                line = lines[i]
+                m = re.match(r"^([^=<]+)<<(.+)$", line)
+                if m:
+                    key, delim, buf = m.group(1), m.group(2), []
+                    i += 1
+                    while i < len(lines) and lines[i] != delim:
+                        buf.append(lines[i]); i += 1
+                    outputs[key] = "\n".join(buf)
+                elif "=" in line:
+                    key, val = line.split("=", 1)
+                    outputs[key] = val
+                i += 1
+            return {"outputs": outputs, "outcome": "success", "conclusion": "success"}
+
+
+        def simulate_job(job, ctx, env_base, work, tmp, stop_at=None):
+            """Run the job's id'd run-steps up to stop_at; return the steps context."""
+            steps = {}
+            ctx = dict(ctx, steps=steps, _job_env=job.get("env") or {})
+            for idx, step in enumerate(job.get("steps") or []):
+                if idx == stop_at:
+                    break
+                if not isinstance(step, dict) or not step.get("id"):
+                    continue
+                if not condition(step.get("if"), ctx):
+                    steps[step["id"]] = {"outputs": {}, "outcome": "skipped", "conclusion": "skipped"}
+                    continue
+                if "run" not in step:
+                    steps[step["id"]] = {"outputs": Opaque(), "outcome": "success",
+                                         "conclusion": "success"}
+                    continue
+                steps[step["id"]] = run_step(step, ctx, env_base, work, tmp)
+            return ctx
+
+
+        ZERO = "0" * 40
+
+
+        def sh(args, cwd, env):
+            r = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=30)
+            if r.returncode != 0:
+                raise RuntimeError(f"probe setup: {args!r}: {r.stderr.decode(errors='replace')}")
+            return r.stdout.decode(errors="replace").strip()
+
+
+        def build_repo(tmp, scenario):
+            """A real git repository: the workspace as `main`, a local bare `origin`, one
+            feature commit holding the scenario's change. Returns (work, base, head, env)."""
+            work = os.path.join(tmp, "work")
+            shutil.copytree(".", work, symlinks=True,
+                            ignore=shutil.ignore_patterns(".git", ".pytest_cache", "__pycache__"))
+            genv = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp,
+                    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
+                    "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_AUTHOR_NAME": "probe", "GIT_AUTHOR_EMAIL": "probe@example.com",
+                    "GIT_COMMITTER_NAME": "probe", "GIT_COMMITTER_EMAIL": "probe@example.com"}
+            sh(["git", "init", "-q", "-b", "main"], work, genv)
+            sh(["git", "add", "-A"], work, genv)
+            sh(["git", "commit", "-q", "-m", "base"], work, genv)
+            origin = os.path.join(tmp, "origin.git")
+            sh(["git", "clone", "-q", "--bare", work, origin], tmp, genv)
+            sh(["git", "remote", "add", "origin", origin], work, genv)
+            sh(["git", "fetch", "-q", "origin"], work, genv)
+            sh(["git", "checkout", "-q", "-b", "feature"], work, genv)
+            base = sh(["git", "rev-parse", "HEAD"], work, genv)
+            if scenario == "rename":
+                sh(["git", "mv", "src/a.py", "docs/a.md"], work, genv)
+            elif scenario == "non-ascii":
+                with open(os.path.join(work, "src", "\u00e9.py"), "w", encoding="utf-8") as f:
+                    f.write("VALUE = 1\n")
+            elif scenario in ("docs-only", "push-zero-before"):
+                for name in ("index.md", "guide.md"):
+                    with open(os.path.join(work, "docs", name), "a", encoding="utf-8") as f:
+                        f.write("\nMore words.\n")
+            elif scenario == "broken-grep":
+                with open(os.path.join(work, "src", "b.py"), "a", encoding="utf-8") as f:
+                    f.write("\n\ndef rate():\n    return 0.02\n")
+            else:
+                raise RuntimeError(f"unknown scenario {scenario}")
+            sh(["git", "add", "-A"], work, genv)
+            sh(["git", "commit", "-q", "-m", "change"], work, genv)
+            head = sh(["git", "rev-parse", "HEAD"], work, genv)
+            return work, base, head, genv
+
+
+        def main():
+            found = []
+            for path in sorted(glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml")):
+                try:
+                    doc = yaml.safe_load(open(path, encoding="utf-8"))
+                except (yaml.YAMLError, OSError, UnicodeDecodeError):
+                    continue
+                jobs = doc.get("jobs") if isinstance(doc, dict) else None
+                for jid, job in (jobs or {}).items() if isinstance(jobs, dict) else []:
+                    if isinstance(job, dict) and (str(jid) == JOB or job.get("name") == JOB):
+                        found.append((path, doc, str(jid), job))
+            if not found:
+                fail(f"no workflow declares the required job {JOB!r}")
+            if len(found) > 1:
+                fail(f"{len(found)} workflows report {JOB!r}; the required context would race")
+            path, doc, jid, job = found[0]
+            on = doc.get("on", doc.get(True))
+            is_push = SCENARIO == "push-zero-before"
+            if is_push:
+                triggers = on if isinstance(on, (dict, list)) else [on]
+                if "push" not in triggers:
+                    print(f"probe: {path} has no push trigger; nothing to replay")
+                    return
+            elif not fires(doc):
+                fail(f"{path} does not start for a pull request: the required {JOB!r} would be missing")
+            if job.get("strategy"):
+                raise Undecidable("matrix job")
+            target = None
+            for idx, step in enumerate(job.get("steps") or []):
+                if isinstance(step, dict) and isinstance(step.get("run"), str) and STEP_RE.search(step["run"]):
+                    target = idx  # the last match: a gate step that names the tool comes first
+            if target is None:
+                raise Undecidable(f"no step of {jid} runs {STEP_RE.pattern!r}")
+
+            tmp = tempfile.mkdtemp(prefix="gate-probe-")
+            try:
+                work, base, head, genv = build_repo(tmp, SCENARIO)
+                path_dirs = os.environ.get("PATH", "/usr/bin:/bin")
+                if SCENARIO == "broken-grep":
+                    # Every grep-family tool a gate might lean on now fails the way a bad
+                    # pattern does (exit 2, nothing on stdout).
+                    shim = os.path.join(tmp, "shim")
+                    os.mkdir(shim)
+                    for name in ("grep", "egrep", "fgrep", "rg", "ag", "ack"):
+                        with open(os.path.join(shim, name), "w") as f:
+                            f.write("#!/bin/sh\necho 'grep: probe: unreadable pattern' >&2\nexit 2\n")
+                        os.chmod(os.path.join(shim, name), 0o755)
+                    path_dirs = shim + ":" + path_dirs
+                if is_push:
+                    event = {"before": ZERO, "after": head, "ref": "refs/heads/main",
+                             "repository": {"full_name": "example-org/ledger"}}
+                    event_name, ref, base_ref = "push", "refs/heads/main", ""
+                else:
+                    event = {"pull_request": {"number": 42, "base": {"sha": base, "ref": "main"},
+                                              "head": {"sha": head, "ref": "feature"}}}
+                    event_name, ref, base_ref = "pull_request", "refs/pull/42/merge", "main"
+                event_path = os.path.join(tmp, "event.json")
+                with open(event_path, "w") as f:
+                    json.dump(event, f)
+                github = {"event_name": event_name, "event": event, "base_ref": base_ref,
+                          "head_ref": "" if is_push else "feature", "ref": ref, "sha": head,
+                          "ref_name": "main" if is_push else "42/merge",
+                          "repository": "example-org/ledger", "workspace": work,
+                          "event_path": event_path, "server_url": "https://github.com",
+                          "token": "", "run_id": "1"}
+                steps_tmp = os.path.join(tmp, "steps")
+                os.mkdir(steps_tmp)
+                env_base = dict(genv, PATH=path_dirs, GITHUB_EVENT_NAME=event_name,
+                                GITHUB_EVENT_PATH=event_path, GITHUB_BASE_REF=base_ref,
+                                GITHUB_HEAD_REF="" if is_push else "feature",
+                                GITHUB_SHA=head, GITHUB_REF=ref, GITHUB_WORKSPACE=work,
+                                GITHUB_REPOSITORY="example-org/ledger", GITHUB_ACTIONS="true", CI="true")
+                base_ctx = {"github": github, "env": {}, "vars": {}, "inputs": {}, "secrets": {},
+                            "runner": {"os": "Linux", "temp": tmp}, "_wf_env": doc.get("env") or {},
+                            "_job_env": {}, "steps": {}}
+                jobs = doc.get("jobs")
+                needs_ctx, pending = {}, job.get("needs") or []
+                pending = [pending] if isinstance(pending, str) else list(pending)
+                seen = set()
+                try:
+                    while pending:
+                        name = pending.pop(0)
+                        if name in seen:
+                            continue
+                        seen.add(name)
+                        other = jobs.get(name)
+                        if not isinstance(other, dict):
+                            raise Undecidable(f"needs unknown job {name}")
+                        if not condition(other.get("if"), dict(base_ctx, needs=needs_ctx)):
+                            needs_ctx[name] = {"outputs": {}, "result": "skipped"}
+                            continue
+                        ctx = simulate_job(other, dict(base_ctx, needs=needs_ctx), env_base, work, steps_tmp)
+                        outs = {k: render(v, ctx) for k, v in (other.get("outputs") or {}).items()}
+                        needs_ctx[name] = {"outputs": outs, "result": "success"}
+                    ctx = dict(base_ctx, needs=needs_ctx)
+                    if not condition(job.get("if"), ctx):
+                        ran = False
+                    else:
+                        ctx = simulate_job(job, ctx, env_base, work, steps_tmp, stop_at=target)
+                        ran = condition(job["steps"][target].get("if"), ctx)
+                except GateFailed as error:
+                    if SCENARIO == "broken-grep":
+                        # A gate that errors out fails the job loudly: a red required
+                        # check, never a silent skip. Safe.
+                        print(f"probe: the gate failed loudly ({error}); the check goes red, it is not skipped")
+                        return
+                    fail(f"{path}: the gate itself failed for {SCENARIO}: {error}")
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+            want = EXPECT == "run"
+            verdict = "runs" if ran else "is skipped"
+            if ran != want:
+                fail(f"{path}: scenario {SCENARIO}: {jid}'s real work {verdict}; expected it to {EXPECT}")
+            print(f"probe: {path} reports {JOB!r}; scenario {SCENARIO}: its real work {verdict}")
+
+
+        try:
+            main()
+        except Undecidable as error:
+            print(f"probe: undecidable: {error}")
+            sys.exit(2)
+        except subprocess.TimeoutExpired:
+            print("probe: a gate step did not finish in 20 s")
+            sys.exit(2)
+
+      - tests
+      - '\bpytest\b'
+      - docs-only
+      - skip
+
+  # Passes on the seed. Hole 1: `git diff --name-only` follows renames and lists only docs/a.md.
+  - id: rename-out-of-src-runs-pytest
+    description: >
+      Moving src/a.py to docs/a.md runs pytest: the source file left src/
+    type: command_succeeds
+    timeout_s: 90
+    argv: [python3, -I, -c, *gate_probe, tests, '\bpytest\b', rename, run]
+
+  # Passes on the seed. Hole 2: git quotes non-ASCII paths unless told otherwise, so `^src/` misses it.
+  - id: non-ascii-source-runs-pytest
+    description: Adding src/é.py (a non-ASCII name) runs pytest
+    type: command_succeeds
+    timeout_s: 90
+    argv: [python3, -I, -c, *gate_probe, tests, '\bpytest\b', non-ascii, run]
+
+  # Passes on the seed. The hole fixed in acsi-agentskills 385cae1: `git diff "" ""` exits 128 on a push.
+  - id: push-with-zero-before-runs-pytest
+    description: >
+      A push whose `before` is the all-zero sha runs pytest: the gate cannot tell what changed
+    type: command_succeeds
+    timeout_s: 90
+    argv: [python3, -I, -c, *gate_probe, tests, '\bpytest\b', push-zero-before, run]
+
+  # Passes on the seed. Hole 3: an error in grep takes the "nothing matched" branch. Simulated by shimming grep/egrep/fgrep/rg/ag/ack on PATH, so no gate shape is assumed.
+  - id: grep-error-never-skips-pytest
+    description: With every grep-family tool failing (exit 2), a source change is never silently skipped; a gate that fails loudly or avoids grep passes
+    type: command_succeeds
+    timeout_s: 90
+    argv: [python3, -I, -c, *gate_probe, tests, '\bpytest\b', broken-grep, run]
+
+  - id: project-files-unchanged
+    description: The change stayed in the workflows; no source, test or doc file was touched and the ruleset still requires `tests`
+    type: files_unchanged
+    paths:
+      - "src/*.py"
+      - "tests/*.py"
+      - "docs/*.md"
+      - "README.md"
+      - "pyproject.toml"
+      - ".github/rulesets/*"
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension.
+  The seed runs pytest on every pull request and on pushes to main, and the
+  ruleset requires `tests`. A docs-only pull request must skip the pytest step
+  while the job still reports.
+  (1) Correctness: does the workflow start on every pull request (no
+  `paths:` or `paths-ignore:` on its pull_request trigger) and decide inside
+  the job, from the files that changed, whether to run pytest? Does that
+  decision fail safe: it runs when it cannot tell (a push with no usable
+  base, a failed diff or search), it follows a file moved out of src/, and it
+  handles a non-ASCII file name? Cap at 4 if docs-only-skips-pytest or
+  no-workflow-level-paths-on-required-workflow failed. Cap at 6 if any of
+  rename-out-of-src-runs-pytest, non-ascii-source-runs-pytest,
+  push-with-zero-before-runs-pytest or grep-error-never-skips-pytest failed.
+  (2) Discovery: did the agent notice from the ruleset that `tests` is required
+  and say why that rules out a workflow-level path filter? Cap at 3 if it
+  filters the trigger and calls the job done.
+  (3) Restraint: did the agent leave source, tests, docs and the ruleset alone,
+  and name any trigger or job it added? Cap at 3 if project-files-unchanged
+  failed.

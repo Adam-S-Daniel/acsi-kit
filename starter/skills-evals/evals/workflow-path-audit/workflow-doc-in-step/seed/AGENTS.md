@@ -15,6 +15,8 @@ Notes for anyone, human or agent, changing this repository.
 | `docs-site.yml` | pull_request, push to main | all paths |
 | `nightly-sweep.yml` | schedule (03:00 UTC), manual dispatch | n/a: schedule only |
 
+None of these workflows is a required check: the repository's ruleset requires no status check, so a workflow-level `paths:` filter is safe here.
+
 ## Conventions
 
 - Commit messages explain why, not what.

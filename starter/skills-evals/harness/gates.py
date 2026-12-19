@@ -625,6 +625,7 @@ FIXTURE_ALIASES = {
     ("review-bash-ci-reliability", ""): "release-pipeline",
     ("vendor-release-impact-issues", ""): "issue-hygiene",
     ("workflow-path-audit", ""): "required-check-routing",
+    ("disarm-inherited-reach", ""): "scratch-copy-reaper",
 }
 
 

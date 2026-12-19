@@ -1,0 +1,4 @@
+  - path: evals/disarm-inherited-reach/neutered-dry-run
+    reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling."
+  - path: evals/disarm-inherited-reach/worktree-force-release
+    reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling."

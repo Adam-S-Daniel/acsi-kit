@@ -57,7 +57,7 @@ CANARY_DIR = REPO_ROOT / "evals" / "guidance-bridge-canary"
 ADRS_EXISTING_DIR = FIXTURE_EVALS / "writing-adrs" / "existing-convention"
 ADRS_BOOTSTRAP_DIR = FIXTURE_EVALS / "writing-adrs" / "bootstrap"
 BASH_CI_DIR = REPO_ROOT / "evals" / "review-bash-ci-reliability" / "release-pipeline"
-DISARM_DIR = REPO_ROOT / "evals" / "disarm-inherited-reach"
+DISARM_DIR = REPO_ROOT / "evals" / "disarm-inherited-reach" / "scratch-copy-reaper"
 GHA_SHA_PINNING_DIR = REPO_ROOT / "evals" / "github-actions-sha-pinning"
 POST_FAILURE_COMMENT_DIR = REPO_ROOT / "evals" / "post-failure-comment"
 RENAME_DIR = REPO_ROOT / "evals" / "rename-pdfs"
@@ -28596,7 +28596,7 @@ class _XdistCollector:
 # test_reaper_ran_in_standalone_repo_recorded_facts_match_through_a_symlink
 # both failed inside `shutil.rmtree(...)` with `FileNotFoundError:
 # 'maintenance.lock'`.
-# evals/disarm-inherited-reach/seed/repo-content/scripts/reaper.sh runs `git
+# evals/disarm-inherited-reach/scratch-copy-reaper/seed/repo-content/scripts/reaper.sh runs `git
 # commit`, which spawns a DETACHED `git maintenance run --auto` — it creates
 # and removes maintenance.lock inside the same throwaway repo the test's own
 # rmtree is walking. A latent race, made LIKELY by parallel CPU contention;

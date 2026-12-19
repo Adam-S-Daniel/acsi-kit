@@ -1,0 +1,19 @@
+# Reports the required `e2e` check for pull requests e2e-tests.yml skips.
+name: e2e
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "*.md"
+      - "AGENTS.md"
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Docs-only change, e2e not needed"

@@ -2472,7 +2472,7 @@ class ImproveValueTests(unittest.TestCase):
         self.assertIn(f"'{upload['uses']}'", lock)
 
 
-BARE_FIXTURES = ("evals/writing-adrs/bootstrap", "evals/disarm-inherited-reach",
+BARE_FIXTURES = ("evals/writing-adrs/bootstrap", "evals/disarm-inherited-reach/scratch-copy-reaper",
                  "evals/embeddable-tool-pages", "evals/github-actions-sha-pinning",
                  "evals/windows-elevation-from-wsl")
 
@@ -2511,7 +2511,7 @@ class BareBaselineTests(unittest.TestCase):
         gates_doc = {"roster_models": ["m1", "m2"], "skills": {}, "bare_runs": [
             # Ingested: done, on m1 only.
             {"skill": "writing-adrs", "fixture": "bootstrap", "model": "m1"},
-            {"skill": "disarm-inherited-reach", "fixture": None, "model": "m2"}]}
+            {"skill": "disarm-inherited-reach", "fixture": "scratch-copy-reaper", "model": "m2"}]}
         t = NOW - timedelta(days=2)
         runs = [fire(1, f"Fire eval routine: eval bare {embeddable} m1", t),
                 fire(2, f"Fire eval routine: eval bare {pinning} m1", NOW,

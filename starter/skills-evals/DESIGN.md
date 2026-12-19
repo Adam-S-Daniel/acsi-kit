@@ -152,7 +152,7 @@ shows (`skill`, `registry`, `model`, `judge`, `prompt`, `arms`,
   with its own `.git/`) as literal seed files would make it an *embedded*
   repository from the harness's own bookkeeping commit's point of view
   (`git add -A` treats a nested `.git` as a submodule boundary, not plain
-  files to add). `evals/disarm-inherited-reach/seed/setup.sh` builds a bare
+  files to add). `evals/disarm-inherited-reach/scratch-copy-reaper/seed/setup.sh` builds a bare
   "production" repository, a real clone of it, and a linked worktree this
   way, with a fixed author/committer identity and
   `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE` so every SHA it produces is

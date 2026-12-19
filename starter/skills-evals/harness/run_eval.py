@@ -4164,7 +4164,7 @@ def _nested_repo_dirs(workspace: Path) -> list[Path]:
     marker of its own — the directory IS the git dir — so it is never
     picked up here; its raw internals (objects, hooks/*.sample) are
     excluded from the bookkeeping repo entirely instead (see
-    `evals/disarm-inherited-reach/seed/setup.sh`'s `.git/info/exclude`
+    `evals/disarm-inherited-reach/scratch-copy-reaper/seed/setup.sh`'s `.git/info/exclude`
     entry) since they are not a working tree to show a patch for.
 
     A directory that is ITSELF a bare repository (or any other git-dir

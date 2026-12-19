@@ -1,0 +1,2 @@
+widget-a 12
+widget-b 7

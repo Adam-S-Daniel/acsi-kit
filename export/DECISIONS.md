@@ -3660,3 +3660,23 @@ This round builds on the partial round 36 and carries its open items over unchan
 | wsl-automation | `7d4355fdcb74` | `43b276503f1b` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 38 (2026-12-19): following newer heads of all five sources
+
+This round builds on the partial round 37 and carries its open item over: the scheduler question (the starters still carry dispatch-only workflows, so their crons do not run in a clone). The `repo-settings` drift-step tests, the other open item, are done below.
+
+- `skills-evals`: the `disarm-inherited-reach` eval fixture became three (`scratch-copy-reaper`, `neutered-dry-run`, `worktree-force-release`) in place of the single unnamed one. The retargets patch's old text for `test_issue_559_empty_fires.py`, `test_issue_fire_deadlines.py`, `test_issue_pair_fires.py` and `test_issue_scheduled_fixtures.py` now names `scratch-copy-reaper`; each edit still points those tests at the example checkout's fixtures. The library's `disarm-inherited-reach` fragment follows the three fixtures.
+- `_agent-guidance`, `agentskills`, `repo-settings`, `wsl-automation`: the export matches at the new heads with no manifest change beyond the pins; what they changed ships unchanged. Pester was not run.
+- `repo-settings`: the three `DriftStepScriptTests` that described the source's two-plan drift step, which the kit replaces with a comparison against the base branch's own plan, are replaced by tests of the kit's step (no drift, drift the base brings too, drift the pull request brings, a base with no `fleet.yml` or engine, an unfetchable base, a plan that could not ask). This closes the first open item carried from round 36.
+- `docs/evals-and-loop.md`: the page's `spend/` path now resolves, because a shipped skills-evals fixture seeds a `spend/weekly.json`, so its allowlist entry in `export/tests/docs_paths_allow.txt` went stale and is removed; the `spend/weekly.json` entry stays.
+- `agentskills`: `docs/skill-impact.md` gained three entries, which ship as written.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `721ed7b2add2` | `70087c294732` |
+| agentskills | `2faf8ccd13ee` | `a3a3e069d3de` |
+| repo-settings | `c68b62fad678` | `16d2b115a505` |
+| skills-evals | `074189dad5c0` | `39edcccd8d0e` |
+| wsl-automation | `43b276503f1b` | `ef4fab701c59` |
+
+Reverse: revert this round's commit and re-run the export.
