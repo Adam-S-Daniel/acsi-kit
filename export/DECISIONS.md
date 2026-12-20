@@ -3680,3 +3680,20 @@ This round builds on the partial round 37 and carries its open item over: the sc
 | wsl-automation | `43b276503f1b` | `ef4fab701c59` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 39 (2026-12-20): following newer heads of all five sources
+
+This round builds on the partial round 38 and carries its open item over: the scheduler question (the starters still carry dispatch-only workflows, so their crons do not run in a clone).
+
+- `_agent-guidance`: its `repos.yml` comments for the two source-owner-only repos (the AWS cost-alert repo and the Claude Platform Terraform repo) now say the sync's `dependabot-auto-merge.yml` runs weekly (cron) in place of daily. The `kit_repos.py` patch's old text follows the new wording; the patch still removes both entries from the kit's `repos.yml`.
+- `agentskills`, `repo-settings`, `skills-evals`, `wsl-automation`: the export matches at the new heads with no manifest change beyond the pins; what they changed ships unchanged. Pester was not run.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `70087c294732` | `214c94aded60` |
+| agentskills | `a3a3e069d3de` | `dc7e547194ca` |
+| repo-settings | `16d2b115a505` | `65bb75fa0e6e` |
+| skills-evals | `39edcccd8d0e` | `036dab396ab3` |
+| wsl-automation | `ef4fab701c59` | `5ff7910acb6d` |
+
+Reverse: revert this round's commit and re-run the export.
