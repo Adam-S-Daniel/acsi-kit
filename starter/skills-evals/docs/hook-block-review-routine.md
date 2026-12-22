@@ -9,10 +9,10 @@ fire starts a fresh session. Its prompt is one line pointing here, so the
 procedure is reviewed as a pull request rather than as an edit to a trigger
 nobody can diff.
 
-**Model.** Sonnet 5.5, set on the task. Keep it set: a blank model runs the
+**Model.** Sonnet 5.6, set on the task. Keep it set: a blank model runs the
 account default, Fable 5.2. Until 2026-11-18 this was a project task,
 `Weekly git hook block review` (`trig_EXAMPLE`, now
-deleted), and project tasks run as project threads on Opus 5.5 whatever their
+deleted), and project tasks run as project threads on Opus whatever their
 model setting says (its 2026-11-10 and 2026-11-17 runs both served Opus,
 about 0.07 weekly-allowance points each). Nothing in the procedure needs the
 project, so the owner moved it to the account level on Sonnet, which weighs about

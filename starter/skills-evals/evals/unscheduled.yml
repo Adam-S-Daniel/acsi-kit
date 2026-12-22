@@ -75,5 +75,3 @@ fixtures:
     reason: "Section skipped in _agent-guidance agents-md/eval-coverage.yml (skills-ecosystem: account facts, fails criteria 3 and 5), so no verdict needs its cells. Listed 2026-12-09 for skills-evals#1318: it was never on scheduled.yml and had no row, so compute_gates expected a cell the planner never fires. Schedule it again if the section is reopened as covered."
   - path: evals/workflow-path-audit/duplicate-required-reporter
     reason: "Real-work fixture replaying example-site-a PR 5374 (a stub and a real workflow both reporting the required e2e check). No in-place context yet: an isolation pair until scripts/contextualize_fixtures.py gives it one and promotes it to evals/scheduled.yml. No paid run yet; scored offline: the seed fails the one-reporter and probe checks, a hand-made fix passes every check."
-  - path: evals/workflow-path-audit/gate-skips-real-work
-    reason: "Isolation pair with no context: its runs cannot pool (ADR 0012); convert with a context before scheduling."

@@ -6,11 +6,6 @@
       "fragment": "scheduled-rows.yml"
     },
     {
-      "op": "append-lines",
-      "file": "evals/unscheduled.yml",
-      "fragment": "unscheduled-rows.yml"
-    },
-    {
       "op": "insert-before",
       "file": "evals/stakes.yml",
       "anchor": "sections:\n",

@@ -61,8 +61,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-#: The reviewer's model (the issue: Opus). The roster's Opus.
-MODEL = "claude-opus-5-5"
+#: The reviewer's model (the issue: Opus). Set here, not read from the eval
+#: roster: scheduled jobs moved to 5.6 on 2026-12-22 (the owner) and the roster did not.
+MODEL = "claude-opus-5-6"
 MAX_ROUNDS = 5
 QUIET_ROUNDS = 2
 #: Per round: the CLI's wall-clock limit and turn limit.

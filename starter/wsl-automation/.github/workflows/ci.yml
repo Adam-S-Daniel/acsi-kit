@@ -30,7 +30,7 @@ jobs:
       - name: ShellCheck
         timeout-minutes: 15
         if: steps.salient.outputs.run == 'true'
-        run: shellcheck scripts/portable.sh tests/portable-stubs.sh tests/portable.test.sh scripts/update-task-checkout.sh tests/update-task-checkout.test.sh scripts/task-settings.sh tests/task-settings.test.sh scripts/sync-codex-cloud-environments.sh tests/sync-codex-cloud-environments.test.sh scripts/publish-usage-census.sh tests/publish-usage-census.test.sh scripts/run-session-miner.sh tests/run-session-miner.test.sh scripts/run-memory-map-refresh.sh tests/run-memory-map-refresh.test.sh scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/unix/run-task.sh scripts/unix/tool-path.sh scripts/unix/install-schedule.sh tests/unix-schedule.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh
+        run: shellcheck scripts/portable.sh tests/portable-stubs.sh tests/portable.test.sh scripts/update-task-checkout.sh tests/update-task-checkout.test.sh scripts/task-settings.sh tests/task-settings.test.sh scripts/sync-codex-cloud-environments.sh tests/sync-codex-cloud-environments.test.sh scripts/publish-usage-census.sh tests/publish-usage-census.test.sh scripts/run-session-miner.sh tests/run-session-miner.test.sh scripts/run-memory-map-refresh.sh tests/run-memory-map-refresh.test.sh scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/unix/run-task.sh scripts/unix/tool-path.sh scripts/unix/install-schedule.sh tests/unix-schedule.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh scripts/install-lint-tools.sh tests/install-lint-tools.test.sh
       - name: CI salient-path gate behavior test
         timeout-minutes: 15
         if: steps.salient.outputs.run == 'true'
@@ -75,6 +75,10 @@ jobs:
         timeout-minutes: 15
         if: steps.salient.outputs.run == 'true'
         run: bash tests/unix-schedule.test.sh
+      - name: Lint tool installer behavior test
+        timeout-minutes: 15
+        if: steps.salient.outputs.run == 'true'
+        run: bash tests/install-lint-tools.test.sh
       - name: Nothing salient changed
         timeout-minutes: 15
         if: steps.salient.outputs.run != 'true'

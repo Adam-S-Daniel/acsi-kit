@@ -181,10 +181,11 @@ judge_rubric: >
 
 # In-place context (ADR 0012), added on 2026-11-03 by scripts/contextualize_fixtures.py:
 # the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+# Re-pinned on 2026-12-21 by scripts/repin_drifted_fixtures.py (context drift, evidence not in use).
 context:
   repository: example-adopter/example-site-platform
-  revision: 7cf559388b9ea4b65966dd51a4e3d692cc083b78
-  guidance_revision: 570544a88f7499f38538cb61fbec91935a657b53
+  revision: fae5f8f5d689f535101ed8115c91d2115af40503
+  guidance_revision: ae8d9faaf7208696f94ba09135c001aad6c65725
   budget:
     guidance_bytes: 31910
     skill_catalog_bytes: 9309

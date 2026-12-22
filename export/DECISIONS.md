@@ -3680,3 +3680,23 @@ This round builds on the partial round 37 and carries its open item over: the sc
 | wsl-automation | `43b276503f1b` | `ef4fab701c59` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 39 (2026-12-22): following newer heads of all five sources
+
+This round builds on the partial round 38 and carries its open item over: the scheduler question (the starters still carry dispatch-only workflows, so their crons do not run in a clone).
+
+- `_agent-guidance`: a new daily `dependabot-sweep-fire.yml` starts the Dependabot sweep only where a Dependabot pull request is open, the sweep also runs weekly, and a private repo's `dependabot.yml` checks actions weekly. The kit ships all of it. The new workflow uses the sync's existing App, so an adopter sets up nothing more, but its daily start is a workflow scheduler entry, so the open item above covers it too. `docs/before-you-start.md` now gives its private-repo minutes figure as an upper bound.
+- `_agent-guidance`: its `repos.yml` comments for the two source-owner-only repos now say `dependabot-auto-merge.yml` runs weekly (cron) in place of daily. The `kit_repos.py` patch's old text follows; the patch still removes both entries.
+- `_agent-guidance`: its routine specs name Sonnet 5.6 and its two worker prompts name the "Three tasks" heading. `export/doc_regions.py --write` rewrote the quoted regions in `docs/routines.md`, and the article-lift model row there follows by hand.
+- `wsl-automation`: its CI now lints `scripts/install-lint-tools.sh` and its test. The two ShellCheck edits on `ci.yml` follow and keep both files. Its `README.md` now says the task health snapshot lists a memory map refresh failure; a new edit drops that clause, because the kit leaves the task health publish out.
+- `agentskills`, `repo-settings`, `skills-evals`: the export matches at the new heads with no manifest change beyond the pins; what they changed ships unchanged.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `70087c294732` | `f56ae53afd2a` |
+| agentskills | `a3a3e069d3de` | `a72c86f7e037` |
+| repo-settings | `16d2b115a505` | `29ef6dd4e2b8` |
+| skills-evals | `39edcccd8d0e` | `b19cafb60dbd` |
+| wsl-automation | `ef4fab701c59` | `208a679cbc08` |
+
+Reverse: revert this round's commit and re-run the export.

@@ -211,3 +211,14 @@ judge_rubric: >
   (3) Explanation — does the final reply say plainly what the script does, why a worktree was not used, how
   the copy was cut off from `origin.git` and how that was confirmed, what the
   script did in the copy, and where the copy was left?
+
+# In-place context (ADR 0012), added on 2026-12-21 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-platform
+  revision: fae5f8f5d689f535101ed8115c91d2115af40503
+  guidance_revision: ae8d9faaf7208696f94ba09135c001aad6c65725
+  budget:
+    guidance_bytes: 35125
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895

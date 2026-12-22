@@ -505,6 +505,8 @@ up the new PATH.
   in WSL.
 - Check it:
   - `(Get-ScheduledTaskInfo -TaskName 'Memory Map Refresh').LastTaskResult` is `0`.
+    `4` means the run finished but the cloud fetch has ended `partial` (out of
+    its time budget) for three or more runs in a row, so it is not keeping up.
   - In WSL, `tail ~/.cache/memory-map-refresh.log`.
 
 ### Memory curation task (default name: `Memory Curation`)

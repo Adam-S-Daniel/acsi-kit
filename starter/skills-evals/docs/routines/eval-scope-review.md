@@ -4,7 +4,7 @@
 task in the owner's account named `eval scope review`. Each fire starts a fresh
 session.
 
-**Model.** Opus 5.5, on purpose: the owner kept it there on 2026-11-08 for the
+**Model.** Opus 5.6, on purpose: the owner kept it there on 2026-11-08 for the
 judgment calls (docs/how-it-works.md, "The eval scope pass"). Do not propose
 moving it to a cheaper model.
 

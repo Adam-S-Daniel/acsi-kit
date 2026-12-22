@@ -12,7 +12,8 @@ never from a hand count:
     dump or from the dashboard's config/routines.json (`--routines`);
   * GitHub workflows: `--workflows-root`, a directory of
     `<repo>/.github/workflows/*.yml` checkouts (every repo in _agent-guidance
-    repos.yml `cron_coverage.fleet`, both owners);
+    repos.yml `cron_coverage.fleet`, both owners), with each repo's
+    `.github/scheduler.yml` and `scheduler.d/`, which hold most crons;
   * workstation tasks: `--wsl-automation`, a wsl-automation checkout: the task names
     and times in scripts/register-tasks.ps1, and whether the task's script
     runs `claude -p`.
@@ -204,11 +205,34 @@ def _when(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00")) if text else None
 
 
+def scheduler_crons(github: Path) -> dict:
+    """{workflow file: its cron lines} from a checkout's `.github/scheduler.yml`
+    and `.github/scheduler.d/*.yml`, where the fleet's workflow scheduler
+    (aws-estate docs/scheduler.md) keeps the schedule of a workflow it
+    dispatches; such a workflow has no `on: schedule` of its own. A file that
+    cannot be read raises: skipping it would read as "never runs"."""
+    out: dict = {}
+    for path in [github / "scheduler.yml", *sorted((github / "scheduler.d").glob("*.y*ml"))]:
+        if not path.is_file():
+            continue
+        try:
+            doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            for name, entry in doc.items():
+                out.setdefault(name, []).extend(s["cron"] for s in entry["schedules"])
+        except (yaml.YAMLError, AttributeError, KeyError, TypeError) as exc:
+            raise ValueError(f"{path.name}: not a workflow scheduler file") from exc
+    return out
+
+
 def scan_workflows(root: Path) -> list:
-    """One row per workflow that runs on a schedule or an event."""
+    """One row per workflow that runs on a schedule (its own, or the workflow
+    scheduler's: `scheduler_crons`) or an event."""
     out = []
+    scheduled: dict = {}
     for path in sorted(root.glob("*/.github/workflows/*.y*ml")):
         repo = path.parts[-4]
+        if repo not in scheduled:
+            scheduled[repo] = scheduler_crons(path.parents[1])
         text = path.read_text(encoding="utf-8", errors="replace")
         try:
             doc = yaml.safe_load(text) or {}
@@ -216,13 +240,16 @@ def scan_workflows(root: Path) -> list:
             continue
         on = doc.get("on", doc.get(True)) if isinstance(doc, dict) else None
         events = [on] if isinstance(on, str) else list(on or [])
-        auto = [e for e in events if e not in MANUAL_EVENTS]
+        auto = {e for e in events if e not in MANUAL_EVENTS}
+        dispatched = scheduled[repo].get(path.name, [])
+        if dispatched:
+            auto.add("schedule")
         if not auto:
             continue
         crons = [c.get("cron") for c in (on.get("schedule") or [])] \
             if isinstance(on, dict) and isinstance(on.get("schedule"), list) else []
         out.append({"repo": repo, "file": path.name, "name": doc.get("name") or path.name,
-                    "events": sorted(auto), "crons": [c for c in crons if c],
+                    "events": sorted(auto), "crons": [c for c in crons if c] + dispatched,
                     "fires_routine": bool(FIRES_ROUTINE.search(text)),
                     "spends_api": bool(SPENDS_API.search(text)),
                     "dispatches_eval_fire": bool(DISPATCHES_EVAL_FIRE.search(text))})

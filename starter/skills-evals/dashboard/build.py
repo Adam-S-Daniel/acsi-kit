@@ -1109,6 +1109,13 @@ def task_costs(rows, tb):
     return rows
 
 
+def unrated_loop_jobs(tb):
+    """"<task>: <why>" for each in-loop task on the meter whose fires a week could not be read."""
+    return [f"{j['name']}: {j['rate_source']}" for j in tb[0]["jobs"]
+            if j.get("in_loop") and j["kind"] == "scheduled task" and j["lane"] == "meter"
+            and j["fires_per_week"] is None]
+
+
 def loop_jobs(inputs, config, workflows_root, now, ledger=None, window_days=14, tb=None):
     """The `loop_jobs` block of spend/weekly.json: the loop's own automatic jobs'
     weekly meter use from task_breakdown's result (`tb`, else read here). None without one, so the
@@ -1260,14 +1267,24 @@ def main(argv=None):
             json.dump(rows, f, indent=1)
     if a.spend:
         site = load(os.path.join(a.config, "site.json"), {})
+        # Built whole before the file is opened, so a stop writes nothing.
+        doc = spend_file(raw, now, site.get("plan"))
+        jobs = loop_jobs(a.inputs, a.config, a.workflows_root, now, tb=tb)
+        if jobs:
+            doc["loop_jobs"] = jobs
+        elif tb:
+            # The ledger and the workflows were given, so the block is owed. Without it the allowance guard
+            # refuses every eval fire (2026-12-21: the fire workflow's cron had moved to the scheduler's
+            # file, and the build wrote a file without the block). Stop: the file already on the results
+            # branch stays good for LOOP_RESERVE_MAX_AGE.
+            sys.exit("STOP: spend file not written: loop_jobs cannot be worked out. No rate for: "
+                     + ("; ".join(unrated_loop_jobs(tb)) or "(none; no in-loop task has a priced fire)")
+                     + ". Fix the rate's source (dashboard/README.md, Refresh step 5); do not push a spend "
+                     "file without loop_jobs.")
+        routine = eval_routine(a.inputs, a.config, a.workflows_root, now, tb=tb)
+        if routine:
+            doc["eval_routine"] = routine
         with open(a.spend, "w") as f:
-            doc = spend_file(raw, now, site.get("plan"))
-            jobs = loop_jobs(a.inputs, a.config, a.workflows_root, now, tb=tb)
-            if jobs:
-                doc["loop_jobs"] = jobs
-            routine = eval_routine(a.inputs, a.config, a.workflows_root, now, tb=tb)
-            if routine:
-                doc["eval_routine"] = routine
             json.dump(doc, f, indent=1)
     print(" ".join(f"{k}={len(v)}" for k, v in out.items()))
 

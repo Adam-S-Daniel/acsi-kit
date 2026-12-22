@@ -1135,6 +1135,26 @@ class DashboardBuildTests(unittest.TestCase):
             else:
                 self.assertNotIn("loop_jobs", doc)
 
+    def test_spend_stops_when_an_in_loop_rate_cannot_be_read(self):
+        """2026-12-21: a file without `loop_jobs` replaced a good one and stopped every eval fire."""
+        import os
+        from unittest import mock
+        ledger = self.tmp / "routine-fires.jsonl"
+        ledger.write_text("")
+        spend = self.tmp / "spend.json"
+        job = {"id": "t", "name": "Loop worker", "kind": "scheduled task", "in_loop": True, "lane": "meter",
+               "points_per_week": None, "fires_per_week": None, "rate_source": "firing workflow a/b.yml not scanned"}
+        tb = ({"jobs": [job], "loop_meter_usd_per_week": 0.0, "loop_meter_points_per_week": 0.0}, [])
+        with mock.patch.dict(os.environ, {"ROUTINE_FIRES_LEDGER": str(ledger)}), \
+                mock.patch.object(build, "task_breakdown", return_value=tb), \
+                mock.patch.object(build, "build", return_value={}), \
+                self.assertRaises(SystemExit) as stop:
+            build.main(["--results", str(self.results), "--inputs", str(DASH / "inputs.example"),
+                        "--config", str(DASH / "config.example"), "--out", str(self.tmp / "ds"),
+                        "--spend", str(spend), "--workflows-root", str(self.tmp)])
+        self.assertIn("Loop worker: firing workflow a/b.yml not scanned", str(stop.exception))
+        self.assertFalse(spend.exists())
+
     def test_spend_file_keeps_full_precision(self):
         raw = {"weeks": [{"week": "2026-10-19", "run_count": 3, "run_meter_points": 1.23456, "api_usd": 0.333333,
                           "dev_usd": 2.0000001, "run_usd": 0.1234567, "scheduled_usd": 0.7654321}],
