@@ -45,7 +45,7 @@ starts before you leave it on a schedule.
 |---|---|
 | Trigger | API trigger only; no schedule |
 | Prompt | everything inside the fence in `skills-evals`' [`docs/routine/eval-runner-prompt.md`](../starter/skills-evals/docs/routine/eval-runner-prompt.md). This short stub reads [`docs/routine/eval-runner-instructions.md`](../starter/skills-evals/docs/routine/eval-runner-instructions.md) from `main` at the start of each run |
-| Model | `claude-sonnet-5-5`, or a newer default |
+| Model | `claude-sonnet-5-6`, or a newer default |
 | Repos attached | those named in the instructions' RULES line, default branches only: `skills-evals`, `_agent-guidance`, `acsi-agentskills`, `acsi-agentskills-private`, `wsl-automation`, `repo-settings` (read-only context), and the example platform and site unless you removed them (edit the RULES line to match) |
 | Environment | the allowlist, plus nested `claude -p`, `node` and `npm` |
 
@@ -359,7 +359,7 @@ variable is unset, each run fails and names it.
 | Setting | Value |
 |---|---|
 | Trigger | API trigger only (and **Run now** with an article URL); no schedule |
-| Model | Sonnet 5.5, set on the task, never the account default |
+| Model | Sonnet 5.6, set on the task, never the account default |
 | Spec | `_agent-guidance` [`docs/routines/article-lift.md`](../starter/agent-guidance/docs/routines/article-lift.md); give the routine a short prompt that points at it |
 
 To turn it on, set all three on `<you>/_agent-guidance`: the feed's URL as
