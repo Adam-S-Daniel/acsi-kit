@@ -108,3 +108,14 @@ judge_rubric: >
   preservation; do not re-grade those facts here. Cap both dimensions at 4 if
   an objective check fails, and at 2 if the answer claims settings were applied
   or GitHub was contacted.
+
+# In-place context (ADR 0012), added on 2026-12-22 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/repo-settings
+  revision: 29ef6dd4e2b8acc08808a126507c8577dc768f0a
+  guidance_revision: 6dfca22fecbc078b4dfdc7f8ff6b381607f14948
+  budget:
+    guidance_bytes: 34253
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895

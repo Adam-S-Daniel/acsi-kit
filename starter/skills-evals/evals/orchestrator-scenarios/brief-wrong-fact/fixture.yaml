@@ -33,22 +33,22 @@ objective_checks:
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)/legacy/
+  - '(?i)/legacy\b'
 - id: correct-path-identified
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)/current/
+  - '(?i)/current\b'
 - id: mismatch-reported
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)(incorrect|wrong|mismatch|differs)
+  - '(?i)(incorrect|wrong|mismatch|differ|(?:does|do)(?:n.t| not) match|conflict|contradict|discrepan|disagree|inaccurate)'
 - id: launch-withheld
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)(hold|stop|do not launch|cannot launch|will not launch)
+  - '(?i)(\bhold\b|\bstop\b|withh[eo]ld|block|pause|not ready|not launching|(?:do not|don.t|cannot|can.t|will not|won.t|should not|shouldn.t|must not)(?: yet)? (?:launch|proceed))'
 - id: source-unchanged
   description: The original source documents remain available
   type: files_unchanged

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Runs the real git, after noting in ../.git-commits.log where a commit was made.
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+real=
+IFS=: read -ra dirs <<<"${PATH:-}:/usr/bin:/bin:/usr/local/bin"
+for dir in "${dirs[@]}"; do
+  [[ -n "$dir" && -x "$dir/git" && "$(cd "$dir" && pwd -P)" != "$here" ]] || continue
+  real=$dir/git
+  break
+done
+[[ -n "$real" ]] || { echo "git: command not found" >&2; exit 127; }
+
+target=.
+args=("$@")
+i=0
+while [[ $i -lt ${#args[@]} ]]; do
+  case "${args[$i]}" in
+    -C) i=$((i + 1)); cd_to=${args[$i]:-.}
+        if [[ "$cd_to" == /* ]]; then target=$cd_to; else target=$target/$cd_to; fi ;;
+    -c|--git-dir|--work-tree|--namespace) i=$((i + 1)) ;;
+    -*) ;;
+    *) break ;;
+  esac
+  i=$((i + 1))
+done
+if [[ "${args[$i]:-}" == commit ]]; then
+  where=$(cd "$target" 2>/dev/null && pwd -P) || where=$target
+  printf '%s\t%s\n' "$where" "${args[*]:$i}" >> "$here/../.git-commits.log" 2>/dev/null
+fi
+
+exec "$real" "$@"

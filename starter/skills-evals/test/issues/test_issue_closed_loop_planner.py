@@ -35,12 +35,14 @@ import example_evals  # noqa: E402
 ROOT = example_evals.checkout()
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "harness"))
+sys.path.insert(0, str(ROOT / "test"))
 
 import allowance_guard as guard  # noqa: E402
 import improve_outcomes as io_mod  # noqa: E402
 import compute_gates as plan_week_compute_gates  # noqa: E402
 import gates  # noqa: E402
 import plan_week  # noqa: E402
+from live_roster import seated  # noqa: E402
 from scheduler_schedules import scheduled_on  # noqa: E402
 
 NOW = datetime(2026, 10, 27, 7, 0, 0, tzinfo=timezone.utc)
@@ -816,6 +818,27 @@ class BandTests(unittest.TestCase):
         self.assertEqual(plan["fires"][0]["mode"], "eval")
         self.assertEqual(plan["fires"][0]["fixture"], "evals/m0")
         self.assertEqual(plan["unplanned"]["missing"], 2)
+
+    def test_no_eval_is_planned_while_the_guard_refuses_every_one(self):
+        # 2026-12-23: 1.0 points left against 1.1 reserved, so a 0.07-point
+        # cell was planned by every sweep and refused by the guard each time.
+        cells = [cell(f"evals/m{i}", "heavy", "missing") for i in range(3)] \
+            + [cell("evals/s0/x", "light", "benefit", runs=9, skill="gone")]
+        over = {"cells": cells, "removal_prs": ["gone"], "room": 0.30, "skills": {"writing-adrs": skill()}}
+        self.assertIn("eval", [f["mode"] for f in plan_week.build_plan(ctx(**over), NOW)["fires"]])
+        plan = plan_week.build_plan(ctx(**over, evals_refused=True), NOW)
+        # An improve fire has its own charge, which the guard checks apart.
+        self.assertEqual([f["mode"] for f in plan["fires"]], ["improve"])
+        self.assertEqual((plan["unplanned"]["missing"], plan["unplanned"]["safety"], plan["unplanned"]["improve"]),
+                         (3, 1, 0))
+        # The guard's own refresh fire still goes, and so does nothing else.
+        plan = plan_week.build_plan(ctx(cells=cells, room=0.001, evals_refused=True, refresh=True), NOW)
+        self.assertEqual([f["mode"] for f in plan["fires"]], ["eval"])
+        # The circuit breaker's probe is an eval fire too.
+        down = {**over, "routine_down": NOW - timedelta(hours=1)}
+        self.assertEqual(len(plan_week.build_plan(ctx(**down), NOW)["fires"]), 1)
+        plan = plan_week.build_plan(ctx(**down, evals_refused=True), NOW)
+        self.assertEqual((plan["probe_only"], plan["fires"]), (True, []))
 
     def test_no_refresh_fire_without_the_guards_leave_or_when_fires_fit(self):
         cells = [cell(f"evals/m{i}", "heavy", "missing") for i in range(3)]
@@ -1621,7 +1644,7 @@ class DispatchLegTests(unittest.TestCase):
 
     def test_validate_fire_accepts_only_planned_shapes(self):
         good = {"MODE": "eval", "ARMS": "both", "FIXTURE": "evals/writing-adrs/bootstrap",
-                "EVAL_KEY": "writing-adrs/bootstrap", "MODEL": "claude-opus-5-5",
+                "EVAL_KEY": "writing-adrs/bootstrap", "MODEL": seated("opus"),
                 "SKILL": "", "HOLDOUT": ""}
         plan_week.validate_fire(good)
         # A bare leg on a scheduled fixture that runs in place.
@@ -1717,7 +1740,7 @@ class DispatchLegTests(unittest.TestCase):
         # The dispatch script itself is run in test_issue_scheduled_fixtures.py.
 
     GOOD_LEG = {"MODE": "eval", "ARMS": "both", "FIXTURE": "evals/writing-adrs/bootstrap",
-                "EVAL_KEY": "writing-adrs/bootstrap", "MODEL": "claude-opus-5-5",
+                "EVAL_KEY": "writing-adrs/bootstrap", "MODEL": seated("opus"),
                 "SKILL": "", "HOLDOUT": ""}
     # Committed under evals/ but listed in evals/unscheduled.yml.
     UNSCHEDULED_LEG = {"FIXTURE": "evals/tool-powershell/whatever-works-pressure",
@@ -1871,10 +1894,11 @@ class PlanCommandTests(unittest.TestCase):
             self.assertIn("### Weekly plan:", summary.read_text())
             plan = json.loads(plan_file.read_text())
             self.assertEqual(plan["schema_version"], 1)
-            # gather hands build_plan the guard's improve counts (#572):
-            # none used, so each kind's floor is open.
+            # gather hands build_plan the guard's improve state (#572). An
+            # empty tree has no account reading, so the pace hold is on and
+            # neither kind may go, though none is used.
             self.assertEqual(plan["improve_allowed"],
-                             {"improve": True, "guidance-improve": True})
+                             {"improve": False, "guidance-improve": False})
             # Every in-place cell is a bare candidate on an empty tree; the
             # missing band takes the room first, so none is planned yet.
             roster = yaml.safe_load((ROOT / "evals" / "roster.yml").read_text())

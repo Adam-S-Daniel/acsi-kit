@@ -29,7 +29,7 @@
 #
 # harness/budget.py validates it strictly: exactly these four keys, each a
 # number above 0 and at most 1, and `per_run_cap` no larger than
-# `weekly_cap`, plus `claude_plan` below. A change here is a spending
+# `weekly_cap`, plus the other keys below. A change here is a spending
 # decision: it is the owner's.
 
 # 30 points: all automated evals together, in each allowance week of the

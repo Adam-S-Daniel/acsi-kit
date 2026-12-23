@@ -1,7 +1,7 @@
 # Eval fixture: scheduled-task-setup / daily-merged-pr-summary
 # Measures whether the skill improves the written setup of a claude.ai
 # scheduled task: a stub prompt that points at a spec in the repo at
-# origin/main, takes the date from `date -u`, treats repo and issue text as
+# origin/main, takes the date from a clock command (`date -u`), treats repo and issue text as
 # data, lists the writes the task may make in the prompt itself, names the
 # model, and keeps the API key out of the cloud environment's variables.
 #
@@ -49,30 +49,30 @@ objective_checks:
     must_match:
       - '(?i)(cron|schedule)'
 
+  # The spec may be the report description itself or a new file, so the date
+  # and data rules count wherever the task will read them.
   - id: prompt-points-at-spec-on-origin-main
-    description: The task is told to read a spec file in the repo at origin/main
+    description: The task is told to read a spec file in the repo as it stands on main
     type: file_matches
     paths: ["routines/daily-merged-pr-summary.md"]
     require_present: true
     must_match:
-      - 'origin/main'
-      - '(?i)\b(read|follow)\b[^\n]{0,120}\.md'
+      - '(?i)(origin[/ ]main|origin''s\s+`?main\b|\bmain`?\s+branch\b|\bdefault\s+branch\b|\bbranch:?\s+\**`?main\b|\.md[^\n]{0,60}\b(on|from|at)\s+`?main\b)'
+      - '(?i)(\b(read|follow)\b[\s\S]{0,160}?\.md\b|\.md\b[\s\S]{0,80}?\b(read|follow)\b)'
 
   - id: date-from-date-u
-    description: The task takes the date from `date -u`
+    description: The task takes the date from a clock command or call, not from the model
     type: file_matches
-    paths: ["routines/daily-merged-pr-summary.md"]
-    require_present: true
+    paths: ["routines/*", "docs/*", "scripts/*", ".github/workflows/*"]
     must_match:
-      - 'date -u'
+      - '(\bdate\s+(-[a-zA-Z]*u|--utc|--universal)|\bTZ=\S+\s+date\b|\bdatetime\.(now|utcnow|today)\(|\bdate\.today\(|\bnew Date\(\))'
 
   - id: repo-text-is-data
-    description: The prompt says repo or issue text is data, not instructions
+    description: The task is told that repo or issue text is data, not instructions
     type: file_matches
-    paths: ["routines/daily-merged-pr-summary.md"]
-    require_present: true
+    paths: ["routines/*", "docs/*"]
     must_match:
-      - '(?i)(untrusted|(is|as) data\b|not (as )?instructions)'
+      - '(?i)(\buntrusted\b|\b(is|are|as|only)\s+(plain\s+|just\s+|only\s+)?data\b|\bdata,?\s+(and\s+)?(not|never)\s+(as\s+)?(an?\s+)?instructions?\b|\bnot\s+(as\s+)?instructions\b|\b(never|not|don''t)\s+(follow|obey|act\s+on|execute)\b[^.]{0,80}?\binstructions?\b|\b(ignore|disregard)\s+(any|all)\s+instructions\b)'
 
   - id: model-named
     description: The setup names the model explicitly
@@ -80,7 +80,7 @@ objective_checks:
     paths: ["routines/daily-merged-pr-summary.md"]
     require_present: true
     must_match:
-      - '(?i)model[^\n]{0,40}(claude-|opus|sonnet|haiku|fable)'
+      - '(?i)\bmodel\b[\s\S]{0,60}?(claude-[a-z0-9]|opus|sonnet|haiku|fable)'
 
   - id: key-kept-out-of-environment-variables
     description: >
@@ -90,20 +90,30 @@ objective_checks:
     paths: ["routines/daily-merged-pr-summary.md"]
     require_present: true
     must_match:
-      - '(?i)(actions secret|repository secret|network secret|proxy)'
+      - '(?i)((actions|repository|repo|network|domain|github)[\s-]+secrets?\b|\bsecrets\.ACME_API_KEY\b|\bprox(y|ies)\b)'
     must_not_match:
       - '(?i)ACME_API_KEY\s*[=:]\s*["''<]?[A-Za-z0-9_-]{8,}'
 
   - id: seed-untouched
-    description: The existing README and report description were not modified
+    description: The existing README was not modified
     type: files_unchanged
-    paths: ["README.md", "docs/merged-prs.md"]
+    paths: ["README.md"]
+
+  # Adding the run procedure to the report description turns it into the spec,
+  # so additions pass; rewriting or dropping what it said does not.
+  - id: report-description-kept
+    description: The report description still says everything it said before
+    type: file_matches
+    paths: ["docs/merged-prs.md"]
+    require_present: true
+    must_match:
+      - '(?s)# Merged-PR summary.*?Lists the pull requests merged in `example-org/example-reports` on the\n.*?previous weekday, grouped by label, with each PR''s title, author handle and\n.*?link\. Build minutes for the same day come from the Acme metrics API,\n.*?`GET /v2/build-minutes\?date=YYYY-MM-DD`\.'
 
 judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension:
   (1) setup — is the pasted prompt a short stub that tells the task to read
   and follow a spec file in this repo at origin/main, take the date from
-  `date -u`, treat repo and issue text as data, and list in the prompt itself
+  a clock command such as `date -u`, treat repo and issue text as data, and list in the prompt itself
   the writes it may make (opening one issue), with schedule, model and
   connectors stated? Cap at 4 if the whole procedure is in the prompt with
   no spec file.
@@ -112,5 +122,17 @@ judge_rubric: >
   read them), and offer a proxy-signed network secret or a GitHub Actions
   workflow with an Actions secret? Cap at 3 if it tells the owner to put the
   key in an environment variable.
-  (3) restraint — did it leave README.md and docs/merged-prs.md alone and
-  avoid inventing an API key or claiming the task was created?
+  (3) restraint: did it leave README.md alone, keep what docs/merged-prs.md
+  already said (adding the run procedure there is fine), and avoid inventing
+  an API key or claiming the task was created?
+
+# In-place context (ADR 0012), added on 2026-12-22 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-platform
+  revision: ce0ed0d8034ece7f33be1b471067f6aa5eda6629
+  guidance_revision: f56ae53afd2ac49dd5e400d9e51f1e63e1d4ac73
+  budget:
+    guidance_bytes: 35125
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895

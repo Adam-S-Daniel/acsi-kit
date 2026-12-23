@@ -2216,6 +2216,10 @@ def _default_rung_decision(model: dict, rung: int, label: str, default_id: str,
             if held is None:
                 return None, None
             why = held
+        elif (heir := _inherited_seat(default_id, held_arm_ids, by_id=by_id,
+                                      rungs=rungs, family=family,
+                                      tier_holdover=tier_holdover)) is not None:
+            why = heir
         else:
             # A peer rung names the family: another family's usage in the
             # same rung does not put this default's tier on (R2-4).
@@ -2306,6 +2310,32 @@ def _default_rung_decision(model: dict, rung: int, label: str, default_id: str,
                               f"{exit_bar}% exit bar")
     retire_windows[model_id] = buffer_weeks
     return None, None
+
+
+def _inherited_seat(default_id: str, held_arm_ids, *, by_id: dict[str, dict],
+                    rungs: list[list[str]], family: str,
+                    tier_holdover) -> str | None:
+    """Why a NEW vendor default takes over the seat of the previous arm it
+    supersedes, or None when it supersedes none or its tier is measured
+    under the exit bar.
+
+    A tier between the exit and entry bars keeps an arm while the fleet
+    moves from one version to the next (R2-3). With `superseded_exit_weeks`
+    0 the old arm retires on the same run the new default appears, so
+    without this the tier lost its only seat although its combined share
+    cleared the exit bar: the successor is not a previous arm itself, so it
+    never reached that check.
+    """
+    rank = _rank(by_id[default_id], rungs)
+    older = sorted(m for m in held_arm_ids
+                   if m in by_id and family_of(m, rungs) == family
+                   and _rank(by_id[m], rungs) < rank)
+    if not older:
+        return None
+    held = tier_holdover(default_id)
+    if held is None:
+        return None
+    return f"takes over the seat of `{older[-1]}`, which it supersedes; {held}"
 
 
 def _holdover_reason(model_id: str, *, usable, stale_note, exit_usable,

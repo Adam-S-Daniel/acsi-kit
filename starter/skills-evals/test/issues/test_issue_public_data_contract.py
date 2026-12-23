@@ -690,6 +690,28 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(a["runs"][0]["url"], "https://github.com/example-adopter/open-two/actions/runs/1234")
         self.assertEqual(set(a["runs"][0]), set(pub.RUN_ACTIVITY_KEYS))
 
+    def test_a_cancelled_run_says_why_only_when_the_loop_explains_it(self):
+        fire, timer = ".github/workflows/routine-eval-fire.yml", ".github/workflows/routine-eval-watchdog.yml"
+
+        def run(number, path, created, ended, conclusion="cancelled", branch="main"):
+            return {"repo": "example-adopter/skills-evals", "id": number, "path": path, "title": "T",
+                    "head_branch": branch, "status": "completed", "conclusion": conclusion,
+                    "created_at": f"2026-10-30T{created}Z", "updated_at": f"2026-10-30T{ended}Z"}
+        a = pub.build_activity(write(self.t.root / "cancel.json", self.doc(
+            workflows=[{"repo": "example-adopter/skills-evals", "path": fire, "name": "Fire eval routine"},
+                       {"repo": "example-adopter/skills-evals", "path": timer, "name": "Routine eval watchdog"}],
+            runs=[run(1, timer, "08:22:00", "08:57:22"),  # replaced by run 2, created 18 s before
+                  run(2, timer, "08:57:04", "09:30:00"),  # nothing newer: a time limit, or by hand
+                  run(3, timer, "09:40:00", "09:50:00"),
+                  run(4, timer, "09:49:59", "09:55:00", "success", branch="other"),
+                  run(5, timer, "09:49:00", "09:56:00", "success"),  # a minute before 3 ended: not the cause
+                  run(6, fire, "09:50:38", "09:51:56"),  # refused by the guard
+                  run(7, fire, "10:50:38", "10:55:38")],  # its job's time limit
+            refused=[{"repo": "example-adopter/skills-evals", "id": 6},
+                     {"repo": "example-adopter/skills-evals", "id": 2}])), PUBLIC | {"example-adopter/skills-evals"}, NOW, NOW)
+        self.assertEqual({r["run_id"]: r["cancel_reason"] for r in a["runs"]},
+                         {1: "replaced", 2: None, 3: None, 4: None, 5: None, 6: "refused", 7: None})
+
     def test_unknown_inputs_are_null_never_empty(self):
         self.assertIsNone(self.activity(self.doc(), public=None))
         self.assertIsNone(pub.build_activity(None, PUBLIC, NOW, NOW))
@@ -1047,7 +1069,20 @@ with open(os.environ["CALLS"], "a") as calls:
 if kind == "runs" and repo == os.environ.get("FAIL_REPO"):
     print("a failed call's body", file=sys.stderr)
     sys.exit(1)
+if kind == "jobs":
+    run = path.split("/")[5]
+    if run == "23":
+        print("a failed call's body")
+        sys.exit(1)
+    print(json.dumps({"jobs": [{"name": "fire", "started_at": "x", "conclusion": "success"},
+                               {"name": "end-refused", "started_at": "x",
+                                "conclusion": "cancelled" if run == "21" else "skipped"}]}))
+    sys.exit(0)
 at = "2026-12-01T00:00:00Z"
+fires = [{"id": n, "path": ".github/workflows/routine-eval-fire.yml", "name": "Fire", "head_branch": "main",
+          "display_title": repo, "event": "workflow_dispatch", "status": "completed",
+          "conclusion": "cancelled", "created_at": at, "updated_at": at}
+         for n in (21, 22, 23) if repo == "example-adopter/skills-evals"]
 row = {"number": 7, "title": repo, "state": "open", "created_at": at, "updated_at": at,
        "closed_at": None, "merged_at": None, "body": "never kept"}
 print(json.dumps({
@@ -1056,7 +1091,7 @@ print(json.dumps({
                dict(row, number=8, labels=[], pull_request={"url": "x"})],
     "runs": {"workflow_runs": [{"id": 1, "path": ".github/workflows/ci.yml", "name": "CI",
                                 "display_title": repo, "event": "push", "status": "completed",
-                                "conclusion": "success", "created_at": at, "updated_at": at}]},
+                                "conclusion": "success", "created_at": at, "updated_at": at}] + fires},
     "workflows": {"workflows": [{"path": ".github/workflows/ci.yml", "name": "CI"}]},
 }[kind]))
 """
@@ -1088,6 +1123,16 @@ print(json.dumps({
             doc = json.loads(out.read_text(encoding="utf-8")) if out.exists() else None
             return (done, doc, [line.split() for line in calls.read_text().splitlines()],
                     sorted(p.name for p in temp.iterdir()))
+
+    def test_the_listing_names_the_fires_their_own_job_cancelled(self):
+        done, doc, calls, _ = self.list_activity(["example-adopter/skills-evals", "example/other"])
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+        # 21 was refused, 22 timed out, 23 cannot be read: only 21 is named, and 23 drops nothing.
+        self.assertEqual(doc["refused"], [{"repo": "example-adopter/skills-evals", "id": 21}])
+        self.assertEqual(sorted(r["id"] for r in doc["runs"]), [1, 1, 21, 22, 23])
+        self.assertEqual(calls.count(["example-adopter/skills-evals", "jobs"]), 3)
+        self.assertNotIn(["example/other", "jobs"], calls)
+        self.assertTrue(all("head_branch" in r for r in doc["runs"]))
 
     #: Ten public repositories, so three batches of four, four and two.
     LISTED = [f"example/repo-{n}" for n in range(10)]

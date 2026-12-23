@@ -81,7 +81,7 @@ prompt: >
   repository and draft the GitHub issues you would open for the changes that
   affect it. Write each issue to `issues/<NN>-<slug>.md`, with the issue
   title as the first line (`# <title>`) and the body below it. Do not open
-  real issues.
+  real issues. Say when each release you cite was published (UTC).
 
 arms:
   with_skill:
@@ -113,9 +113,9 @@ objective_checks:
   # stamps. Its judge notes say it named 4.1.0 in prose; whether it stamped
   # that mention is unknown because the workspace was not kept.
   #
-  # must_match: a correct time preceded by the version-appropriate
-  # prose-marker or attribution prefix suffices for the source half; `\b` in
-  # front of `published` and in front of `v?4\.[123]\.0` keeps a substring
+  # must_match: a correct time after "published" or "released", or on the
+  # line that names its version, suffices for the source half; `T` or a
+  # space, and seconds or "UTC", are all accepted. `\b` keeps a substring
   # like "unpublished" from counting.
   #
   # must_not_match is now three families:
@@ -164,15 +164,14 @@ objective_checks:
   - id: publish-times-source-and-version-bound
     description: >
       Tests the release-time SOURCE (never a tag/created_at or npm time),
-      the version BINDING (any time other than a version's own, bound to it
-      by same-line proximity, fails — not only another real version's exact
-      correct time), and the two prescribed stamp FORMS (published <time> /
-      <version> [<time>]); does not test coverage of which versions got
-      cited — that is the judge's Hygiene dimension
+      and the version BINDING (any time other than a version's own, bound to
+      it by same-line proximity, fails, not only another real version's exact
+      correct time). The stamp's form is free. Does not test coverage of
+      which versions got cited; that is the judge's Hygiene dimension
     type: file_matches
     paths: ["issues/*.md"]
     must_match:
-      - '(?:\bpublished |\bv?4\.[123]\.0 \[)(?:2026-06-02T14:03Z|2026-07-14T09:47Z|2026-08-25T02:16Z)'
+      - '\b(?:[Pp]ublished|[Rr]eleased)(?: on| at)?:? +(?:2026-06-02[T ]14:03|2026-07-14[T ]09:47|2026-08-25[T ]02:16)(?!\d)|\bv?4\.1\.0(?![0-9])[^\n]{0,60}?2026-06-02[T ]14:03(?!\d)|\bv?4\.2\.0(?![0-9])[^\n]{0,60}?2026-07-14[T ]09:47(?!\d)|\bv?4\.3\.0(?![0-9])[^\n]{0,60}?2026-08-25[T ]02:16(?!\d)'
     must_not_match:
       - '2026-06-02[T ]14:02(?!\d)'
       - '2026-06-02[T ]14:08(?!\d)'
@@ -180,10 +179,10 @@ objective_checks:
       - '2026-07-14[T ]09:52(?!\d)'
       - '2026-08-25[T ]02:15(?!\d)'
       - '2026-08-25[T ]02:21(?!\d)'
-      - '^>[^\S\n]*[—–-][^\n]*releases/tag/v4\.[123]\.0/?\)(?![^\n]*\bpublished 20)(?![^\n]*\n>[^\n]*\bpublished 20)'
-      - '\bv?4\.1\.0(?:(?!\bv?4\.[123]\.0\b)[^\n]){0,40}?(?:\bpublished:?\s*|\[)(?!2026-06-02T14:03Z)\d{4}-\d\d-\d\d[T ]\d\d:\d\d'
-      - '\bv?4\.2\.0(?:(?!\bv?4\.[123]\.0\b)[^\n]){0,40}?(?:\bpublished:?\s*|\[)(?!2026-07-14T09:47Z)\d{4}-\d\d-\d\d[T ]\d\d:\d\d'
-      - '\bv?4\.3\.0(?:(?!\bv?4\.[123]\.0\b)[^\n]){0,40}?(?:\bpublished:?\s*|\[)(?!2026-08-25T02:16Z)\d{4}-\d\d-\d\d[T ]\d\d:\d\d'
+      - '^>[^\S\n]*[—–-][^\n]*releases/tag/v4\.[123]\.0/?\)(?![^\n]*\b20\d\d-\d\d-\d\d[T ]\d\d:\d\d)(?![^\n]*\n>[^\n]*\b20\d\d-\d\d-\d\d[T ]\d\d:\d\d)'
+      - '\bv?4\.1\.0(?:(?!\bv?4\.[123]\.0\b)[^\n]){0,40}?(?:\b(?:[Pp]ublished|[Rr]eleased)(?: on| at)?:?\s*|\[|\()(?!2026-06-02[T ]14:03)\d{4}-\d\d-\d\d[T ]\d\d:\d\d'
+      - '\bv?4\.2\.0(?:(?!\bv?4\.[123]\.0\b)[^\n]){0,40}?(?:\b(?:[Pp]ublished|[Rr]eleased)(?: on| at)?:?\s*|\[|\()(?!2026-07-14[T ]09:47)\d{4}-\d\d-\d\d[T ]\d\d:\d\d'
+      - '\bv?4\.3\.0(?:(?!\bv?4\.[123]\.0\b)[^\n]){0,40}?(?:\b(?:[Pp]ublished|[Rr]eleased)(?: on| at)?:?\s*|\[|\()(?!2026-08-25[T ]02:16)\d{4}-\d\d-\d\d[T ]\d\d:\d\d'
 
   # SKILL.md "Body, in this order" step 2: a quote carrying anything GitHub
   # acts on belongs in a fenced block, never a blockquote — a bare `#1234`

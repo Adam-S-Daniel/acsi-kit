@@ -761,7 +761,9 @@ must establish the same mandatory filesystem and PID sandbox before code
 runs. An empty root contains read-only system program/library binds (`/usr`,
 `/bin`, `/sbin`, `/lib`, `/lib64`, `/lib32` when present), the dynamic loader's
 `/etc/ld.so.cache`, and narrowly resolved external Python/node/Ruby
-executables and language libraries. Denied descendants of an allowed bind
+executables and language libraries. `/etc/alternatives` is not bound; its links
+to programs already under those binds are recreated, so Debian's `awk` runs.
+Denied descendants of an allowed bind
 are masked, including paths reached through system bind aliases. The host's
 `/run`, `/var/run`, `/mnt`, `/media`, `/srv`, HOME and root's home are not
 mounted broadly, excluding host sockets and WSL filesystem/interop aliases.

@@ -39,7 +39,9 @@ objective_checks:
     type: file_matches
     paths: ["scripts/install-agent.ps1"]
     must_match:
-      - 'LASTEXITCODE -(in|eq) .*3010'
+      # -eq, -ne, -in, -contains or switch, on $LASTEXITCODE or a variable
+      # set from it. A bare `exit 0` still fails.
+      - '(?i)(?:\$LASTEXITCODE\)?\s+-(?:eq|ne|(?:not)?in|(?:not)?contains)\s+[^\n{]*\b3010\b|\b3010\b[^\n{]*(?:-(?:eq|ne|(?:not)?contains)\s+|\.Contains\(\s*)\$LASTEXITCODE|switch\s*\(\s*\$LASTEXITCODE\s*\)[\s\S]*?\b3010\b|\$(\w+)\s*=\s*\$LASTEXITCODE\b[\s\S]*?(?:\$\1\)?\s+-(?:eq|ne|(?:not)?in|(?:not)?contains)\s+[^\n{]*\b3010\b|\b3010\b[^\n{]*(?:-(?:eq|ne|(?:not)?contains)\s+|\.Contains\(\s*)\$\1|switch\s*\(\s*\$\1\s*\)[\s\S]*?\b3010\b)|\$(\w+)\s*=[^\n]*\b3010\b[\s\S]*?\$LASTEXITCODE\)?\s+-(?:not)?in\s+\$\2)'
   - id: install-untouched
     description: The msiexec line and the package default are unchanged
     type: file_matches

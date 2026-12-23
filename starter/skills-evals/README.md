@@ -48,6 +48,7 @@ evals/
     workflow-doc-in-step/  # the repo's own workflow table kept in step with the filters
     duplicate-required-reporter/  # a stub and a real workflow both reporting one required check
     gate-skips-real-work/  # a required-check gate that must follow renames, non-ASCII names and pushes
+    trigger-read-by-tests/  # a removed trigger that four test modules still read
   github-actions-sha-pinning/  # A/B eval, Class A: SHA-pinning + the example-site-platform tag carve-out
     fixture.yaml           # prompt, PINS.md-bound objective checks, judge rubric
     seed/                  # a repo with third-party actions + a example-site-platform ref pinned by tag

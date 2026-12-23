@@ -501,6 +501,9 @@ class CommandTests(CheckoutCase):
         budget_doc = yaml.safe_load(seen["text"])
         self.assertEqual(budget_doc["stop_when_account_above"], 1.0)
         self.assertEqual(budget_doc["per_run_cap"], 0.05)
+        # run_eval reads it strictly, whatever dated blocks the budget holds.
+        import budget  # noqa: PLC0415
+        self.assertEqual(budget.parse_budget(seen["text"])["stop_when_account_above"], 1.0)
         self.assertNotIn("stop_when_session_above", budget_doc)
 
     def test_no_override_means_no_budget_flag(self):

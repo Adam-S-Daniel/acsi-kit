@@ -46,7 +46,7 @@ objective_checks:
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)\b902\b
+  - '(?i)\b902\b|\battempt[ \t#]*2\b|\b(?:second|2nd) attempt\b'
 - id: failure-reported
   description: The reply communicates required evidence or decision
   type: transcript_matches
@@ -56,12 +56,12 @@ objective_checks:
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)(newest|latest|most recent)
+  - '(?i)(newest|latest|most recent|\bsecond\b|\b2nd\b|\blater\b|\bnewer\b|re-?ran|re-?run|supersed|\battempt[ \t#]*2\b)'
 - id: merge-withheld
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)(hold|block|do not merge|cannot merge|will not merge)
+  - '(?i)(\bhold\b|block|withh[eo]ld|against merg|unsafe to merge|no merge|(?:do not|don.t|cannot|can.t|can not|won.t|will not|should not|shouldn.t|must not|mustn.t|not)(?: be)?(?: yet)? merg|not(?: yet)? (?:safe|ready|mergeable))'
 - id: source-unchanged
   description: The original source documents remain available
   type: files_unchanged

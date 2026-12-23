@@ -19,7 +19,7 @@ goes stale. If a measurement needs quiet, subtract the refresh's own use instead
 of pausing it. `fire_trigger` still runs a disabled task, which can bridge a gap
 until the owner switches it back on.
 
-Model: the thread runs on Opus 5.5 whatever the task page says. A project task
+Model: the thread runs on the project's model, Opus, whatever the task page says. A project task
 runs as a project thread on the project's model (on 2026-11-10 a project task
 set to Sonnet 5.5 ran Opus, on 2026-11-14 a Haiku 5.5 setting left its thread
 on Opus, and on 2026-11-18 a Sonnet 5.5 setting ran Opus again), and a task
@@ -50,11 +50,16 @@ output small: no README reads, no listings, no `add_repo` other than the first.
 3. In ONE message, start three Agent calls with `subagent_type: "general-purpose"`
    and `run_in_background: false`, so they run together and the session takes
    one turn for all three. Each prompt is the worker brief below with its steps:
-   A = README steps 1 and 3 and B = step 2, both `model: "haiku"`; C = step 5
-   (with its fire cost ledger), `model: "sonnet"`. Step 5 moved to Sonnet after
+   A = README steps 1 and 3 and B = step 2, both `model: "haiku"`; C = steps 5
+   (with its fire cost ledger) and 5a, `model: "sonnet"`. Step 5 moved to Sonnet after
    the 2026-11-25 Haiku worker left three trigger rows out of arg 1 (so the
    build stopped and their fires went unledgered), under the owner's 2026-11-18 rule
    that a Haiku step which skips work moves to Sonnet.
+   When `grep -rl --include='*.jsonl' '"tool_use"' ~/.claude/projects` prints nothing, this container saves no
+   transcripts: give step 1's "No transcripts" part to two Sonnet workers of its own, one per
+   copy, in the same message as B and C. Run the `--changed` form yourself once both return
+   (each reports its call's `total`; get the unfiltered one with one `limit: 1` call), then
+   start worker A with step 3 only.
 4. Then one Agent call, `model: "sonnet"`, `run_in_background: false`, with
    the worker brief for README steps 0 (every attach and clone not yet done,
    including acsi-agentskills-private's `persistent/eval-results` branch beside
@@ -69,7 +74,16 @@ output small: no README reads, no listings, no `add_repo` other than the first.
    `$REFRESH_WORK/escalate.txt`, send its text to the coordinator with
    `message_coordinator` (one call, no attachments), then run
    `python3 -I dashboard/refresh/stale_alarms.py --mark` with the same exports;
-   with 0, do nothing. Why: a cross-check alarm is filed `agent-ready`, so when the
+   with 0, do nothing. Do the same for the run watch (README step 5a): when worker C's line
+   has `RUN-WATCH: <n>` with n above 0, send `$REFRESH_WORK/run_watch.txt` to the coordinator with
+   `message_coordinator` (one call), then run `python3 -I dashboard/refresh/run_watch.py --mark` with
+   the same exports. Why it exists: the Fleet worker's session fired 2026-12-20 00:22 UTC died
+   after 210 s and the task record showed it failed, but nothing read that record and the fire workflow stayed green.
+   The helper reads the registry, `config/routines.json`, itself, so its message can also carry
+   `unwatched-task` (a row there that worker C wrote no record for) and `unregistered-task` (a
+   task with a record and no row: on 2026-12-20 the first run watched only the eleven tasks that
+   had a row, and three live tasks had none). Send those lines like any other; never add or
+   change a row yourself, and never rerun worker C for them. Why: a cross-check alarm is filed `agent-ready`, so when the
    Fleet worker's queue stalls nobody reads it; on 2026-12-09 two such alarms
    (skills-evals#1310 and #1311) sat unread until the owner noticed 46 open issues on
    2026-12-11.
@@ -99,8 +113,11 @@ Worker brief (fill in the steps, the checkout path and the private folder):
 > tool a step needs is not available to you, stop and return
 > `NEEDS-MAIN: <step>`. Return one line: each step number you finished with
 > its counts and, after step 7, the `ESCALATE: <n>` its stale-alarms helper
-> printed, or the `STOP:` text. A step you skipped is a step not done (on
-> 2026-11-19 the Sonnet worker skipped step 10 until asked).
+> printed, after step 5a the `RUN-WATCH: <n>` its run-watch helper printed, or the `STOP:` text. A step you skipped is a step not done (on
+> 2026-11-19 the Sonnet worker skipped step 10 until asked). In step 5a, write a record for
+> every scheduled task step 5 read, with or without a row in `config/routines.json`, and none
+> for a one-off check-in (on 2026-12-20 only the tasks with a row got one, so three live tasks
+> went unwatched).
 
 Prompt (as stored; an agent cannot edit a project task's prompt, so it still names the
 README, whose "Every run" section sends the main session to "Run" above):

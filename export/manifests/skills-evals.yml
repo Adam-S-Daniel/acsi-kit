@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: 39edcccd8d0e46fbc387cf316d471e53d2bf45ba
+source_sha: d885b575720f30763cabf70d7918d0cbbe691931
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -147,6 +147,13 @@ exclude:
     why: X9. Every test in it locks the ci-job-performance fixture, which the kit does not ship.
 
 edits:
+  - path: test/issues/test_issue_fair_checks_ci_and_tasks.py
+    old: "b@x.test"
+    new: "b@example.com"
+    count: 7
+    why: >-
+      Round 40. An invented identity on a reserved test domain reads as an
+      email address to the kit's leak scan, which passes example.com.
   # ---- Re-pin round 36: the source owner's time zone is never a setting here
   # (diagnose_triggers.py counts a week from Monday 00:00 US Eastern).
   - path: scripts/diagnose_triggers.py
@@ -756,6 +763,7 @@ patches:
       account stop, set by key rather than by matching the source's
       comments, which change most weeks; the committed-budget test checks
       those two values against its LIMITS.
+      The source owner's temporary spending exceptions are dropped.
   - file: cold_start_registries.py
     why: >-
       Cold start (DECISIONS "Cold-start fixes"). A registry entry may declare

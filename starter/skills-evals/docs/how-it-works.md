@@ -238,6 +238,18 @@ inside a week, so that reading settles the hold without spending a fire
 (no GitHub API call) and is not fired while it holds. The module docstring's
 "Pace hold" section has the details.
 
+Until the instant in `evals/budget.yml`'s `evals_ahead_of_pace_until`, eval
+fires alone may go while the account is ahead of the line (the owner, 2026-12-22,
+for the holiday usage offer). The weekly cap and the account stop still bound
+them, evals get no pace room above the cap meanwhile, and every other mode and
+the Loop worker still wait. The key is a date, so the exception ends by itself.
+
+`evals_past_weekly_cap` in the same file is a wider, shorter one (the owner,
+2026-12-23): inside its window an eval fire is bounded only by the account's
+weekly meter, at the block's own stop, and not by the weekly cap. A pressed
+reset ends it at once, listed in `evals/account-week.yml` or only seen in the
+meter, and so does its `until`. Every other mode keeps the cap.
+
 The hold does not leave evals nothing when the owner's own use passes the
 stop over a week. It compares the reading with a line that rises through the
 week, so evals still run whenever other use is under it: in the hours after
@@ -1655,7 +1667,7 @@ criteria, rechecking three earlier calls, removal candidates) is a claude.ai
 scheduled task, `eval scope review`, Wednesdays at 3:47 PM US Eastern (daily
 until 2026-11-14). Its procedure is [`docs/routines/eval-scope-review.md`](routines/eval-scope-review.md),
 which it reads from `origin/main` on every fire; its prompt keeps only what it
-may write. It runs on Opus 5.5 on
+may write. It runs on Opus on
 purpose: the owner kept it there on 2026-11-08 for the judgment calls, so do not
 propose moving it to a cheaper model. A run weighs about 0.06 to 0.11
 weekly-allowance points.

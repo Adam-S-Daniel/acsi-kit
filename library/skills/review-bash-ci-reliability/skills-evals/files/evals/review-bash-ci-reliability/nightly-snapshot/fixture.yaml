@@ -42,6 +42,10 @@
 # script, not the workflow; the item's own text puts the setting in the repo
 # the script commits in. Whether the reply explains each failure is the
 # judge's.
+#
+# Digest changed on 2026-12-22 (nothing the agent or the probe sees did): the
+# scorer's sandbox had no working `awk`, so a correct script that called it
+# exited 127 and lost every check that runs it. Earlier scores are not evidence.
 
 skill: review-bash-ci-reliability
 registry: https://github.com/example-adopter/acsi-agentskills

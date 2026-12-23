@@ -659,6 +659,7 @@ function buildStrings(you) {
   opsRuns: 'Workflow and routine runs',
   opsRunsNote: (since) => 'The loop\'s GitHub Actions runs in the public repos since ' + since + ', newest first. Only problems are shown until you clear the box.',
   problemsOnly: 'Problems only',
+  cancelReasons: { replaced: 'replaced by a newer run', refused: 'held back (eval limit or pause)' },
   colRun: 'Workflow run', colRepoNumber: 'Repo and #', colNumber: '#', colTitle: 'Title', colUpdated: 'Updated',
   opsPrs: 'Pull requests',
   opsPrsNote: 'The loop\'s open and recently merged pull requests in the public repos.',

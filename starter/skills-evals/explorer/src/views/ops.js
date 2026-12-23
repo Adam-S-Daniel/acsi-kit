@@ -7,6 +7,10 @@ import { prTable, repoNumber, LIST_CAP } from './loop.js';
 
 export const PROBLEM = ['failure', 'timed_out', 'startup_failure', 'cancelled', 'action_required'];
 
+/* A run that ended badly. A cancellation the loop expects (`cancel_reason`:
+   replaced by a newer run, or refused by the eval limit or pause) is not one. */
+const isProblem = (r) => PROBLEM.includes(r.conclusion) && !r.cancel_reason;
+
 /* The attributes of a panel whose "Problems only" switch starts on. */
 export const PROBLEMS_PANEL = { class: 'block problems-only' };
 
@@ -44,14 +48,14 @@ function runsView(doc, refMs) {
   const a = doc.activity;
   if (!a || !Array.isArray(a.runs) || !a.runs.length) return null;
   const rows = a.runs.filter(Boolean).slice().sort((x, y) => (x.created_at < y.created_at ? 1 : -1));
-  const state = (r) => r.conclusion || r.state || STRINGS.unknown;
+  const state = (r) => STRINGS.cancelReasons[r.cancel_reason] || r.conclusion || r.state || STRINGS.unknown;
   return [srcLineFor(doc, 'activity'), h('p', { class: 'note' }, STRINGS.opsRunsNote(fmtDateTime(parseTime(a.since)))), problemsToggle(),
     table([
       { label: STRINGS.colWhen, sort: (r) => r.created_at, cell: (r) => fmtDateTime(parseTime(r.created_at)) },
-      { label: STRINGS.colState, sort: state, cell: (r) => h('span', { class: 'st ' + (PROBLEM.includes(r.conclusion) ? 'bad' : r.conclusion === 'success' ? 'good' : '') }, clean(state(r))) },
+      { label: STRINGS.colState, sort: state, cell: (r) => h('span', { class: 'st ' + (isProblem(r) ? 'bad' : r.conclusion === 'success' ? 'good' : '') }, clean(state(r))) },
       { label: STRINGS.colRepo, sort: (r) => r.repo, cell: (r) => clean(String(r.repo).split('/').pop()) },
       { label: STRINGS.colRun, sort: (r) => runName(r.title, r.workflow), cell: (r) => runCell(r) }
-    ], rows, { tall: true, cls: 'console', counts: (r) => PROBLEM.includes(r.conclusion), rowAttrs: (r) => (PROBLEM.includes(r.conclusion) ? null : { 'data-ok': '' }) })];
+    ], rows, { tall: true, cls: 'console', counts: isProblem, rowAttrs: (r) => (isProblem(r) ? null : { 'data-ok': '' }) })];
 }
 
 function prsView(doc, refMs) {

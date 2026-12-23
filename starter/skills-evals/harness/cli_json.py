@@ -41,6 +41,13 @@ def normalize_cli_result(decoded: object) -> dict:
       like every other field;
     * `merged_results` records the count.
 
+    On Claude Code 2.1.352 and later, `result` holds every text block of the
+    turn's last message. Before that it held only the last block, or nothing
+    when the message ended in thinking (measured on 2.1.310, 2.1.346 and
+    2.1.351 against 2.1.357 with a local stand-in API, skills-evals#1425), so
+    a reply scored on an older CLI may be cut short. A reply the output limit
+    split over two messages still comes back as its second part on 2.1.357.
+
     Zero results is still an error.
 
     Error details describe only the shape, never the CLI's response content.

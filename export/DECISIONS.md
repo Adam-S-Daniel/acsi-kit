@@ -3680,3 +3680,47 @@ This round builds on the partial round 37 and carries its open item over: the sc
 | wsl-automation | `43b276503f1b` | `ef4fab701c59` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 39 (2026-12-22): following newer heads of all five sources
+
+This round builds on the partial round 38 and carries its open item over: the scheduler question (the starters still carry dispatch-only workflows, so their crons do not run in a clone).
+
+- `_agent-guidance`: a new daily `dependabot-sweep-fire.yml` starts the Dependabot sweep only where a Dependabot pull request is open, the sweep also runs weekly, and a private repo's `dependabot.yml` checks actions weekly. The kit ships all of it. The new workflow uses the sync's existing App, so an adopter sets up nothing more, but its daily start is a workflow scheduler entry, so the open item above covers it too. `docs/before-you-start.md` now gives its private-repo minutes figure as an upper bound.
+- `_agent-guidance`: its `repos.yml` comments for the two source-owner-only repos now say `dependabot-auto-merge.yml` runs weekly (cron) in place of daily. The `kit_repos.py` patch's old text follows; the patch still removes both entries.
+- `_agent-guidance`: its routine specs name Sonnet 5.6 and its two worker prompts name the "Three tasks" heading. `export/doc_regions.py --write` rewrote the quoted regions in `docs/routines.md`, and the article-lift model row there follows by hand.
+- `wsl-automation`: its CI now lints `scripts/install-lint-tools.sh` and its test. The two ShellCheck edits on `ci.yml` follow and keep both files. Its `README.md` now says the task health snapshot lists a memory map refresh failure; a new edit drops that clause, because the kit leaves the task health publish out.
+- `agentskills`, `repo-settings`, `skills-evals`: the export matches at the new heads with no manifest change beyond the pins; what they changed ships unchanged.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `70087c294732` | `f56ae53afd2a` |
+| agentskills | `a3a3e069d3de` | `a72c86f7e037` |
+| repo-settings | `16d2b115a505` | `29ef6dd4e2b8` |
+| skills-evals | `39edcccd8d0e` | `b19cafb60dbd` |
+| wsl-automation | `ef4fab701c59` | `208a679cbc08` |
+
+Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 40 (2026-12-23): following newer heads of `_agent-guidance` and `skills-evals`
+
+This round builds on the partial round 38 and re-applies round 39, which is not on `main`. It carries the same open item over: the scheduler question (the starters still carry dispatch-only workflows, so their crons do not run in a clone).
+
+- `_agent-guidance`: the Actions minutes check now emails through the self-alert App when the month is over the cap, from a new `scripts/actions-minutes-report.js`. The kit ships it. Two new edits on `actions-minutes.yml` read the route from the `SELF_ALERT_REPO` variable, as the health escalation does, so no repository of the source owner's is named. Without the three self-alert values the issue is the only alert.
+- `skills-evals`: it renamed tests the kit removes (one in `TestIssue74`, one in `TestIssue80`, and the `TestIssue83` report checks, now nine checks). `removed_tests.txt` follows.
+- `skills-evals`: the fixture supply workflow's two context-repo loops now read the same, so `cold_start_registries.py` rewrites both with one replacement.
+- `skills-evals`: a new test uses invented identities on a test domain that the leak scan reads as email addresses. A new edit moves them to `example.com`.
+- `skills-evals`: `evals/budget.yml` now carries two temporary spending exceptions of its owner's, one for the pace line and one for the weekly cap. An adopter must not inherit them, so `standing_budget.py` drops both keys and their comments. The code that reads them ships unchanged, and both stay optional.
+- `skills-evals`: new test modules lock fixtures the starter leaves out. `removed_tests.txt` takes out those classes and one method. The classes for the library's `review-bash-ci-reliability` and `writing-adrs` skills are copied into the library first (`library_fixtures.py`), and pass when both skills are added back.
+- `skills-evals`: one of those modules imports a module the kit leaves out, for one class it also drops. A retarget removes the import, so the rest of the module still runs.
+- `_agent-guidance`: one `test-actions-minutes.js` case expects two tied repos in the source's name order, which the kit's renamed owners reverse. A new edit sorts the expectation by the script's own comparison.
+- `agentskills`, `repo-settings`, `wsl-automation`: no change since round 39.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `f56ae53afd2a` | `7917d516dac4` |
+| agentskills | `a72c86f7e037` | `a72c86f7e037` |
+| repo-settings | `29ef6dd4e2b8` | `29ef6dd4e2b8` |
+| skills-evals | `b19cafb60dbd` | `d885b575720f` |
+| wsl-automation | `208a679cbc08` | `208a679cbc08` |
+
+Reverse: revert this round's commit and re-run the export.

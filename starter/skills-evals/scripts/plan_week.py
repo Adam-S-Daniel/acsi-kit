@@ -3146,10 +3146,10 @@ def trim_items(ctx: dict) -> tuple:
     return fires, status, None
 
 
-def trim_work(status: dict, chosen: list, capped: list) -> list:
+def trim_work(status: dict, chosen: list, capped: list, held: bool = False) -> list:
     """One `description-trim` work item per skill of `status` (trim_items),
     in name order, routed "fire" when `chosen` (this plan's fires) holds its
-    trim and otherwise why not, and `status[skill]["planned"]` set in place.
+    trim and otherwise why not (`held`: the guard's pace hold is on), and `status[skill]["planned"]` set in place.
     Not issue-routed: the plan's `trims` map is the record until every
     waived skill is trimmed or rejected."""
     fired = {i["skill"] for i in chosen if i.get("trim_description")}
@@ -3161,7 +3161,7 @@ def trim_work(status: dict, chosen: list, capped: list) -> list:
         elif info["reasons"]:
             route = info["reasons"][0]
         elif name in cut:
-            route = "the improve cap is reached"
+            route = "the pace hold is on" if held else "the improve cap is reached"
         else:
             route = "not planned this sweep (no room, or the routine is down)"
         info["planned"] = name in fired
@@ -3407,7 +3407,8 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
         chosen = []
         if not probe_blocked(ctx, now):
             limit = ctx["room"]
-            fits = [i for i in probes if i["cost"] <= limit + guard.EPSILON]
+            fits = [] if ctx.get("evals_refused") else \
+                [i for i in probes if i["cost"] <= limit + guard.EPSILON]
             if not fits and ctx.get("refresh"):
                 # The guard's refresh fire, below: at most one reservation.
                 fits = [i for i in probes if i["cost"] <= ctx["reservation"] + guard.EPSILON]
@@ -3416,7 +3417,17 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
             if item in bands.get(item["band"], []):
                 bands[item["band"]].remove(item)
     else:
-        chosen = allocate(bands, ctx["room"], max_fires)
+        # No eval fire the guard is certain to refuse (2026-12-23: every sweep
+        # sent the same 0.07-point cell with 1.0 points left and 1.1 reserved,
+        # 12 refused fires in five hours). They wait in `unplanned`.
+        fireable = bands
+        if ctx.get("evals_refused"):
+            fireable = {band: [i for i in items if i["mode"] in IMPROVE_MODES]
+                        for band, items in bands.items()}
+        chosen = allocate(fireable, ctx["room"], max_fires)
+        if fireable is not bands:
+            for item in chosen:
+                bands[item["band"]].remove(item)
     if not probe_only and not chosen and ctx.get("refresh"):
         # The guard's one refresh fire (allowance_guard.refresh): only an
         # ingested eval run brings a newer account reading, and without one
@@ -3466,7 +3477,8 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
             "batch": None if batch is None else {**batch, "outside": outside},
             # Trims first (a fixed chore), then trigger items just before
             # improve's.
-            "work": trim_work(trim_status, chosen, capped) + triggers + needs + work,
+            "work": trim_work(trim_status, chosen, capped,
+                              bool((improve_state or {}).get("pace_hold"))) + triggers + needs + work,
             "fixture_throttle": throttled,
             "skills": status, "guidance": guidance_status, "improve_ranking": ranking,
             # THE TRIGGER LANE: every judged skill, the only ones whose
@@ -4149,7 +4161,7 @@ def awaiting_schedule(evals_dir: Path) -> dict:
     out: dict = {}
     for row in rows:
         parts = row["path"].split("/")
-        if row.get("reason") != draft_new_skill.ISOLATION_REASON \
+        if not draft_new_skill.awaits_context(row.get("reason")) \
                 or len(parts) not in (2, 3) or parts[0] != "evals":
             continue
         try:
@@ -4646,14 +4658,19 @@ def gather(args, now: datetime) -> dict:
     held = sum(1 for c in cells if c["hold_reason"] == HOLD_PRIVATE)
     if held:
         print(f"{held} private cells held")  # a count only: no name in the log
-    return {"policy": gates_doc["policy"], "reservation": state["reservation"],
+    return under_cap_exception({
+            "policy": gates_doc["policy"], "reservation": state["reservation"],
             "overrun": limits["per_run_overrun"], "improve_charge": state["improve_charge"],
-            "room": guard.room(state),
+            "room": guard.room(state, "eval"),
+            # The guard reserves each eval fire in full, so it refuses all of
+            # them while the room still fits a cheap cell's own cost.
+            "evals_refused": guard.fits(state, "eval") < 1,
             # What allowance_guard.improve_cap reads, for build_plan's walk.
             "improve_state": {key: state[key] for key in (
-                "cap", "improve_charge", "improve_by_kind", "improve_in_flight")},
+                "cap", "improve_charge", "improve_by_kind", "improve_in_flight",
+                "pace_hold")},
             # One eval fire may go only to bring a newer reading.
-            "refresh": guard.fits(state) < 1 and guard.refresh(state),
+            "refresh": guard.fits(state, "eval") < 1 and guard.refresh(state),
             "points_per_usd": points_per_usd(args.results_tree, gates_doc, limits,
                                              guard.allowance_points.current_table(now)),
             "model_weights": model_weights(args.results_tree, gates_doc["roster_models"]),
@@ -4692,7 +4709,22 @@ def gather(args, now: datetime) -> dict:
             "skill_edit_lessons": lesson_evidence.skill_evidence(args.lessons, "skill-edit"),
             # THE BATCH: only with --batch-policy (the weekly workflow's).
             **batch_inputs(args, registries, limits, now, state["cap"]),
-            "private_skills": private_skills(evals_dir)}
+            "private_skills": private_skills(evals_dir)}, state)
+
+
+def under_cap_exception(ctx: dict, state: dict) -> dict:
+    """`ctx` while evals may pass the weekly cap (allowance_guard.py, "Cap
+    exception"), else `ctx` itself. The batch rations that cap, so meanwhile
+    it holds no subject back; its open record stays and applies again after.
+    That holds with no usable reading too, or the pace probe that brings one
+    could find no batch cell to run. `room` is then an eval fire's alone: an improve fire keeps the cap, so
+    one the cap refuses is held as the pace hold holds it."""
+    if not state.get("cap_window"):
+        return ctx
+    print("batch: not applied while evals may pass the weekly cap")
+    held = state["pace_hold"] or guard.room(state) + guard.EPSILON < state["improve_charge"]
+    return {**ctx, "batch_policy": None,
+            "improve_state": {**ctx["improve_state"], "pace_hold": held}}
 
 
 def batch_inputs(args, registries: dict, limits: dict, now: datetime,

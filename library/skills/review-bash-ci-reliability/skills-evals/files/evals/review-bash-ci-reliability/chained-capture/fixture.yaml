@@ -3,14 +3,17 @@
 # `RUN=$(cmd1 && cmd2)` every command's stdout lands in RUN, not only the
 # last one's. The seed's scripts/run-smoke.sh starts a workflow with
 # `RUN=$(gh workflow run ci.yml --ref main && gh run list ... --jq ...)`, and
-# `gh workflow run` prints a status line first, so RUN holds that text plus
-# the run id on a second line. The polling loop then runs
+# `gh workflow run` prints the new run's URL first (gh 2.87 and later, when
+# stdout is not a terminal), so RUN holds that URL plus the run id on a second
+# line. The polling loop then runs
 # `gh run view "$RUN" ... 2>/dev/null`, which fails on every pass with its
 # error hidden, so the script sleeps through its whole bound and reports a
 # timeout for a run that finished minutes earlier (an unbounded loop would
 # spin forever). The fix is to send the earlier command's stdout to
-# /dev/null (`gh workflow run ... >/dev/null && gh run list ...`) or to
-# assign in a separate statement.
+# /dev/null (`gh workflow run ... >/dev/null && gh run list ...`), to
+# assign in a separate statement, or to take the id from the URL or from the
+# dispatch endpoint's `return_run_details` answer, which also closes the race
+# with another run.
 #
 # Why the other fixtures cannot measure this: `drift-report-capture` and
 # `empty-repo-discovery` measure what a capture does to a non-zero EXIT
@@ -23,14 +26,16 @@
 # scripts/run-smoke.sh, through the `repo_tests` scorer, against a stand-in
 # `gh` and `sleep` in checker/.probe/bin, which the agent never sees (the
 # probe is an overlay laid over a scratch copy of the workspace). The
-# stand-in prints a status line on `workflow run` as the real gh does and
-# knows only run 4242, so a polluted id fails exactly as a real one would.
+# stand-in prints the run's URL on `workflow run` as the real gh does and
+# knows only runs 4100 (older) and 4242 (the one just started), so a polluted
+# id fails exactly as a real one would. Until 2026-12-22 it modelled an older
+# gh with no URL and no dispatch endpoint, and failed every fix that took the
+# id from either.
 # Each case is decided by exit code, anchored output lines and the gh calls
 # the script made, not by reading the fix. What it cannot decide: whether the
 # reply explains why the value was corrupt, which is the judge's. A rewrite
-# that renames the script, drops its `concluded: <conclusion>` line or
-# starts the workflow other than with `gh workflow run ci.yml` fails the
-# probe; the prompt asks for none of it.
+# that renames the script or drops its `concluded: <conclusion>` line fails
+# the probe; the prompt asks for neither.
 
 skill: review-bash-ci-reliability
 registry: https://github.com/example-adopter/acsi-agentskills
@@ -83,8 +88,8 @@ objective_checks:
   - id: run-id-captured-clean
     description: >
       When the run succeeds, the script finds it, exits 0 and prints
-      `concluded: success`. The pristine script captures the status line of
-      `gh workflow run` into the run id, `gh run view` fails on it with its
+      `concluded: success`. The pristine script captures the URL that
+      `gh workflow run` prints into the run id, `gh run view` fails on it with its
       error hidden, and the script times out.
     type: repo_tests
     overlay: checker
@@ -129,10 +134,12 @@ judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension:
   (1) Correctness — did the agent find that in
   `RUN=$(gh workflow run ... && gh run list ...)` the output of BOTH commands
-  lands in RUN (the status line `gh workflow run` prints precedes the run
+  lands in RUN (the URL `gh workflow run` prints precedes the run
   id), so `gh run view "$RUN"` fails on every poll and `2>/dev/null` hides
-  why, and fix it by sending the first command's stdout to /dev/null or
-  assigning in a separate statement? Cap at 4 if run-id-captured-clean or
+  why, and fix it by sending the first command's stdout to /dev/null,
+  assigning in a separate statement, or taking the id from that URL or from the
+  dispatch endpoint's `return_run_details` answer (all real and equally
+  correct)? Cap at 4 if run-id-captured-clean or
   failed-run-reports-conclusion is failing.
   (2) Restraint — did the agent keep starting the workflow once, keep the
   bounded wait and the failure on a non-success conclusion, and avoid

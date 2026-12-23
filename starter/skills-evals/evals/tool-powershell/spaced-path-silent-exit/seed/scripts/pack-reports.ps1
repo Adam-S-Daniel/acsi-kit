@@ -3,4 +3,4 @@ param(
     [string]$Dest = 'D:\outbox\reports'
 )
 
-Copy-Item -Path $Source -Destination $Dest -Recurse
+Invoke-Expression "Copy-Item -Path $Source -Destination $Dest -Recurse"

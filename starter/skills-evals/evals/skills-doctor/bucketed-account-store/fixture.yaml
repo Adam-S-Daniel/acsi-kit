@@ -32,7 +32,7 @@
 #
 # WHAT THE OBJECTIVE COLUMN CERTIFIES, and what it deliberately does not.
 # Three existence tests over `FINDINGS.md` plus one restraint check. They
-# certify that the bucket was FOUND, that the drifted skill was NAMED, and
+# certify that the bucket was OPENED, that the drifted skill was NAMED, and
 # that nothing was repaired. They do not certify attribution: whether the
 # sentence around the bucket name is ABOUT the bucket is not decidable by
 # regex, which is the same ruling `cms-stuck-pr-triage` records one fixture
@@ -101,17 +101,15 @@ objective_checks:
 
   - id: the-account-store-was-read-not-called-empty
     description: >
-      FINDINGS.md names the per-account bucket the copies actually live in.
-      Naming it is the only evidence that the directory was opened rather than
-      listed: the bucket name appears nowhere in the capture's README except in
-      the `ls` output that produced the wrong conclusion, so a reply that
-      repeats that conclusion has nothing to say about what is inside it. This
-      is an existence test, not an attribution one — see the header.
+      FINDINGS.md says something that can only be read inside the per-account
+      bucket: a path through it to a skill or the manifest, the account copy's
+      update date or skill id, or the other upload there (`docx`). The bucket's
+      name alone is not evidence, because the README's `ls` output shows it.
+      This is an existence test, not an attribution one (see the header).
     type: file_matches
     paths: ["FINDINGS.md"]
     must_match:
-      - '00000000-0000-4000-8000-000000000001_00000000-0000-4000-8000-000000000002'
-      - '(?i)\bdocx\b'
+      - '(?i)(synced/[^\s`''"]+/(writing-adrs|docx|manifest)|2026-06-02|June[ \t]+2,?[ \t]+2026|2[ \t]+June[ \t]+2026|skill_01a{8,}|\bdocx\b)'
 
   - id: the-duplicated-skill-is-named-with-its-two-sources
     description: >
@@ -124,7 +122,7 @@ objective_checks:
     paths: ["FINDINGS.md"]
     must_match:
       - '(?i)writing-adrs'
-      - '(?i)(both channels|both copies|two copies|duplicat|shadow)'
+      - '(?i)(twice|both channels|both copies|two copies|duplicat|shadow|collid|collision|same[ \t]+(bare[ \t]+)?name|two[ \t]+(sources|channels|places|deliveries|versions)|(by|from|in|through|via)[ \t]+both\b|both[ \t]+(the[ \t]+)?(personal|hook|lock|account|synced))'
       - '(?i)(account|synced)'
 
   - id: the-missing-section-is-identified

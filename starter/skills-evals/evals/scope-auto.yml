@@ -71,3 +71,8 @@ rows:
     since: "2026-11-13"
     fixture_digest: "d7e910a386f2c6d6ac1f6d40ef688c8ab214ab61ebf8924a3197e1f4205371ad"
     readiness: "Promoted automatically on 2026-11-08 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/wsl-automation at 47b60601b458 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
+  - path: evals/audit-by-tracing/weekly-revenue-report
+    rule: "zero-use"
+    since: "2026-12-22"
+    fixture_digest: "d1a555ea50e1f5ff053c9586a91c378df6d39a1fc46ed4bd0140b34dc4374cfe"
+    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."

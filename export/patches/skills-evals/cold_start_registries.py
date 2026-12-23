@@ -271,8 +271,6 @@ def apply(root: Path, ctx) -> None:
     _drop_site_checkouts(root, fs, 2)
     _drop_site_flags(root, fs, 4)
     _sub(root, fs,
-         "          for repo in _agent-guidance acsi-agentskills example-site-platform example-site-a wsl-automation; do\n",
-         "          for repo in _agent-guidance acsi-agentskills wsl-automation; do\n")
-    _sub(root, fs,
          "          for repo in _agent-guidance acsi-agentskills example-site-platform example-site-a wsl-automation repo-settings; do\n",
-         "          for repo in _agent-guidance acsi-agentskills wsl-automation repo-settings; do\n")
+         "          for repo in _agent-guidance acsi-agentskills wsl-automation repo-settings; do\n",
+         count=2)

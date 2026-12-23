@@ -1316,3 +1316,10 @@ class DispatchLegTests(unittest.TestCase):
                     "2026-10-26T12:00:00+00:00", "--evidence", str(evidence),
                     "--max-fires", "3", "--out", str(plan_file)]
 @@@ end
+
+=== test/issues/test_issue_fair_checks_reports_and_tools.py
+# why: it imports a left-out module for the one class removed_tests.txt drops.
+@@@ old
+import test_issue_88_fixture as golang  # noqa: E402
+@@@ new
+@@@ end

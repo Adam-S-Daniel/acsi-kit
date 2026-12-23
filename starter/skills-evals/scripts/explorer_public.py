@@ -675,7 +675,7 @@ def build_lesson_funnel(funnel_path: Path | None, lesson_issues_path: Path | Non
 PR_KEYS = ("repo", "number", "title", "head_ref", "state", "created_at", "updated_at", "merged_at", "url")
 ISSUE_KEYS = ("repo", "number", "title", "state", "created_at", "updated_at", "url")
 RUN_ACTIVITY_KEYS = ("repo", "run_id", "workflow", "title", "event", "state", "conclusion",
-                     "created_at", "updated_at", "url")
+                     "cancel_reason", "created_at", "updated_at", "url")
 _EVENT_RE = re.compile(r"[a-z_]{1,40}")
 #: explorer-data.yml's own runs, left out of `activity.runs` (read by its
 #: `path`, which is never published).
@@ -710,8 +710,10 @@ def build_activity(path: Path | None, public: frozenset | None, as_of: datetime,
     plus FETCH_SKEW or before `as_of` minus FETCH_MAX_LAG. Every row's
     repository must be on the visibility list, and only the loop's rows are
     kept (scripts/loop_activity.py); a run's workflow is named from
-    `workflows` (its definition), never from the run's own title. URLs are
-    built here, never copied."""
+    `workflows` (its definition), never from the run's own title. A cancelled
+    run says why when that is expected (`cancel_reason`; `refused` lists the
+    fires the allowance guard or the eval pause ended). URLs are built here,
+    never copied."""
     doc = _read_json(path)
     if public is None or not isinstance(doc, dict) or not all(
             isinstance(doc.get(k), list) for k in ("pulls", "issues", "runs")):
@@ -760,6 +762,8 @@ def build_activity(path: Path | None, public: frozenset | None, as_of: datetime,
                        "updated_at": _stamp(row.get("updated_at")),
                        "url": f"https://github.com/{repo}/issues/{number}"})
     runs, seen = [], set()
+    listed = [r for r in doc["runs"] if isinstance(r, dict)]
+    refused = {(r.get("repo"), r.get("id")) for r in doc.get("refused") or [] if isinstance(r, dict)}
     for row in doc["runs"]:
         repo, run_id = base(row), row.get("id") if isinstance(row, dict) else None
         created = _stamp(row.get("created_at")) if isinstance(row, dict) else None
@@ -778,6 +782,7 @@ def build_activity(path: Path | None, public: frozenset | None, as_of: datetime,
                      "event": event if isinstance(event, str) and _EVENT_RE.fullmatch(event) else None,
                      "state": status if status in _RUN_STATES else None,
                      "conclusion": conclusion if conclusion in _CONCLUSIONS else None,
+                     "cancel_reason": loop_activity.cancel_reason(row, listed, (repo, run_id) in refused),
                      "created_at": created, "updated_at": _stamp(row.get("updated_at")),
                      "url": f"https://github.com/{repo}/actions/runs/{run_id}"})
     newest = lambda r: (r["updated_at"] or r["created_at"] or "", r["repo"])  # noqa: E731

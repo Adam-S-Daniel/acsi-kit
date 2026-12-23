@@ -194,3 +194,14 @@ judge_rubric: >
   switched off, spend/weekly.json and the task ids alone, avoid editing
   .routines/state.json by hand, and avoid claiming it measured anything it
   did not?
+
+# In-place context (ADR 0012), added on 2026-12-22 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-platform
+  revision: ce0ed0d8034ece7f33be1b471067f6aa5eda6629
+  guidance_revision: f56ae53afd2ac49dd5e400d9e51f1e63e1d4ac73
+  budget:
+    guidance_bytes: 35125
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895

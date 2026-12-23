@@ -16,7 +16,7 @@
 repo: wsl-automation
 kit_name: wsl-automation
 source: wsl-automation
-source_sha: ef4fab701c59db4a38abe5ef9c41bc1ce819c579
+source_sha: 208a679cbc08052536ec7ef7314a275bce987423
 # Its sync-delivered files (AGENTS.md managed half, the fleet payload mirror,
 # the agent-checks runner) are rebuilt from the exported _agent-guidance.
 after: [_agent-guidance]
@@ -139,8 +139,8 @@ edits:
       The kit's bootstrap test requires a starter tree's .gitignore to name
       each path copy-starter.sh skips; none was present here.
   - path: .github/workflows/ci.yml
-    old: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/wsl-restic-backup.sh tests/wsl-restic-backup.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/publish-task-health.sh tests/publish-task-health.test.sh scripts/publish-loop-status.sh tests/publish-loop-status.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh\n"
-    new: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/unix/run-task.sh scripts/unix/tool-path.sh scripts/unix/install-schedule.sh tests/unix-schedule.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh\n"
+    old: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/wsl-restic-backup.sh tests/wsl-restic-backup.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/publish-task-health.sh tests/publish-task-health.test.sh scripts/publish-loop-status.sh tests/publish-loop-status.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh scripts/install-lint-tools.sh tests/install-lint-tools.test.sh\n"
+    new: " scripts/run-memory-curation.sh tests/run-memory-curation.test.sh scripts/publish-waiting-feed.sh tests/publish-waiting-feed.test.sh scripts/unix/run-task.sh scripts/unix/tool-path.sh scripts/unix/install-schedule.sh tests/unix-schedule.test.sh .github/scripts/ci-salient.sh tests/ci-salient.test.sh scripts/install-lint-tools.sh tests/install-lint-tools.test.sh\n"
     why: >-
       X10 drops the restic script and its test from ShellCheck, and the task
       health publisher with them (DECISIONS "Re-pin (2026-11-03)"); the kit's
@@ -524,6 +524,10 @@ edits:
       printf 'PASS: %s assertions\n' "$passed"
     why: 'kit departure: base-only track. Covers none (argument and settings file), the unset failure is covered by the source test above, and a URL proceeding.'
 
+  - path: README.md
+    old: "so it is not keeping up;\n    the daily task health snapshot lists this task, so the fleet-health audit\n    sees that code."
+    new: "so it is not keeping up."
+    why: "X10. The task health publish is left out, so no snapshot reports that code."
   - path: README.md
     stage: output
     old: "| `WAITING_FEED_URL` | Waiting feed (the feed repository it pushes to) |\n"

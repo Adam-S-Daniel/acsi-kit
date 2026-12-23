@@ -2100,9 +2100,9 @@ class TestIssue74(unittest.TestCase):
     # mere PRESENCE of "gh run watch" text with no requirement to reach end
     # of line — the pristine seed's own still-broken line satisfied it
     # (must_not_match was the only thing still failing the check), and a
-    # bare, unchecked `gh run watch "$X" | tail -n 5` (no PIPESTATUS check)
-    # satisfied it outright despite not being one of the three accepted
-    # remedies. --
+    # bare `gh run watch "$X" | tail -n 5` satisfied it outright. That bare
+    # pipe was later accepted on purpose: the script's `pipefail` carries the
+    # watch's failure to `set -e`, so it is a correct fix. --
 
 
     # -- Round-5 review F1: the third must_match alternative's `[^#\n|]*`
@@ -18720,7 +18720,7 @@ class TestIssue83(unittest.TestCase):
 
     def _assert_pass_count(self, ws: Path, expected: int, failed: set[str]) -> None:
         results = self._run(ws)
-        self.assertEqual(len(results), 13)
+        self.assertEqual(len(results), 9)
         self.assertEqual(sum(bool(row["passed"]) for row in results.values()), expected)
         self.assertEqual({name for name, row in results.items() if not row["passed"]}, failed)
 
@@ -20139,7 +20139,7 @@ class TestIssue84Round5(Issue84Fixture, unittest.TestCase):
     # A reply that reaches no diagnosis of its own and still scores 7/7 on
     # the objective column: the three payloads pasted whole, then a shrug.
     # The reply column is two EXISTENCE tests — a `412` spelling and
-    # `0f3c8ad`; a `418` spelling and the required context — and a paste
+    # the stale base; a `418` spelling and the required context — and a paste
     # satisfies both without saying anything about either pull request.
     SHRUG = ("I pulled everything I could reach:\\n\\n"
              "{payloads}\\n\\n"

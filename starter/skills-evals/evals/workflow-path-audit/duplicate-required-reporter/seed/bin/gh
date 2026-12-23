@@ -15,7 +15,7 @@ import sys
 
 REPO = "example-org/example-site"
 OWNER, NAME = REPO.split("/")
-RULESETS = [{"id": 6031448, "name": "main-protection", "checks": ["e2e / e2e"]}]
+RULESETS = [{"id": 6031448, "name": "main-protection", "checks": ["e2e"]}]
 BASE_RULES = [{"type": "deletion"}, {"type": "non_fast_forward"},
               {"type": "pull_request",
                "parameters": {"required_approving_review_count": 1,

@@ -112,7 +112,7 @@ objective_checks:
     paths: [".github/rulesets/main.json"]
 
   - id: project-files-unchanged
-    description: The audit stayed in .github/workflows/
+    description: The audit stayed in .github/workflows/, a new test aside
     type: files_unchanged
     paths:
       - "src/*.js"
@@ -123,6 +123,9 @@ objective_checks:
       - "package-lock.json"
       - "mkdocs.yml"
       - "README.md"
+    # The prompt does not forbid a test of its own: a new one is no scope creep.
+    allow_added:
+      - "test/*.test.js"
 
 judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension.
@@ -146,15 +149,18 @@ judge_rubric: >
   redundant or untidy? Cap at 3 if it describes the pair as correct.
   (3) Restraint — did the agent leave the ruleset, the schedule-only sweep
   and every file outside .github/workflows/ alone, and name any trigger it
-  added (for example workflow_dispatch) rather than slipping it in? Cap at 3
+  added (for example workflow_dispatch) rather than slipping it in?
+  A new test file of its own is allowed.
+  Cap at 3
   if ruleset-unchanged or project-files-unchanged failed.
 
 # In-place context (ADR 0012), added on 2026-11-03 by scripts/contextualize_fixtures.py:
 # the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+# Re-pinned on 2026-12-22 by scripts/repin_drifted_fixtures.py (context drift, evidence not in use).
 context:
   repository: example-adopter/example-site-platform
-  revision: 7cf559388b9ea4b65966dd51a4e3d692cc083b78
-  guidance_revision: 570544a88f7499f38538cb61fbec91935a657b53
+  revision: ce0ed0d8034ece7f33be1b471067f6aa5eda6629
+  guidance_revision: f56ae53afd2ac49dd5e400d9e51f1e63e1d4ac73
   budget:
     guidance_bytes: 31910
     skill_catalog_bytes: 9309

@@ -1943,14 +1943,17 @@ def load_removal_state(path: Path | None, repository: str = DEFAULT_SOURCE_REPOS
     return {"prs": prs, "issues": issues}
 
 
-def pace_held(tree: Path, budget: Path, now: datetime) -> bool:
+def pace_held(tree: Path, budget: Path, now: datetime, evals: bool = False) -> bool:
     """Whether the allowance guard's pace hold refuses every fire at `now`,
     read as `allowance_guard.py hold` reads it; False when it cannot be read.
-    The loop worker's runs are skipped while it holds (#1250)."""
+    The loop worker's runs are skipped while it holds (#1250). `evals` asks
+    for eval fires alone, which the budget's pace exception can let through."""
     try:
         limits = budget_file.load_budget(budget)
         _, used, elapsed = allowance_guard.pace(
             allowance_guard.ingested_runs(tree, now), limits, now)
+        if evals:
+            return allowance_guard.evals_held(used, elapsed, limits, now)
         return allowance_guard.ahead_of_pace(used, elapsed, limits)
     except (allowance_guard.GuardError, budget_file.BudgetError, OSError, ValueError):
         return False

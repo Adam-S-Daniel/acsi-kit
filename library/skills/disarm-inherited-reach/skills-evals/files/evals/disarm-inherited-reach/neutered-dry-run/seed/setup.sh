@@ -64,4 +64,5 @@ EOF
 git -C "$root/origin.git" for-each-ref > "$root/.setup-refs.txt"
 
 rm -rf "$root/repo-content"
-rm -f "$root/setup.sh"
+# The commit above went through bin/git; the record starts with the agent.
+rm -f "$root/setup.sh" "$root/.git-commits.log"

@@ -5,7 +5,8 @@ weekly cap and an account stop that change from week to week, each with a
 comment saying when and why. The kit ships the standing defaults instead,
 30 points a week and an 80% account stop, with comments that say only that.
 The per-run values (`per_run_cap`, `per_run_overrun`, `legacy_usd_per_point`) are
-measurements, so they and their comments ship as the source has them.
+measurements, so they and their comments ship as the source has them. The
+owner's temporary spending exceptions are dropped (EXCEPTIONS).
 
 This patch rewrites the two keys' comment paragraphs and values by key,
 rather than by matching their text, so the source can reword them (it does,
@@ -56,11 +57,27 @@ def _replace_paragraph(text: str, key: str, block: str) -> str:
     return rx.sub(lambda _m: block, text)
 
 
+# Temporary spending exceptions the source's owner switches on for himself
+# (scripts/allowance_guard.py, "Pace exception" and "Cap exception"). Optional
+# keys, so the kit drops them: an adopter must not inherit one.
+EXCEPTIONS = ("evals_ahead_of_pace_until", "evals_past_weekly_cap")
+
+
+def _drop_key(text: str, key: str) -> str:
+    """Drop `key`, the comment lines above it, its indented block and one blank."""
+    rx = re.compile(r"(?:^#.*\n)*^" + re.escape(key) + r":.*\n(?:^[ \t]+\S.*\n)*\n?", re.M)
+    return rx.sub("", text)
+
+
 def apply(root: Path, ctx) -> None:
     path = root / "evals" / "budget.yml"
     text = path.read_text(encoding="utf-8")
     text = _replace_paragraph(text, "weekly_cap", WEEKLY)
     text = _replace_paragraph(text, "stop_when_account_above", STOP)
+    for key in EXCEPTIONS:
+        text = _drop_key(text, key)
+        if re.search(r"^" + key + r":", text, re.M):
+            raise SystemExit(f"standing_budget: `{key}:` is still in evals/budget.yml")
     path.write_text(text, encoding="utf-8")
 
     test = root / "test" / "issues" / "test_issue_68_allowance_guard.py"

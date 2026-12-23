@@ -606,12 +606,27 @@ jobs:
                 "$dir/page.json" > "$dir/issues.jsonl" \
               && gh api --method GET -f "created=>=$since" -f per_page=100 "repos/$repo/actions/runs" \
                 > "$dir/page.json" 2>/dev/null \
-              && jq -c --arg repo "$repo" '.workflow_runs[] | {repo: $repo, id, path, workflow: .name, title: .display_title, event, status, conclusion, created_at, updated_at}' \
+              && jq -c --arg repo "$repo" '.workflow_runs[] | {repo: $repo, id, path, workflow: .name, title: .display_title, head_branch, event, status, conclusion, created_at, updated_at}' \
                 "$dir/page.json" > "$dir/runs.jsonl" \
               && gh api --method GET -f per_page=100 "repos/$repo/actions/workflows" \
                 > "$dir/page.json" 2>/dev/null \
               && jq -c --arg repo "$repo" '.workflows[] | {repo: $repo, path, name}' \
-                "$dir/page.json" > "$dir/workflows.jsonl"
+                "$dir/page.json" > "$dir/workflows.jsonl" \
+              && list_refused "$dir" "$repo"
+          }
+          # The eval fires the allowance guard or the eval pause refused: their
+          # `end-refused` job cancels the run (#524). One call per cancelled
+          # fire; one that cannot be read stays an unexplained cancellation.
+          list_refused() {
+            local dir="$1" repo="$2" id
+            : > "$dir/refused.jsonl"
+            [ "$repo" = example-adopter/skills-evals ] || return 0
+            for id in $(jq -r 'select(.conclusion == "cancelled" and .path == ".github/workflows/routine-eval-fire.yml") | .id' "$dir/runs.jsonl"); do
+              gh api --method GET "repos/$repo/actions/runs/$id/jobs" 2>/dev/null \
+                | jq -c --arg repo "$repo" --argjson id "$id" \
+                  'select(any(.jobs[]; .name == "end-refused" and .started_at != null and .conclusion != "skipped")) | {repo: $repo, id: $id}' \
+                  >> "$dir/refused.jsonl" 2>/dev/null || true
+            done
           }
           # Four repositories at a time; a batch with a failed call stops the
           # listing, which stays all or nothing.
@@ -633,7 +648,7 @@ jobs:
           for pid in "${pids[@]}"; do wait "$pid" || rc=$?; done
           if [ "$rc" -eq 0 ]; then
             # Joined in the list's order, as the one-at-a-time loop wrote them.
-            for kind in pulls issues runs workflows; do
+            for kind in pulls issues runs workflows refused; do
               : > "$work/$kind.jsonl"
               while read -r place; do
                 cat "$work/$place/$kind.jsonl" >> "$work/$kind.jsonl" || rc=$?
@@ -643,8 +658,8 @@ jobs:
           if [ "$rc" -eq 0 ]; then
             jq -n --arg fetched_at "$fetched_at" --slurpfile pulls "$work/pulls.jsonl" \
               --slurpfile issues "$work/issues.jsonl" --slurpfile runs "$work/runs.jsonl" \
-              --slurpfile workflows "$work/workflows.jsonl" \
-              '{fetched_at: $fetched_at, pulls: $pulls, issues: $issues, runs: $runs, workflows: $workflows}' \
+              --slurpfile workflows "$work/workflows.jsonl" --slurpfile refused "$work/refused.jsonl" \
+              '{fetched_at: $fetched_at, pulls: $pulls, issues: $issues, runs: $runs, workflows: $workflows, refused: $refused}' \
               > "$out.tmp" 2>/dev/null && mv "$out.tmp" "$out" || rc=$?
           fi
           rm -rf "$work" "$out.tmp"

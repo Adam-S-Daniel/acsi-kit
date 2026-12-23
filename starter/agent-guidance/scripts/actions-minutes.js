@@ -21,7 +21,8 @@
  * Exit codes: 0 under the warn line; 1 OVER CAP (actual or projected billed
  * minutes above the cap); 2 INCOMPLETE (a private repo could not be read, so
  * the total is a floor, not a result); 3 NEAR CAP (projected above
- * warn_at * cap). Precedence: 1, then 2, then 3.
+ * warn_at * cap); 4 OVER CAP and INCOMPLETE (over even without the repos that
+ * could not be read). Precedence: 4, 1, 2, 3.
  *
  * This repo is public: output names an owner and an HTTP status for a read
  * failure, never a private repo, and gives private repos as totals only.
@@ -110,7 +111,7 @@ function projectMonthEnd(mtd, bounds, minDays) {
 /** The verdict and exit code for a result (see the header for the precedence). */
 function classify({ billed, projected, incomplete }, cfg) {
   const cap = cfg.monthly_billed_minutes_cap;
-  if (billed > cap || projected > cap) return { label: "OVER CAP", code: 1 };
+  if (billed > cap || projected > cap) return { label: "OVER CAP", code: incomplete ? 4 : 1 };
   if (incomplete) return { label: "INCOMPLETE", code: 2 };
   if (projected > cfg.warn_at * cap) return { label: "NEAR CAP", code: 3 };
   return { label: "OK", code: 0 };
@@ -209,6 +210,12 @@ async function readRepo(api, token, fullName, bounds, cfg, now) {
 }
 
 /**
+ * A filtered runs listing stops counting at this value: four repos showed
+ * exactly 2500 in the 2026-12-19 report. A count at or above it is a floor.
+ */
+const RUN_COUNT_CEILING = 2500;
+
+/**
  * A public repo's run count for the month: one call, from total_count. Its
  * minutes are free, and reading every job of a repo with thousands of runs a
  * day would spend the token's rate limit before the private repos are read.
@@ -216,7 +223,7 @@ async function readRepo(api, token, fullName, bounds, cfg, now) {
 async function countRuns(api, token, fullName, bounds) {
   const { status, body } = await api(token, `/repos/${fullName}/actions/runs?created=%3E%3D${bounds.firstDay}&per_page=1`);
   if (status !== 200 || !body || typeof body.total_count !== "number") return { status: status === 200 ? 0 : status, runs: 0 };
-  return { status: 200, runs: body.total_count };
+  return { status: 200, runs: body.total_count, atLeast: body.total_count >= RUN_COUNT_CEILING };
 }
 
 /** The repos to read: [{owner, full, private}], plus read failures per owner. */
@@ -259,7 +266,7 @@ async function enumerate({ api, env, repos }) {
 async function measure({ api, env, repos, now, cfg }) {
   const bounds = monthBounds(now);
   const { targets, failures } = await enumerate({ api, env, repos });
-  const result = { privateRepos: 0, billed: 0, publicRuns: 0, publicTop: [], publicUnread: 0, failures: [...failures], truncated: false };
+  const result = { privateRepos: 0, billed: 0, publicRuns: 0, publicRunsAtLeast: false, publicTop: [], publicUnread: 0, failures: [...failures], truncated: false };
   const publicRepos = [];
   // Private repos first: they are the cap, and nothing public may starve them.
   const ordered = [...targets.filter((t) => t.private), ...targets.filter((t) => !t.private)];
@@ -269,7 +276,8 @@ async function measure({ api, env, repos, now, cfg }) {
       if (c.status !== 200) result.publicUnread++;
       else {
         result.publicRuns += c.runs;
-        publicRepos.push({ repo: t.full, runs: c.runs });
+        if (c.atLeast) result.publicRunsAtLeast = true;
+        publicRepos.push({ repo: t.full, runs: c.runs, atLeast: c.atLeast });
       }
       continue;
     }
@@ -325,12 +333,14 @@ function renderMarkdown(r, cfg) {
     lines.push("");
   }
   if (r.truncated) lines.push("A private repo hit the runs list limit on one day; its minutes are a floor.", "");
-  lines.push(`Public repos (free, informational only, not counted against the cap): ${r.publicRuns} runs this month.`, "");
+  const total = r.publicRunsAtLeast ? `at least ${r.publicRuns}` : String(r.publicRuns);
+  lines.push(`Public repos (free, informational only, not counted against the cap): ${total} runs this month.`, "");
   if (r.publicTop.length) {
     lines.push("| Public repo | Runs |", "| --- | --- |");
-    for (const p of r.publicTop) lines.push(`| ${p.repo} | ${p.runs} |`);
+    for (const p of r.publicTop) lines.push(`| ${p.repo} | ${p.atLeast ? `${p.runs} or more` : p.runs} |`);
     lines.push("");
   }
+  if (r.publicRunsAtLeast) lines.push(`A count of ${RUN_COUNT_CEILING} or more is a floor: the runs listing stops counting there.`, "");
   if (r.publicUnread) lines.push(`${r.publicUnread} public repo(s) could not be read.`, "");
   return lines.join("\n");
 }

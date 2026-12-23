@@ -6,7 +6,7 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: 70087c294732b6af039f0d9ee7a4d1e8b8d9784d
+source_sha: 7917d516dac4291af0cb25e5fa9ea10f9a608138
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md
@@ -373,6 +373,24 @@ edits:
     old: "          SELF_ALERT_REPO: Adam-S-Daniel/fastmail-actions\n"
     new: "          SELF_ALERT_REPO: ${{ vars.SELF_ALERT_REPO }}\n"
     why: The same route variable (the previous edit).
+  - path: .github/workflows/actions-minutes.yml
+    old: "          repositories: fastmail-actions\n"
+    new: "          repositories: ${{ vars.SELF_ALERT_REPO && split(vars.SELF_ALERT_REPO, '/')[1] }}\n"
+    why: >-
+      Round 40. The minutes alert emails through the owner's own mail-sending
+      repository. It reads the SELF_ALERT_REPO variable, as the health
+      escalation does, so an adopter names theirs.
+  - path: .github/workflows/actions-minutes.yml
+    old: "          SELF_ALERT_REPO: Adam-S-Daniel/fastmail-actions\n"
+    new: "          SELF_ALERT_REPO: ${{ vars.SELF_ALERT_REPO }}\n"
+    why: The same route variable (the previous edit).
+  - path: test/test-actions-minutes.js
+    old: 'r.publicTop.map((p) => p.repo), ["Adam-S-Daniel/pub-a", "jodidaniel/pub-j"]);'
+    new: 'r.publicTop.map((p) => p.repo), ["Adam-S-Daniel/pub-a", "jodidaniel/pub-j"].sort((a, b) => a.localeCompare(b)));'
+    why: >-
+      Round 40. The two public repos tie on runs, so the script orders them by
+      name, and an adopter's owner names can sort either way round. The
+      expectation uses the same comparison.
   - path: docs/routines/fleet-worker.md
     stage: output
     old: "  example-adopter/_agent-guidance\n  example-adopter/acsi-kit\n  example-adopter/acsi-agentskills\n  example-adopter/acsi-agentskills-private\n  example-adopter/example-site-a\n  example-adopter/ai-usage-dashboard\n  example-adopter/aws-estate\n  example-adopter/claude-memory-map\n  example-adopter/claude-plan-usage-estimator\n  example-adopter/claude-platform\n  example-adopter/example-site-platform\n  example-adopter/fastmail-actions\n  example-adopter/repo-settings\n  example-adopter/rss-inator\n  example-adopter/security-alerts\n  example-adopter/skills-evals\n  example-adopter/verify-actions-lock\n  example-adopter/wsl-automation\n  example-adopter-two/example-site-b\n"

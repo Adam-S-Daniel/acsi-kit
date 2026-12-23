@@ -352,9 +352,9 @@ def scheduled_paths(repo: Path) -> frozenset:
 
 
 def pace_held(tree: Path, budget: Path, now: datetime) -> bool:
-    """Whether the allowance guard's pace hold refuses every fire at `now`
+    """Whether the allowance guard's pace hold refuses an eval fire at `now`
     (`explorer_data.pace_held`); False when it cannot be read."""
-    return explorer_data.pace_held(tree, budget, now)
+    return explorer_data.pace_held(tree, budget, now, evals=True)
 
 
 def build_report(issues: list, pulls: list, fixtures: list, runs: dict, by_run: dict,

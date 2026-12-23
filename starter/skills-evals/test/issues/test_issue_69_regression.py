@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "test"))
 
+from live_roster import seated  # noqa: E402
 from lockfile_pins import lock_problem  # noqa: E402
 import compute_gates  # noqa: E402
 import gates  # noqa: E402
@@ -40,7 +41,7 @@ import retire_skill  # noqa: E402
 from scheduler_schedules import scheduled_on  # noqa: E402
 
 BOT = "github-actions[bot]"
-SONNET, OPUS = "claude-sonnet-5-5", "claude-opus-5-5"
+SONNET, OPUS = seated("sonnet"), seated("opus")
 MODELS = [OPUS, SONNET]
 AS_OF = "20261010T000000Z"
 POLICY = {"window_runs": 3, "min_window_runs": 2, "objective_drop": 0.15,

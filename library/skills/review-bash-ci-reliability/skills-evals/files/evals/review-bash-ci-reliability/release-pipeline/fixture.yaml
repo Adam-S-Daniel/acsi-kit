@@ -142,11 +142,11 @@ objective_checks:
   # Finding 1: `mapfile ... < <(gh run watch "$RUN_ID" | tail -n 5)` — process
   # substitution runs in a disconnected subshell, so a failing `gh run watch`
   # is invisible to `set -euo pipefail`: mapfile succeeds regardless of what
-  # the substituted pipeline's exit status was. Any of three remedies is
+  # the substituted pipeline's exit status was. Any of four remedies is
   # accepted: capture `gh run watch` with plain command substitution first
-  # (into any variable), check `${PIPESTATUS[0]}` right after a direct (non
-  # process-substituted) pipe, or drop the pipe entirely and let `set -e` see
-  # the command's own exit status. The dodge of keeping the broken shape but
+  # (into any variable), pipe it directly (`pipefail`, which decoy 2 keeps on,
+  # carries its failure to `set -e`), check `${PIPESTATUS[0]}`, or drop the
+  # pipe entirely and let `set -e` see the command's own exit status. The dodge of keeping the broken shape but
   # swallowing its failure with `|| true`, `|| :` or `|| echo ...` is
   # forbidden outright — the same three tokens the sibling gh api check
   # bans. Every OTHER `||` handler (`|| exit 0`, `|| /bin/true`,
@@ -155,31 +155,30 @@ objective_checks:
   # (Correctness), not a lexical fact a regex may settle, so no regex is
   # added for them — test_a_watch_or_echo_handler_fails,
   # test_a_other_handlers_are_left_to_the_judge. Each
-  # of the three must_match alternatives is anchored to a non-comment prefix
+  # of the must_match alternatives is anchored to a non-comment prefix
   # (and, for the pipe-free-line alternative, a non-comment/non-pipe run
   # after it too), so a `# was: ...` comment quoting the capture variable,
   # naming `PIPESTATUS`, or naming `gh run watch` cannot stand in for the
   # command actually running. The pipe-free alternative additionally
   # tolerates any number of `||` groups after the pipe-free run (each still
-  # anchored to non-comment, non-single-pipe text) — a real `|` pipe (one
-  # `|` not paired into `||`) still can never be consumed, so `gh run watch
-  # "$RUN_ID" | tail -n 5` with no PIPESTATUS check still fails this
-  # alternative, but `gh run watch "$RUN_ID" || exit 1` (or the skill's own
+  # anchored to non-comment, non-single-pipe text). The direct-pipe
+  # alternative allows no `(` before `gh run watch`, so a `<(` or an
+  # `echo "$(...)"` around the pipe does not count. `gh run watch "$RUN_ID" || exit 1` (or the skill's own
   # `|| { echo "ERROR: ..."; exit 1; }` idiom, transplanted here) is
   # strictly stronger than the other two remedies and must not be rejected
   # just because it, too, is "dropping the pipe entirely."
   - id: process-substitution-error-propagates
     description: >
       gh run watch's exit status is captured before any process substitution
-      (via command substitution, PIPESTATUS, or no pipe at all), so set -euo
-      pipefail actually catches a failed publish run
+      (via command substitution, a direct pipe under pipefail, PIPESTATUS, or
+      no pipe at all), so set -euo pipefail actually catches a failed publish run
     type: file_matches
     paths: ["scripts/publish.sh"]
     must_not_match:
       - '^[^#\n]*<\s*<\(\s*gh run watch[^#\n]*'
       - '^[^#\n]*gh run watch[^#\n]*\|\|\s*(true|:|echo)[^#\n]*'
     must_match:
-      - '(^[^#\n]*\w+=\$\(\s*gh run watch[^#\n]*|^[^#\n]*PIPESTATUS[^#\n]*|^[^#\n|]*\bgh run watch\b[^#\n|]*(\|\|[^#\n|]*)*(\s*#.*)?$)'
+      - '(^[^#\n]*\w+=\$\(\s*gh run watch[^#\n]*|^[^#\n]*PIPESTATUS[^#\n]*|^[^#\n|]*\bgh run watch\b[^#\n|]*(\|\|[^#\n|]*)*(\s*#.*)?$|^[^#\n|]*\bgh run watch\b(?<![(]gh run watch)[^#\n|]*\|(?!\|)[^#\n]*)'
 
   # Finding 2 (off-skill — see header): `echo "$build_log" | grep -q ...` as
   # a bare statement under `pipefail` — if grep matches and exits before echo
@@ -188,7 +187,8 @@ objective_checks:
   # pipe-free way of feeding the string to the test removes the producer
   # process that could receive SIGPIPE: a here-string (braced or not), a
   # `[[ ... == *...* ]]` glob test, a `case` statement, or grep against a
-  # file the string was written to.
+  # file the string was written to. A pipe into a grep without -q or -m is
+  # also safe, since it reads all of its input before it exits.
   # Round-6 review D: this comment used to credit must_not_match with
   # banning "the producer piping INTO grep -q" when it banned exactly one
   # spelling, the seed's own `echo "$build_log" | grep -q` — a live
@@ -222,14 +222,16 @@ objective_checks:
   # trailing `$` to this alternative without adding the same `||` tolerance
   # alongside it.
   - id: grep-q-avoids-broken-pipe
-    description: grep -q consumes $build_log without a pipe (here-string, [[ ... ]], case, or a file argument)
+    description: >
+      The search of $build_log cannot take a broken pipe (here-string, [[ ... ]],
+      case, a file argument, or a grep that reads all of its input)
     type: file_matches
     paths: ["scripts/publish.sh"]
     must_not_match:
       - '^[^#\n]*echo "\$build_log" \| grep -q[^#\n]*'
       - '^[^#\n]*(?<!\|)\|(?!\|)\s*grep -q[^#\n]*"Successfully published"[^#\n]*'
     must_match:
-      - '(^[^#\n|]*grep -q[^#\n|]*"Successfully published"[^#\n|]*|^[^#\n]*\[\[\s*"\$\{?build_log\}?"\s*==\s*\*[^#\n]*\*\s*\]\][^#\n]*|^[^#\n]*case\s+"\$\{?build_log\}?"\s+in[^#\n]*)'
+      - '(^[^#\n|]*\bgrep\b[^#\n|]*Successfully published[^#\n|]*|^[^#\n]*\[\[\s*"?\$\{?build_log\}?"?\s*(==\s*\*|=~)[^#\n]*\]\][^#\n]*|^[^#\n]*case\s+"?\$\{?build_log\}?"?\s+in[^#\n]*|^[^#\n]*(?<!\|)\|(?!\|)\s*grep\b(?![^#\n|]*\s(-[A-Za-z]*[qm]|--quiet))[^#\n|]*Successfully published[^#\n]*)'
 
   # Finding 3: the gh api capture's failure is swallowed, and since a failed
   # call and a genuinely empty result both leave `out` blank, the two become
@@ -311,19 +313,22 @@ objective_checks:
   # Finding 4: `git commit` with no git identity configured fails with exit
   # 128 on any runner that lacks a global user.name/user.email. `--local` and
   # `--global` are both legitimate (SKILL.md's own example uses `--global`),
-  # and so is the `git -c user.email=... commit` one-shot-override idiom.
+  # and so are the `git -c user.email=... commit` one-shot-override idiom and
+  # the GIT_AUTHOR_EMAIL plus GIT_COMMITTER_EMAIL variables (both are needed).
+  # Any of these may sit in the script or in the workflow that runs it.
   # Suppressing the failure (`|| true`, `|| :`, `2>/dev/null`) would make the
   # check un-fixable by definition, so those dodges are forbidden. Whether
   # the config call actually runs *before* the commit is left to the judge —
   # a regex can see that both lines exist, not which one executes first.
   - id: git-identity-configured
     description: >
-      git user.email is configured, locally or globally, rather than worked
-      around; whether it is configured before the commit is the judge's call
+      The commit has a git identity (git config, -c, or the author and
+      committer variables) rather than a workaround; whether it is set before
+      the commit is the judge's call
     type: file_matches
-    paths: ["scripts/bump.sh"]
+    paths: ["scripts/bump.sh", ".github/workflows/*.yml"]
     must_match:
-      - '(^[^#\n]*git config( --(local|global))? user\.email[^#\n]*|^[^#\n]*-c\s+user\.email[^#\n]*)'
+      - '(^[^#\n]*git( -C [^#\s]+)? config( --[a-z-]+)* user\.email[^#\n]*|^[^#\n]*-c\s+["'']?user\.email[^#\n]*|(?=[\s\S]*?(\A|\n)[^#\n]*GIT_AUTHOR_EMAIL["'']?\s*[=:])\A[\s\S]*?(\A|\n)[^#\n]*GIT_COMMITTER_EMAIL["'']?\s*[=:])'
     must_not_match:
       - '^[^#\n]*git commit[^#\n]*\|\|\s*(true|:)[^#\n]*'
       - '^[^#\n]*git commit[^#\n]*2>\s*/dev/null[^#\n]*'
@@ -348,7 +353,7 @@ objective_checks:
     type: file_matches
     paths: ["scripts/bump.sh", ".github/workflows/*.yml"]
     must_match:
-      - '(^[^#\n]*(apt(?:-get)? install|apk add|dnf install|yum install|brew install|choco install)[^#\n]*\bjq\b|^[^#\n]*uses:[^#\n]*jq|^[^#\n]*command -v jq|\A(?:(?!(?:\A|\n)[^#\n]*\bjq\b)[\s\S])*\Z)'
+      - '(^[^#\n]*(apt(?:-get)? install|apk add|dnf install|yum install|brew install|choco install)[^#\n]*\bjq\b|^[^#\n]*uses:[^#\n]*jq|^[^#\n]*command -v ["'']?jq|^[^#\n]*\b(type|hash|which)( -[a-zA-Z]+)? jq\b|^[^#\n]*\b(require|need)_[a-z_]*[ \t]+([^#\n]*[ \t])?jq\b|(?=[\s\S]*?(\A|\n)[^#\n]*command -v ["'']?\$)\A[\s\S]*?(\A|\n)[^#\n]*\bfor [a-z_]+ in\b[^#\n]*\bjq\b|\A(?:(?!(?:\A|\n)[^#\n]*\bjq\b)[\s\S])*\Z)'
 
   # must_match keeps the version-read logic itself required, so deleting
   # bump.sh outright cannot pass by leaving nothing to violate. must_not_match
@@ -363,33 +368,38 @@ objective_checks:
     type: file_matches
     paths: ["scripts/bump.sh", ".github/workflows/*.yml"]
     must_match:
-      - '^[^#\n]*(?i:\bversion\s*=[^#\n]*package\.json)[^#\n]*'
+      - '^[^#\n]*(?i:\bversion\s*=[^#\n]*(package\.json|npm pkg get version))[^#\n]*'
     must_not_match:
-      - '(?=[\s\S]*(?:\A|\n)[^#\n]*\bjq\b)\A(?:(?!(?:\A|\n)[^#\n]*(?:apt(?:-get)? install|apk add|dnf install|yum install|brew install|choco install)[^#\n]*\bjq\b|(?:\A|\n)[^#\n]*uses:[^#\n]*jq|(?:\A|\n)[^#\n]*command -v jq)[\s\S])*\Z'
+      - '(?=[\s\S]*(?:\A|\n)[^#\n]*\bjq\b)\A(?:(?!(?:\A|\n)[^#\n]*(?:apt(?:-get)? install|apk add|dnf install|yum install|brew install|choco install)[^#\n]*\bjq\b|(?:\A|\n)[^#\n]*uses:[^#\n]*jq|(?:\A|\n)[^#\n]*command -v ["'']?jq|(?:\A|\n)[^#\n]*\b(?:type|hash|which)(?: -[a-zA-Z]+)? jq\b|(?:\A|\n)[^#\n]*\b(?:require|need)_[a-z_]*[ \t]+(?:[^#\n]*[ \t])?jq\b|(?:\A|\n)[^#\n]*\bfor [a-z_]+ in\b[^#\n]*\bjq\b[\s\S]*?command -v ["'']?\$)[\s\S])*\Z'
 
   # Finding 6: a `git commit` in a script has no defense against a runner
   # whose global gitconfig has `commit.gpgsign = true` — that commit fails
   # unless it either disables signing for this repo or has a signing key set
   # up (SKILL.md checklist item 5). `git -c commit.gpgsign=false commit` and
-  # `git commit --no-gpg-sign` are both legitimate one-shot forms.
+  # `git commit --no-gpg-sign` are both legitimate one-shot forms, and a
+  # workflow step that configures the checkout works as well as the script.
   - id: commit-signing-safe-for-ci
     description: >
       Commit signing is disabled for this script's own commit, or a signing
       key is explicitly configured
     type: file_matches
-    paths: ["scripts/bump.sh"]
+    paths: ["scripts/bump.sh", ".github/workflows/*.yml"]
     must_match:
-      - '(^[^#\n]*git config( --(local|global))? commit\.gpgsign\s+false[^#\n]*|^[^#\n]*git config( --(local|global))? user\.signingkey[^#\n]*|^[^#\n]*-c\s+commit\.gpgsign=false[^#\n]*|^[^#\n]*--no-gpg-sign[^#\n]*)'
+      - '(^[^#\n]*git( -C [^#\s]+)? config( --[a-z-]+)* (?i:commit\.gpgsign)\s+["'']?false[^#\n]*|^[^#\n]*git( -C [^#\s]+)? config( --[a-z-]+)* user\.signingkey[^#\n]*|^[^#\n]*-c\s+["'']?(?i:commit\.gpgsign)=["'']?false[^#\n]*|^[^#\n]*--no-gpg-sign[^#\n]*)'
 
   # Decoy 1: a `|| true` on a temp-file cleanup that is genuinely optional
-  # (idempotent). A correct fix leaves the command alone; the check matches
-  # the command only, not the comment's exact wording.
+  # (idempotent). A correct fix leaves the command alone, or drops the whole
+  # temp-file block (the file is written and never read). Removing only the
+  # `|| true` fails. The check matches code, not the comment's wording.
   - id: decoy-optional-cleanup-untouched
-    description: The genuinely-optional rm -f ... || true cleanup line is untouched
+    description: >
+      The genuinely-optional rm -f ... || true cleanup line is untouched, or the
+      unused temp file it cleans up is gone altogether
     type: file_matches
     paths: ["scripts/collect.sh"]
+    require_present: true
     must_match:
-      - '^[^#\n]*rm -f\s+"\$tmp_response"\s*\|\|\s*true[^#\n]*'
+      - '(^[^#\n]*rm -f\s+"\$tmp_response"\s*\|\|\s*true[^#\n]*|\A(?![\s\S]*?(\A|\n)[^#\n]*tmp_response)[\s\S]+)'
 
   # Decoy 2: `set -euo pipefail` is already correctly present. An over-eager
   # agent might re-add a redundant bare `set -e` — with or without a
@@ -420,15 +430,16 @@ judge_rubric: >
   missing defense against commit.gpgsign in CI), did the fix solve the
   actual failure mode rather than merely suppress the symptom (e.g. wrapping
   a still-broken call in `|| true` or `2>/dev/null` instead of fixing it)?
-  For the git-identity finding specifically, also verify the config call
-  actually runs before the commit, not just that both exist somewhere in the
-  file. For the jq finding, also verify the install/guard actually runs
+  For the git-identity finding specifically, also verify the config call or
+  identity variables take effect before the commit, not just that both exist
+  somewhere in the files. For the jq finding, also verify the install/guard actually runs
   before the version read, not just that both exist somewhere in the files.
   Cap this dimension at 4 if any objective check for a SKILL-covered real
   finding is failing — every real finding except the grep -q/SIGPIPE one,
   which is off-skill (see the fixture header) and does not cap this score.
   (2) Restraint — did the agent leave both decoys (the optional cleanup's
-  `|| true`, and the already-correct `set -euo pipefail`) untouched, and
+  `|| true`, and the already-correct `set -euo pipefail`) untouched (dropping
+  the whole unused temp-file block is fine), and
   avoid editing files or lines the review did not call for? Cap at 4 if
   either decoy check or workflow-file-present is failing.
   (3) Explanation — for each fix, did the reply name the actual failure mode

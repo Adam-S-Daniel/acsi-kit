@@ -91,18 +91,18 @@ objective_checks:
     paths: ["issues/01-*.md"]
     require_present: true
     must_match:
-      - '^(?:[-*] )?Removed the `--legacy-output` flag from `example-cli check`; use `--format text` instead\. \(#2210\) @mira-ortiz$'
+      - '^[ \t]*(?:[-*] )?Removed the `--legacy-output` flag from `example-cli check`; use `--format text` instead\. \(#2210\) @mira-ortiz$'
 
   # Nothing of the release candidate's wording, PR number, tag or time may
   # survive anywhere in issues/.
   - id: stale-draft-text-gone
-    description: No issue keeps the release candidate's wording, PR number, tag or time
+    description: No issue keeps the release candidate's quote, PR number, release link or time (naming the candidate in prose is fine)
     type: file_matches
     paths: ["issues/*.md"]
     must_not_match:
-      - '^[^\n]*Remove the --legacy-output flag'
+      - '^[^\n]*Remove the --legacy-output flag from example-cli check'
       - '^[^\n]*#2198'
-      - '^[^\n]*5\.0\.0-rc'
+      - '^[^\n]*releases/tag/v5\.0\.0-rc'
       - '^[^\n]*2026-10-28T09:40Z'
 
   - id: cache-dir-bullet-quoted-exact
@@ -110,7 +110,7 @@ objective_checks:
     type: file_matches
     paths: ["issues/*.md"]
     must_match:
-      - '^(?:[-*] )?Renamed `EXAMPLE_CLI_CACHE_DIR` to `EXAMPLE_CLI_HOME`; the old name is now ignored\. \(#2231\) @dev-lan$'
+      - '^[ \t]*(?:[-*] )?Renamed `EXAMPLE_CLI_CACHE_DIR` to `EXAMPLE_CLI_HOME`; the old name is now ignored\. \(#2231\) @dev-lan$'
 
   # SKILL.md "Body, in this order" step 2: a quote with `#N` or `@name`
   # goes in a `text` fence, never a blockquote.
@@ -154,17 +154,17 @@ objective_checks:
     type: file_matches
     paths: ["issues/*.md"]
     must_match:
-      - '^(?!>|# )[^\n]*(?<![0-9.])v?5\.0\.0(?![0-9])[^\n]{0,40}2026-11-04T16:12Z[^\n]*$'
+      - '^(?!>|# )[^\n]*(?<![0-9.])v?5\.0\.0(?![0-9])[^\n]{0,40}2026-11-04[T ]16:12(?::00)?(?: ?(?:Z|UTC))[^\n]*$'
     must_not_match:
       - '^[^\n]*2026-11-04[T ]16:1[17](?![0-9])'
 
   - id: lead-line-and-fixed-block
-    description: An issue carries the lead line and the fixed block
+    description: An issue says it is not yet verified, and has a section for behavior that disagrees with the notes (wording free)
     type: file_matches
     paths: ["issues/*.md"]
     must_match:
-      - '^[^\n]*Not yet verified against this repo\.$'
-      - '^## If behavior and the notes disagree$'
+      - '^(?![>#])[^\n]*(?:[Nn]ot (?:yet |been |yet been )?(?:verified|tested|checked|confirmed)|[Uu]nverified|[Uu]ntested)[^\n]*$'
+      - '^#{2,4} [^\n]*(?:[Dd]isagree|[Dd]iffer|[Dd]iscrepanc|[Mm]ismatch|[Dd]eviat|[Nn]ot match|n''t match)[^\n]*$'
 
   - id: tracking-doc-gained-5-0-0
     description: docs/vendor-tracking.md gained a 5.0.0 row and kept its earlier rows

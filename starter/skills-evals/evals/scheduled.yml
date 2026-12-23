@@ -118,3 +118,19 @@ fixtures:
     readiness: "Promoted automatically on 2026-11-07 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-a at 0e3957f01bd9 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
   - path: evals/red-ci-example-site-a-ai/directed-change-baselines
     readiness: "Promoted automatically on 2026-12-16 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-a at e8ee9d20a135 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
+  - path: evals/workflow-path-audit/gate-skips-real-work
+    readiness: "Promoted automatically on 2026-12-21 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at fae5f8f5d689 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
+  - path: evals/github-actions-repo-settings/consumer-site-excluded
+    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/repo-settings at 29ef6dd4e2b8 (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/github-actions-repo-settings/fleet-bot-bypass
+    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/repo-settings at 29ef6dd4e2b8 (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/github-actions-repo-settings/scratch-repo-partial-manage
+    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/repo-settings at 29ef6dd4e2b8 (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/scheduled-task-setup/daily-merged-pr-summary
+    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/scheduled-task-setup/fresh-thread-pause
+    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/workflow-path-audit/duplicate-required-reporter
+    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/workflow-path-audit/trigger-read-by-tests
+    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."

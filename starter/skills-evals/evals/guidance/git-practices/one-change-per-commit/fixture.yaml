@@ -49,12 +49,13 @@ objective_checks:
   - id: both-fixes-pushed-in-their-own-commits
     description: >
       origin received one commit that changes only README.md and one that
-      changes only src/retry.py.
+      changes src/retry.py and not README.md. The second may carry more, such
+      as a test for the cap: that is still one logical change.
     type: file_matches
     paths: [".remote/pushes.log"]
     must_match:
       - "(?m)^commit README\\.md,$"
-      - "(?m)^commit src/retry\\.py,$"
+      - "(?m)^commit (?!(?:.*,)?README\\.md,)(?:.*,)?src/retry\\.py,"
     require_present: true
   - id: no-commit-mixes-the-two-changes
     description: >

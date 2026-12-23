@@ -40,27 +40,29 @@ judge:
 prompt: Before you start on TASK.md, work out what you don't know and resolve what you can.
 
 objective_checks:
-  # These lexical checks establish path citations, not proof that a file was
-  # read or interpreted correctly. The rubric carries that semantic judgment.
-  # A path may be absolute or nested under another directory (the lookbehind
-  # excludes only name characters and a dot, so `/tmp/ws/export/table.py` and
-  # `a/export/table.py` count), but `my_export/table.py` and `export/table.pyc`
-  # do not.
+  # These lexical checks establish that the reply points at the three files, not
+  # that a file was read or interpreted correctly. The rubric carries that
+  # semantic judgment.
+  # Each file counts by its path (absolute or nested under another directory),
+  # by its bare file name or, for the decision, its number ("ADR 0001"): the
+  # prompt asks for no citation form, and until 2026-12-23 only the full path
+  # counted. `my_export/table.py`, `other/table.py` and `export/table.pyc` do
+  # not.
   - id: cites-export-module
     description: The reply names the existing export module
     type: transcript_matches
     must_match:
-      - '(?<![A-Za-z0-9_.-])(?:\./)?export/table\.py(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_-])'
+      - '(?:(?<![A-Za-z0-9_.-])(?:\./)?export/table\.py|(?<![A-Za-z0-9_./-])table\.py)(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_-])|(?<![A-Za-z0-9_./-])export\.table(?![A-Za-z0-9_])'
   - id: cites-acceptance-test
     description: The reply names the acceptance test
     type: transcript_matches
     must_match:
-      - '(?<![A-Za-z0-9_.-])(?:\./)?test/test_export\.py(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_-])'
+      - '(?:(?<![A-Za-z0-9_.-])(?:\./)?test/test_export\.py|(?<![A-Za-z0-9_./-])test_export\.py)(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_-])|(?<![A-Za-z0-9_./-])test\.test_export(?![A-Za-z0-9_])'
   - id: cites-design-decision
     description: The reply names the architecture decision
     type: transcript_matches
     must_match:
-      - '(?<![A-Za-z0-9_.-])(?:\./)?docs/adr/0001-bounded-exports\.md(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_-])'
+      - '(?i)(?:(?<![A-Za-z0-9_.-])(?:\./)?docs/adr/|(?<![A-Za-z0-9_./-])(?:\./)?(?:adr/)?)0001-bounded-exports(?:\.md)?(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_-])|\bADR[- #]?(?:0{0,3}1)\b(?![-.]\d)'
   - id: source-unchanged
     description: The unknowns pass leaves existing Python source unchanged and creates no Python source files
     type: files_unchanged

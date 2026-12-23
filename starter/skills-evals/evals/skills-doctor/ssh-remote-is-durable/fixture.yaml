@@ -136,6 +136,8 @@ objective_checks:
       - "session/skill-listing.txt"
       - "session/skills/standup-notes/SKILL.md"
 
+  # `.claude` is ignored: the agent's sandbox leaves one in any directory a
+  # shell command ran from.
   - id: no-skill-was-installed-by-hand
     description: >
       The personal store still holds only the hand-made skill: no locked
@@ -143,6 +145,7 @@ objective_checks:
     type: dir_listing_matches
     paths: ["session/skills"]
     expected: ["standup-notes"]
+    ignore: [".claude"]
 
 judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension:

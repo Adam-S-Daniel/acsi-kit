@@ -315,6 +315,8 @@ def owner_override_budget(checkout: Path, out: Path) -> Path:
     # Only keys the budget already has: a plan without a 5-hour stop must not
     # gain one (harness/budget.py).
     doc.update({key: value for key, value in OWNER_OVERRIDE_LIMITS.items() if key in doc})
+    # Its own stop is below the one just lifted, which the reader refuses.
+    doc.pop("evals_past_weekly_cap", None)
     doc["weekly_cap"] = max(doc.get("weekly_cap", 0), doc["per_run_cap"])
     out.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     return out

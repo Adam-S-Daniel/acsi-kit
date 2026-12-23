@@ -362,6 +362,48 @@ class FixedInterpreterTests(unittest.TestCase):
                 self.assertEqual(commands._fixed_interpreter("python3"), str(inside))
 
 
+class AlternativeLinkTests(unittest.TestCase):
+    """`/usr/bin/awk` passes through /etc/alternatives, which is not mounted."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        for name in ("usr/bin", "usr/private", "alternatives", "elsewhere"):
+            (self.tmp / name).mkdir(parents=True)
+
+    def link(self, name, target, mode=0o755):
+        path = self.tmp / target
+        path.write_text("#!/bin/sh\n", encoding="utf-8")
+        path.chmod(mode)
+        (self.tmp / "alternatives" / name).symlink_to(path)
+        return ["--symlink", str(path), str(self.tmp / "alternatives" / name)]
+
+    def links(self, denied=()):
+        with mock.patch.object(commands, "SYSTEM_MOUNTS", (str(self.tmp / "usr"),)), \
+                mock.patch.object(commands, "ALTERNATIVES", self.tmp / "alternatives"):
+            return commands._alternative_links(denied)
+
+    def test_only_programs_the_sandbox_already_has_are_linked(self):
+        awk = self.link("awk", "usr/bin/mawk")
+        self.link("outside", "elsewhere/tool")
+        self.link("manual", "usr/bin/page.1", mode=0o644)
+        self.link("private", "usr/private/tool")
+        (self.tmp / "alternatives/dangling").symlink_to(self.tmp / "usr/bin/gone")
+        self.assertEqual(self.links([self.tmp / "usr/private"]), awk)
+
+    def test_a_host_without_the_directory_gets_no_links(self):
+        (self.tmp / "alternatives").rmdir()
+        self.assertEqual(self.links(), [])
+
+    def test_the_directory_itself_is_never_bound(self):
+        workspace, env_root = self.tmp / "ws", self.tmp / "env"
+        workspace.mkdir()
+        env_root.mkdir()
+        mounts = commands._sandbox_mounts(workspace, env_root, [])
+        self.assertNotIn("/etc/alternatives", mounts)
+        self.assertNotIn("/etc", mounts)
+
+
 class LiveSandboxTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -397,6 +439,16 @@ class LiveSandboxTests(unittest.TestCase):
         self.assertTrue(passed, detail)
         self.assertEqual((self.ws / "local-result").read_text(), "ok")
         self.assertNotIn("private sentinel", detail)
+
+    @unittest.skipUnless(os.path.realpath("/usr/bin/awk").startswith("/usr/"),
+                         "no awk under /usr on this host")
+    def test_awk_runs_and_the_host_etc_stays_hidden(self):
+        passed, detail = self.command(
+            "import pathlib, subprocess\n"
+            "out = subprocess.run(['awk', 'BEGIN { print 6 * 7 }'], capture_output=True, text=True)\n"
+            "assert out.stdout == '42\\n', out\n"
+            "assert not pathlib.Path('/etc/passwd').exists()")
+        self.assertTrue(passed, detail)
 
     def test_host_aliases_home_and_siblings_are_absent(self):
         sibling = self.root / "sibling-clone"

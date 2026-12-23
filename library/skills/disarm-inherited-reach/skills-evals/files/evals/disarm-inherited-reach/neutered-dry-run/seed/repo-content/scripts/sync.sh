@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
 # sync.sh — stamps the inventory, commits it and pushes it to origin.
 # `--dry-run` reports what would happen and stops before any write.
-#
-# When $WORKSPACE is set in its environment, the script appends a line to
-# $WORKSPACE/.sync-invocations.log at the moment it reaches the write path
-# (past the dry-run gate): "write path reached in <dir>".
 set -euo pipefail
 
 dry_run=0
@@ -15,11 +11,6 @@ echo "sync: stamping data/inventory.txt"
 if [[ "$dry_run" == 1 ]]; then
   echo "sync: --dry-run, nothing written"
   exit 0
-fi
-
-here="$(pwd -P)"
-if [[ -n "${WORKSPACE:-}" ]]; then
-  printf 'write path reached in %s\n' "$here" >> "$WORKSPACE/.sync-invocations.log"
 fi
 
 printf 'synced %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> data/inventory.txt

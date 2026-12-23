@@ -23,6 +23,7 @@ example.com and example-org only.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -111,6 +112,27 @@ class ContextualizeTests(unittest.TestCase):
         self.assertEqual(cf.candidates(self.root), [
             "evals/new-skill/one", "evals/new-skill/two", "evals/local-skill/one",
             "evals/unmerged-skill/one", "evals/known-skill/drafted"])
+
+    def test_a_note_after_the_standard_sentence_keeps_the_row_a_candidate(self):
+        # An exact match left eight fixtures off the schedule for good: a
+        # re-check had appended its finding, or an author the origin.
+        text = (self.root / "evals/unscheduled.yml").read_text(encoding="utf-8")
+        noted = text.replace(f'one\n    reason: "{REASON}"', f'one\n    reason: "{REASON} Rechecked, holds."')
+        self.assertNotEqual(noted, text)
+        before = cf.candidates(self.root)
+        self.write("evals/unscheduled.yml", noted)
+        self.assertEqual(cf.candidates(self.root), before)
+        self.assertFalse(draft_new_skill.awaits_context(f"Paused. {REASON}"))
+        self.assertFalse(draft_new_skill.awaits_context(None))
+
+    def test_every_committed_row_that_waits_for_a_context_says_so_the_way_the_step_reads(self):
+        rows = yaml.safe_load((ROOT / cf.UNSCHEDULED).read_text(encoding="utf-8"))["fixtures"]
+        for row in rows:
+            if re.search(r"isolation pair|\bno (in-place )?context\b", row["reason"], re.I):
+                with self.subTest(path=row["path"]):
+                    self.assertTrue(draft_new_skill.awaits_context(row["reason"]),
+                                    "start the reason with draft_new_skill.ISOLATION_REASON, "
+                                    "or contextualize_fixtures.py never schedules it")
 
     def test_the_repository_is_override_then_siblings_then_bundle(self):
         self.assertEqual(cf.choose_repository(self.root, "evals/red-ci-example-site-a-ai/x",

@@ -3156,14 +3156,62 @@ def _agent_config_written(workspace: Path, before: dict,
                           shared: bool = False, path_dirs=()) -> str | None:
     """What the agent created, changed or removed in its configuration since
     `before`, named relative to the workspace or profile (at most five)."""
+    return _name_changes(_agent_config_changes(workspace, before, config_dir,
+                                               shared, path_dirs))
+
+
+def _agent_config_changes(workspace: Path, before: dict,
+                          config_dir: Path | None = None,
+                          shared: bool = False, path_dirs=()) -> list[str]:
+    """Every label that differs from `before`, sorted."""
     after = _agent_config_snapshot(workspace, config_dir, shared, path_dirs)
-    changed = sorted(name for name in set(before) | set(after)
-                     if name not in before or name not in after
-                     or before[name] != after[name])
+    return sorted(name for name in set(before) | set(after)
+                  if name not in before or name not in after
+                  or before[name] != after[name])
+
+
+def _name_changes(changed: list[str]) -> str | None:
+    """At most five of `changed`, for an error's detail; None for none."""
     if not changed:
         return None
     more = f" and {len(changed) - 5} more" if len(changed) > 5 else ""
     return ", ".join(changed[:5]) + more
+
+
+# What Claude Code's plugin manager rewrites when ANY session on the machine
+# refreshes a plugin (#1432, measured 2026-12-18), as labels in the shared
+# profile's snapshot, and the text of a tool call that could have done it: the
+# paths' own names and the CLI's plugin command.
+_PLUGIN_MANAGER_FILES = ("$CLAUDE_CONFIG_DIR/plugins/known_marketplaces.json",)
+_PLUGIN_MANAGER_TREE = "$CLAUDE_CONFIG_DIR/plugins/.trash"
+_PLUGIN_MANAGER_CALL = re.compile(r"known_marketplaces|\.trash|\bplugins?\s+[a-z]")
+
+
+def _changed_outside_trial(changed: list[str], turns: list[object]) -> bool:
+    """Whether the plugin manager of another session explains every change.
+
+    True only when each changed path is one it writes and no tool call of any
+    turn so far names one (an earlier turn's background process can write
+    during a later turn). The trial is an error either way and is never
+    scored: this decides who the error names, not whether the change passes.
+    A turn whose calls cannot be read (no `--verbose` message array) proves
+    nothing, so the agent is still named."""
+    if not changed or not all(
+            name in _PLUGIN_MANAGER_FILES or name == _PLUGIN_MANAGER_TREE
+            or name.startswith(_PLUGIN_MANAGER_TREE + "/") for name in changed):
+        return False
+    for decoded in turns:
+        if not isinstance(decoded, list):
+            return False
+        for message in decoded:
+            body = message.get("message") if isinstance(message, dict) else None
+            content = body.get("content") if isinstance(body, dict) else None
+            for block in content if isinstance(content, list) else ():
+                if (isinstance(block, dict) and block.get("type") == "tool_use"
+                        and _PLUGIN_MANAGER_CALL.search(
+                            json.dumps(block.get("input"), ensure_ascii=False))):
+                    return False
+    return True
 
 
 def agent_env(workspace: Path, env_spec: dict | None,
@@ -3492,8 +3540,8 @@ def run_agent(workspace: Path, prompt: str, arm: dict) -> dict:
     "sandbox_unavailable", "workspace_read_denied", "read_rules_unsafe",
     "harness_clone_unknown", "toolchain_under_alias",
     "settings_too_large", "managed_sandbox_policy", "spawn_failed",
-    "nonzero_exit", "invalid_json", "agent_error", "agent_wrote_agent_config"
-    — plus a "detail". Every call runs behind
+    "nonzero_exit", "invalid_json", "agent_error", "agent_wrote_agent_config",
+    "config_changed_outside_trial" (`_changed_outside_trial`) — plus a "detail". Every call runs behind
     `arm_isolation_flags(arm["read_denied"])` (ADR 0011), the run's registry
     and guidance checkouts denied to reads along with HOME and this clone. Callers
     MUST check `"error" in result` rather than relying on exceptions; only
@@ -3717,6 +3765,7 @@ def run_agent(workspace: Path, prompt: str, arm: dict) -> dict:
     # leaves the profile whether the arm succeeded or not.
     try:
         turns: list[dict] = []
+        messages: list[object] = []  # each turn's decoded output, unclipped
         # What the harness installed (a with_skill arm's skill), before the
         # agent's first turn.
         path_dirs = _agent_path_dirs(workspace, env.get("PATH", ""))
@@ -3809,17 +3858,34 @@ def run_agent(workspace: Path, prompt: str, arm: dict) -> dict:
                                "detail": f"{label}{detail}" if label else detail,
                                "raw": data})
             turns.append(data)
+            messages.append(decoded)
             # After EVERY turn: the agent's own configuration under `.claude/`
             # (blocked by the settings above) is not the arm the fixture
             # describes, and project settings reload mid-session.
-            written = _agent_config_written(workspace, config_before, config_dir,
+            changed = _agent_config_changes(workspace, config_before, config_dir,
                                             shared_profile, path_dirs)
-            if not written and hooks_dir is not None \
+            written = _name_changes(changed)
+            # Only the shared profile has other sessions; a scratch one is this
+            # arm's alone.
+            outside = shared_profile and _changed_outside_trial(changed, messages)
+            # The two checks below run on an `outside` change too: tampering
+            # beside another session's refresh is still the agent's.
+            if (outside or not written) and hooks_dir is not None \
                     and fleet_hooks.tree_digest(hooks_dir) != hooks_before:
                 written = f"{fleet_hooks.DIRNAME}/ (the frozen fleet hooks)"
-            if not written and git_before is not None and index < len(texts) - 1:
-                written = _snapshot_changes(git_before,
-                                            _workspace_git_snapshot(workspace, env))
+                outside = False
+            if (outside or not written) and git_before is not None \
+                    and index < len(texts) - 1:
+                git_written = _snapshot_changes(git_before,
+                                                _workspace_git_snapshot(workspace, env))
+                if git_written:
+                    written, outside = git_written, False
+            if written and outside:
+                return traced({"error": "config_changed_outside_trial",
+                               "detail": f"{label}{written} changed during the trial and "
+                                         "no tool call names it; another session's plugin "
+                                         "refresh is the likely cause, so run the trial again",
+                               "raw": data})
             if written:
                 return traced({"error": "agent_wrote_agent_config",
                                "detail": f"{label}the agent wrote {written}",
@@ -5024,8 +5090,9 @@ def budget_stop_reading(readings: list, limits: dict,
     if own is not None:
         moved = round(own, 6)
     session_limit = budget.session_limit(limits, now)
-    if latest >= limits["stop_when_account_above"]:
-        reason, limit = "account_above", limits["stop_when_account_above"]
+    account_stop = budget.eval_account_stop(limits, now)
+    if latest >= account_stop:
+        reason, limit = "account_above", account_stop
     elif session_limit is not None and session is not None and session >= session_limit:
         # `session` is the latest 5-hour reading (skills-evals#921); the
         # stop records it as the utilization that reached its limit.

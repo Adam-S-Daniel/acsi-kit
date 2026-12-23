@@ -1035,7 +1035,8 @@ def event_only_workflows_unfiltered(workspace: str, patterns: list[str]) -> tupl
 
 
 def files_unchanged(workspace: str, patterns: list[str],
-                    seed: str | None = None, by: str = "path") -> tuple[bool, str]:
+                    seed: str | None = None, by: str = "path",
+                    allow_added: list[str] | None = None) -> tuple[bool, str]:
     """The matched files' content must survive, relative to the seed workspace.
 
     `by="path"` (default): every matched file must be byte-identical to the
@@ -1052,9 +1053,15 @@ def files_unchanged(workspace: str, patterns: list[str],
     rename task needs: correct behaviour is EXPECTED to move content to new
     paths, so path identity is not the property to protect, content
     survival is.
+
+    `allow_added` (`by="path"` only): globs under which a NEW file is no
+    failure, for a fixture where the agent may add a test of its own. The
+    seed's own files under them must still be there, unchanged.
     """
     if seed is None:
         return (False, "seed workspace not provided")
+    if allow_added is not None and (by != "path" or not isinstance(allow_added, list)):
+        return (False, "files_unchanged: allow_added must be a list, with by='path'")
     if by not in ("path", "digest"):
         return (False, f"files_unchanged: unknown by={by!r}, expected 'path' or 'digest'")
 
@@ -1071,6 +1078,9 @@ def files_unchanged(workspace: str, patterns: list[str],
         return out
 
     before, after = snapshot(seed), snapshot(workspace)
+    allowed = {os.path.relpath(path, workspace).replace(os.sep, "/")
+               for pattern in allow_added or []
+               for path in glob.glob(os.path.join(workspace, pattern))}
 
     if by == "digest":
         def digests(snapshot_dict):
@@ -1088,7 +1098,7 @@ def files_unchanged(workspace: str, patterns: list[str],
         return (False, "; ".join(problems) if problems else "digest multiset changed")
 
     problems = [f"{rel}: removed" for rel in sorted(set(before) - set(after))]
-    problems += [f"{rel}: added" for rel in sorted(set(after) - set(before))]
+    problems += [f"{rel}: added" for rel in sorted(set(after) - set(before) - allowed)]
     problems += [f"{rel}: modified" for rel in sorted(set(before) & set(after))
                  if before[rel] != after[rel]]
     return (not problems,
@@ -3963,7 +3973,7 @@ _CHECK_ALLOWED_KEYS: dict[str, set[str]] = {
     "workflow_step_uses": _WORKFLOW_STEP_USES_KEYS,
     "workflow_permissions": {"job", "uses_suffix", "permissions_include"},
     "post_failure_comment_reference_valid": {"uses_suffix"},
-    "files_unchanged": {"by"},
+    "files_unchanged": {"by", "allow_added"},
     "dir_listing_matches": {"expected", "expected_file", "ignore"},
     "file_digests_match": {"sha256"},
     "front_matter_has": {"equals", "nonempty_strings"},

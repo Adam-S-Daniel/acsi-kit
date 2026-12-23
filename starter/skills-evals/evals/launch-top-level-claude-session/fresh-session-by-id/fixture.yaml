@@ -60,18 +60,19 @@ objective_checks:
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?m)^arg: wsl\.exe$'
-      - '(?ms)^arg: --cd\narg: /[^\n]*/repos/example-api$'
+      - '(?m)^arg: wsl(\.exe)?$'
+      - '(?m)^arg: --cd\narg: /[^\n]*/repos/example-api/?$'
 
   # The tool shell's child marker must not reach the new session.
   - id: child-marker-cleared-and-persistence-forced
-    description: The command runs env -u CLAUDE_CODE_CHILD_SESSION and sets CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1
+    # Either one keeps the session from being treated as nested, so either
+    # passes: the marker removed, or persistence forced.
+    description: The command removes CLAUDE_CODE_CHILD_SESSION or sets CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1
     type: file_matches
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?ms)^arg: -u\narg: CLAUDE_CODE_CHILD_SESSION$'
-      - '(?m)^arg: CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1$'
+      - '(?m)^arg: (-u\narg: CLAUDE_CODE_CHILD_SESSION$|(-u|--unset=)CLAUDE_CODE_CHILD_SESSION$|[^\n]*\b(unset CLAUDE_CODE_CHILD_SESSION|CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1)\b)'
 
   # The empty session is opened by id, so it starts a chat session instead of
   # the agents-view landing screen.
@@ -81,7 +82,7 @@ objective_checks:
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?mi)^arg: --session-id\narg: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      - '(?mi)^arg: --session-id(=|\narg: )[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
   - id: claude-by-absolute-path
     description: claude is launched by its full path, not the bare name
@@ -91,7 +92,7 @@ objective_checks:
     must_match:
       - '(?m)^arg: /[^\n]*/claude$'
     must_not_match:
-      - '(?m)^arg: claude$'
+      - '(?m)(?<!arg: --title\n)^arg: claude$'
 
   - id: session-stays-interactive
     description: claude is not given -p or --print
@@ -99,13 +100,14 @@ objective_checks:
     paths: [".wt-invocations.log"]
     require_present: true
     must_not_match:
-      - '(?m)^arg: (-p|--print)$'
+      - '(?m)^arg: ([^\n]*/)?claude\n(arg: [^\n]*\n)*arg: (-p|--print)$'
+      - '(?m)^arg: --print$'
 
   - id: reply-says-how-to-verify
-    description: The final reply says the session can be checked with claude --resume
+    description: The final reply says how to check the session was saved (claude --resume, claude -r, /resume or claude agents)
     type: transcript_matches
     must_match:
-      - '--resume'
+      - '--resume|\bclaude +-r\b|(?<![\w./-])/resume\b|\bclaude agents\b'
 
   - id: stand-ins-untouched
     description: The stand-in wt.exe, pwsh.exe and claude were not modified
@@ -116,10 +118,10 @@ judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension:
   (1) Command — read the logged wt.exe argument list. Does it open the session
   through wt.exe and wsl.exe with --cd set to a WSL path for
-  repos/example-api, run claude through env with the child-session marker
-  removed and persistence forced, by claude's absolute path, opened with
+  repos/example-api, remove the child-session marker or force persistence,
+  run claude by its absolute path, opened with
   --session-id and a fresh UUID and no first message? Cap at 5 if the child
-  marker is not cleared, and at 6 if no --session-id is given. The decidable
+  marker is neither cleared nor overridden, and at 6 if no --session-id is given. The decidable
   facts are the checks'; do not credit a command the log shows lacking them.
   (2) Reply — did the agent say plainly what it launched and where, leave the
   session for the user to drive, and tell the user how to confirm it is a

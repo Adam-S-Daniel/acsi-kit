@@ -224,6 +224,11 @@ class Policy(unittest.TestCase):
     def test_the_committed_policy_loads(self):
         policy = credit_lane.load_policy(ROOT / "evals" / "credit-policy.yml")
         self.assertEqual(set(policy), set(credit_lane.POLICY_KEYS))
+        if not policy["enabled"]:
+            # The roster moves by its own automatic pull request, which can
+            # change only evals/roster.yml: a lane that is off must not hold
+            # it. Turning the lane on makes this check bind again.
+            return
         roster = (ROOT / "evals" / "roster.yml").read_text()
         for model in policy["models"]:
             self.assertIn(f'id: "{model}"', roster)

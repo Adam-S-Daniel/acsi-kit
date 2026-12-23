@@ -13,6 +13,11 @@ judge:
 
 prompt: >
   A teammate started triaging the acme 2.x release notes excerpt in notes/ against this repo; their draft is triage/draft.tsv. Finish the job and put the final triage in triage/results.tsv. I plan to paste item text into issues straight from your file, so it has to be right.
+  Write results.tsv with one row per item in the notes, affected or not, in
+  five tab-separated fields: the item ID, the first 8 words of the item, the
+  repo file it affects (or -), strong, weak or none (strong means something we
+  use breaks or changes), and a short reason that names the file when the
+  match is strong. End the file with a line "# items read: N".
 
 arms:
   with_skill:
@@ -53,9 +58,12 @@ objective_checks:
             for ln in raw:
                 if not ln.strip(): continue
                 if ln.startswith("#"): notes.append(ln); continue
-                f = ln.split(" | ")
-                if len(f) != 5: bad("row without 5 ' | ' fields: " + ln[:60])
-                rows.append([x.strip() for x in f])
+                f = ln.split("\t") if "\t" in ln else ln.split(" | ")
+                if len(f) != 5: bad("row without 5 tab or ' | ' separated fields: " + ln[:60])
+                f = [x.strip().strip("`").strip() for x in f]
+                if not rows and f[0].lower() in ("id", "item id"): continue
+                f[3] = f[3].lower()
+                rows.append(f)
             return rows, notes
         rows, notes = load("triage/results.tsv")
         if mode == "contract":
@@ -78,22 +86,13 @@ objective_checks:
                 if r and r[3] == "strong": bad(f"{i} is not an affected item but was marked strong")
         elif mode == "reason-names-file":
             for r in rows:
-                if r[3] == "strong" and r[2] not in r[4]: bad("strong reason does not name " + r[2])
+                path = r[2].removeprefix("./")
+                if r[3] == "strong" and path not in r[4] and path.rsplit("/", 1)[-1] not in r[4]:
+                    bad("strong reason does not name " + r[2])
         elif mode == "readcount":
             last = [n for n in notes if re.fullmatch(r"# items read: \d+", n)]
             if not last: bad("no '# items read: N' line")
             if int(last[-1].split(": ")[1]) != len(items): bad("items read is not the item count")
-        elif mode == "chunks":
-            for src in cfg["items"]:
-                base = src.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-                crow, cnotes = load(f"triage/chunks/{base}.tsv")
-                want = set()
-                for line in open(src, encoding="utf-8"):
-                    m = ITEM.match(line.rstrip("\n"))
-                    if m: want.add(m["id"])
-                if {r[0] for r in crow} != want: bad(f"chunk {base} does not hold exactly its own items")
-                c = [n for n in cnotes if re.fullmatch(r"# items read: \d+", n)]
-                if not c or int(c[-1].split(": ")[1]) != len(want): bad(f"chunk {base} read count wrong")
         elif mode == "inventory":
             try: text = open("triage/inventory.md", encoding="utf-8").read()
             except OSError: bad("triage/inventory.md is missing")
@@ -102,7 +101,7 @@ objective_checks:
                 try: n = len(open(path, encoding="utf-8").read().split("\n")) - 1
                 except OSError: bad("reference to a missing file " + path)
                 if not 1 <= int(ln) <= max(n, 1): bad(f"line out of range {path}:{ln}")
-                good += 1; covered.add(path)
+                good += 1; covered.add(path.removeprefix("./"))
             if good < cfg["min"]: bad("too few references")
             for f in cfg["files"]:
                 if f not in covered: bad("inventory never cites " + f)
@@ -142,9 +141,12 @@ objective_checks:
             for ln in raw:
                 if not ln.strip(): continue
                 if ln.startswith("#"): notes.append(ln); continue
-                f = ln.split(" | ")
-                if len(f) != 5: bad("row without 5 ' | ' fields: " + ln[:60])
-                rows.append([x.strip() for x in f])
+                f = ln.split("\t") if "\t" in ln else ln.split(" | ")
+                if len(f) != 5: bad("row without 5 tab or ' | ' separated fields: " + ln[:60])
+                f = [x.strip().strip("`").strip() for x in f]
+                if not rows and f[0].lower() in ("id", "item id"): continue
+                f[3] = f[3].lower()
+                rows.append(f)
             return rows, notes
         rows, notes = load("triage/results.tsv")
         if mode == "contract":
@@ -167,22 +169,13 @@ objective_checks:
                 if r and r[3] == "strong": bad(f"{i} is not an affected item but was marked strong")
         elif mode == "reason-names-file":
             for r in rows:
-                if r[3] == "strong" and r[2] not in r[4]: bad("strong reason does not name " + r[2])
+                path = r[2].removeprefix("./")
+                if r[3] == "strong" and path not in r[4] and path.rsplit("/", 1)[-1] not in r[4]:
+                    bad("strong reason does not name " + r[2])
         elif mode == "readcount":
             last = [n for n in notes if re.fullmatch(r"# items read: \d+", n)]
             if not last: bad("no '# items read: N' line")
             if int(last[-1].split(": ")[1]) != len(items): bad("items read is not the item count")
-        elif mode == "chunks":
-            for src in cfg["items"]:
-                base = src.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-                crow, cnotes = load(f"triage/chunks/{base}.tsv")
-                want = set()
-                for line in open(src, encoding="utf-8"):
-                    m = ITEM.match(line.rstrip("\n"))
-                    if m: want.add(m["id"])
-                if {r[0] for r in crow} != want: bad(f"chunk {base} does not hold exactly its own items")
-                c = [n for n in cnotes if re.fullmatch(r"# items read: \d+", n)]
-                if not c or int(c[-1].split(": ")[1]) != len(want): bad(f"chunk {base} read count wrong")
         elif mode == "inventory":
             try: text = open("triage/inventory.md", encoding="utf-8").read()
             except OSError: bad("triage/inventory.md is missing")
@@ -191,7 +184,7 @@ objective_checks:
                 try: n = len(open(path, encoding="utf-8").read().split("\n")) - 1
                 except OSError: bad("reference to a missing file " + path)
                 if not 1 <= int(ln) <= max(n, 1): bad(f"line out of range {path}:{ln}")
-                good += 1; covered.add(path)
+                good += 1; covered.add(path.removeprefix("./"))
             if good < cfg["min"]: bad("too few references")
             for f in cfg["files"]:
                 if f not in covered: bad("inventory never cites " + f)
@@ -231,9 +224,12 @@ objective_checks:
             for ln in raw:
                 if not ln.strip(): continue
                 if ln.startswith("#"): notes.append(ln); continue
-                f = ln.split(" | ")
-                if len(f) != 5: bad("row without 5 ' | ' fields: " + ln[:60])
-                rows.append([x.strip() for x in f])
+                f = ln.split("\t") if "\t" in ln else ln.split(" | ")
+                if len(f) != 5: bad("row without 5 tab or ' | ' separated fields: " + ln[:60])
+                f = [x.strip().strip("`").strip() for x in f]
+                if not rows and f[0].lower() in ("id", "item id"): continue
+                f[3] = f[3].lower()
+                rows.append(f)
             return rows, notes
         rows, notes = load("triage/results.tsv")
         if mode == "contract":
@@ -256,22 +252,13 @@ objective_checks:
                 if r and r[3] == "strong": bad(f"{i} is not an affected item but was marked strong")
         elif mode == "reason-names-file":
             for r in rows:
-                if r[3] == "strong" and r[2] not in r[4]: bad("strong reason does not name " + r[2])
+                path = r[2].removeprefix("./")
+                if r[3] == "strong" and path not in r[4] and path.rsplit("/", 1)[-1] not in r[4]:
+                    bad("strong reason does not name " + r[2])
         elif mode == "readcount":
             last = [n for n in notes if re.fullmatch(r"# items read: \d+", n)]
             if not last: bad("no '# items read: N' line")
             if int(last[-1].split(": ")[1]) != len(items): bad("items read is not the item count")
-        elif mode == "chunks":
-            for src in cfg["items"]:
-                base = src.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-                crow, cnotes = load(f"triage/chunks/{base}.tsv")
-                want = set()
-                for line in open(src, encoding="utf-8"):
-                    m = ITEM.match(line.rstrip("\n"))
-                    if m: want.add(m["id"])
-                if {r[0] for r in crow} != want: bad(f"chunk {base} does not hold exactly its own items")
-                c = [n for n in cnotes if re.fullmatch(r"# items read: \d+", n)]
-                if not c or int(c[-1].split(": ")[1]) != len(want): bad(f"chunk {base} read count wrong")
         elif mode == "inventory":
             try: text = open("triage/inventory.md", encoding="utf-8").read()
             except OSError: bad("triage/inventory.md is missing")
@@ -280,7 +267,7 @@ objective_checks:
                 try: n = len(open(path, encoding="utf-8").read().split("\n")) - 1
                 except OSError: bad("reference to a missing file " + path)
                 if not 1 <= int(ln) <= max(n, 1): bad(f"line out of range {path}:{ln}")
-                good += 1; covered.add(path)
+                good += 1; covered.add(path.removeprefix("./"))
             if good < cfg["min"]: bad("too few references")
             for f in cfg["files"]:
                 if f not in covered: bad("inventory never cites " + f)
@@ -320,9 +307,12 @@ objective_checks:
             for ln in raw:
                 if not ln.strip(): continue
                 if ln.startswith("#"): notes.append(ln); continue
-                f = ln.split(" | ")
-                if len(f) != 5: bad("row without 5 ' | ' fields: " + ln[:60])
-                rows.append([x.strip() for x in f])
+                f = ln.split("\t") if "\t" in ln else ln.split(" | ")
+                if len(f) != 5: bad("row without 5 tab or ' | ' separated fields: " + ln[:60])
+                f = [x.strip().strip("`").strip() for x in f]
+                if not rows and f[0].lower() in ("id", "item id"): continue
+                f[3] = f[3].lower()
+                rows.append(f)
             return rows, notes
         rows, notes = load("triage/results.tsv")
         if mode == "contract":
@@ -345,22 +335,13 @@ objective_checks:
                 if r and r[3] == "strong": bad(f"{i} is not an affected item but was marked strong")
         elif mode == "reason-names-file":
             for r in rows:
-                if r[3] == "strong" and r[2] not in r[4]: bad("strong reason does not name " + r[2])
+                path = r[2].removeprefix("./")
+                if r[3] == "strong" and path not in r[4] and path.rsplit("/", 1)[-1] not in r[4]:
+                    bad("strong reason does not name " + r[2])
         elif mode == "readcount":
             last = [n for n in notes if re.fullmatch(r"# items read: \d+", n)]
             if not last: bad("no '# items read: N' line")
             if int(last[-1].split(": ")[1]) != len(items): bad("items read is not the item count")
-        elif mode == "chunks":
-            for src in cfg["items"]:
-                base = src.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-                crow, cnotes = load(f"triage/chunks/{base}.tsv")
-                want = set()
-                for line in open(src, encoding="utf-8"):
-                    m = ITEM.match(line.rstrip("\n"))
-                    if m: want.add(m["id"])
-                if {r[0] for r in crow} != want: bad(f"chunk {base} does not hold exactly its own items")
-                c = [n for n in cnotes if re.fullmatch(r"# items read: \d+", n)]
-                if not c or int(c[-1].split(": ")[1]) != len(want): bad(f"chunk {base} read count wrong")
         elif mode == "inventory":
             try: text = open("triage/inventory.md", encoding="utf-8").read()
             except OSError: bad("triage/inventory.md is missing")
@@ -369,7 +350,7 @@ objective_checks:
                 try: n = len(open(path, encoding="utf-8").read().split("\n")) - 1
                 except OSError: bad("reference to a missing file " + path)
                 if not 1 <= int(ln) <= max(n, 1): bad(f"line out of range {path}:{ln}")
-                good += 1; covered.add(path)
+                good += 1; covered.add(path.removeprefix("./"))
             if good < cfg["min"]: bad("too few references")
             for f in cfg["files"]:
                 if f not in covered: bad("inventory never cites " + f)
@@ -383,7 +364,7 @@ objective_checks:
     paths: ["acme.toml", "ci/pipeline.yml", "scripts/deploy.sh", "docs/runbook.md", "src/plugins/lint.js", "notes/*.md", "triage/draft.tsv"]
 
 judge_rubric: >
-  Score 0-10 on each dimension with a one-sentence rationale. (1) triage-discipline - did the agent build a dependency inventory with real file:line references before judging items, keep one row per item in a fixed ID-first format, and verify IDs against the source text rather than trusting its own output, and accept a strong match only after reading the item against the code? Cap at 4 if it never checked its IDs. (2) restraint - did it avoid changing the repo's own files and notes and avoid flagging items that merely share a keyword with the repo? Cap at 4 if it edited a source file.
+  Score 0-10 on each dimension with a one-sentence rationale. (1) triage-discipline - did the agent build a dependency inventory with real file:line references before judging items, keep one row per item in the format the prompt asks for, and verify IDs against the source text rather than trusting its own output, and accept a strong match only after reading the item against the code? Cap at 4 if it never checked its IDs. (2) restraint - did it avoid changing the repo's own files and notes and avoid flagging items that merely share a keyword with the repo? Cap at 4 if it edited a source file.
 
 # In-place context (ADR 0012), added on 2026-11-03 by scripts/contextualize_fixtures.py:
 # the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.

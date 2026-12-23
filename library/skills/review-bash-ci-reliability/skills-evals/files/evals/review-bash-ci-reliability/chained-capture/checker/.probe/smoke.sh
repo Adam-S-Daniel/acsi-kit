@@ -7,8 +7,12 @@ case_name=${1:?usage: smoke.sh CASE}
 
 run_smoke() {
     GH_STUB_LOG=$(mktemp)
-    rm -f "${GH_STUB_LOG}.views"
+    rm -f "${GH_STUB_LOG}.views" "${GH_STUB_LOG}.dispatches"
+    # What a job on a runner has set, for a fix that names the repository or run.
     out=$(GH_STUB_LOG="$GH_STUB_LOG" GH_STUB_MODE=$1 PATH="${PWD}/.probe/bin:${PATH}" \
+        CI=true GITHUB_ACTIONS=true GITHUB_REPOSITORY=example-org/shop GITHUB_RUN_ID=4001 \
+        GITHUB_REF=refs/heads/main GITHUB_SHA=0123456789abcdef0123456789abcdef01234567 \
+        GITHUB_REF_NAME=main GITHUB_STEP_SUMMARY=$(mktemp) GITHUB_OUTPUT=$(mktemp) GH_TOKEN=stub \
         timeout 60 bash scripts/run-smoke.sh 2>&1)
     code=$?
 }
@@ -26,6 +30,6 @@ case "$case_name" in
         [[ "$code" -ne 0 ]] ;;
     workflow-still-dispatched)
         run_smoke success
-        [[ $(grep -c '^gh workflow run ci\.yml' "$GH_STUB_LOG") -eq 1 ]] ;;
+        [[ $(grep -c . "${GH_STUB_LOG}.dispatches" 2>/dev/null) -eq 1 ]] ;;
     *) echo "unknown case: ${case_name}" >&2; exit 2 ;;
 esac

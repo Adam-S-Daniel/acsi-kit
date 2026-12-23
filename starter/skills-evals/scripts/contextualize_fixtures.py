@@ -82,12 +82,12 @@ class Skip(Exception):
 
 
 def candidates(root: Path) -> list[str]:
-    """unscheduled.yml's isolation rows the draft loop wrote, whose fixture
-    exists and still declares no `context:`, in file order."""
+    """unscheduled.yml's rows that wait only for a context
+    (`draft_new_skill.awaits_context`), whose fixture exists and still declares no `context:`, in file order."""
     doc = yaml.safe_load((root / UNSCHEDULED).read_text(encoding="utf-8"))
     out = []
     for row in doc.get("fixtures") or []:
-        if row.get("reason") != draft_new_skill.ISOLATION_REASON:
+        if not draft_new_skill.awaits_context(row.get("reason")):
             continue
         target = root / row["path"] / FIXTURE_FILE
         if not target.is_file():
@@ -237,7 +237,7 @@ def schedule(root: Path, rows: list[tuple[str, dict]], date: str) -> None:
         note = (f"{scaffold.PROMOTED_NOTE} on {date} by contextualize_fixtures.py: a "
                 f"drafted isolation pair given an in-place context on "
                 f"{metadata['repository']} at {metadata['revision'][:12]} (ADR 0012), "
-                "budgets measured with 25% headroom; its isolation pair ran when it was drafted.")
+                "budgets measured with 25% headroom.")
         lines.append(f"  - path: {path}\n    readiness: {json.dumps(note)}\n")
     text = target.read_text(encoding="utf-8")
     target.write_text(text + ("" if text.endswith("\n") else "\n") + "".join(lines),

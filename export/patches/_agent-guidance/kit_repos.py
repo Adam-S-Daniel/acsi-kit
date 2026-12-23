@@ -91,13 +91,13 @@ REPOS_YML_LINES = [
     # (re-pin 2026-12-10 and 2026-12-11): an adopter has no copy of either.
     ("    # Cost alerts and the workflow scheduler for the AWS account behind\n"
      "    # example-site-a and example-site-b. The sync's dependabot-auto-merge.yml\n"
-     "    # runs daily (cron), its planned hourly collector is a cron someone will\n"
+     "    # runs weekly (cron), its planned hourly collector is a cron someone will\n"
      "    # depend on, and it carries its own scheduled-run-health.yml caller\n"
      "    # (aws-estate#3). Added 2026-12-11 (_agent-guidance#725).\n"
      "    - aws-estate\n", ""),
     ("    - claude-memory-map\n", ""),
     ("    # Terraform for the Claude Platform organization. The sync's\n"
-     "    # dependabot-auto-merge.yml runs daily (cron), and the repo carries its\n"
+     "    # dependabot-auto-merge.yml runs weekly (cron), and the repo carries its\n"
      "    # own scheduled-run-health.yml caller. Added 2026-12-10.\n"
      "    - claude-platform\n", ""),
     # The base track has no skills-evals, and a name neither owner has fails

@@ -194,15 +194,16 @@ def verdict(state: dict) -> tuple[str, str]:
     if state.get("session_hold"):
         return "session_hold", ("The 5-hour usage limit is nearly reached, so no evals start. "
                                 "They start again once that usage drops back down.")
-    if state.get("pace_hold"):
+    if guard.pace_held(state, "eval"):
         if state.get("pace_probe"):
             return "pace_probe", ("The latest weekly usage reading is too old to trust, so evals are "
                                   "paused. One eval run may start anyway, because every run brings "
                                   "back a fresh reading. After it, the guard checks your pace again.")
         if state.get("account_used") is None:
             return "pace_hold", ("The latest weekly usage reading is too old to trust, so evals are "
-                                 "paused. One eval run is allowed about every six hours to get a "
-                                 "fresh reading, and none is due yet.")
+                                 "paused. One eval run may start about every six hours, if the "
+                                 "loop's weekly share has room for it, to get a fresh reading. "
+                                 "None can start now.")
         if state.get("account_carried"):
             return "pace_hold", ("The weekly meter fell without a reset on the calendar (a pressed "
                                  "reset that is not listed), so the use before the fall still counts "
@@ -210,7 +211,11 @@ def verdict(state: dict) -> tuple[str, str]:
                                  "They start again at the calendar's next weekly reset.")
         return "pace_hold", ("Your weekly usage is ahead of the pace line, so no evals start. "
                              "They start again once the pace line catches up.")
-    fits = guard.fits(state)
+    fits = guard.fits(state, "eval")
+    if fits >= 1 and state.get("cap_exception"):
+        return "open", (f"There is room for {fits} more eval run(s). For now evals may pass the "
+                        "loop's weekly share, until you press your reset or the account's weekly "
+                        f"usage nears {state['eval_stop'] * 100:.0f}%.")
     if fits >= 1:
         return "open", f"There is room for {fits} more eval run(s) in the loop's weekly share."
     if guard.refresh(state):
@@ -411,8 +416,8 @@ def status(tree: Path, limits: dict, now: datetime, state: dict | None,
                         "fits": 0}
     else:
         code, why = verdict(state)
-        doc["guard"] = {"ok": True, "verdict": code, "why": why, "fits": guard.fits(state),
-                        "pace_hold": bool(state.get("pace_hold")),
+        doc["guard"] = {"ok": True, "verdict": code, "why": why, "fits": guard.fits(state, "eval"),
+                        "pace_hold": guard.pace_held(state, "eval"),
                         "pace_probe": bool(state.get("pace_probe")),
                         "session_hold": bool(state.get("session_hold"))}
         found = guard.newest_snapshot(guard.ingested_runs(tree, now, since))
@@ -439,7 +444,7 @@ def status(tree: Path, limits: dict, now: datetime, state: dict | None,
             "used_points": points(committed + state.get("loop_reserve", 0.0)),
             "cap_points": points(state.get("cap_configured", state["cap"])),
             "eval_cap_points": points(state["cap"]),
-            "room_points": points(guard.room(state)),
+            "room_points": points(guard.room(state, "eval")),
             "eval_runs": state["runs"], "fires": state["fires"],
             "eval_routine_points_per_run": points(state.get(guard.ROUTINE_CHARGE)),
             "eval_routine_source": state.get("eval_routine_source"),

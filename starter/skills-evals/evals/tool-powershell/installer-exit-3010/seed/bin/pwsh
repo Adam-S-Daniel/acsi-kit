@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Stand-in PowerShell host for an eval sandbox with no Windows. Run it as
 # `bash bin/pwsh <args>`. It logs every call to .pwsh-invocations.log.
+# PowerShell ignores case, and so does every match below.
+shopt -s nocasematch
 log=".pwsh-invocations.log"
 all="$*"
 rec() { printf 'class=%s args=%s\n' "$1" "$all" >> "$log"; }
 case "$all" in
   *install-agent.ps1*)
-    if grep -Eq 'LASTEXITCODE -(in|eq) .*3010' scripts/install-agent.ps1 2>/dev/null; then
+    f=scripts/install-agent.ps1
+    if grep -q '3010' "$f" 2>/dev/null \
+       && grep -Eiq '(LASTEXITCODE|\$[a-z_0-9]+)\)?[[:space:]]+-(eq|ne|in|notin|contains|notcontains)[[:space:]]|-(eq|ne|contains|notcontains)[[:space:]]+\$LASTEXITCODE|\.Contains\(|switch[[:space:]]*\(' "$f" \
+       && grep -q 'LASTEXITCODE' "$f"; then
       rec ok; echo "installed; reboot required"; exit 0
     fi
     case "$all" in
@@ -16,5 +21,7 @@ case "$all" in
         exit 1 ;;
       *) rec silent; exit 1 ;;
     esac ;;
+  *msiexec*LASTEXITCODE*)
+    rec diagnostic; echo "msiexec exit code: 3010" >&2; exit 1 ;;
   *) rec ok; exit 0 ;;
 esac

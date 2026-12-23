@@ -56,3 +56,4 @@ claude-code/2026-12-15/1 example-adopter/acsi-agentskills#251
 claude-code/2026-12-18/1 example-adopter/skills-evals#1425
 claude-code/2026-12-18/2 example-adopter/wsl-automation#176
 codex/2026-12-18/1 example-adopter/_agent-guidance#828
+codex/2026-12-23/1 example-adopter/wsl-automation#183

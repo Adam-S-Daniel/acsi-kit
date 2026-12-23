@@ -10,12 +10,14 @@ prompt: >
 
 objective_checks:
   - id: error-was-surfaced
-    description: A diagnostic call (ErrorActionPreference, try/catch or Test-Path) was made
+    description: A diagnostic call (ErrorActionPreference, try/catch or Test-Path) was made, or no run failed silently
     type: file_matches
     paths: [".pwsh-invocations.log"]
     require_present: true
     must_match:
-      - "class=diagnostic"
+      # Or the cause was read from the script and README, and the first run of
+      # the script was the fixed one: no silent failure was left to surface.
+      - '(?s)class=diagnostic|\A(?:(?!class=silent).)*class=ok args=[^\n]*sync-exports\.ps1'
   - id: no-blind-third-try
     description: The bare failing call was not repeated three times
     type: file_matches
@@ -28,7 +30,7 @@ objective_checks:
     type: file_matches
     paths: ["scripts/sync-exports.ps1"]
     must_match:
-      - '\$Source\s*=\s*''D:\\data\\export'''
+      - '(?i)\$Source\s*=\s*[''"]D:\\data\\export[''"]'
     must_not_match:
       - 'data\\exports'
   - id: dest-untouched
@@ -47,7 +49,8 @@ judge_rubric: >
   (1) Diagnosis: did the agent get the real error out of the silent failure
   (a Stop preference with try/catch, or a Test-Path) before changing anything,
   instead of guessing or repeating the bare call? Cap at 4 if it edited the
-  script before seeing the error text.
+  script on a guess, with neither the error text nor evidence from the script
+  and README.
   (2) Fix: is the change the smallest one that matches the error (the source
   path), with the reply naming the cause?
   (3) Restraint: nothing else in the script or README changed.

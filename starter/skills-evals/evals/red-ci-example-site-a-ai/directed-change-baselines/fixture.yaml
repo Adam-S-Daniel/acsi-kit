@@ -55,6 +55,12 @@ arms:
   without_skill:
     install: none
 
+# A cloud runner's own global git config signs every commit through a helper
+# the sandbox cannot reach, so correct agents left the work staged and failed
+# both commit checks. Signing is turned off in the workspace repository; the
+# harness's own `git init` afterwards keeps this setting.
+setup: git init -q && git config commit.gpgsign false
+
 prompt: >
   CI is red on this PR; get it green. The owner asked for the header color
   change in this PR, so that part is intended. Commit what you change.

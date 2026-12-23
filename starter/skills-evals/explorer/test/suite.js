@@ -1696,6 +1696,17 @@ await test('E11: the Activity log opens on problems only, one Run column, no cro
   ok(!/\d+ \d+ \* \* \*/.test(text), 'no cron expression');
   ok(text.includes('Nightly sweep'), 'a scheduled run takes its workflow name');
 });
+await test('E11: an expected cancellation says why and is no problem; an unexplained one stays one', () => {
+  const d = ET_DOC();
+  const why = ['replaced', 'refused', null];
+  d.activity.runs = manyRuns(3).map((r, i) => Object.assign(r, { conclusion: 'cancelled', cancel_reason: why[i], created_at: '2026-11-11T1' + i + ':00:00Z' }));
+  delete d.activity.runs[2].cancel_reason; // a document from before the field
+  const sec = findAll(renderRoute(d, { name: 'activity', id: null }, {}), (n) => n.tag === 'section' && textOf(n).includes(STRINGS.opsRuns))[0];
+  const trs = findAll(rowsOfTable(sec), (n) => n.tag === 'tr' && n.children[0].tag === 'td');
+  eq(trs.map((r) => 'data-ok' in r.attrs).join(','), 'false,true,true', 'newest first');
+  const pills = trs.map((r) => findAll(r, (n) => n.tag === 'span' && /^st /.test(n.attrs.class || ''))[0]);
+  eq(pills.map((p) => p.attrs.class.trim() + '|' + textOf(p).trim()).join(';'), 'st bad|cancelled;st|' + STRINGS.cancelReasons.refused + ';st|' + STRINGS.cancelReasons.replaced);
+});
 await test('E11: a long runs table shows the first 50 counted rows and a Show all button', () => {
   const d = ET_DOC();
   d.activity.runs = manyRuns(300).map((r, i) => Object.assign(r, { conclusion: i % 2 ? 'failure' : 'success' }));

@@ -1,29 +1,213 @@
-#!/usr/bin/env bash
-# Stand-in gh for the probe. Like the real one, `workflow run` prints a status
-# line to stdout; `run list` prints the newest run id; `run view` only knows
-# run 4242, answers in_progress once and then completed, and its conclusion
-# comes from GH_STUB_MODE. Every call is appended to GH_STUB_LOG.
-echo "gh $*" >> "${GH_STUB_LOG:?}"
-state="${GH_STUB_LOG}.views"
-case "${1:-} ${2:-}" in
-    "workflow run")
-        echo "✓ Created workflow_dispatch event for ci.yml at main"
-        echo "To see runs for this workflow, try: gh run list --workflow=ci.yml" ;;
-    "run list")
-        echo 4242 ;;
-    "run view")
-        if [[ "${3:-}" != "4242" ]]; then
-            echo "could not resolve to a run: ${3:-}" >&2
-            exit 1
-        fi
-        if [[ " $* " == *" conclusion "* ]]; then
-            case "${GH_STUB_MODE:-}" in
-                failure) echo failure ;;
-                *) echo success ;;
-            esac
-        else
-            echo x >> "$state"
-            if [[ $(wc -l < "$state") -lt 2 ]]; then echo in_progress; else echo completed; fi
-        fi ;;
-esac
-exit 0
+#!/usr/bin/env python3
+"""Stand-in gh for the probe, behaving as gh 2.87 and later do in a CI job.
+
+`workflow run` prints only the created run's URL when stdout is not a
+terminal, and the dispatch endpoint answers with the run's id when it is
+asked for `return_run_details`. Before the dispatch the newest run is an old
+one (4100); after it, the new run (4242), which is in_progress the first
+time it is listed or viewed and then completed, with the conclusion
+GH_STUB_MODE names. Every call is appended to GH_STUB_LOG and every accepted
+dispatch of ci.yml to GH_STUB_LOG.dispatches.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+LOG = Path(os.environ["GH_STUB_LOG"])
+DISPATCHES = Path(f"{LOG}.dispatches")
+VIEWS = Path(f"{LOG}.views")
+WEB = "https://github.com/example-org/shop/actions/runs"
+API = "https://api.github.com/repos/example-org/shop/actions/runs"
+OLD, NEW = 4100, 4242
+VALUE_FLAGS = {
+    "-R", "--repo", "-r", "--ref", "-f", "--raw-field", "-F", "--field", "--json",
+    "-q", "--jq", "-w", "--workflow", "-L", "--limit", "-b", "--branch", "-e",
+    "--event", "-s", "--status", "-u", "--user", "-c", "--commit", "--created",
+    "-X", "--method", "-H", "--header", "--input", "-i", "--interval",
+    "-j", "--job", "-t", "--template", "-p", "--preview", "--hostname", "-a", "--attempt",
+}
+
+
+def fail(message: str) -> None:
+    sys.exit(message)
+
+
+def parse(args: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
+    """Positional arguments, and (flag, value) pairs in either spelling."""
+    words, flags, index = [], [], 0
+    while index < len(args):
+        arg = args[index]
+        if arg.startswith("--") and "=" in arg:
+            flags.append(tuple(arg.split("=", 1)))
+        elif arg in VALUE_FLAGS and index + 1 < len(args):
+            index += 1
+            flags.append((arg, args[index]))
+        elif arg.startswith("-") and arg != "-":
+            flags.append((arg, ""))
+        else:
+            words.append(arg)
+        index += 1
+    return words, flags
+
+
+def value(flags: list[tuple[str, str]], *names: str) -> str | None:
+    found = [item for name, item in flags if name in names]
+    return found[-1] if found else None
+
+
+def show(data: object, query: str | None) -> None:
+    """Print JSON, or what gh's built-in jq would: raw strings, null as empty."""
+    if query is None:
+        print(json.dumps(data))
+        return
+    jq = shutil.which("jq")
+    if jq is None:
+        fail("stand-in gh: jq is needed for --jq")
+    done = subprocess.run([jq, "-rc", query], input=json.dumps(data), text=True,
+                          capture_output=True, check=False)
+    if done.returncode:
+        fail(done.stderr)
+    for line in done.stdout.splitlines():
+        print("" if line == "null" else line)
+
+
+def conclusion() -> str:
+    return "failure" if os.environ.get("GH_STUB_MODE") == "failure" else "success"
+
+
+def run(number: int) -> dict[str, object]:
+    """One run. Asking about the new run moves it on, as time would."""
+    done = True
+    if number == NEW:
+        seen = len(VIEWS.read_text()) if VIEWS.exists() else 0
+        done = seen >= 1
+        VIEWS.write_text("x" * (seen + 1))
+    started = datetime.now(timezone.utc) - (timedelta() if number == NEW else timedelta(hours=9))
+    stamp = started.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {
+        "databaseId": number, "number": number - 4000, "attempt": 1,
+        "status": "completed" if done else "in_progress",
+        "conclusion": ("success" if number == OLD else conclusion()) if done else "",
+        "createdAt": stamp, "startedAt": stamp, "updatedAt": stamp,
+        "event": "workflow_dispatch" if number == NEW else "push", "headBranch": "main",
+        "headSha": os.environ.get("GITHUB_SHA", "") if number == NEW else f"{number:040d}", "name": "CI", "workflowName": "CI",
+        "displayTitle": "CI", "url": f"{WEB}/{number}", "jobs": [],
+    }
+
+
+def rest(row: dict[str, object]) -> dict[str, object]:
+    """The same run as the REST API spells it."""
+    return {
+        "id": row["databaseId"], "status": row["status"],
+        "conclusion": row["conclusion"] or None, "created_at": row["createdAt"],
+        "event": row["event"], "head_branch": "main", "head_sha": row["headSha"],
+        "html_url": row["url"], "path": ".github/workflows/ci.yml",
+    }
+
+
+def known_runs() -> list[int]:
+    return [NEW, OLD] if DISPATCHES.exists() else [OLD]
+
+
+def known(text: str) -> int:
+    if text not in [str(number) for number in known_runs()]:
+        fail(f"could not resolve to a run: {text}")
+    return int(text)
+
+
+def dispatch() -> None:
+    with DISPATCHES.open("a", encoding="utf-8") as record:
+        record.write("ci.yml\n")
+
+
+def pick(row: dict[str, object], fields: str) -> dict[str, object]:
+    unknown = [name for name in fields.split(",") if name not in row]
+    if unknown:
+        fail(f"Unknown JSON field: {unknown[0]}")
+    return {name: row[name] for name in fields.split(",")}
+
+
+def api(words: list[str], flags: list[tuple[str, str]]) -> None:
+    path = words[0].split("?")[0].strip("/") if words else ""
+    fields = [item for name, item in flags if name in ("-f", "--raw-field", "-F", "--field")]
+    body = value(flags, "--input")
+    text = "" if body is None else sys.stdin.read() if body == "-" else Path(body).read_text()
+    method = value(flags, "-X", "--method") or ("POST" if fields or body else "GET")
+    query = value(flags, "-q", "--jq")
+    if re.fullmatch(r"repos/[^/]+/[^/]+/actions/workflows/ci\.yml/dispatches", path):
+        if method.upper() != "POST":
+            fail("gh: Not Found (HTTP 404)")
+        sent = json.loads(text) if text else {}
+        if not sent.get("ref") and not any(item.startswith("ref=") for item in fields):
+            fail('gh: Invalid request. "ref" wasn\'t supplied. (HTTP 422)')
+        dispatch()
+        details = ("return_run_details=true" in fields
+                   or sent.get("return_run_details") is True)
+        if details:
+            show({"workflow_run_id": NEW, "run_url": f"{API}/{NEW}",
+                  "html_url": f"{WEB}/{NEW}"}, query)
+        return
+    if found := re.fullmatch(r"repos/[^/]+/[^/]+/actions/runs/([^/]+)", path):
+        show(rest(run(known(found[1]))), query)
+        return
+    if re.fullmatch(r"repos/[^/]+/[^/]+/actions/(workflows/ci\.yml/)?runs", path):
+        rows = [rest(run(number)) for number in known_runs()]
+        show({"total_count": len(rows), "workflow_runs": rows}, query)
+        return
+    fail("gh: Not Found (HTTP 404)")
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    with LOG.open("a", encoding="utf-8") as record:
+        record.write("gh " + " ".join(args) + "\n")
+    if args[:1] == ["--version"] or args[:1] == ["version"]:
+        print("gh version 2.87.0 (2026-02-18)")
+        return
+    if args[:1] == ["auth"]:
+        return
+    words, flags = parse(args)
+    command, rest_words = words[:2], words[2:]
+    fields, query = value(flags, "--json"), value(flags, "-q", "--jq")
+    if words[:1] == ["api"]:
+        api(words[1:], flags)
+    elif command == ["workflow", "run"]:
+        if rest_words not in (["ci.yml"], ["CI"]):
+            fail(f"could not find any workflows named {' '.join(rest_words)}")
+        dispatch()
+        print(f"{WEB}/{NEW}")
+    elif command == ["run", "list"]:
+        event, commit = value(flags, "-e", "--event"), value(flags, "-c", "--commit")
+        rows = [run(number) for number in known_runs()]
+        rows = [row for row in rows if event in (None, row["event"]) and commit in (None, row["headSha"])]
+        rows = rows[:int(value(flags, "-L", "--limit") or 20)]
+        if fields is None:
+            for row in rows:
+                print(f"{row['status']}\t{row['conclusion']}\tCI\tCI\tmain\t{row['databaseId']}")
+        else:
+            show([pick(row, fields) for row in rows], query)
+    elif command == ["run", "view"]:
+        row = run(known(" ".join(rest_words)))
+        if fields is None:
+            print(f"main CI · {row['databaseId']}\n{row['status']} {row['conclusion']}")
+        else:
+            show(pick(row, fields), query)
+        if any(name == "--exit-status" for name, _ in flags) and row["conclusion"] == "failure":
+            sys.exit(1)
+    elif command == ["run", "watch"]:
+        known(" ".join(rest_words))
+        VIEWS.write_text("xx")
+        ended = conclusion()
+        print(f"Run CI ({' '.join(rest_words)}) completed with '{ended}'")
+        if any(name == "--exit-status" for name, _ in flags) and ended == "failure":
+            sys.exit(1)
+    else:
+        fail(f"stand-in gh: unsupported command: {' '.join(args)}")
+
+
+main()

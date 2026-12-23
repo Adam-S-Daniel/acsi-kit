@@ -1949,6 +1949,16 @@ UNSCHEDULED_FILE = "evals/unscheduled.yml"
 #: earlier drafted and hand-listed fixtures carry.
 ISOLATION_REASON = ("Isolation pair with no context: its runs cannot pool "
                     "(ADR 0012); convert with a context before scheduling.")
+
+
+def awaits_context(reason: object) -> bool:
+    """Whether an evals/unscheduled.yml reason says the row waits only for an
+    in-place context. The sentence opens the reason and may be followed by
+    more: an exact match once left eight fixtures off the schedule for good,
+    because a re-check or an author had added a note after it."""
+    return isinstance(reason, str) and reason.startswith(ISOLATION_REASON)
+
+
 CONTEXT_REASON = ("Drafted by the draft loop with a context and no readiness "
                   "note yet: add one and move it to scheduled.yml.")
 

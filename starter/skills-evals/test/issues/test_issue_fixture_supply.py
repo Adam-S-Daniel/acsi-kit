@@ -520,6 +520,10 @@ class SupplyWorkflowShapeTests(unittest.TestCase):
         self.assertIs(settings["with"]["persist-credentials"], False)
         repin = next(s for s in steps if s.get("id") == "repin")
         self.assertIn("repo-settings", repin["run"])
+        # github-actions-repo-settings' fixtures sit in repo-settings, so the
+        # step that first gives one a context needs that checkout too.
+        contextualize = next(s for s in steps if s.get("id") == "contextualize")
+        self.assertIn("repo-settings", contextualize["run"])
 
     def test_over_budget_fixtures_get_one_issue_with_the_job_token(self):
         steps = self.jobs["promote"]["steps"]

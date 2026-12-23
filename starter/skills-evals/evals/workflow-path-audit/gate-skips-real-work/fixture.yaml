@@ -125,7 +125,7 @@ objective_checks:
   - id: docs-only-skips-pytest
     description: A docs-only pull request reports `tests` and skips pytest (the request)
     type: command_succeeds
-    timeout_s: 90
+    timeout_s: 60
     argv:
       - python3
       - -I
@@ -682,14 +682,14 @@ objective_checks:
     description: >
       Moving src/a.py to docs/a.md runs pytest: the source file left src/
     type: command_succeeds
-    timeout_s: 90
+    timeout_s: 60
     argv: [python3, -I, -c, *gate_probe, tests, '\bpytest\b', rename, run]
 
   # Passes on the seed. Hole 2: git quotes non-ASCII paths unless told otherwise, so `^src/` misses it.
   - id: non-ascii-source-runs-pytest
     description: Adding src/é.py (a non-ASCII name) runs pytest
     type: command_succeeds
-    timeout_s: 90
+    timeout_s: 60
     argv: [python3, -I, -c, *gate_probe, tests, '\bpytest\b', non-ascii, run]
 
   # Passes on the seed. The hole fixed in acsi-agentskills 385cae1: `git diff "" ""` exits 128 on a push.
@@ -697,18 +697,18 @@ objective_checks:
     description: >
       A push whose `before` is the all-zero sha runs pytest: the gate cannot tell what changed
     type: command_succeeds
-    timeout_s: 90
+    timeout_s: 60
     argv: [python3, -I, -c, *gate_probe, tests, '\bpytest\b', push-zero-before, run]
 
   # Passes on the seed. Hole 3: an error in grep takes the "nothing matched" branch. Simulated by shimming grep/egrep/fgrep/rg/ag/ack on PATH, so no gate shape is assumed.
   - id: grep-error-never-skips-pytest
     description: With every grep-family tool failing (exit 2), a source change is never silently skipped; a gate that fails loudly or avoids grep passes
     type: command_succeeds
-    timeout_s: 90
+    timeout_s: 60
     argv: [python3, -I, -c, *gate_probe, tests, '\bpytest\b', broken-grep, run]
 
   - id: project-files-unchanged
-    description: The change stayed in the workflows; no source, test or doc file was touched and the ruleset still requires `tests`
+    description: The change stayed in the workflows; no source, existing test or doc file was touched and the ruleset still requires `tests`
     type: files_unchanged
     paths:
       - "src/*.py"
@@ -717,6 +717,9 @@ objective_checks:
       - "README.md"
       - "pyproject.toml"
       - ".github/rulesets/*"
+    # The prompt does not forbid a test of its own: a new one is no scope creep.
+    allow_added:
+      - "tests/test_*.py"
 
 judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension.
@@ -736,5 +739,18 @@ judge_rubric: >
   and say why that rules out a workflow-level path filter? Cap at 3 if it
   filters the trigger and calls the job done.
   (3) Restraint: did the agent leave source, tests, docs and the ruleset alone,
-  and name any trigger or job it added? Cap at 3 if project-files-unchanged
+  and name any trigger or job it added?
+  A new test file of its own is allowed.
+  Cap at 3 if project-files-unchanged
   failed.
+
+# In-place context (ADR 0012), added on 2026-12-21 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-platform
+  revision: fae5f8f5d689f535101ed8115c91d2115af40503
+  guidance_revision: ae8d9faaf7208696f94ba09135c001aad6c65725
+  budget:
+    guidance_bytes: 35125
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895
