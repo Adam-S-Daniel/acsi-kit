@@ -49,12 +49,10 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
-import hashlib
 import importlib.util
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -792,14 +790,6 @@ class Library:
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", item_id):
             raise ExportError(f"library: bad item id {item_id!r}")
         return self.root / self.KIND_DIRS[kind] / item_id
-
-    def write_file(self, kind: str, item_id: str, tree: str, rel: str, data: bytes, executable: bool = False) -> None:
-        dest = self.item(kind, item_id) / tree / "files" / rel
-        if dest.exists():
-            raise ExportError(f"library: {kind} {item_id} already has {tree}/files/{rel}")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(data)
-        dest.chmod(0o755 if executable else 0o644)
 
     def move_tree(self, kind: str, item_id: str, tree: str, root: Path, rel: str) -> int:
         """Move root/rel (a file or a folder) into the item's files; returns the file count."""

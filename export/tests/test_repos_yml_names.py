@@ -10,7 +10,6 @@ Run: python3 -m pytest export/tests/test_repos_yml_names.py -q
 """
 
 import importlib.util
-import re
 from pathlib import Path
 
 import pytest

@@ -276,7 +276,6 @@ WAITING_COMMENT_OLD = """    # minute with the indefinite-repetition constructio
 WAITING_COMMENT_NEW = """    # minute with the indefinite-repetition construction the ccstatusline trigger documents above
 """
 
-ARCHIVE_ANCHOR = "    # --- Archive legacy scripts this module supersedes ----------------------\n"
 MINER_BLOCK_START = "    # --- Session miner: one daily trigger, wsl.exe as the action ------------\n"
 MINER_BLOCK_END = "    # --- Memory curation: one daily trigger, wsl.exe as the action\n"
 HEALTH_BLOCK_START = "    # --- Task health publish: one daily trigger, wsl.exe as the action ------\n"
@@ -305,7 +304,6 @@ CATCHUP_NEW = """    # --- Catch-up settings shared by the daily wsl.exe publish
     # that window and fails is retried (3 times, 10 minutes apart - past the ~270 s window)
     # instead.
 """
-MINER_SETTINGS_OLD = "    $sessionMinerSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `\n        -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew\n"
 CODEX_TASKS_START = "    # --- Codex tasks: disabled unless -EnableCodexTasks ----------------------\n"
 CODEX_TASKS_END = "    # --- Archive legacy scripts this module supersedes ----------------------\n"
 CODEX_TASKS_NEW = """    # --- Codex Cloud sync: disabled unless -EnableCodexTasks -----------------
