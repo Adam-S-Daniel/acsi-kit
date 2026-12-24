@@ -146,8 +146,19 @@ def test_the_shipped_files_lose_exactly_their_example_rows(tmp_path, tree, rel, 
     dst = tmp_path / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(src, dst)
+    changed = [rel] * len(key_paths)
+    if tree == "agent-guidance":
+        # The worker spec's attached-repos block, held to cron_coverage.fleet by that repo's suite.
+        spec = tmp_path / owner_forms.WORKER_SPEC
+        spec.parent.mkdir(parents=True)
+        whole = (KIT / "starter" / tree / owner_forms.WORKER_SPEC).read_text(encoding="utf-8")
+        spec.write_text(whole, encoding="utf-8")
+        changed.append(owner_forms.WORKER_SPEC)
     before = yaml.safe_load(src.read_text(encoding="utf-8"))
-    assert owner_forms.drop_example_repos(tmp_path, tree) == [rel] * len(key_paths)
+    assert owner_forms.drop_example_repos(tmp_path, tree) == changed
+    if tree == "agent-guidance":
+        gone = [ln.strip().split("/")[1] for ln in whole.splitlines() if ln not in spec.read_text(encoding="utf-8").splitlines()]
+        assert sorted(gone) == ["example-site-a", "example-site-b", "example-site-platform"]
     after = yaml.safe_load(dst.read_text(encoding="utf-8"))
     for key_path in key_paths:
         old, new = before, after

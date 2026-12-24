@@ -67,7 +67,9 @@
 #                  declares is left as it is). _agent-guidance: appends
 #                  skills-evals to repos.yml cron_coverage.fleet with
 #                  lib/coverage_fleet.py (a list that names it is left as it
-#                  is); the starter's list leaves it out because a name
+#                  is) and to the attached repos of
+#                  docs/routines/fleet-worker.md, which a test holds to it;
+#                  the starter's list leaves it out because a name
 #                  neither owner has fails the daily Dependabot health check.
 #                  The evals track's (export/DECISIONS.md C13), so it runs
 #                  only once skills-evals exists; --check passes once fleet.yml
@@ -437,11 +439,16 @@ edit_evals_fleet() {
   python3 -I -B "$HERE/lib/fleet_fragment.py" merge "$1" || die "could not merge $FRAG into repo-settings/fleet.yml (see above)"
 }
 COVERAGE="$HERE/lib/coverage_fleet.py"
+WORKER_SPEC=docs/routines/fleet-worker.md
 edit_coverage_fleet() {
   python3 -I -B "$COVERAGE" add "$1/repos.yml" "$O/_agent-guidance repos.yml" "$EVALS_REPO" || exit 1
+  # A copy from an older kit has no such spec, or no list in it.
+  if grep -qs '^- \*\*Attached repos, the same for the Fleet worker' "$1/$WORKER_SPEC"; then
+    python3 -I -B "$COVERAGE" attach "$1/$WORKER_SPEC" "$O/_agent-guidance $WORKER_SPEC" "$O/$EVALS_REPO" || exit 1
+  fi
 }
 task_evals_fleet() {
-  local rc
+  local rc files=(repos.yml)
   evals_repo_exists || die "$O/$EVALS_REPO does not exist (HTTP 404): the evals track creates it first (create-repos.sh $EVALS_REPO)"
   # repo-settings: fleet.yml declares it, and the fragment is gone.
   need repo-settings repo-settings/fleet.yml
@@ -456,14 +463,15 @@ task_evals_fleet() {
   fi
   # _agent-guidance: the audits' list names it, now that the repo exists.
   need _agent-guidance repos.yml
+  [ ! -f "$CLONE/$WORKER_SPEC" ] || files+=("$WORKER_SPEC")
   rc=0; python3 -I -B "$COVERAGE" check "$CLONE/repos.yml" "$O/_agent-guidance repos.yml" "$EVALS_REPO" >"$BOOT_WORK/cov.out" || rc=$?
   case $rc in
     0) current "$O/_agent-guidance repos.yml cron_coverage.fleet names $EVALS_REPO" ;;
     1) if [ "$CHECK" = 1 ]; then cat "$BOOT_WORK/cov.out"; NOT_DONE=$((NOT_DONE + 1))
        else
          propose _agent-guidance "List skills-evals in cron_coverage.fleet" \
-           "Adds skills-evals to repos.yml cron_coverage.fleet, now that the repo exists, so the Dependabot health check, the fleet worker and the prompt-audit sweep cover it. The starter's list leaves it out: a name neither owner has fails the daily health check (the kit's export/DECISIONS.md, Pro plan values and small fixes)." \
-           edit_coverage_fleet repos.yml
+           "Adds skills-evals to repos.yml cron_coverage.fleet, now that the repo exists, so the Dependabot health check, the fleet worker and the prompt-audit sweep cover it, and to the repos docs/routines/fleet-worker.md attaches, which a test holds to that list. The starter's list leaves it out: a name neither owner has fails the daily health check (the kit's export/DECISIONS.md, Pro plan values and small fixes)." \
+           edit_coverage_fleet "${files[@]}"
        fi ;;
     *) exit 1 ;;
   esac

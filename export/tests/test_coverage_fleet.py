@@ -76,6 +76,21 @@ def test_the_commands_report_both_states(tmp_path, capsys):
     assert cf.main(["check", str(f), "owner/_agent-guidance repos.yml", "skills-evals"]) == 0
 
 
+def test_attach_adds_the_repo_to_the_worker_specs_list(tmp_path):
+    # _agent-guidance's suite holds that list to cron_coverage.fleet, so evals-fleet changes both.
+    spec = tmp_path / "fleet-worker.md"
+    before = (REPOS_YML.parent / "docs/routines/fleet-worker.md").read_text(encoding="utf-8")
+    spec.write_text(before, encoding="utf-8")
+    for _ in range(2):                                     # a second attach changes nothing
+        assert cf.main(["attach", str(spec), "spec", "example-adopter/skills-evals"]) == 0
+        after = spec.read_text(encoding="utf-8")
+        listed = [r.strip().split("/")[1] for r in cf.ATTACHED.search(after).group(2).splitlines()]
+        assert sorted(listed) == sorted(cf.names(cf.add(REPOS_YML.read_text(encoding="utf-8"), "skills-evals")))
+        assert after.replace("  example-adopter/skills-evals\n", "", 1) == before
+    spec.write_text("no list here\n", encoding="utf-8")
+    assert cf.main(["attach", str(spec), "spec", "example-adopter/skills-evals"]) == 2
+
+
 # ---------------------------------------------------------------- invented files
 
 def test_without_a_marker_the_name_goes_after_the_last_element_and_comments_stay():
