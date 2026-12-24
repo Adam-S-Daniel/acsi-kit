@@ -1027,7 +1027,7 @@ edits:
     stage: output
     old: |2
           and `.github/scheduler.d/*.yml`, where the fleet's workflow scheduler
-          (aws-estate docs/scheduler.md) keeps the schedule of a workflow it
+          (private-infra-repo docs/scheduler.md) keeps the schedule of a workflow it
           dispatches; such a workflow has no `on: schedule` of its own. A file that
     new: |2
           and `.github/scheduler.d/*.yml`, where a workflow scheduler of your own

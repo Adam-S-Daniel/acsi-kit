@@ -87,6 +87,10 @@ substitutions:
   - {name: C3 consumer site A (bare), literal: adamdaniel, to: example-site-a}
   # C3: the shared platform repo.
   - {name: C3 platform repo, literal: cms-platform, to: example-site-platform, forms: true}
+  # Two private repos of the source owner. Each name is spelled with a letter
+  # class, so the kit's own text never holds it.
+  - {name: private repo 1, regex: '(?i:aws[-]estate)', to: private-infra-repo}
+  - {name: private repo 2, regex: '(?i:claude[-]platform)', to: private-platform-repo}
   # C10: people's names in prose say "the owner".
   - {name: C10 full name possessive, regex: "(?<![\\w-])Adam Daniel['’]s(?![\\w-])", to: "the owner's", sentence_case: true}
   - {name: C10 full name, regex: '(?<![\w-])Adam Daniel(?![\w-])', to: 'the owner', sentence_case: true}
@@ -136,6 +140,8 @@ substitutions:
 # outside a protected span; this folder's manifests may hold any of them
 # (they are the substitution rules and the source text their edits match),
 # and every other allowed hit is listed in the test by file and count.
+# An entry with `everywhere: true` is the exception: its name is allowed
+# nowhere, not in a protected span and not in these manifests.
 # Personal details that appear in no source repo are NOT listed here: the
 # test reads them from PRIVACY_DENYLIST or PRIVACY_DENYLIST_FILE, outside
 # the repo, and allows none of them anywhere.
@@ -155,6 +161,8 @@ leak_scan:
   - {name: Anthropic federation id, regex: '\b(?:fdrl|svac|wrkspc)_(?!EXAMPLE)[A-Za-z0-9]{8,}'}
   - {name: numeric noreply id, regex: '(?<![0-9$])(?!0\+)[0-9]+\+[A-Za-z0-9-]+@users\.noreply\.github\.com'}
   - {name: cms-platform, regex: '(?i)cms-platform'}
+  - {name: private repo 1, regex: '(?i)aws[-_]estate', everywhere: true}
+  - {name: private repo 2, regex: '(?i)claude[-_]platform', everywhere: true}
   # A local username in a home-directory path. The name itself is never spelled
   # here (a bare-substring rule would also hit ordinary identifiers): the rule
   # matches the SHAPE, a home path whose user component is not one of the

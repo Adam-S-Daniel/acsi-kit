@@ -475,12 +475,21 @@ edits:
       expectation uses the same comparison.
   - path: docs/routines/fleet-worker.md
     stage: output
-    old: "  example-adopter/_agent-guidance\n  example-adopter/acsi-kit\n  example-adopter/acsi-agentskills\n  example-adopter/acsi-agentskills-private\n  example-adopter/example-site-a\n  example-adopter/ai-usage-dashboard\n  example-adopter/aws-estate\n  example-adopter/claude-memory-map\n  example-adopter/claude-plan-usage-estimator\n  example-adopter/claude-platform\n  example-adopter/example-site-platform\n  example-adopter/fastmail-actions\n  example-adopter/repo-settings\n  example-adopter/rss-inator\n  example-adopter/security-alerts\n  example-adopter/skills-evals\n  example-adopter/verify-actions-lock\n  example-adopter/wsl-automation\n  example-adopter-two/example-site-b\n"
+    old: "  example-adopter/_agent-guidance\n  example-adopter/acsi-kit\n  example-adopter/acsi-agentskills\n  example-adopter/acsi-agentskills-private\n  example-adopter/example-site-a\n  example-adopter/ai-usage-dashboard\n  example-adopter/private-infra-repo\n  example-adopter/claude-memory-map\n  example-adopter/claude-plan-usage-estimator\n  example-adopter/private-platform-repo\n  example-adopter/example-site-platform\n  example-adopter/fastmail-actions\n  example-adopter/repo-settings\n  example-adopter/rss-inator\n  example-adopter/security-alerts\n  example-adopter/skills-evals\n  example-adopter/verify-actions-lock\n  example-adopter/wsl-automation\n  example-adopter-two/example-site-b\n"
     new: "  example-adopter/_agent-guidance\n  example-adopter/acsi-agentskills\n  example-adopter/acsi-agentskills-private\n  example-adopter/example-site-a\n  example-adopter/example-site-platform\n  example-adopter-two/example-site-b\n  example-adopter/repo-settings\n  example-adopter/wsl-automation\n"
     why: >-
       Re-pin round 36. The source lists the repos attached to its worker tasks,
       its own fleet. The kit lists the repos in its repos.yml fleet, which a
       test holds the list to (C11).
+  - path: docs/routines/handoff-measurements.md
+    stage: output
+    old: |
+      - **private-platform-repo#10.** Count provider-upgrade runs since 2026-12-14 and
+        check whether a pin-change pull request has come in. The issue closes after
+        10 runs and the first pin-change pull request.
+    new: ""
+    why: >-
+      Round 41. The item reads an issue in a private repo of the source owner.
   - path: scripts/guidance-overlap.js
     old: " * hard check, or simply be deleted) is the weekly Fleet health audit's, which\n * reads this section of the drift report (docs/routines/fleet-health-audit.md).\n"
     new: " * hard check, or simply be deleted) is made weekly by the rules in the\n * README's \"Repeated guidance across repos\" section.\n"

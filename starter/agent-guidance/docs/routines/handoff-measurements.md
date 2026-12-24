@@ -86,6 +86,3 @@ instead. It is temporary: it ends when its list is empty.
 - **acsi-kit#194, item d.** Take the readings that item defines from the
   re-sync fixer's fires since 2026-12-14. Close the issue when every item but
   `needs-owner` ones is ticked.
-- **claude-platform#10.** Count provider-upgrade runs since 2026-12-14 and
-  check whether a pin-change pull request has come in. The issue closes after
-  10 runs and the first pin-change pull request.

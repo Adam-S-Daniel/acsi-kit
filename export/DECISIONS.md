@@ -3738,5 +3738,6 @@ This round keeps round 40's pins and settles the item rounds 35 to 40 left open.
 - `fleet-worker.md` lists the repos its tasks attach, and a test holds that list to `cron_coverage.fleet`. So step 11 names it, `regenerate.sh evals-fleet` adds `skills-evals` to it, and `owner_forms.py` drops the example repos from it.
 - The docs follow the sources: memory curation is daily, and step 30 also creates the Memory promotion task.
 - The two workflows that send a self-alert email check `SELF_ALERT_REPO` in a shell step and take the owner and name from it, because a GitHub expression has no function that splits a string. `export/tests/test_workflow_expressions.py` refuses a function GitHub does not have in any shipped workflow.
+- Two private repos of the source owner get neutral names (`private-infra-repo`, `private-platform-repo`) in `_common.yml`. The leak scan allows their real names nowhere, manifests and citations included.
 
 Reverse: revert this round's commits and re-run the export.

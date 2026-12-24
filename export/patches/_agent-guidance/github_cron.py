@@ -26,13 +26,13 @@ RULES = [
     ("check: six rules every\n * GitHub", "check: five rules every\n * GitHub"),
     (""" *   schedule      it adds a cron to `on: schedule` (one the base version of
  *                 the file does not have). The fleet's crons run on the AWS
- *                 workflow scheduler (aws-estate docs/scheduler.md), listed in
+ *                 workflow scheduler (private-infra-repo docs/scheduler.md), listed in
  *                 .github/scheduler.yml or .github/scheduler.d/, and the
  *                 workflow keeps only `workflow_dispatch`; a cron left in the
  *                 file also fires a second, late run. A repo on
- *                 KEEPS_GITHUB_CRON (aws-estate's EXCLUDED_REPOS) is exempt.
+ *                 KEEPS_GITHUB_CRON (private-infra-repo's EXCLUDED_REPOS) is exempt.
 """, ""),
-    ("""// Repos whose crons stay in `on: schedule`: aws-estate's EXCLUDED_REPOS
+    ("""// Repos whose crons stay in `on: schedule`: private-infra-repo's EXCLUDED_REPOS
 // (scheduler/discovery.py) and repos.yml's `exclude:`. acsi-kit is cloned by
 // adopters, and a clone has no scheduler to dispatch its runs.
 const KEEPS_GITHUB_CRON = ["acsi-kit"];
@@ -63,7 +63,7 @@ function cronsOf(doc) {
   if (!keepsCron) {
     const added = cronsOf(doc).filter((c) => !baseCrons.has(c));
     if (added.length) {
-      refuse("schedule", `it adds ${added.map((c) => `cron "${c}"`).join(", ")} to on: schedule. The fleet's crons run on the AWS workflow scheduler (aws-estate docs/scheduler.md): list the schedule under this workflow's file name in .github/scheduler.yml (or a file in .github/scheduler.d/), keep a workflow_dispatch trigger, and leave on: schedule out, or GitHub also starts a second, late run.`);
+      refuse("schedule", `it adds ${added.map((c) => `cron "${c}"`).join(", ")} to on: schedule. The fleet's crons run on the AWS workflow scheduler (private-infra-repo docs/scheduler.md): list the schedule under this workflow's file name in .github/scheduler.yml (or a file in .github/scheduler.d/), keep a workflow_dispatch trigger, and leave on: schedule out, or GitHub also starts a second, late run.`);
     }
   }
 """, ""),
@@ -105,7 +105,7 @@ EDITS = {
     ".github/workflows/actions-minutes.yml": [
         ("""
 # Its daily schedule is in .github/scheduler.yml, for the fleet's workflow
-# scheduler (aws-estate docs/scheduler.md), so it carries no on: schedule.
+# scheduler (private-infra-repo docs/scheduler.md), so it carries no on: schedule.
 on:
 """, "\non:\n"),
     ],
@@ -148,7 +148,7 @@ on:
     ],
     "scripts/check-cron-coverage.js": [
         (""" *      under `.github/scheduler.d/`), which the
- *      fleet's workflow scheduler dispatches (aws-estate docs/scheduler.md;
+ *      fleet's workflow scheduler dispatches (private-infra-repo docs/scheduler.md;
  *      such a workflow carries no `on.schedule:`, so GitHub never starts a
  *      second, late run) — a caller that can never fire watches nothing;
 """, """ *      under `.github/scheduler.d/`), for a workflow scheduler of your own
@@ -170,7 +170,7 @@ on:
 """),
     ],
     "scripts/sync.sh": [
-        ("""# The workflow's schedule, for the fleet's workflow scheduler (aws-estate
+        ("""# The workflow's schedule, for the fleet's workflow scheduler (private-infra-repo
 # docs/scheduler.md): the workflow carries no on.schedule of its own, so the
 # two files are one managed unit, written and compared together.
 AUTOMERGE_SCHED_REL_PATH=".github/scheduler.d/dependabot-auto-merge.yml"

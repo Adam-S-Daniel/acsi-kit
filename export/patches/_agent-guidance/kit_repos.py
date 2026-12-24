@@ -93,13 +93,13 @@ REPOS_YML_LINES = [
      "    # example-site-a and example-site-b. The sync's dependabot-auto-merge.yml\n"
      "    # runs weekly (cron), its planned hourly collector is a cron someone will\n"
      "    # depend on, and it carries its own scheduled-run-health.yml caller\n"
-     "    # (aws-estate#3). Added 2026-12-11 (_agent-guidance#725).\n"
-     "    - aws-estate\n", ""),
+     "    # (private-infra-repo#3). Added 2026-12-11 (_agent-guidance#725).\n"
+     "    - private-infra-repo\n", ""),
     ("    - claude-memory-map\n", ""),
     ("    # Terraform for the Claude Platform organization. The sync's\n"
      "    # dependabot-auto-merge.yml runs weekly (cron), and the repo carries its\n"
      "    # own scheduled-run-health.yml caller. Added 2026-12-10.\n"
-     "    - claude-platform\n", ""),
+     "    - private-platform-repo\n", ""),
     # The base track has no skills-evals, and a name neither owner has fails
     # dependabot-config-health.yml every day. The evals track adds it
     # (bootstrap/regenerate.sh evals-fleet), in place of this comment: its
@@ -128,11 +128,11 @@ REPOS_YML_LINES = [
      "#     session. Its agent-checks workflow and .githooks/ are copied by hand\n"
      "#     instead. Being off this list does NOT keep fleet-wide passes away: run\n"
      "#     by hand, they reach it anyway. acsi-kit#201 moved its crons onto the\n"
-     "#     AWS workflow scheduler (aws-estate) with a hand copy of this sync's\n"
+     "#     AWS workflow scheduler (private-infra-repo) with a hand copy of this sync's\n"
      "#     scheduler.d/dependabot-auto-merge.yml, and acsi-kit#206 reverted it.\n"
      "#     Its crons stay in each workflow's `on: schedule`, because a clone has\n"
      "#     no scheduler to dispatch them. Leave it out of any scheduler migration;\n"
-     "#     aws-estate's EXCLUDED_REPOS and a test in acsi-kit refuse one.\n"
+     "#     private-infra-repo's EXCLUDED_REPOS and a test in acsi-kit refuse one.\n"
      "#   \u2022 verify-actions-lock is NOT excluded, although it is a published Action:\n"
      "#     the sync reaches it like any fleet repo, with the stub AGENTS.md, the\n"
      "#     agent-checks runner, CI check and guard, and skills-bootstrap per its\n"

@@ -16,7 +16,8 @@ after: [_agent-guidance]
 edits:
   # ---- Re-pin round 36: the fleet's required checks name a repo the kit leaves out
   - path: tests/test_repo_settings.py
-    old: "        \"Adam-S-Daniel/claude-platform\": [\"agent-checks\", \"check\"],\n"
+    stage: output
+    old: "        \"example-adopter/private-platform-repo\": [\"agent-checks\", \"check\"],\n"
     new: ""
     why: >-
       Round 36. The source's test expects its platform repository in
