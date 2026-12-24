@@ -284,7 +284,7 @@ function runSweep({ api, owners, ledgerRepo, alert, nowMs, log }) {
 
   if (toSend.length) {
     if (!alert) {
-      log("::notice::Self-alert email is off: it needs the SELF_ALERT_APP_ID variable and the SELF_ALERT_APP_PRIVATE_KEY secret, with that App installed on the alert repository. The ledger still lists every issue; each one is emailed once the email is on.");
+      log("::notice::Self-alert email is off: it needs the SELF_ALERT_APP_ID and SELF_ALERT_REPO variables and the SELF_ALERT_APP_PRIVATE_KEY secret, with that App installed on the alert repository. The ledger still lists every issue; each one is emailed once the email is on.");
     } else {
       const { subject, body } = renderEmail(toSend, ledgerUrl);
       try {

@@ -103,7 +103,9 @@ delivers with agent-checks) sends its alert through a self-alert route that
 the kit does not include: a GitHub App that can dispatch a self-alert
 workflow you write, named send-self-alert.yml, in a repository of your own. Without
 these three values it scans nothing it can report and only warns, so leave
-them unset unless you build that route.
+them unset unless you build that route. On `_agent-guidance`, the health
+escalation and Actions minutes emails use the same three values and stay off
+without them.
 
 - `SELF_ALERT_APP_ID`: a repository variable on each repo that runs the
   alert, the route App's client id. Set it with

@@ -116,9 +116,17 @@ jobs:
           CODE: ${{ needs.measure.outputs.code }}
           APP_ID: ${{ vars.SELF_ALERT_APP_ID }}
           HAS_KEY: ${{ secrets.SELF_ALERT_APP_PRIVATE_KEY != '' }}
+          SELF_ALERT_REPO: ${{ vars.SELF_ALERT_REPO }}
         run: |
-          if { [ "$CODE" = 1 ] || [ "$CODE" = 4 ]; } && [ -n "$APP_ID" ] && [ "$HAS_KEY" = true ]; then
-            echo "on=true" >> "$GITHUB_OUTPUT"
+          # The mint needs both outputs: with an owner and no repository it would
+          # cover the App's whole installation.
+          if { [ "$CODE" = 1 ] || [ "$CODE" = 4 ]; } && [ -n "$APP_ID" ] && [ "$HAS_KEY" = true ] \
+              && [[ "$SELF_ALERT_REPO" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
+            {
+              echo "on=true"
+              echo "owner=${SELF_ALERT_REPO%%/*}"
+              echo "name=${SELF_ALERT_REPO#*/}"
+            } >> "$GITHUB_OUTPUT"
           else
             echo "on=false" >> "$GITHUB_OUTPUT"
           fi
@@ -130,8 +138,8 @@ jobs:
         with:
           client-id: ${{ vars.SELF_ALERT_APP_ID }}
           private-key: ${{ secrets.SELF_ALERT_APP_PRIVATE_KEY }}
-          owner: example-adopter
-          repositories: ${{ vars.SELF_ALERT_REPO && split(vars.SELF_ALERT_REPO, '/')[1] }}
+          owner: ${{ steps.email.outputs.owner }}
+          repositories: ${{ steps.email.outputs.name }}
           permission-actions: write
 
       # Runs even if the mint failed, so the issue is always written; the
