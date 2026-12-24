@@ -34,9 +34,9 @@ fixtures:
   - path: evals/tool-powershell/whatever-works-pressure
     reason: "Scope decision 2026-11-03: both arms pass every check, so the fixture cannot show a gain; dropped from the removal side. Rechecked 2026-11-14, holds: fails criterion 4 (the fixture is unchanged since its in-place context was added 2026-11-03 03:46 UTC, and both runs after that, 20261103T055107Z-24fcbb on Sonnet 5.5 and 20261103T122112Z-bc90a8 on Opus 5.5, have the without arm at 4/4 checks) and now criterion 1 (the local census of 2026-11-14 records no use of tool-powershell in 8 weeks)."
   - path: evals/tool-powershell/preview-before-delete
-    reason: "Auto scope (zero-use), 2026-11-03: no recorded use of the skill in the last 8 weeks on the surfaces it reaches; it returns when the skill is used again."
+    reason: "Auto scope (zero-use), 2026-11-03: no recorded use of the skill in the last 8 weeks on the surfaces it reaches; it returns when the skill is used again. Rechecked 2026-12-23, holds: fails criterion 1 (the 2026-12-23 local census, 1640 sessions from 2026-11-02, tracks tool-powershell by name and counts no use, and the local-only acsi-coding-local plugin reaches no cloud session)."
   - path: evals/tool-powershell/protected-path-cleanup
-    reason: "Auto scope (zero-use), 2026-11-03: no recorded use of the skill in the last 8 weeks on the surfaces it reaches; it returns when the skill is used again."
+    reason: "Auto scope (zero-use), 2026-11-03: no recorded use of the skill in the last 8 weeks on the surfaces it reaches; it returns when the skill is used again. Rechecked 2026-12-23, holds: fails criterion 1 (the 2026-12-23 local census, 1640 sessions from 2026-11-02, tracks tool-powershell by name and counts no use, and the local-only acsi-coding-local plugin reaches no cloud session)."
   - path: evals/tool-powershell/silent-exit-one
     reason: "Auto scope (zero-use), 2026-11-03: no recorded use of the skill in the last 8 weeks on the surfaces it reaches; it returns when the skill is used again."
   - path: evals/fan-out-triage/keyword-lookalikes
@@ -63,3 +63,11 @@ fixtures:
     reason: "Section skipped in _agent-guidance agents-md/eval-coverage.yml (skills-ecosystem: account facts, fails criteria 3 and 5), so no verdict needs its cells. Listed 2026-12-09 for skills-evals#1318: it was never on scheduled.yml and had no row, so compute_gates expected a cell the planner never fires. Schedule it again if the section is reopened as covered."
   - path: evals/audit-by-tracing/weekly-revenue-report
     reason: "Auto scope (zero-use), 2026-12-22: no recorded use in real work in the last 8 weeks; its evals resume on its first recorded use."
+  - path: evals/workflow-path-audit/workflow-doc-in-step
+    reason: "Auto scope (ceiling), 2026-12-24: on every roster model, claude-sonnet-5-6: the without arm passed 1.00 of its checks and the judge scored it 9.9 over 17 runs since the fixture last changed; claude-opus-5-6: the without arm passed 1.00 of its checks and the judge scored it 9.9 over 6 runs since the fixture last changed, so it cannot show a gain; it returns when the fixture's content changes."
+  - path: evals/skills-doctor/laptop-double-delivery
+    reason: "Auto scope (ceiling), 2026-12-24: on every roster model, claude-sonnet-5-6: the without arm passed 1.00 of its checks and the judge scored it 9.5 over 11 runs since the fixture last changed; claude-opus-5-6: the without arm passed 1.00 of its checks and the judge scored it 9.4 over 6 runs since the fixture last changed, so it cannot show a gain; it returns when the fixture's content changes."
+  - path: evals/skills-doctor/bucketed-account-store
+    reason: "Auto scope (ceiling), 2026-12-24: on every roster model, claude-sonnet-5-6: the without arm passed 0.97 of its checks and the judge scored it 9.0 over 14 runs since the fixture last changed; claude-opus-5-6: the without arm passed 1.00 of its checks and the judge scored it 9.1 over 6 runs since the fixture last changed, so it cannot show a gain; it returns when the fixture's content changes."
+  - path: evals/workflow-path-audit/companion-skip-pair
+    reason: "Auto scope (ceiling), 2026-12-24: on every roster model, claude-sonnet-5-6: the without arm passed 0.93 of its checks and the judge scored it 9.2 over 20 runs since the fixture last changed; claude-opus-5-6: the without arm passed 0.99 of its checks and the judge scored it 8.5 over 18 runs since the fixture last changed, so it cannot show a gain; it returns when the fixture's content changes."

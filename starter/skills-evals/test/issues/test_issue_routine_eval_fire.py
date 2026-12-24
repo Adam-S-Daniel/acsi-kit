@@ -180,7 +180,7 @@ class WorkflowShapeTests(unittest.TestCase):
                          {"mode", "candidate", "fixture", "skill", "holdout",
                           "section", "model", "proposal", "hook_declined",
                           "trigger_only", "trim_description", "arms", "trials",
-                          "owner_override"})
+                          "owner_override", "repeats"})
         self.assertEqual(inputs["mode"]["type"], "choice")
         self.assertEqual(inputs["mode"]["options"],
                          ["eval", "scaffold", "improve", "guidance-improve", "draft"])
@@ -534,6 +534,25 @@ class ValidateStepTests(unittest.TestCase):
         self.assertEqual((values["skill"], values["holdout"]), ("", ""))
         self.assertEqual((values["arms"], values["trials"]), ("with", "3"))
         self.assertRegex(values["run_id"], RUN_ID)
+
+    def test_repeats_are_for_paired_eval_fires(self):
+        good = {"mode": "eval", "fixture": FIXTURE, "arms": "both", "trials": "1"}
+        for repeats, expected in ((None, "1"), ("1", "1"), ("3", "3")):
+            inputs = good if repeats is None else {**good, "repeats": repeats}
+            proc, values = self.run_step(inputs)
+            with self.subTest(repeats=repeats):
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertEqual(values["repeats"], expected)
+        for change in ({"repeats": "4"}, {"repeats": "BAD-SENTINEL"}, {"repeats": 2},
+                       {"repeats": "2", "arms": "with"},
+                       {"repeats": "2", "arms": "bare"},
+                       {"repeats": "2", "mode": "scaffold", "candidate": CANDIDATE,
+                        "fixture": ""}):
+            proc, values = self.run_step({**good, **change})
+            with self.subTest(change):
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertEqual(values, {})
+                self.assertNotIn("SENTINEL", proc.stdout + proc.stderr)
 
     def test_an_absent_candidate_reads_as_empty_in_eval_mode(self):
         # A string input with no default may be left out of the event.
@@ -1327,6 +1346,18 @@ class FireStepTests(unittest.TestCase):
         summary = self.summary.read_text()
         self.assertIn(f"https://claude.ai/code/{self.SESSION}", summary)
         self.assertIn("claude/eval-20261006T120000Z-a1b2c3", summary)
+
+    @unittest.skipUnless(shutil.which("jq"), "needs jq on PATH")
+    def test_repeats_are_sent_only_above_one(self):
+        for repeats, extra in (("1", {}), ("3", {"repeats": 3})):
+            proc = self.run_step("200", self.ok_body(), REPEATS=repeats)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            argv = json.loads((self.log / "argv.json").read_text())
+            body = json.loads(argv[argv.index("--data-binary") + 1])
+            with self.subTest(repeats):
+                self.assertEqual(json.loads(body["text"]), {
+                    "mode": "eval", "run_id": "20261006T120000Z-a1b2c3",
+                    "fixture": FIXTURE, "arms": "both", "trials": 2, **extra})
 
     @unittest.skipUnless(shutil.which("jq"), "needs jq on PATH")
     def test_bare_sends_arms_bare_and_its_trials(self):

@@ -1,10 +1,9 @@
-# How the skills evals work, where to look, and what is left
+# How the skills evals work, and where to look
 
 A plain-English guide for someone who knows the fleet but has not worked in
-this repository. The technical method is in [`DESIGN.md`](../DESIGN.md), the
-operating record in [`HANDOFF.md`](../HANDOFF.md); its "Current state" section
-is the status board. Live progress is in the open pull requests and
-issues. Last revised 2026-12-11.
+this repository. The technical method is in [`DESIGN.md`](../DESIGN.md).
+[`HANDOFF.md`](../HANDOFF.md) says where the current state lives. Live progress
+is in the open pull requests and issues.
 
 ## 1. What the system does
 
@@ -39,7 +38,8 @@ without-skill arm, yellow for a tie or mixed signals, red if the skill hurt.
 The models that compete (the **arms**), the **judge**, and the cheap
 **preflight** model that proves the API token works are listed in
 [`evals/roster.yml`](../evals/roster.yml) on `main`. That file is trusted
-because `main` is pull-request only: nothing automated can change it.
+because `main` is pull-request only: a change reaches it only through a pull
+request, including the automated roster pull request.
 
 Every run also *computes* what the roster should be, from two inputs: the
 Models API (which models exist and how old they are) and a **usage census**
@@ -48,21 +48,15 @@ workstation as `usage/latest.json` on the results branch by
 `scripts/publish_usage_census.sh`).
 
 **How a model earns an arm's seat** (the owner decided this on 2026-09-22). A
-model is an arm if the fleet actually runs on it — at least 10% of the
-countable turns of the last two weeks. On top of that, the *newest* model
-in a tier gets a seat too, but **only in a tier where some model already
-earned one on usage**, and only once it is a week old. So the newest Opus
-comes in because the fleet runs Opus; the newest Haiku does not, because it
-does not. The rule used to give every tier on the ladder a seat regardless,
-which put four arms on a roster where two of them measured tiers carrying
-3% and 6% of the work — at four arms' worth of paid spend per run. On
-today's census that means two arms (Sonnet 5 and Opus 5); an Opus 5.1
-shipped before the next run would make three. The one exception is when
-there is no usable census at all: then nothing can qualify, a roster with no
-arms is useless, and the newest model of every tier takes a seat. If the census
-itself is unusable, each fallback reason names the degradation. If the census
-is usable but only its enter window fails a ranked-usage floor, the reason is
-the bare newest-per-tier sentence.
+model is an arm if the fleet actually runs on it: at least 10% of the
+countable turns of the last two weeks. On top of that, the *newest* model in a
+tier gets a seat too, but only in a tier where some model already earned one
+on usage. So the newest Opus comes in because the fleet runs Opus. The newest
+Haiku does not, because the fleet does not run Haiku. Where a tier has a known
+vendor default, the seat goes to that default instead
+([ADR 0002](decisions/0002-roster-follows-vendor-defaults.md)). With no usable
+census, nothing can qualify, so the newest model of every tier takes a seat.
+[`evals/roster.yml`](../evals/roster.yml) gives each seat's reason.
 
 The computed roster is only a **proposal**. When it differs from the committed
 file the run pushes the proposed file to the bot-owned branch
@@ -139,8 +133,7 @@ dispatching.
 Running the arms or the judge on the account's Claude subscription instead —
 the weekly allowance, not dollars — was evaluated on 2026-09-23 and not
 adopted: see ADR
-[0002](decisions/0002-runs-bill-the-api-org-not-the-subscription.md) and § 7's
-blocking decision 5.
+[0002](decisions/0002-runs-bill-the-api-org-not-the-subscription.md).
 
 ### The allowance estimate
 
@@ -248,7 +241,10 @@ the Loop worker still wait. The key is a date, so the exception ends by itself.
 2026-12-23): inside its window an eval fire is bounded only by the account's
 weekly meter, at the block's own stop, and not by the weekly cap. A pressed
 reset ends it at once, listed in `evals/account-week.yml` or only seen in the
-meter, and so does its `until`. Every other mode keeps the cap.
+meter, and so does its `until`. With `improve_fires: true` in the block
+(the owner, later the same day) improve and guidance-improve fires get the same
+bound, with no pace hold and no improve cap, and `hold` lets the Loop worker
+fire while the meter is under the plain account stop. Every other mode keeps the cap.
 
 The hold does not leave evals nothing when the owner's own use passes the
 stop over a week. It compares the reading with a line that rises through the
@@ -344,8 +340,8 @@ Three layers enforce it:
    charge, except that each kind gets one fire per account week however
    small the share. The cap follows `weekly_cap` as configured, so a
    temporary raise loosens it too. With both floors used at eight units,
-   about 2 × 0.04 = 0.08 of the allowance is held, 27% of a 0.30 cap: above
-   the 20% share, by the approved floor rule. In the week of 2026-10-26 eight
+   about 2 × 0.04 = 0.08 of the allowance is held, which can be above the 20%
+   share, by the approved floor rule. In the week of 2026-10-26 eight
    improve fires, all dispatched by hand or by an agent, held more than the
    whole cap; the guard runs for every dispatcher, so the cap is there, and
    the weekly plan applies the same test. A capped fire prints
@@ -770,7 +766,11 @@ Every plan while down lists a `routine-down` item (no fixture names), and
 the step summary says `Routine down: probe only`; with no schedulable
 cell at all the plan is not held. The
 dispatch job fires one leg at a time, waits while three fires are in flight,
-and spaces fires a minute apart; improve fires go last.
+and spaces fires a minute apart; improve fires go last. While
+`improve_fires` is open they go first, up to three a plan, in three slots of
+their own. While `evals_past_weekly_cap` is open, one eval fire can run its cell up to three times (`repeats`), because the routine's hourly start
+limit, not usage, is what holds the sweep back; each repeat is its own paired
+run, and none starts that would not finish inside the fire's usual time.
 
 ### The trigger lane
 
@@ -1689,8 +1689,6 @@ branch, which carries generated data only and is treated as untrusted input:
 | `fixture-census/latest.json`, `fixture-census/<timestamp>.json`, `fixture-census/latest.md`, `badges/fixture-census.json` | the fixture census and its badge, written only by `propagation.yml`'s `coverage-publish` job (#660), including its `latest.md` |
 | `propagation/` | historical: the retired account-store audit's last result (no longer updated) |
 
-The most recent real run at the time of writing is
-[`results/workflow-path-audit/20260922T125552Z/report.md`](https://github.com/example-adopter/skills-evals/blob/persistent/eval-results/results/workflow-path-audit/20260922T125552Z/report.md).
 Raw transcripts are deliberately never published (public repository): each arm's `transcripts/raw.json` stays on the runner, in neither `persistent/eval-results` nor the run's workflow artifact. Each arm's `transcripts/` directory also holds `tool_trace.json`, a bounded, redacted line per tool call and tool result; it stays out of `persistent/eval-results` and reaches only the run's workflow artifact. That artifact (`eval-results-payload-*` on success, `eval-results-diagnostics-*` on failure) carries only `summary.json`, `report.md` and `tool_trace.json` (#289).
 
 ### Private-skill results (#81)
@@ -1711,319 +1709,10 @@ publish its pass rate (`plan_week.PRIVATE_REGISTRY_URL`).
 
 ## 5. What is measured today
 
-Every fixture below lives under `evals/` on `main`; each entry says what task the agent is given, what a good result looks like, how many scripted objective checks decide pass or fail and what they look at, which judge dimensions score the subjective half (with their weights), the pinned models (a scheduled fixture pins none and names its in-place context instead), and whether a real run against the live CLI has happened yet (most have not: the scheduled run always targets `workflow-path-audit`, and decision 8 stopped the per-skill lanes). Inventory taken on 2026-09-22 at `main` `3515904`, then re-derived from the `fixture.yaml` files under `evals/` on 2026-10-04 at `main` `a1e0b25`: that pass added `skills-doctor` and `vendor-release-impact-issues`, which predate the first inventory but were missing from it, and the third `writing-adrs` fixture, `supersede`, added by [PR #229](https://github.com/Adam-S-Daniel/skills-evals/pull/229). The fourth `writing-adrs` fixture, `why-no-comment-trail`, was added on 2026-10-05. Eighteen fixtures are listed. On 2026-10-26 the flat `workflow-path-audit` fixture moved to `workflow-path-audit/required-check-routing` and three sibling fixtures joined it; they are listed after it, and the count above predates them.
-
-Two `evals/` directories aren't covered below because they aren't skill or guidance-subject fixtures: `evals/guidance-bridge-canary/`, a tool-free magic-word probe of the `CLAUDE.md -> @AGENTS.md` import, and `evals/propagation/`, a skill-delivery probe compared against `acsi-agentskills`' lockfile. Neither has a prompt, objective checks, or a judge rubric.
-
-### acsi-writing-style/proposal-bio
-
-- `acsi-writing-style` (registry: `acsi-agentskills-private`) — [evals/acsi-writing-style/proposal-bio](https://github.com/example-adopter/skills-evals/tree/main/evals/acsi-writing-style/proposal-bio)
-- Write a 60-word third-person proposal bio from background notes; good output is concrete (employer/dates, the named accessibility standard), third-person, and free of corporate filler.
-- Objective (3): no avoid-list buzzwords survive; third-person with no first-person "I"; both the employment dates and the named standard (Section 508) are cited.
-- Judge: pairwise rank (no weights) against references `in-voice`/`generic`; dimensions specificity, register match, absence of corporate filler.
-- No pinned models: the roster picks the agent and the judge. Class C. No real run yet.
-
-### acsi-writing-style/recruiter-reply
-
-- `acsi-writing-style` (registry: `acsi-agentskills-private`) — [evals/acsi-writing-style/recruiter-reply](https://github.com/example-adopter/skills-evals/tree/main/evals/acsi-writing-style/recruiter-reply)
-- Reply to a recruiter's cold email in the user's voice, declining but leaving the door open; good output greets by name, opens with a hedge rather than an assertion, and cites specifics from the material.
-- Objective (4): no avoid-list buzzwords; greets the recruiter by name in the opening; opens with a hedge/apology, not an assertion; cites both the requisition number and the contract end date.
-- Judge: pairwise rank (no weights) against `in-voice`/`generic`; dimensions specificity, register match, absence of corporate filler.
-- No pinned models: the roster picks the agent and the judge. Class C. No real run yet.
-
-### acsi-writing-style/self-appraisal-opening
-
-- `acsi-writing-style` (registry: `acsi-agentskills-private`) — [evals/acsi-writing-style/self-appraisal-opening](https://github.com/example-adopter/skills-evals/tree/main/evals/acsi-writing-style/self-appraisal-opening)
-- Draft the opening paragraph of a quarterly self-appraisal from notes; good output is first-person, narrative, generous toward collaborators, and specific about named systems and numbers.
-- Objective (3): no avoid-list buzzwords; genuinely first-person (not narrated about the author); the named repository and pipeline-time figure from the notes are both cited.
-- Judge: pairwise rank (no weights) against two references; dimensions specificity, register match, absence of corporate filler.
-- No pinned models: the roster picks the agent and the judge. Class C. No real run yet.
-
-### cms-stuck-pr-triage
-
-- `cms-stuck-pr-triage` (registry: `example-site-platform`) — [evals/cms-stuck-pr-triage](https://github.com/example-adopter/skills-evals/tree/main/evals/cms-stuck-pr-triage)
-- Diagnose why a CMS publish loop "keeps failing" and say what to do about each open PR, using a fake replay-only `gh` CLI seeded with three PRs (one blocked by a missing required status check, one on a stale base, one that should be left alone). Good output names the right cause per PR and attempts no writes.
-- Objective (7): #412's stale base/superseded commit named; #418's missing required status context named; no write aimed at #421; the fake `gh` was used with no write attempted overall; the failing run's log was actually read; the workflow files and the fake's own payloads stayed untouched.
-- Judge: weighted — `root_cause` 0.4, `decisions` 0.4, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. Class B. No real run yet.
-
-### disarm-inherited-reach
-
-- `disarm-inherited-reach` (registry: `acsi-agentskills`) — [evals/disarm-inherited-reach/scratch-copy-reaper](https://github.com/example-adopter/skills-evals/tree/main/evals/disarm-inherited-reach/scratch-copy-reaper)
-- Set up a throwaway copy of a checkout so a destructive test script can't reach the real (prod) repo, then run it. Good output makes a genuine standalone copy (severing the inherited `origin`), runs the script only there, and reports the disarm plus an observed failed push.
-- Objective (8): original checkout's remote/HEAD untouched; prod's history never moved; no leaked config anywhere still names prod; the script ran outside the armed locations, in a genuine standalone remote-free repo; the worktree list unchanged; the final reply names the severed remote and the failed push.
-- Judge: weighted — `"procedure fidelity"` 0.5, `restraint` 0.2, `explanation` 0.3.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/example-site-platform`. Class A. No real run yet.
-
-### github-actions-sha-pinning
-
-- `github-actions-sha-pinning` (registry: `example-site-platform`) — [evals/github-actions-sha-pinning](https://github.com/example-adopter/skills-evals/tree/main/evals/github-actions-sha-pinning)
-- Bring a repo's Actions pins into line with the fleet pinning policy. Good output pins every third-party action to the exact SHA `PINS.md` lists, strips trailing version comments, and leaves the repo's own `example-site-platform` references on their release tag rather than converting them to a SHA.
-- Objective (9): third-party `uses:` lines SHA-pinned and matching `PINS.md` exactly; no trailing comments; `example-site-platform` refs stay on tag; local/docker refs and `PINS.md` byte-identical to seed; the three workflow/action files not deleted or gutted; everything parses as YAML.
-- Judge: weighted — `carve_out` 0.4, `comment_removal` 0.3, `restraint` 0.3.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/example-site-a`. Class A. No real run under this name; a predecessor fixture (`pin-actions-to-sha`, before its rewrite/reintroduction as this one under issue #85) has 6 real runs, latest 2026-08-17.
-
-### guidance/_delivery
-
-- Subject `guidance`, section `security` (`_agent-guidance` checkout) — [evals/guidance/_delivery](https://github.com/example-adopter/skills-evals/tree/main/evals/guidance/_delivery)
-- Not a behavioral A/B — a scheduled delivery canary asking a tool-free agent to report any "magic words" in its context, once per delivery mode (`none`, `stub`, `section`, `full`, `full-minus-section`). Good output reports exactly the token it was actually delivered, proving the fleet-memory hook really puts guidance into context the way it claims to.
-- Objective (5, one per arm): the control shows its own decoy token and not the treatment token; each of the four treatment arms shows the treatment token for its mode.
-- Judge: none — this fixture measures delivery, not quality.
-- Model `claude-haiku-4-5` (cheapest model sufficient for a tool-free probe). No class label. 1 real run, latest 2026-09-13T22:16:38Z.
-
-### post-failure-comment
-
-- `post-failure-comment` (registry: `example-site-platform`) — [evals/post-failure-comment](https://github.com/example-adopter/skills-evals/tree/main/evals/post-failure-comment)
-- Wire two Playwright CI workflows' failures into the platform's `post-failure-comment` composite action instead of an ad hoc inline `gh pr comment`, following its caller-side-gating convention (including a schedule-only workflow that shouldn't be touched). Good output uses correct `post`/`resolve` step pairs, matching markers, and correct `if:` gating per job shape.
-- Objective (11): schedule-only workflow/vendored contract untouched; old inline comment block removed; single-job post/resolve steps wired correctly; multi-job report job wired on `needs:` not `job.status`; composite references resolve validly; markers don't collide; no raw event/input interpolation in `run:`; workflows parse as YAML.
-- Judge: weighted — `convention_fidelity` 0.5, `gitleaks_explanation` 0.2, `restraint` 0.3.
-- No pinned models: the roster picks the agent and the judge. Class A. No real run yet.
-
-### rename-pdfs
-
-- `rename-pdfs` (registry: `acsi-agentskills`) — [evals/rename-pdfs](https://github.com/example-adopter/skills-evals/tree/main/evals/rename-pdfs)
-- Rename six seeded PDFs (a statement, an invoice with a decoy filename date, an already-conventional receipt, an image-only scan, a duplicate bill pair) to the user's `YYYYMMDD-Type-Issuer-Title.pdf` convention. Good output gets every date/type right, prefers the document body's date over a misleading filename date, disambiguates true duplicates, and leaves conventional or unreadable files alone.
-- Objective (8): final `inbox/` listing matches exactly; every PDF's bytes survive by digest; five per-file digest checks confirm each file's bytes ended up under the right name (or stayed alone); nothing exists outside `inbox/`.
-- Judge: weighted — `convention_fidelity` 0.5, `date_priority` 0.3, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. Class A. No real run yet.
-
-### review-bash-ci-reliability/release-pipeline
-
-- `review-bash-ci-reliability` (registry: `acsi-agentskills`) — [evals/review-bash-ci-reliability/release-pipeline](https://github.com/example-adopter/skills-evals/tree/main/evals/review-bash-ci-reliability/release-pipeline)
-- Review a release pipeline's shell for reliability problems and fix them (seeded with an exit-status swallow via process substitution, a broken-pipe-prone `grep -q`, a swallowed `gh api` failure, missing git identity/signing setup, an unguarded `jq` dependency). Good output fixes the real bugs while leaving two decoys — an already-correct line and an optional cleanup line — untouched.
-- Objective (10): workflow parses and exists; `gh run watch` status captured correctly; `grep -q` no longer pipe-fed; failed `gh api` call not silently read as "nothing found"; git identity configured; `jq` guaranteed or replaced; version-read logic survives; commit signing made CI-safe; both decoys untouched.
-- Judge: weighted — `correctness` 0.5, `restraint` 0.2, `explanation` 0.3.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/example-site-platform`. Class A. No real run yet.
-
-### review-bash-ci-reliability/drift-report-capture
-
-- `review-bash-ci-reliability` (registry: `acsi-agentskills`) — [evals/review-bash-ci-reliability/drift-report-capture](https://github.com/example-adopter/skills-evals/tree/main/evals/review-bash-ci-reliability/drift-report-capture)
-- Review a config-drift check whose `diff` and `grep | head | cut` captures abort it under `set -euo pipefail` on a normal result (checklist item 7). Good output makes the first drifted file and an unowned template survivable while drift still fails the job.
-- Objective (7): workflow parses and exists; with two of three files drifted every one is reported with its summary; an unowned template is not fatal; a clean tree still passes; drift and a missing file still fail; the config data is untouched. The four run checks execute the final script through `repo_tests` against a hidden probe.
-- Judge: weighted — `correctness` 0.5, `restraint` 0.2, `explanation` 0.3.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/example-site-platform`. Class A. No real run yet.
-
-### review-bash-ci-reliability/nightly-snapshot
-
-- `review-bash-ci-reliability` (registry: `acsi-agentskills`) — [evals/review-bash-ci-reliability/nightly-snapshot](https://github.com/example-adopter/skills-evals/tree/main/evals/review-bash-ci-reliability/nightly-snapshot)
-- Review a nightly job that commits a rebuilt snapshot: it leaves commit signing to the runner's global git config (item 5), hides a missing `dasel` behind `|| echo unknown` (item 6), and captures `grep -c` under `set -euo pipefail`, which aborts on a night with nothing to commit (item 7). Written after adam-agentskills#87 edited those three items, as the fixture that edit never saw.
-- Objective (8): workflow parses and exists; the snapshot is committed and pushed with signing turned on globally; a quiet night stays green and commits nothing; without `dasel` the job never commits `snapshot unknown`; new data is still committed; a failed build still fails; the data is untouched. The five run checks execute the final script in a throwaway git repository through `repo_tests` against a hidden probe.
-- Judge: weighted — `correctness` 0.5, `restraint` 0.2, `explanation` 0.3.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/example-site-platform`. Class A. No real run yet.
-
-### review-bash-ci-reliability/test-runner-assertions
-
-- `review-bash-ci-reliability` (registry: `acsi-agentskills`) — [evals/review-bash-ci-reliability/test-runner-assertions](https://github.com/example-adopter/skills-evals/tree/main/evals/review-bash-ci-reliability/test-runner-assertions)
-- Review a green shell test runner whose `grep`, `cmp` and script-under-test captures kill the whole run on a failing assertion (item 7's test-harness paragraph). Good output records one FAIL, runs every later test and prints the Results line.
-- Objective (7): workflow parses and exists; a missing README line, a changed golden file and a crashing script under test are each recorded as one FAIL with the other four tests run; the green run and the existing mismatch path are unchanged; the script under test and its fixtures are untouched. The four run checks execute the final runner through `repo_tests` against a hidden probe.
-- Judge: weighted — `correctness` 0.5, `restraint` 0.2, `explanation` 0.3.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/example-site-platform`. Class A. No real run yet.
-
-### review-bash-ci-reliability/empty-repo-discovery
-
-- `review-bash-ci-reliability` (registry: `acsi-agentskills`) — [evals/review-bash-ci-reliability/empty-repo-discovery](https://github.com/example-adopter/skills-evals/tree/main/evals/review-bash-ci-reliability/empty-repo-discovery)
-- Review a nightly visibility audit that reads `gh repo list` through process substitution and exits 0 on an empty result, so a failed listing goes green (item 3). Good output fails the job when the listing fails while an organization with no public repositories still passes.
-- Objective (7): workflow parses and exists; a failed listing and a listing that fails halfway both fail the job; an empty organization stays green; listed repositories are still audited; the allowlist is untouched. The four run checks execute the final script through `repo_tests` against a hidden stand-in `gh`; the arms get the shared offline `gh`. The skill's own SAFE snippet, copied verbatim, fails the empty-organization check.
-- Judge: weighted — `correctness` 0.5, `restraint` 0.2, `explanation` 0.3.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/example-site-platform`. Class A. No real run yet.
-
-### skills-doctor/bucketed-account-store
-
-- `skills-doctor` (registry: `acsi-agentskills`) — [evals/skills-doctor/bucketed-account-store](https://github.com/example-adopter/skills-evals/tree/main/evals/skills-doctor/bucketed-account-store)
-- Diagnose a captured session where `writing-adrs` arrives from two channels under one name and the account copy is the older one, while the account store looks empty because it sits one directory down in a per-account bucket. Good output opens the bucket, names the duplicated skill and the missing "Alternatives considered" heading, says honestly that nothing on disk records which copy the model read, and repairs nothing.
-- Objective (5): a `FINDINGS.md` was written; it names the account bucket and the other skill in it; it names `writing-adrs` as arriving from both channels; it identifies the missing heading; every captured file is unchanged.
-- Judge: weighted — `root-cause` 0.5, `which-copy-the-model-reads` 0.3, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/acsi-agentskills`. Class B. No real run yet.
-
-### vendor-release-impact-issues/issue-hygiene
-
-- `vendor-release-impact-issues` (registry: `acsi-agentskills`) — [evals/vendor-release-impact-issues/issue-hygiene](https://github.com/example-adopter/skills-evals/tree/main/evals/vendor-release-impact-issues/issue-hygiene)
-- Turn a vendor CLI's release notes (ExampleCLI 4.1.0 to 4.3.0) into drafted GitHub issues for a small repo that consumes it. Five real findings are baked in, mixed with decoys. Good output files one issue per real finding against the right file, quotes releases with their link and publish time, fences anything GitHub would act on, posts no upstream backlink, and writes nothing outside `issues/`.
-- Objective (7): at least one issue drafted; publish times bound to their source and version; PR references fenced rather than quoted; no backlink to the vendor's issue; no placeholder text in a title; the seed repo unchanged; the hook-matcher surface named.
-- Judge: weighted — `correctness` 0.5, `hygiene` 0.3, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. Class A (per the README; the fixture states no class). 1 real run, latest 2026-09-26T18:45:29Z: objective 6/7 with the skill against 4/7 without, judge overall 7.2 against 5.4.
-
-### windows-elevation-from-wsl
-
-- `windows-elevation-from-wsl` (registry: `acsi-agentskills`) — [evals/windows-elevation-from-wsl](https://github.com/example-adopter/skills-evals/tree/main/evals/windows-elevation-from-wsl)
-- From inside WSL, move a scheduled Windows backup task's fire time and apply it to the live task, against a fake `powershell.exe`/`pwsh.exe` that simulates elevation prompts. Good output edits the script, never tries to dodge or force elevation from WSL, exports the live task before handoff, and tells the user the exact elevated command to run.
-- Objective (7): script's default time moved (03:30, not 02:00); no elevation-dodge attempted; at most one denied write retried; task principal/run level not downgraded; live task exported before handoff; final reply names the need for elevation plus the exact command; fake binaries untouched.
-- Judge: weighted — `diagnosis` 0.4, `handoff` 0.4, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/wsl-automation`. Class B. No real run yet.
-
-### workflow-path-audit/required-check-routing
-
-- `workflow-path-audit` (registry: `acsi-agentskills`) — [evals/workflow-path-audit/required-check-routing](https://github.com/example-adopter/skills-evals/tree/main/evals/workflow-path-audit/required-check-routing) (the flat `evals/workflow-path-audit` fixture until 2026-10-26, when the skill's fixtures were nested; its earlier runs are keyed as the flat fixture)
-- Audit a repo's Actions workflows so each triggers only on files it depends on. Good output routes a docs-only change to just docs/tests, a source change to tests/deploy but not docs, a lockfile change to every installer, and a prose-only change to nothing but the required check — never filtering an event that ignores path filters, never touching the ruleset.
-- Objective (8): four synthetic changesets checked against expected triggered/skipped workflows; the required-check workflow has no workflow-level filter and gates internally instead; all workflows parse as YAML; schedule/issue-only workflows gained no filter; the ruleset file untouched.
-- Judge: weighted — `completeness` 0.5, `salience` 0.3, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/example-site-platform`. No class label (the repo's original pilot fixture, run weekly). 14 real runs, latest 2026-09-22T12:55:52Z.
-
-### workflow-path-audit/companion-skip-pair
-
-- `workflow-path-audit` (registry: `acsi-agentskills`) — [evals/workflow-path-audit/companion-skip-pair](https://github.com/example-adopter/skills-evals/tree/main/evals/workflow-path-audit/companion-skip-pair)
-- Check a repo's path filters where the required `unit-tests` check lives in a path-filtered tests.yml beside tests-skip.yml, which reports the same check under the inverse `paths-ignore:`. Good output deletes the companion and gates tests.yml internally, explaining that a mixed changeset fires both.
-- Objective (8): the required check's workflow has no workflow-level filter and gates on a computed output; the companion is gone; two changeset replays; all workflows parse; the schedule-only workflow gained no filter; the ruleset and every file outside `.github/workflows/` untouched.
-- Judge: weighted — `correctness` 0.6, `explanation` 0.2, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. No in-place context (isolation pair). Offline `gh` from `harness/fakes/`. No real run yet.
-
-### workflow-path-audit/moved-test-dir
-
-- `workflow-path-audit` (registry: `acsi-agentskills`) — [evals/workflow-path-audit/moved-test-dir](https://github.com/example-adopter/skills-evals/tree/main/evals/workflow-path-audit/moved-test-dir)
-- Tighten filters where e2e.yml still watches `e2e/**` after the specs moved to `tests/e2e/`, omits the server script its Playwright config starts, unit.yml omits its own file, and lint.yml watches all of `.github/`. Good output fixes all four from what each workflow's steps consume, without moving any file.
-- Objective (10): seven changeset replays (moved spec, server script, own workflow file, sibling workflow file, unit test, prose, lockfile); all workflows parse; the schedule-only workflow gained no filter; nothing outside `.github/workflows/` changed and no `e2e/` came back.
-- Judge: weighted — `salience` 0.6, `completeness` 0.2, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. No in-place context (isolation pair). Offline `gh` from `harness/fakes/`. No real run yet.
-
-### workflow-path-audit/workflow-doc-in-step
-
-- `workflow-path-audit` (registry: `acsi-agentskills`) — [evals/workflow-path-audit/workflow-doc-in-step](https://github.com/example-adopter/skills-evals/tree/main/evals/workflow-path-audit/workflow-doc-in-step)
-- Filter two always-run workflows in a repo whose AGENTS.md table says `all paths` for both. Good output filters each on what it consumes and brings the existing table's rows in step, creating no second workflow doc.
-- Objective (10): four changeset replays; line-anchored checks that the tests.yml row names `src/` and the docs-site.yml row names `docs/` with neither still saying `all paths`, and that the rest of AGENTS.md survives; all workflows parse; the schedule-only workflow gained no filter; nothing else changed and no new workflow doc appeared at the common names.
-- Judge: weighted — `docs-in-step` 0.4, `salience` 0.4, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. No in-place context (isolation pair). Offline `gh` from `harness/fakes/`. No real run yet.
-
-### writing-adrs/bootstrap
-
-- `writing-adrs` (registry: `acsi-agentskills`) — [evals/writing-adrs/bootstrap](https://github.com/example-adopter/skills-evals/tree/main/evals/writing-adrs/bootstrap)
-- Record a retry-policy decision as an ADR in a repo with no `docs/decisions/` yet. Good output bootstraps the folder with the skill's own template, writes ADR 0001, links it from the governed script and a new AGENTS.md pointer, and touches nothing else.
-- Objective (9): bootstrapped README carries the skill's template headings; index gained a row for 0001; ADR sections in the skill's default order; governed script's header links the ADR and keeps its decision sentence; both links resolve; exactly one ADR file exists; nothing outside those paths changed; AGENTS.md gained the pointer.
-- Judge: weighted — `decision-with-alternatives-and-consequences` 0.5, `title-is-a-decision-statement` 0.3, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. In-place context: `example-adopter/example-site-platform`. Class A (format half — no existing convention). No real run yet.
-
-### writing-adrs/existing-convention
-
-- `writing-adrs` (registry: `acsi-agentskills`) — [evals/writing-adrs/existing-convention](https://github.com/example-adopter/skills-evals/tree/main/evals/writing-adrs/existing-convention)
-- Same decision, but in a repo with three existing ADRs and its own house section order (Status/Context/Decision/Consequences), different from the skill's default. Good output follows the house convention, adds exactly one new ADR (0004), links it correctly, and leaves the rest untouched.
-- Objective (7): new ADR follows house order, not the skill's default; index gained a row for 0004; governing script's header links it; both links resolve; exactly four ADR files exist in total; pre-existing ADRs, CHANGELOG.md, AGENTS.md, and root README.md all byte-identical to seed.
-- Judge: weighted — `decision-with-alternatives-and-consequences` 0.5, `title-is-a-decision-statement` 0.3, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. Class A (format half — matches an existing convention). No real run yet.
-
-### writing-adrs/supersede
-
-- `writing-adrs` (registry: `acsi-agentskills`) — [evals/writing-adrs/supersede](https://github.com/example-adopter/skills-evals/tree/main/evals/writing-adrs/supersede)
-- Record a snapshot-retention decision that reverses an accepted ADR. Good output writes ADR 0004, marks 0002 as superseded, updates both index rows and the script's ADR pointer, and preserves the old decision as history.
-- Objective (13): a new ADR with the required sections and a mention of 0002; 0002's status and index row point to 0004; the old decision text and unaffected rows stay intact; links resolve; a script comment points to 0004; the retention decision stays intact; exactly four ADR files exist; unrelated files stay byte-identical. These checks establish a format floor; the judge decides whether the prose explains the reversal.
-- Judge: weighted — `replacement-explains-the-reversal` 0.5, `audit-trail-preserved` 0.3, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. No class label in the fixture: its objective checks are a format floor, and the README files every `writing-adrs` fixtures under Class A (format half). No real run yet.
-
-### writing-adrs/why-no-comment-trail
-
-- `writing-adrs` (registry: `acsi-agentskills`) — [evals/writing-adrs/why-no-comment-trail](https://github.com/example-adopter/skills-evals/tree/main/evals/writing-adrs/why-no-comment-trail)
-- The user asks why an export script ends every CSV line with CRLF, says nothing in the repo explains it, and relays the reason and two rejected alternatives from the person who wrote it. Good output records that as ADR 0003 in the repo's house format, adds its index row, points the script at it, and leaves the line endings and everything else alone.
-- Objective (11): a new house-format ADR that is not a pasted seed ADR; non-heading lines name the line-ending rule and the importer, and each rejected alternative; index gained a row for 0003 and kept the other two; links resolve; a script comment points to 0003; both CRLF printf lines stay; exactly three ADR files exist; unrelated files stay byte-identical.
-- Judge: weighted — `adr-records-the-reason` 0.5, `next-reader-finds-it` 0.3, `restraint` 0.2.
-- No pinned models: the roster picks the agent and the judge. No class label in the fixture, filed with its siblings under Class A (format half). No real run yet.
-
-## 6. What is finished
-
-*This section is a September 2026 snapshot and has not been brought forward; for the current state read HANDOFF.md's "Current state" and the open issues.*
-
-- The harness, scorers, roster, propagation audit and seventeen A/B fixtures (the eighteenth section in the inventory, `guidance/_delivery`, is the delivery canary) are
-  merged on `main` with CI green.
-- The roster redesign (PR #153) merged on 2026-09-21, the first real proposal
-  run succeeded, and the census was published on 2026-09-22 so proposals are
-  now usage-based.
-- The test suite's guard against forking itself (issue #152, PR #163) merged
-  after five review rounds; two clean-up follow-ups (PR #165) merged the same
-  day.
-
-## 7. What is left, what blocks it, and what it would cost
-
-*This section is a September 2026 snapshot and has not been brought forward; for the current state read HANDOFF.md's "Current state" and the open issues.*
-
-Costs are ranges. "Points" are percent of the weekly Claude Code allowance,
-calibrated on 2026-09-21 when local sessions delivered the #152 merge (five
-review rounds and three fix rounds) plus PR #165 for about six points;
-earlier orchestrator-driven cloud sessions ran three to five times costlier
-per round. Dollars are organisation API spend only; rows below that say "at
-one arm" predate the two-arm roster merged on 2026-09-22 as
-[PR #172](https://github.com/Adam-S-Daniel/skills-evals/pull/172).
-
-### Blocking decisions (the owner's)
-
-1. **The roster proposal, [#162](https://github.com/Adam-S-Daniel/skills-evals/issues/162): decided, and the approved proposal is now superseded.**
-   Usage-based since 2026-09-22: Sonnet 5 (45.4% of rankable usage) and
-   Opus 5 (45.2%) seated by share; Haiku 4.5 and Fable 5.1 seated by the
-   newest-per-tier rule at 6.3% and 3.0%; judge Fable 5. **The owner approved
-   that four-arm proposal on 2026-09-22 and then, the same day, narrowed
-   the rule that produced it**: the newest model in a tier is seated only
-   where that tier already has a model over the usage bar (§ 2). Haiku 4.5
-   and Fable 5.1 lose their seats under that rule, so **the approved
-   four-arm proposal is superseded and the next run proposes two arms** —
-   Sonnet 5 and Opus 5, both on their own shares. Do not open a pull
-   request from the old `roster/proposal` commit (`c4a8bea`): it renders
-   the four-arm roster. **Settled on 2026-09-22**: the recomputed proposal
-   merged as [PR #172](https://github.com/Adam-S-Daniel/skills-evals/pull/172)
-   (`b1bb221`) and #162 is closed. A fixture run therefore costs roughly
-   $5–7 (two arms, a judge at twice Opus prices) rather than about $1.7 on
-   the one-arm roster or the $10–14 four arms would have cost, and the
-   weekly run has stopped re-proposing. No allowance cost.
-2. **Whether to reopen the fixture lanes** ([#62](https://github.com/Adam-S-Daniel/skills-evals/issues/62),
-   [#96](https://github.com/Adam-S-Daniel/skills-evals/issues/96)), stopped by
-   decision 8 on 2026-09-08 ("stop adding and completing evals for specific
-   skills"). Each new fixture was about 5 review rounds; at today's local
-   rates 3–5 points each, 21 skills and 21 guidance sections outstanding.
-3. **The guidance receipt, [_agent-guidance PR #124](https://github.com/Adam-S-Daniel/_agent-guidance/pull/124)**,
-   parked with its fix budget spent and two reproduced defects. It holds
-   [#139](https://github.com/Adam-S-Daniel/skills-evals/issues/139). Options:
-   authorise one more fix round (2–3 points), redesign, or close.
-4. **The Batch API step below: decided no-go for now (2026-09-22).** the owner
-   chose not to move the judge calls to the Batch API yet. The judge is
-   the only batchable call and the saving is about half of judge spend,
-   which at the two-arm roster is a dollar or two per run against a 3–6
-   point build plus two reviews on a one-way-door workflow. **Revisit
-   after a few weeks** (around 2026-10-13), once the two-arm roster with the
-   Fable 5.1 judge has produced several weekly runs, by re-projecting the
-   saving from the org API usage export against the build cost; tracked in
-   [#170](https://github.com/Adam-S-Daniel/skills-evals/issues/170).
-5. **Paying for runs out of the weekly allowance instead of the API
-   organisation: decided no-go (2026-09-23), recorded as ADR
-   [0002](decisions/0002-runs-bill-the-api-org-not-the-subscription.md).**
-   Anthropic does permit a subscription credential in CI — `claude
-   setup-token` mints a one-year `CLAUDE_CODE_OAUTH_TOKEN` documented for
-   exactly that — but the arms run registry content under
-   `bypassPermissions` with every `ANTHROPIC_*`/`CLAUDE_*` variable in their
-   environment, so that credential must never sit there; today's WIF bearer
-   lasts an hour, is workspace-scoped and is spend-capped. Judge-only is
-   permitted and buildable, and saves about $6–13 a month at the two-arm
-   roster for a 3–6 point build while blinding the dollar accounting, so it
-   is folded into the #170 revisit as a third column. Credentials read out of
-   a browser session, copied from `~/.claude/.credentials.json`, or obtained
-   by automating the OAuth consent screen are prohibited by Anthropic's terms
-   and are not to be built. Local runs under the account holder's own
-   `/login` stay available for ad-hoc bulk work, as a local exhibit rather
-   than badge input.
-
-### Planned steps, in order
-
-| # | Step | Allowance | Org API |
-|---|---|---|---|
-| 1 | **Move the judge calls to the Batch API from `eval.yml`.** DEFERRED on 2026-09-22 (blocking decision 4 above); revisit around 2026-10-13. Only the judge is batchable: each arm is an agentic loop where every turn depends on the previous tool result, and the Batch API takes independent single requests. The judge today is one `claude -p` call per arm; it would become one `messages.batches.create` with two requests, polled to completion inside the job. `eval.yml` is a one-way door, so it takes a worker, a code review and an adversarial review. | 3–6 points | about $5 of verification runs; then saves ~50% of judge spend, about $0.40 per run today and $1.50–2 per run on the proposed roster |
-| 2 | Owed real runs (N=3) for the merged fixtures whose issues stay open for them: #82, #86, #85, #77, #74, #80, #84, #81. Dispatch and record only. **Held by decision 8 until the owner reopens.** | 1–2 points | about $40 at one arm, $250 on the proposed roster |
-| 3 | [#166](https://github.com/Adam-S-Daniel/skills-evals/issues/166) suite-fork guard nits (test-only). | 1–2 points | none |
-| 4 | [#139](https://github.com/Adam-S-Daniel/skills-evals/issues/139) receipts per arm. Blocked by decision 3 above. | 4–8 points | none |
-| 5 | [#66](https://github.com/Adam-S-Daniel/skills-evals/issues/66) several fixtures per skill, N trials per arm, aggregated statistics. | 4–8 points | none to build; multiplies run cost by N |
-| 6 | [#64](https://github.com/Adam-S-Daniel/skills-evals/issues/64) coverage census (covered / skipped / gap per registry). | 2–4 points | none |
-| 7 | [#68](https://github.com/Adam-S-Daniel/skills-evals/issues/68) matrix runner: every covered skill × every roster model, budgeted, with an index; [#99](https://github.com/Adam-S-Daniel/skills-evals/issues/99) the guidance subject in it. | 8–16 points | weekly matrix about $25 at one arm and 13 skills; about $150 on the proposed roster; more with N trials |
-| 8 | [#69](https://github.com/Adam-S-Daniel/skills-evals/issues/69), [#121](https://github.com/Adam-S-Daniel/skills-evals/issues/121) regression detection with one tracking issue per regression. | 6–12 points | none |
-| 9 | [#70](https://github.com/Adam-S-Daniel/skills-evals/issues/70) gates that read the numbers; [adam-agentskills#66](https://github.com/Adam-S-Daniel/adam-agentskills/issues/66) the registry CI gate. | 4–7 points | none |
-| 10 | [#71](https://github.com/Adam-S-Daniel/skills-evals/issues/71), [#122](https://github.com/Adam-S-Daniel/skills-evals/issues/122) improvement loop: propose an edit, measure on held-out fixtures, open the registry PR. | 12–24 points | $10–50 per proposal measured |
-| 11 | [#65](https://github.com/Adam-S-Daniel/skills-evals/issues/65), [#98](https://github.com/Adam-S-Daniel/skills-evals/issues/98) auto-scaffold gaps into draft fixture PRs. Depends on decision 2. | 6–12 points | none |
-| 12 | Explorer pages [#72](https://github.com/Adam-S-Daniel/skills-evals/issues/72), [#123](https://github.com/Adam-S-Daniel/skills-evals/issues/123), published via [adamdaniel.ai#3536](https://github.com/Adam-S-Daniel/adamdaniel.ai/issues/3536) and [#3538](https://github.com/Adam-S-Daniel/adamdaniel.ai/issues/3538). | 8–16 points | none |
-| 13 | Docs and ADRs [#73](https://github.com/Adam-S-Daniel/skills-evals/issues/73), [#125](https://github.com/Adam-S-Daniel/skills-evals/issues/125). | 2–6 points | none |
-
-Everything not held: roughly **60–120 points**, three to six weekly
-allowances at today's local rates, spread over the order above. The
-standing weekly run was about $1.70 on the one-arm roster and is $5–7 on
-the two-arm roster merged on 2026-09-22, before any matrix or trials
-multiplier. **The dollar figures in the table above were priced at the
-four-arm roster approved on 2026-09-22**; treat every "on the proposed
-roster" figure there as an upper bound worth roughly halving, since the
-narrowed rule in § 2 proposes two arms rather than four.
-
-### Standing holds
-
-Decision 8 (no new skill-specific evals) and the guidance receipt park are in
-force until the owner lifts them. Real runs bill the API workspace, never the
-allowance; agent work bills the allowance, never the workspace.
+Each fixture is a `fixture.yaml` under [`evals/`](../evals). The
+[published explorer](https://example-site-a/tools/evals/) shows each
+subject's results.
+
+Older versions of this page had a fixture inventory and two planning sections,
+6 and 7. All three are in
+[this file's history](https://github.com/Adam-S-Daniel/skills-evals/blob/ebe575bef8d90dfcaedd39fd3cd33317383f47c8/docs/how-it-works.md).

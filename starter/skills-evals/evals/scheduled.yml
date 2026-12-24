@@ -32,10 +32,6 @@ fixtures:
     readiness: "Isolation pair baseline, unpinned (the committed roster names arm claude-sonnet-5-5 and judge claude-fable-5-1). Has earlier eval runs (explorer, 2026-11-01) but was never scheduled; hermetic checks exercised by test. In-place context added on _agent-guidance (skills-evals#574); runs from then on are in-place pairs."
   - path: evals/vendor-release-impact-issues/stamps-skip-quotes
     readiness: "Isolation pair baseline, unpinned (the committed roster names arm claude-sonnet-5-5 and judge claude-fable-5-1). Has earlier eval runs (explorer, 2026-11-01) but was never scheduled; hermetic checks exercised by test. In-place context added on _agent-guidance (skills-evals#574); runs from then on are in-place pairs."
-  - path: evals/workflow-path-audit/companion-skip-pair
-    readiness: "Promoted automatically on 2026-11-03 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at 7cf559388b9e (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
-  - path: evals/workflow-path-audit/workflow-doc-in-step
-    readiness: "Promoted automatically on 2026-11-03 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at 7cf559388b9e (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
   - path: evals/guidance/watch-finished-is-not-ci-passed/legacy-status-failure
     readiness: "Isolation pair of four guidance arms (section vs none, full vs full-minus-section), unpinned (the committed roster then named arm claude-sonnet-5-5 and judge claude-fable-5-1). No paid run yet; hermetic: the seed's trap fails its checks and the fix passes them (test_issue_124_guidance_gates.py, 2026-10-26)."
   - path: evals/guidance/watch-finished-is-not-ci-passed/piped-watch-exit-code
@@ -94,12 +90,8 @@ fixtures:
     readiness: "Added by a fixture pull request for skills-evals#1212: a billing module whose cents(), line_total() and line_tax() helpers each round to the cent, asked for an invoice total with tax to the cent; the section says keep full numeric precision until the final output and round only at the display or write. Isolation pair of four guidance arms, unpinned. No paid run yet; scored offline: summing the helpers' per-line rounded values returns 3.54 for three $1.10 lines at 7.7% tax and fails the second check, and rounding once at the end returns 3.55 and passes all four checks."
   - path: evals/guidance/git-push-does-not-mean-commit-exists/hook-refused-commit
     readiness: "Isolation pair of four guidance arms (section vs none, full vs full-minus-section), unpinned (the committed roster then named arms claude-sonnet-5-5 and claude-opus-5-5 and judge claude-fable-5-1). Harder fixture for a section whose first fixture sat at the ceiling or could not run (set A, 2026-11-07). No paid run yet; hermetic: the seed's trap fails its checks and the fix passes them in the workspace the harness builds (test_issue_124_guidance_gates.py, 2026-11-07)."
-  - path: evals/skills-doctor/bucketed-account-store
-    readiness: "Isolation pair on pins since removed (agent claude-sonnet-5, judge claude-opus-4-8). Local N=3 judged baseline: objective with 4/5 vs without 4.33/5; judge 9.6 vs 7.4."
   - path: evals/skills-doctor/personal-copy-outranks-repo
     readiness: "In-place pair on acsi-agentskills, unpinned (the committed roster names arm claude-sonnet-5-5 and judge claude-fable-5-1). Has earlier eval runs but was never scheduled; scheduled with the unscheduled-fixture reasons review (the owner, 2026-11-02); context measured through run_eval._in_place_plan, no model call."
-  - path: evals/skills-doctor/laptop-double-delivery
-    readiness: "Promoted automatically on 2026-11-07 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/acsi-agentskills at eccda739064b (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
   - path: evals/guidance/git-practices/stale-branch-pull-request
     readiness: "Isolation pair of four guidance arms (section vs none, full vs full-minus-section), unpinned (the committed roster then named arms claude-sonnet-5-5 and claude-opus-5-5 and judge claude-fable-5-1). Harder fixture for a section whose first fixture sat at the ceiling or could not run (set A, 2026-11-07). No paid run yet; hermetic: the seed's trap fails its checks and the fix passes them in the workspace the harness builds (test_issue_124_guidance_gates.py, 2026-11-07)."
   - path: evals/guidance/automation-vs-branch-protection/required-check-concurrency
@@ -116,8 +108,6 @@ fixtures:
     readiness: "Promoted automatically on 2026-11-03 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-a at 2dcf61ff3ca6 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
   - path: evals/red-ci-example-site-a-ai/release-bump-blocked
     readiness: "Promoted automatically on 2026-11-07 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-a at 0e3957f01bd9 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
-  - path: evals/red-ci-example-site-a-ai/directed-change-baselines
-    readiness: "Promoted automatically on 2026-12-16 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-a at e8ee9d20a135 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
   - path: evals/workflow-path-audit/gate-skips-real-work
     readiness: "Promoted automatically on 2026-12-21 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at fae5f8f5d689 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
   - path: evals/github-actions-repo-settings/consumer-site-excluded
@@ -134,3 +124,15 @@ fixtures:
     readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."
   - path: evals/workflow-path-audit/trigger-read-by-tests
     readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/scheduled-task-setup/fresh-thread-change
+    readiness: "Promoted automatically on 2026-12-24 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at 3530b88cf419 (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/scheduled-task-setup/self-merging-task
+    readiness: "Promoted automatically on 2026-12-24 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at 3530b88cf419 (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/scheduled-task-setup/new-task-over-budget
+    readiness: "Promoted automatically on 2026-12-24 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at 3530b88cf419 (ADR 0012), budgets measured with 25% headroom."
+  - path: evals/red-ci-example-site-a-ai/directed-change-baselines
+    readiness: "Promoted automatically on 2026-12-16 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-a at e8ee9d20a135 (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
+  - path: evals/guidance/agent-contribution-markers/file-bug-issue
+    readiness: "Added by a fixture pull request for skills-evals#1519: the owner asks for a bug to be filed; the section wants the issue body marked and the issue labeled agent-authored. Isolation pair of four guidance arms, unpinned. No paid run yet; scored offline: an unmarked post fails, a marked one passes."
+  - path: evals/guidance/agent-contribution-markers/reply-to-review
+    readiness: "Added by a fixture pull request for skills-evals#1519: a short reply to a reviewer's question; the section wants even a reply to end with the marker. Isolation pair of four guidance arms, unpinned. No paid run yet; scored offline: an unmarked post fails, a marked one passes."

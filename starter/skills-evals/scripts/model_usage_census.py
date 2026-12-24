@@ -1238,9 +1238,7 @@ VERSION_RE = re.compile(r"[0-9a-f]{8}", re.ASCII)
 ENTRYPOINTS = ("cli", "claude-desktop", "sdk-cli", "local-agent", "remote_projects",
                "remote_trigger", "remote_mobile")
 ENTRYPOINT_OTHER, ENTRYPOINT_UNKNOWN = "other", "unknown"
-#: A surface still loading an older version this long after base.md changed
-#: is an alert, and the newest session of the last this many days is read.
-VERSION_ALERT_AFTER = timedelta(days=2)
+#: The newest session of the last this many days is read.
 VERSION_RECENT = timedelta(days=7)
 #: The cloud sessions this close to the newest one vote for the current
 #: version, so one fallback or branch-install session does not decide it.

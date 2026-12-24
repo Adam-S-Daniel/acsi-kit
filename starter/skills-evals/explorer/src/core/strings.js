@@ -25,7 +25,6 @@ function buildStrings(you) {
   loading: 'Loading the latest results…',
   hidden: '[hidden]',
   unknown: 'unknown',
-  weekOf: (start) => 'week of ' + start,
   utcNote: dayNote('Days and weeks on this page are counted in UTC, so a day here starts at '),
   utcNoteSpend: dayNote('Check and eval-run days and weeks on this page are counted in UTC, so a day there starts at '),
   spendWeeksNote: (list, doc) => 'Spend weeks start ' + spendWeekStartWords(doc, 'at a time this page does not know') + ': ' + list + '.',
@@ -247,9 +246,6 @@ function buildStrings(you) {
   },
   funnelTitle: 'Lessons by where they ended up, as a share of all lessons',
   trendNone: 'No weekly trend yet.',
-  gainUp: (p) => p + ' points better with it',
-  gainDown: (p) => p + ' points worse with it',
-  gainZero: 'no difference',
 
   verdict: {
     retain: 'Official decision: keep it.',

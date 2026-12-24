@@ -46,7 +46,6 @@ sys.path.insert(0, str(ISSUES))
 import compute_gates  # noqa: E402
 import gates  # noqa: E402
 import plan_week  # noqa: E402
-import retire_skill  # noqa: E402
 import run_eval  # noqa: E402
 import work_item_issues  # noqa: E402
 from test_issue_70_retirement import POLICY  # noqa: E402

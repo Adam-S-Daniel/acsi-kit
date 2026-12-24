@@ -102,6 +102,18 @@ EDITS = {
         ("  # on Tuesdays (templates/dependabot-auto-merge/scheduler.d/).\n",
          "  # on Tuesdays (templates/dependabot-auto-merge/).\n"),
     ],
+    ".github/workflows/article-watch.yml": [
+        ("""# * workflow_dispatch only (the workflow scheduler starts it): no pull_request
+#   or push, so no path filter and not a required check.
+#   scheduled-run-health.yml reports failed scheduled runs.
+""", """# * schedule and workflow_dispatch only: no pull_request or push, so no path
+#   filter and not a required check. scheduled-run-health.yml reports failed
+#   scheduled runs.
+"""),
+    ],
+    ".github/workflows/scheduled-run-health.yml": [
+        ("last 48h of scheduled (cron or workflow scheduler)\n", "last 48h of scheduled\n"),
+    ],
     ".github/workflows/actions-minutes.yml": [
         ("""
 # Its daily schedule is in .github/scheduler.yml, for the fleet's workflow
@@ -115,8 +127,20 @@ on:
 """, "# A failed run is reported by this repo's scheduled-run-health.\n"),
     ],
     ".github/workflows/fleet-worker-fire.yml": [
-        ("#   (the scheduler's schedule_line input) is the test. For the\n",
-         "#   (github.event.schedule) is the test. For the\n"),
+        ("""# * workflow_dispatch only (the workflow scheduler starts it). No pull_request
+#   or push, so no path filter and not a required check.
+#   scheduled-run-health.yml reports failed scheduled runs.
+""", """# * schedule and workflow_dispatch only. No pull_request or push, so no path
+#   filter and not a required check. scheduled-run-health.yml reports failed
+#   scheduled runs.
+"""),
+        ("""#   fires only when its cron line is on that cadence. Each cron line in
+#   .github/scheduler.yml names the longest cadence its slots belong to, and
+#   the line (the scheduler's schedule_line input) is the test. For the
+""", """#   fires only when its cron line is on that cadence. Each cron line below
+#   names the longest cadence its slots belong to, and the line
+#   (github.event.schedule) is the test. For the
+"""),
         ("""          Set by the workflow scheduler (.github/scheduler.yml): the cron line
           this run stands for. Leave empty for a person's own fire.
 """, """          Leave empty. A scheduled run reads its cron line from the event, and
@@ -126,6 +150,11 @@ on:
           # scheduled fires by dispatch, naming the cron line as an input; a
           # leftover GitHub schedule event names it in the payload.
 """, "          # A schedule event names its cron line in the payload.\n"),
+    ],
+    "README.md": [
+        ("""This repo's crons live in `.github/scheduler.yml`, not in `on.schedule:`; the
+fleet's workflow scheduler dispatches each workflow at its slot. A scheduled
+workflow fails""", """A `schedule:`-triggered workflow fails"""),
     ],
     ".github/workflows/sync.yml": [
         ("""      # Written when missing and overwritten when drifted (scripts/sync.sh),

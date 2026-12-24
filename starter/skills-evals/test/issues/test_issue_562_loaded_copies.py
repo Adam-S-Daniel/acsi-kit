@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT / "test" / "issues"))
 import eval_coverage  # noqa: E402
 import explorer_data  # noqa: E402
 import model_usage_census as census  # noqa: E402
+import retire_skill  # noqa: E402
 import run_eval  # noqa: E402
 import skill_digest  # noqa: E402
 import skill_usage  # noqa: E402
@@ -760,6 +761,18 @@ class ExplorerCopiesTests(unittest.TestCase):
                 self.assertIsNone(skill["copies"]["healed"]["cloud"])
                 self.assertIn(("loaded-copy", "cloud"),
                               [(a["kind"], a.get("surface")) for a in doc["alerts"]])
+
+    def test_a_scheduled_run_counts_and_a_manual_dispatch_does_not(self):
+        now = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+        for event, login, expected in (("schedule", None, True),
+                                       ("workflow_dispatch", "example-adopter", False),
+                                       ("workflow_dispatch", None, False)):
+            with self.subTest(event=event, login=login):
+                runs = self.bump(("2026-10-31T07:41:00Z", "success",
+                                  event, "completed"))
+                if login is not None:
+                    runs["runs"][0]["actor"] = {"login": login}
+                self.assertIs(explorer_data.bump_delivery_current(runs, now), expected)
 
     def test_the_bump_heals_only_the_cloud_surface(self):
         weekly = self.weekly([], source=True)

@@ -475,7 +475,8 @@ not). `--ranking-out` gets the ranking alone (public-safe: skill names and
 section ids), which the weekly workflow uploads as the `improve-ranking`
 artifact. $GITHUB_OUTPUT gets `matrix=`
 (the fires, improve and guidance-improve fires last so a long improve run
-never holds up the evals behind it; every leg carries `section`, empty but
+never holds up the evals behind it, or first while the improve exception
+gives them slots of their own; every leg carries `section`, empty but
 for a guidance-improve leg, `trigger_only`, the string "true" for a
 trigger-only improve leg and "false" otherwise, and `trim_description`, the
 same for a description trim) and `count=`. The log and job summary carry numbers and
@@ -502,6 +503,25 @@ pending pair fire holds both cells and its two runs are judged each on
 its own model. `validate-fire` checks each model as it checks one, and
 the pair as the fire workflow does (two distinct ids, each matching
 PAIR_MODEL_RE).
+
+REPEATS (the owner, 2026-12-23: "Get improvements and running evals
+accelerated"). The routine starts at most 30 sessions an hour whatever each one
+does, so while evals may pass the weekly cap (`evals_past_weekly_cap`: the
+account's own meter bounds them, and each run reads it before new work) one fire runs its cell up to MAX_REPEATS times
+(`fire_repeats`): never more than the cell still needs before it is projected
+to decide, nor than its cap leaves. Each repeat is an ordinary paired run
+with its own timestamp, which the gates count as its own pair. A repeat never
+lengthens the fire past its models' own time (scripts/routine_eval.py), so
+the pending window and the slot are a plain fire's. The leg's `cost` counts
+them.
+
+WINDOW PAIRS (the owner, 2026-12-23: "Doesn't appear on track to use nearly what's
+available. It's a rare opportunity"). In the same window the fire limit, not
+usage, is what runs out, so each single paired eval fire also runs its
+fixture's other roster model when that cell is still open (`window_pairs`):
+CHEAPER MODEL FIRST only delays that cell, since a removal needs both. Its
+sweeps keep up to WINDOW_IN_FLIGHT evals in flight, because a six-run fire
+holds its slot longer than the legs are apart.
 
 FIRE CHECK. `guidance-headroom SECTION` is routine-eval-fire.yml's check
 before a guidance-improve fire: the same rule A headroom over the same
@@ -730,15 +750,27 @@ PAIR_MODEL_RE = re.compile(r"claude-[a-z0-9][a-z0-9.-]{0,62}")
 #: at 6 and 20 minutes the first slim sweep found every slot held by fires
 #: that had finished in about 5 minutes, which capped it near 9 fires an
 #: hour, and at 10 a pair fire (20 minutes) would cap pairs at one every two
-#: minutes. The routine's fire limit (about 20 fires an hour) now paces the
+#: minutes. The routine's fire limit (30 fires an hour) now paces the
 #: sweep first. A routine eval run takes
 #: p50 3.5 and p90 17 minutes per model (471 runs). Three slots held 20
 #: minutes each capped fires near 9 an hour whatever started the sweep;
 #: since 2026-12-14 an eval fire's slot frees when its results are pushed
-#: (RESULTS_PUSHED_WORKFLOW), so the 200-second spacing between legs and the
+#: (RESULTS_PUSHED_WORKFLOW), so the 120-second spacing between legs and the
 #: routine's own limit pace the sweep, and EVAL_FLIGHT bounds a fire whose
 #: results never come.
+#: While the improve exception is open (evals/budget.yml `improve_fires`),
+#: improve fires have MAX_IMPROVE_IN_FLIGHT slots of their own: each holds one
+#: for IMPROVE_FLIGHT, so three of them would stop every eval. The evals then
+#: have WINDOW_IN_FLIGHT, for as long as `own_slots` says; the guard still
+#: holds each fire in flight in full, and refuses what its caps refuse.
 MAX_IN_FLIGHT = 3
+MAX_IMPROVE_IN_FLIGHT = 3
+#: WINDOW PAIRS: MAX_IN_FLIGHT for the eval fires of that window. A pair fire of
+#: three rounds takes about 15 minutes and one starts every 2 to 3.
+WINDOW_IN_FLIGHT = 10
+#: REPEATS: the most runs of one cell in one fire. scripts/routine_eval.py's
+#: agent-run limit allows this many of a two-arm, one-trial run.
+MAX_REPEATS = 3
 #: wait-slot: an eval fire's slot frees once its results are pushed
 #: (the owner, 2026-12-14, #1376 owner decision 4), not after a fixed
 #: EVAL_FLIGHT: a run takes p50 3.5 minutes, so the fixed 20 held most slots
@@ -1154,13 +1186,41 @@ def fire_arms(cell: dict, ctx: dict) -> str:
 PAIRED_ARMS = ("both", "in-situ")
 
 
+def fire_repeats(cell: dict, arms: str, ctx: dict) -> int:
+    """How many times one paired fire runs `cell` (REPEATS): 1 outside the
+    window, and for a guidance fixture's `both` arms, whose four agent runs
+    leave no room for a second. A cell with no measured D yet has no
+    projection, so its cap alone bounds it."""
+    if not ctx.get("repeats") or (cell.get("section") and arms != "in-situ"):
+        return 1
+    projected = pairs_to_verdict(cell, ctx)
+    if projected is None:
+        base = gate_cap(ctx, "guidance" if cell.get("section") else "skill")
+        cap = cell["cap"] if isinstance(cell.get("cap"), int) else base
+        held = cell.get("current_rest_pairs") if isinstance(cell.get("current_rest_pairs"), int) \
+            else cell.get("pairs") or 0
+        limits = [math.inf if cap is None else cap - held]
+    elif math.isinf(projected["pairs"]):
+        # No number of pairs is projected to decide it (`pairs_to_verdict`).
+        return 1
+    else:
+        limits = [math.ceil(projected["pairs"]),
+                  math.inf if projected["remaining"] is None else projected["remaining"]]
+    return int(max(1, min(MAX_REPEATS, *limits)))
+
+
 def eval_item(cell: dict, ctx: dict) -> dict:
     """A paired eval fire on `cell`, without its band: what `eval_items`
     puts in a band and `probe_items` probes with. Its arms are `fire_arms`:
-    both, or a guidance cell's in-situ pair alone."""
-    return {"mode": "eval", "arms": fire_arms(cell, ctx), "fixture": cell["fixture"],
-            "model": cell["model"],
-            "skill": cell["skill"], "holdout": "", "cost": fire_cost(cell, ctx),
+    both, or a guidance cell's in-situ pair alone. Its cost is its runs'
+    (`fire_repeats`), never more than the reservation the guard holds."""
+    arms = fire_arms(cell, ctx)
+    repeats = fire_repeats(cell, arms, ctx)
+    cost = fire_cost(cell, ctx)
+    return {"mode": "eval", "arms": arms, "fixture": cell["fixture"],
+            "model": cell["model"], "repeats": repeats,
+            "skill": cell["skill"], "holdout": "",
+            "cost": max(cost, min(ctx["reservation"], cost * repeats)),
             "change_type": None, "weight": ctx["model_weights"].get(cell["model"], 0.0)}
 
 
@@ -3273,8 +3333,8 @@ def pair_fires(chosen: list, roster: list | None) -> list:
     """PAIR FIRES: `chosen` with each two eval fires that share a fixture and
     `arms` on two distinct models of `roster` made one fire, placed where
     the first of them was. Its `model` is "m1,m2" in roster order, its
-    `cost` their sum, its `band` and `order` the first's, and its `cells`
-    each model's band and cost. A group of more than two pairs its first
+    `cost` their sum, its `band` and `order` the first's, its `repeats` the
+    fewer of theirs, and its `cells` each model's band and cost. A group of more than two pairs its first
     two by roster order and leaves the rest single; any other fire, and
     every fire when `roster` is None, is kept as it is."""
     if not roster:
@@ -3291,9 +3351,13 @@ def pair_fires(chosen: list, roster: list | None) -> list:
         if len(pair) < 2 or chosen[pair[0]]["model"] == chosen[pair[1]]["model"]:
             continue
         cells = [chosen[p] for p in pair]
+        repeats = min(c.get("repeats", 1) for c in cells)
+        # A cell cut to the pair's repeats costs that share of its own.
+        cells = [{**c, "cost": c["cost"] * repeats / c.get("repeats", 1)} for c in cells]
         first = min(pair)
         out[first] = {**chosen[first], "model": ",".join(c["model"] for c in cells),
                       "cost": sum(c["cost"] for c in cells),
+                      "repeats": repeats,
                       "cells": [{"model": c["model"], "band": c["band"], "cost": c["cost"]}
                                 for c in cells]}
         out[max(pair)] = None
@@ -3349,6 +3413,36 @@ def pair_every_fire(legs: list, roster: list | None, cells: dict | None = None) 
                 and (cells is None or not settled_or_held(cells.get((leg["fixture"], other))))):
             leg = {**leg, "model": ",".join(pair),
                    "cells": [{"model": leg["model"], "band": leg["band"], "cost": leg["cost"]}]}
+        out.append(leg)
+    return out
+
+
+def window_pairs(legs: list, ctx: dict) -> list:
+    """WINDOW PAIRS: each single `both` or `in-situ` eval leg on one of the
+    roster's first two models made a pair fire on both, in roster order, when
+    the other model's cell of the fixture is open (`settled_or_held`), has no
+    fire pending, is in scope for the same arms (`fire_arms`), its runs fit
+    the room `legs` leave, and the pair makes more runs than the leg alone. Its cost and `cells` count both cells, its
+    `repeats` are the fewer of theirs, as `pair_fires` counts them. Every
+    other leg is kept as it is."""
+    pair = list(ctx.get("roster_models") or [])[:2]
+    if len(pair) < 2 or not all(PAIR_MODEL_RE.fullmatch(m) for m in pair):
+        return list(legs)
+    cells = {(c["fixture"], c["model"]): c for c in ctx["cells"]}
+    left = ctx["room"] - sum(leg["cost"] for leg in legs)
+    out = []
+    for leg in legs:
+        cell = None
+        if leg["mode"] == "eval" and leg["arms"] in PAIRED_ARMS and leg["model"] in pair:
+            cell = cells.get((leg["fixture"], next(m for m in pair if m != leg["model"])))
+        if not settled_or_held(cell) and not cell.get("pending") \
+                and fire_arms(cell, ctx) == leg["arms"]:
+            other = {**eval_item(cell, ctx), "band": leg["band"], "order": leg["order"]}
+            (joined,) = pair_fires([leg, other], pair)
+            if 2 * joined["repeats"] > leg.get("repeats", 1) \
+                    and joined["cost"] - leg["cost"] <= left + guard.EPSILON:
+                left -= joined["cost"] - leg["cost"]
+                leg = joined
         out.append(leg)
     return out
 
@@ -3424,10 +3518,20 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
         if ctx.get("evals_refused"):
             fireable = {band: [i for i in items if i["mode"] in IMPROVE_MODES]
                         for band, items in bands.items()}
-        chosen = allocate(fireable, ctx["room"], max_fires)
+        lead = []
+        if (improve_state or {}).get("improve_exception"):
+            # The improve exception: as many improve fires as have slots, off
+            # the top, or the eval bands' fires would use up `max_fires`.
+            lead = allocate({**{band: [] for band in BANDS}, "improve": list(bands["improve"])},
+                            ctx["room"], MAX_IMPROVE_IN_FLIGHT)
+            fireable = {**fireable, "improve": []}
+        chosen = lead + allocate(fireable, ctx["room"] - sum(i["cost"] for i in lead),
+                                 max_fires - len(lead))
         if fireable is not bands:
+            # A band whose list `allocate` was given itself has let it go already.
             for item in chosen:
-                bands[item["band"]].remove(item)
+                if item in bands[item["band"]]:
+                    bands[item["band"]].remove(item)
     if not probe_only and not chosen and ctx.get("refresh"):
         # The guard's one refresh fire (allowance_guard.refresh): only an
         # ingested eval run brings a newer account reading, and without one
@@ -3439,13 +3543,17 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
         chosen = allocate(evals, ctx["reservation"], 1)
         for item in chosen:
             bands[item["band"]].remove(item)
-    # Improve fires last: a long improve run in flight never holds up evals.
-    chosen.sort(key=lambda i: i["mode"] in IMPROVE_MODES)
+    # Improve fires last, unless the improve exception put them first: their
+    # slots are their own, and the window is short.
+    if not (improve_state or {}).get("improve_exception"):
+        chosen.sort(key=lambda i: i["mode"] in IMPROVE_MODES)
     # PAIR FIRES: one fire for a fixture's two model cells.
     legs = pair_fires(chosen, ctx.get("roster_models"))
     if PAIR_EVERY_FIRE:
         legs = pair_every_fire(legs, ctx.get("roster_models"),
                                {(c["fixture"], c["model"]): c for c in ctx["cells"]})
+    if ctx.get("repeats") and not probe_only:
+        legs = window_pairs(legs, ctx)
     fires = [{"slot": slot, "band": i["band"], "mode": i["mode"], "arms": i["arms"],
               "fixture": i["fixture"],
               # Per fixture, never per model: a pair's two cells share it.
@@ -3455,6 +3563,7 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
               # A string, as the matrix carries it into the leg's env.
               "trigger_only": "true" if i.get("trigger_only") else "false",
               "trim_description": "true" if i.get("trim_description") else "false",
+              "repeats": str(i.get("repeats", 1)),
               "change_type": i["change_type"] or "measure", "cost": i["cost"],
               "value": i.get("value"),
               **({"cells": i["cells"]} if "cells" in i else {})}
@@ -3494,7 +3603,7 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
             "matrix": {"include": [{**{k: f[k] for k in ("slot", "band", "mode", "arms",
                                                          "fixture", "eval_key", "model",
                                                          "holdout", "trigger_only",
-                                                         "trim_description")},
+                                                         "trim_description", "repeats")},
                                     "skill": f["skill"] if f["mode"] == "improve" else "",
                                     "section": f["section"] if f["mode"] == "guidance-improve"
                                     else ""}
@@ -4668,7 +4777,9 @@ def gather(args, now: datetime) -> dict:
             # What allowance_guard.improve_cap reads, for build_plan's walk.
             "improve_state": {key: state[key] for key in (
                 "cap", "improve_charge", "improve_by_kind", "improve_in_flight",
-                "pace_hold")},
+                "pace_hold", "improve_exception")},
+            # REPEATS: only while the account's own meter alone bounds evals.
+            "repeats": state["cap_exception"],
             # One eval fire may go only to bring a newer reading.
             "refresh": guard.fits(state, "eval") < 1 and guard.refresh(state),
             "points_per_usd": points_per_usd(args.results_tree, gates_doc, limits,
@@ -4718,11 +4829,13 @@ def under_cap_exception(ctx: dict, state: dict) -> dict:
     it holds no subject back; its open record stays and applies again after.
     That holds with no usable reading too, or the pace probe that brings one
     could find no batch cell to run. `room` is then an eval fire's alone: an improve fire keeps the cap, so
-    one the cap refuses is held as the pace hold holds it."""
+    one the cap refuses is held as the pace hold holds it, unless the
+    improve exception gives it the same room."""
     if not state.get("cap_window"):
         return ctx
     print("batch: not applied while evals may pass the weekly cap")
-    held = state["pace_hold"] or guard.room(state) + guard.EPSILON < state["improve_charge"]
+    held = guard.pace_held(state, "improve") \
+        or guard.room(state, "improve") + guard.EPSILON < state["improve_charge"]
     return {**ctx, "batch_policy": None,
             "improve_state": {**ctx["improve_state"], "pace_hold": held}}
 
@@ -4785,6 +4898,7 @@ def summary_lines(plan: dict) -> list:
             target = f"{fire['skill']} (description trim)"
         mode = fire["mode"] + (" bare" if fire.get("arms") == "bare" else "")
         lines.append(f"- {fire['band']}: {mode} {target} {fire['model']}".rstrip()
+                     + (f" x{fire['repeats']}" if fire.get("repeats", "1") != "1" else "")
                      + f", {fire['cost'] * 100:.2f} points")
     kinds: dict = {}
     for item in plan["work"]:
@@ -4890,6 +5004,11 @@ def validate_fire(env: dict, root: Path = REPO_ROOT) -> None:
         raise PlanError("a leg is a description trim or trigger-only, never both")
     if section and mode != "guidance-improve":
         raise PlanError("only a guidance-improve leg carries a section")
+    repeats = env.get("REPEATS", "") or "1"
+    if repeats not in {str(n) for n in range(1, MAX_REPEATS + 1)}:
+        raise PlanError(f"the leg's repeats is not 1 to {MAX_REPEATS}")
+    if repeats != "1" and (mode != "eval" or arms not in PAIRED_ARMS):
+        raise PlanError("only a paired eval leg may repeat")
     if trigger_only and mode != "improve":
         raise PlanError("only an improve leg may be trigger-only")
     if mode == "eval":
@@ -4973,9 +5092,11 @@ def result_stamps(pushes: list) -> list:
     return sorted(stamps)
 
 
-def slot_holders(runs: list, now: datetime, pushes: list | None = None) -> list:
+def slot_holders(runs: list, now: datetime, pushes: list | None = None,
+                 improve: bool | None = None) -> list:
     """The earliest each fire in flight at `now` can free its wait-slot
-    slot, one time per fire, in the runs' order. A fire is in flight while
+    slot, one time per fire, in the runs' order: every fire's, or with
+    `improve` only the improve (True) or the other (False) fires'. A fire is in flight while
     its run is still running, or for its mode's flight time after a
     successful run started. A pair fire (PAIR FIRES) is one run, so it holds
     one slot: the cap counts fires, not cells. It runs its models one after
@@ -4995,17 +5116,19 @@ def slot_holders(runs: list, now: datetime, pushes: list | None = None) -> list:
         if not isinstance(run, dict):
             continue
         started = outcomes_mod.parse_time(run.get("run_started_at") or run.get("created_at"))
+        title = outcomes_mod.parse_title(run.get("display_title"))
+        improves = bool(title and title["mode"] in IMPROVE_MODES)
+        if improve is not None and improves != improve:
+            continue
         if run.get("status") not in (None, "completed"):
             held.append((run, started, now))
             continue
         if started is None or run.get("conclusion") != "success":
             continue
-        title = outcomes_mod.parse_title(run.get("display_title"))
-        improve = bool(title and title["mode"] in IMPROVE_MODES)
-        flight = IMPROVE_FLIGHT if improve else EVAL_FLIGHT * fire_models(title)
+        flight = IMPROVE_FLIGHT if improves else EVAL_FLIGHT * fire_models(title)
         if now - started >= flight:
             continue
-        held.append((run, started, started + flight if improve or stamps is None else None))
+        held.append((run, started, started + flight if improves or stamps is None else None))
     # Each push frees one eval fire, oldest first.
     freed = set()
     for run, started, frees in sorted(held, key=lambda h: h[1] or now):
@@ -5037,11 +5160,31 @@ def first_fire(runs: list, sweep_started: datetime) -> datetime | None:
     return min(times, default=None)
 
 
+def own_slots(mode: str, now: datetime | None = None) -> bool | None:
+    """`wait_slot`'s `improve` for a waiting fire of `mode`: whether it is an
+    improve fire while the improve exception's fires may be in flight at
+    `now`, else None, for one cap over every fire. That is its window plus
+    IMPROVE_FLIGHT, whether or not a reset ended it early: its last fires
+    would otherwise hold every slot and stop the evals behind them. An
+    unreadable budget is one cap too: the guard refuses that fire anyway."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        window = guard.budget_file.load_budget().get(guard.budget_file.CAP_EXCEPTION)
+    except guard.budget_file.BudgetError:
+        return None
+    if not window or not window[guard.budget_file.CAP_EXCEPTION_IMPROVE] \
+            or not window["from"] <= now < window["until"] + IMPROVE_FLIGHT:
+        return None
+    return mode in IMPROVE_MODES
+
+
 def wait_slot(fetch, max_wait: int, clock=lambda: datetime.now(timezone.utc),
               sleep=time.sleep, sweep_started: datetime | None = None,
-              fetch_pushes=None) -> bool:
-    """Poll until fewer than MAX_IN_FLIGHT fires are in flight; False after
-    `max_wait` seconds, or once SWEEP_MAX_WAIT has passed since the sweep's
+              fetch_pushes=None, improve: bool | None = None) -> bool:
+    """Poll until fewer than MAX_IN_FLIGHT fires are in flight, or, while
+    improve fires have slots of their own, fewer than MAX_IMPROVE_IN_FLIGHT
+    improve fires (`improve` True, which checks once and never waits) or
+    WINDOW_IN_FLIGHT others (False); False after `max_wait` seconds, or once SWEEP_MAX_WAIT has passed since the sweep's
     first fire, or since `sweep_started` before it has one (always one
     check). False without waiting, too, once the fires in flight cannot free
     a slot before this wait's last poll (judged again at every poll).
@@ -5049,6 +5192,7 @@ def wait_slot(fetch, max_wait: int, clock=lambda: datetime.now(timezone.utc),
     the results pushes that free eval fires early (`slot_holders`)."""
     waited = 0
     budget = None
+    slots = {None: MAX_IN_FLIGHT, True: MAX_IMPROVE_IN_FLIGHT, False: WINDOW_IN_FLIGHT}[improve]
     while True:
         now = clock()
         runs = fetch(now - IMPROVE_FLIGHT)
@@ -5060,16 +5204,20 @@ def wait_slot(fetch, max_wait: int, clock=lambda: datetime.now(timezone.utc),
                 anchor = first_fire(runs, sweep_started) or sweep_started
                 left = SWEEP_MAX_WAIT - (now - anchor).total_seconds()
                 budget = max(0, min(max_wait, int(left)))
+            if improve:
+                # Improve legs can be first in the sweep while they have slots
+                # of their own: waiting would hold every eval leg behind them.
+                budget = 0
         pushes = fetch_pushes(now - IMPROVE_FLIGHT) if fetch_pushes is not None else None
-        frees = sorted(slot_holders(runs, now, pushes))
-        if len(frees) < MAX_IN_FLIGHT:
+        frees = sorted(slot_holders(runs, now, pushes, improve))
+        if len(frees) < slots:
             return True
         polls_left = (budget - waited) // POLL_SECONDS
         if polls_left <= 0:
             return False
-        # The cap opens when all but MAX_IN_FLIGHT - 1 of the holders have
+        # The cap opens when all but `slots` - 1 of the holders have
         # let go, so no sooner than this one does.
-        opens = frees[len(frees) - MAX_IN_FLIGHT]
+        opens = frees[len(frees) - slots]
         if opens > now + timedelta(seconds=polls_left * (POLL_SECONDS + POLL_DRIFT)):
             return False
         sleep(POLL_SECONDS)
@@ -5241,6 +5389,7 @@ def main(argv: list | None = None) -> int:
     p = sub.add_parser("wait-slot")
     p.add_argument("--max-wait", type=int, default=1500)
     p.add_argument("--sweep-started", default=None)
+    p.add_argument("--mode", default="eval", help="the waiting fire's mode")
     p = sub.add_parser("watchdog")
     p.add_argument("--mode", choices=("wait", "check"), required=True)
     p.add_argument("--max-wait", type=int, default=WATCHDOG_MAX_WAIT)
@@ -5277,11 +5426,12 @@ def main(argv: list | None = None) -> int:
                            args.max_wait, sweep_started=started,
                            fetch_pushes=lambda since: fetch_runs(
                                RESULTS_PUSHED_WORKFLOW, token,
-                               {"event": "push", "created": stamp(since)}))
+                               {"event": "push", "created": stamp(since)}),
+                           improve=own_slots(args.mode))
             # A full cap is a hold, not a failure: the leg skips its fire and
             # the next re-plan picks the cell up again.
             if not ok:
-                print(f"::notice::{MAX_IN_FLIGHT} or more fires stayed in flight; "
+                print("::notice::every fire slot stayed in use; "
                       "this fire is held for the next re-plan")
             if os.environ.get("GITHUB_OUTPUT"):
                 with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:

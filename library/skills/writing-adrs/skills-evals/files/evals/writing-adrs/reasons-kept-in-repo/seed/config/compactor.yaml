@@ -1,0 +1,6 @@
+# Settings for the nightly run.
+start: "01:30"
+workers: 2
+# Compact a journal once it is larger than this.
+compact_above_mb: 200
+give_up_after: 3

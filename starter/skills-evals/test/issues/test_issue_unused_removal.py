@@ -1068,7 +1068,7 @@ class WithdrawUnusedTests(unittest.TestCase):
         self.assertIn("newer results", got["why"])
 
     def test_a_retire_removal_is_still_judged_by_its_verdict(self):
-        pr = {**tw.pr(), "body": f"Removes `x`: its retirement verdict in y is **retire** "
+        pr = {**tw.pr(), "body": "Removes `x`: its retirement verdict in y is **retire** "
                                  "as of 20261024T000000Z (z)."}
         check = mock.Mock(return_value=("supported", "still unused"))
         gates = tw.doc({SKILL: tw.VERDICTS["keep"]}, as_of=AS_OF)

@@ -335,7 +335,7 @@ GUIDANCE_VERSION_ALERT_DAYS = 2
 #: Auto-heal (the owner, 2026-11-29: show the alert only when healing fails):
 #: the newest completed _agent-guidance skills-lock-bump run must have
 #: succeeded and started this recently for cloud delivery to count as
-#: re-pinned. Its cron starts about once a day (_agent-guidance#413).
+#: re-pinned.
 BUMP_FRESH_HOURS = 36
 #: The bump runs that re-pin for real; a manual dispatch may be a dry run.
 BUMP_EVENTS = frozenset({"schedule", "repository_dispatch"})
@@ -2272,7 +2272,7 @@ def main_history(checkout, layout: str, name: str, start: datetime) -> tuple | N
 def bump_delivery_current(bump_runs: dict | None, now: datetime) -> bool | None:
     """Whether _agent-guidance's skills-lock-bump, the job that re-pins every
     consumer's `skills.lock` (the cloud surface's delivery path), last did its
-    job: its newest completed scheduled or dispatched run concluded `success`
+    job: its newest completed run that counts (`BUMP_EVENTS`) concluded `success`
     and started within BUMP_FRESH_HOURS. A held bump draft open three days
     fails that run (_agent-guidance#663), so success means no re-pin is stuck.
     None when the runs are unknown (`load_fire_runs`' None: never healed);
@@ -2281,8 +2281,9 @@ def bump_delivery_current(bump_runs: dict | None, now: datetime) -> bool | None:
         return None
     newest = None
     for run in bump_runs["runs"]:
-        if (not isinstance(run, dict) or run.get("event") not in BUMP_EVENTS
-                or run.get("status") != "completed"):
+        if not isinstance(run, dict) or run.get("status") != "completed":
+            continue
+        if run.get("event") not in BUMP_EVENTS:
             continue
         started = skill_usage.parse_ts(run.get("run_started_at") or run.get("created_at"))
         if started is not None and started <= now and (newest is None or started > newest[0]):

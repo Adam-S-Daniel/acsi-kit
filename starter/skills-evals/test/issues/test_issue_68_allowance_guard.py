@@ -1421,6 +1421,33 @@ class PaceHoldTests(unittest.TestCase):
         self.assertFalse(state["pace_hold"])
         self.assertLess(guard.room({**state, "pace_room": 0.0}), RESERVE)
 
+    def test_improve_fires_pass_the_cap_only_when_the_block_says_so(self):
+        self.metered(0.20)
+        limits = self.closed(improve_fires=True)
+        state = self.excepted(limits)
+        self.assertTrue(state["improve_exception"])
+        self.assertIn("eval and improve fires", guard.describe(state))
+        for mode in guard.IMPROVE_MODES:
+            with self.subTest(mode=mode):
+                self.assertTrue(guard.improve_cap(state, mode))
+                self.assertFalse(guard.pace_held(state, mode))
+                self.assertAlmostEqual(guard.room(state, mode), 0.90 - state["bound"], places=12)
+                self.assertIsNone(guard.check(state, mode))
+        for mode in ("scaffold", "draft"):
+            with self.subTest(mode=mode):
+                self.assertIsNotNone(guard.check(state, mode))
+        # The account's own stop still holds them, and so does the window.
+        self.metered(0.895)
+        self.assertEqual(guard.check(self.excepted(limits), "improve"), guard.REFUSAL)
+        self.metered(0.20)
+        for closed in (self.closed(improve_fires=True, until=NOW), self.PAST_CAP,
+                       self.closed(improve_fires=False)):
+            state = self.excepted(closed)
+            self.assertFalse(state["improve_exception"])
+            self.assertIsNotNone(guard.check(state, "improve"))
+        with mock.patch.object(guard, "reset_carry", return_value=0.30):
+            self.assertFalse(self.excepted(limits)["improve_exception"])
+
     def test_the_cap_exception_stops_at_its_own_account_stop(self):
         for used, goes in ((0.85, True), (0.89, False), (0.90, False), (0.95, False)):
             with self.subTest(used=used):
@@ -1481,6 +1508,8 @@ class PaceHoldTests(unittest.TestCase):
             return guard.budget_file.parse_budget(
                 yaml.safe_dump({**base, "evals_past_weekly_cap": block}))
         self.assertEqual(parse(good)["evals_past_weekly_cap"]["stop_when_account_above"], 0.90)
+        for block, expected in ((good, False), ({**good, "improve_fires": True}, True)):
+            self.assertIs(parse(block)["evals_past_weekly_cap"]["improve_fires"], expected)
         for name, block in {
                 "not a mapping": True, "a missing key": {"from": good["from"]},
                 "an extra key": {**good, "weekly_cap": 1},
@@ -1489,6 +1518,7 @@ class PaceHoldTests(unittest.TestCase):
                 "more than a week": {**good, "until": "2026-12-31T12:12:00Z"},
                 "a stop below the plain one": {**good, "stop_when_account_above": 0.5},
                 "a stop above 1": {**good, "stop_when_account_above": 1.1},
+                "improve_fires no bool": {**good, "improve_fires": 1},
                 "a bool": {**good, "stop_when_account_above": True}}.items():
             with self.subTest(name), self.assertRaises(guard.budget_file.BudgetError):
                 parse(block)
@@ -1673,6 +1703,28 @@ class PaceHoldTests(unittest.TestCase):
         # No usable reading holds: fail safe.
         self.metered(0.05, at=NOW + timedelta(hours=1))
         self.assertEqual(self.hold(), (0, "pace_hold=true"))
+
+    def test_hold_lets_the_loop_worker_go_under_the_improve_exception(self):
+        limits = guard.budget_file.parse_budget(VALID_BUDGET)
+        block = {"from": NOW - timedelta(minutes=30), "until": NOW + timedelta(minutes=1),
+                 "stop_when_account_above": 0.90, "improve_fires": True}
+        cases = (("open", 0.20, block, 0.0, "false"),
+                 ("no improve_fires", 0.20, {**block, "improve_fires": False}, 0.0, "true"),
+                 ("over", 0.20, {**block, "until": NOW}, 0.0, "true"),
+                 ("at the plain stop", 0.80, block, 0.0, "true"),
+                 ("an unlisted reset", 0.20, block, 0.30, "true"))
+        for name, used, window, carry, expected in cases:
+            self.metered(used)
+            with self.subTest(name), \
+                    mock.patch.object(guard.budget_file, "load_budget", return_value={
+                        **limits, "evals_past_weekly_cap": window}), \
+                    mock.patch.object(guard, "reset_carry", return_value=carry):
+                self.assertEqual(self.hold(), (0, f"pace_hold={expected}"))
+        # No reading in hand still holds.
+        self.metered(0.20, at=NOW + timedelta(hours=1))
+        with mock.patch.object(guard.budget_file, "load_budget", return_value={
+                **limits, "evals_past_weekly_cap": block}):
+            self.assertEqual(self.hold(), (0, "pace_hold=true"))
 
     def test_main_lets_the_pace_probe_go(self):
         code, out = self.main([])

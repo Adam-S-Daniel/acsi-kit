@@ -40,7 +40,7 @@ import { sectionItems, skillItems } from '../src/core/items.js';
 import { trendingRows, changeNodes } from '../src/views/trending.js';
 import { changeRows, pullKind, pullSubject, checkWhy } from '../src/views/changes.js';
 import { LOOP_KINDS, LOOP_TITLE, LOOP_BRANCH, isLoopPull, LIST_CAP } from '../src/views/loop.js';
-import { fmtUsd, fmtDay, fmtCalendarDay, fmtDayKey, fmtWeekStart, fmtWeekOf, fmtResetLabel, weekKeyOf, dayKeysBetween } from '../src/core/format.js';
+import { fmtUsd, fmtDay, fmtCalendarDay, fmtDayKey, fmtWeekStart, fmtResetLabel, weekKeyOf, dayKeysBetween } from '../src/core/format.js';
 import { weekChart } from '../src/views/weekchart.js';
 import { STRINGS, useVoice } from '../src/core/strings.js';
 
@@ -1672,7 +1672,6 @@ await test('E10: the shared formatters give Eastern days, week labels and reset 
   eq(fmtDayKey('2026-11-12', NaN), 'Nov 12');
   eq(fmtDayKey('2025-12-30', Date.parse('2026-11-12T00:00:00Z')), 'Dec 30, 2025');
   eq(fmtWeekStart('2026-11-09'), 'Mon Nov 9');
-  eq(fmtWeekOf('2026-11-09'), 'week of Mon Nov 9');
   eq(fmtDayKey('nonsense'), 'unknown');
   eq(weekKeyOf(Date.parse('2026-11-12T16:00:00Z')), '2026-11-09');
   eq(weekKeyOf(Date.parse('2026-11-09T00:00:00Z')), '2026-11-09');

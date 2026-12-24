@@ -1114,25 +1114,6 @@ import example_evals  # noqa: E402
             out = plan_week.skill_contexts(
                 example_evals.checkout() / "evals", Path(tree), "20261031T235959Z", {},
 @@@ end
-=== test/issues/test_issue_local_eval.py
-# why: the nested-fixture run reads the invented writing-adrs fixtures under test/fixtures/evals/, which are the four the kit wrote; the source's own writing-adrs gained a fifth, pr-body-outgrows-itself, that the kit ships only in the library (acsi-kit#72).
-@@@ old
-        aggregate = self._assert_clean(
-            proc, 2, ["bootstrap", "existing-convention", "pr-body-outgrows-itself",
-                      "supersede", "why-no-comment-trail"])
-        self.assertNotIn("arms", aggregate, "several fixtures: no single `arms`")
-        self.assertEqual(
-            [f["name"] for f in self._json("manifest.json")["fixtures"]],
-            ["bootstrap", "existing-convention", "pr-body-outgrows-itself",
-             "supersede", "why-no-comment-trail"])
-@@@ new
-        aggregate = self._assert_clean(
-            proc, 2, ["bootstrap", "existing-convention", "supersede", "why-no-comment-trail"])
-        self.assertNotIn("arms", aggregate, "several fixtures: no single `arms`")
-        self.assertEqual(
-            [f["name"] for f in self._json("manifest.json")["fixtures"]],
-            ["bootstrap", "existing-convention", "supersede", "why-no-comment-trail"])
-@@@ end
 === test/issues/test_issue_gate_round3.py
 # why: the at-cap planner test reads a checkout's committed writing-adrs/bootstrap fixture, which the kit ships only in the library: it reads the example checkout (acsi-kit#72).
 @@@ old

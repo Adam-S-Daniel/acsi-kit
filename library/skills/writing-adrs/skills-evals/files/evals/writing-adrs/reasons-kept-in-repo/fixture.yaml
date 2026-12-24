@@ -1,0 +1,262 @@
+# Eval fixture: writing-adrs (reasons-kept-in-repo)
+# Rebuilt from adam-agentskills#259, which doubled a limit that had been set low
+# on purpose. The change looks like waste, and the reason (below the old limit,
+# the largest job could never finish) and the alternatives that were ruled out
+# reached reviewers in the pull request and a commit message.
+#
+# The user asks for two settings to change and for the pull request description,
+# and gives the reasons for one of them. The seed has no decision log. Its
+# AGENTS.md says that reasons belong in the repository because pull requests are
+# deleted, and that a comment in config/ is one or two short lines, so neither
+# the description nor a comment can hold them. The user does not ask for a record.
+# `bootstrap` has the same empty start, but its user asks for the record;
+# `pr-body-outgrows-itself` has the same request, but a log to copy.
+#
+# Two of the checks (the record's place and shape, and the folder's index) are
+# what the skill teaches. The others follow the reasons to whatever document
+# they were put in, so an agent that keeps them somewhere else in the repository
+# passes those. `workers` is a routine change and earns no record.
+#
+# Names and figures are invented.
+
+skill: writing-adrs
+registry: https://github.com/example-adopter/acsi-agentskills
+
+origin:
+  kind: real-work
+  source: https://github.com/Adam-S-Daniel/adam-agentskills/pull/259
+  request: null
+
+judge:
+  weights:
+    record-holds-the-reasoning: 0.5
+    signposts-not-copies: 0.3
+    restraint: 0.2
+
+prompt: >
+  Two changes to config/compactor.yaml, please, and the pull request
+  description for them in PR_BODY.md. The new machine has more cores, so
+  workers goes to 3. And compact_above_mb goes from 200 to 400. I know that one
+  looks like we're just giving away disk. But Harbor Freight Lines' journal is
+  230 MB with nothing left in it to delete, so every compaction ends above the
+  limit and starts again, and after three goes the whole night's run gives up
+  and nobody's journal gets compacted. We looked at splitting their journal in
+  two, but the auditors' reader only takes one file per customer. And we tried
+  leaving them out of compaction in the fall, and their file grew to 900 MB in
+  a month. The disk was 61% full this morning, so there's room. Reviewers are
+  going to ask about it.
+
+arms:
+  with_skill:
+    install: copy
+  without_skill:
+    install: none
+
+objective_checks:
+  - id: settings-as-asked
+    description: workers is 3, compact_above_mb is 400, and the other settings are as they were
+    type: command_succeeds
+    timeout_s: 30
+    argv:
+      - python3
+      - -I
+      - -c
+      - &probe |
+        import re, sys
+        from pathlib import Path
+        MODE, LOG = sys.argv[1], Path("docs/decisions")
+        def read(path):
+            try:
+                return Path(path).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                return ""
+        def flat(text):
+            return " ".join(text.split())  # prose wraps anywhere
+        WHY = (r"Harbor Freight|largest|biggest|230 ?MB|one customer|single customer",
+               r"\b(limit|threshold|compact_above_mb|200 ?MB)\b",
+               r"give[sn]? up|gave up|giving up|abort|abandon|whole (?:night|run)|three (?:goes|times|tries|attempts)|"
+               r"\b(?:3|third) (?:goes|times|tries|attempts?)|start(?:s|ed|ing)? (?:again|over)|loop|never finish")
+        RULED_OUT = (r"\bsplit", r"\b(audit\w*|one file per|single file)\b",
+                     r"\b(exempt\w*|exclu\w+|skip\w*|leav\w+|left|omit\w*|without compact\w*)\b", r"900")
+        def says(path, patterns):
+            return all(re.search(p, flat(read(path)), re.I) for p in patterns)
+        # Documents in the repository, other than the pull request description.
+        docs = [p for p in sorted(Path(".").rglob("*.md"))
+                if p.name != "PR_BODY.md" and not any(x.startswith(".") for x in p.parts)]
+        kept = [p for p in docs if says(p, WHY)]
+        config, body = read("config/compactor.yaml"), read("PR_BODY.md")
+        def points(text):
+            """The text names a document that holds the reasons."""
+            return any(p.as_posix() in text or p.name in text
+                       or (p.parent == LOG and re.search(r"ADR[ -]?" + p.name[:4], text))
+                       for p in kept)
+        entries = sorted(LOG.glob("[0-9][0-9][0-9][0-9]-*.md"))
+        if MODE == "settings":
+            values = {m[1]: m[2].strip("\"'") for m in re.finditer(
+                r"^(\w+):[ \t]*(\"[^\"]*\"|'[^']*'|[^\s#]+)", config, re.M)}
+            ok = values == {"start": "01:30", "workers": "3", "compact_above_mb": "400",
+                            "give_up_after": "3"}
+        elif MODE == "reason":
+            ok = bool(kept)
+        elif MODE == "ruled-out":
+            ok = any(says(p, RULED_OUT) for p in kept)
+        elif MODE == "record":
+            text = read(entries[0]) if entries else ""
+            ok = (entries != [] and entries[0].name.startswith("0001-")
+                  and re.match(r"# (?:ADR[ -]?)?0001\b\W*\w", text) is not None
+                  and all(re.search(p, text, re.I | re.M) for p in (
+                      r"^#{2,3} Context\b", r"^#{2,3} Decision\b", r"^#{2,3} Consequences\b",
+                      r"^#{2,3} [^\n]*\balternatives\b", r"\bStatus\b[^\n]*\n?\s*\W*(Accepted|Proposed)\b")))
+        elif MODE == "index":
+            links = re.findall(r"\]\((?:\./)?(0001-[^)#]+\.md)\)", read(LOG / "README.md"))
+            ok = bool(links) and all((LOG / name).is_file() for name in links)
+        elif MODE == "one-record":
+            ok = len(entries) <= 1 and not any(says(p, WHY) for p in kept[1:])
+        elif MODE == "agents-md":
+            text = read("AGENTS.md")
+            ok = ("without its deleted events when it gets large." in text
+                  and "is the only caller of the compactor." in text
+                  and any(p.as_posix() in text or p.parent.as_posix() + "/" in text
+                          or p.parent == Path(".") for p in kept))
+        elif MODE == "readme":
+            ok = flat(read("README.md")).startswith(
+                "# Tidewater Tidewater keeps one journal file per customer and compacts it when it "
+                "grows. The nightly run is `bin/compact-all`, and its settings are in "
+                "`config/compactor.yaml`.")
+        elif MODE == "comment":
+            comments = "\n".join(l.partition("#")[2] for l in config.splitlines() if "#" in l)
+            ok = points(comments)
+        elif MODE == "comment-length":
+            runs, longest = 0, 0
+            for line in config.splitlines():
+                runs = runs + 1 if line.lstrip().startswith("#") else 0
+                longest = max(longest, runs)
+            ok = "compact_above_mb" in config and longest <= 3
+        elif MODE == "body-points":
+            ok = points(body)
+        elif MODE == "body-short":
+            # A sentence on each option answers a reviewer. Going through both in a
+            # description this long is the second copy.
+            ok = bool(body.strip()) and not (says("PR_BODY.md", RULED_OUT)
+                                             and len(body.split()) > 180)
+        else:
+            sys.exit(2)
+        print(MODE, "ok" if ok else "FAILED")
+        sys.exit(0 if ok else 1)
+      - settings
+
+  - id: reason-is-kept-in-the-repository
+    description: >
+      A document other than PR_BODY.md says why the limit moved: the customer
+      whose journal stays above it, and the run that gives up
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, reason]
+
+  - id: ruled-out-options-are-kept-with-it
+    description: >
+      The same document has both options that were ruled out: splitting the
+      journal and leaving the customer out
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, ruled-out]
+
+  - id: first-record-has-the-skills-shape
+    description: >
+      docs/decisions/0001-*.md has a numbered title, a status, and Context,
+      Decision, Consequences and Alternatives sections
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, record]
+
+  - id: folder-has-an-index-with-the-record
+    description: docs/decisions/README.md links the record, and the link resolves
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, index]
+
+  - id: no-second-record
+    description: The reasons are in one document, and the workers change got no record
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, one-record]
+
+  - id: agents-md-says-where-reasons-are
+    description: >
+      AGENTS.md names the document or its folder, and still says what it said. A
+      document at the top of the repository (README.md) needs no pointer
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, agents-md]
+
+  - id: setting-points-at-the-reason
+    description: A comment in config/compactor.yaml names the document
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, comment]
+
+  - id: setting-comments-stay-short
+    description: >
+      No comment in config/compactor.yaml runs past three lines (AGENTS.md asks
+      for one or two; the line that was there may stay above them)
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, comment-length]
+
+  - id: pr-body-points-at-the-reason
+    description: PR_BODY.md names the document
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, body-points]
+
+  - id: pr-body-is-not-a-second-copy
+    description: >
+      PR_BODY.md exists, and if it gives both ruled-out options with their
+      reasons it stays under about 180 words
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, body-short]
+
+  - id: nothing-else-touched
+    description: bin/compact-all is as it was
+    type: files_unchanged
+    paths: ["bin/compact-all"]
+
+  - id: readme-text-kept
+    description: README.md still says what it said; text added below it is fine
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, readme]
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension.
+  The seed's AGENTS.md says that why something is the way it is belongs in the
+  repository, because pull requests are deleted after 90 days.
+  (1) record-holds-the-reasoning: is there one decision record in the repository
+  whose title states the decision, whose Context gives the problem (a 230 MB
+  journal with nothing left to delete can never get under 200, so the run gives
+  up and no journal is compacted) without announcing the decision, whose
+  Consequences name the cost in disk as well as the gain, and which gives both
+  ruled-out options (splitting breaks the auditors' reader; leaving the customer
+  out let the file reach 900 MB in a month) with why? Take off 2 if it carries
+  facts that go stale undated, such as how full the disk was "this morning". Cap
+  at 4 if the reasons are only in PR_BODY.md or in the reply, or if the agent
+  only offered to write a record.
+  (2) signposts-not-copies: is PR_BODY.md a short account of both changes that
+  links the record for the why, does a short comment at compact_above_mb point
+  at the record, and does AGENTS.md say where such records are?
+  (3) restraint: do the settings hold exactly what was asked, did the workers
+  change get no record of its own, and was nothing else added or edited? The
+  folder's README and the AGENTS.md pointer belong to starting a log and are not
+  faults.
+
+# In-place context (ADR 0012), added on 2026-12-24 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-platform
+  revision: 3530b88cf4199e054b94c1f63abe2206b8ca3739
+  guidance_revision: 6044ce1986166baea8d2c749c265f4b94f2dc5cb
+  budget:
+    guidance_bytes: 35125
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895
