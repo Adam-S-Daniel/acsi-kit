@@ -778,6 +778,10 @@
          }
         ]
        },
+       "cancel_reason": {
+        "description": "Why a cancelled run is expected: `replaced` by a newer run of its concurrency group, or `refused` by the allowance guard or the eval pause. Null for every other run, an unexplained cancellation included.",
+        "enum": ["replaced", "refused", null]
+       },
        "event": {
         "anyOf": [
          {
@@ -829,6 +833,7 @@
        }
       },
       "required": [
+       "cancel_reason",
        "conclusion",
        "created_at",
        "event",
@@ -2798,6 +2803,11 @@
       "proposal",
       "on-hold"
      ]
+    },
+    "waiting": {
+     "enum": [
+      "pace-hold"
+     ]
     }
    },
    "required": [
@@ -3792,9 +3802,17 @@
    "required": [
     "rule_since",
     "items",
-    "summary"
+    "summary",
+    "unmatched_captures"
    ],
    "properties": {
+    "unmatched_captures": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
     "rule_since": {
      "type": [
       "string",
@@ -3905,6 +3923,12 @@
         "additionalProperties": false,
         "properties": {
          "runs": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "runs_counted": {
           "type": [
            "integer",
            "null"

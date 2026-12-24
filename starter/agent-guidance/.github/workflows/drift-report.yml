@@ -2,7 +2,7 @@ name: Nightly drift report
 
 on:
   schedule:
-    - cron: "0 6 * * *"       # 06:00 UTC daily
+    - cron: "0 6 * * *"
   workflow_dispatch:           # manual trigger
 
 permissions:
@@ -12,6 +12,9 @@ permissions:
 jobs:
   report:
     runs-on: ubuntu-latest
+    # Runs take about 1.5 minutes (max 4.1 over the last 100). Without a
+    # limit a hung API call would hold the runner for the 6-hour default.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -114,7 +117,7 @@ jobs:
       # report from publishing, so it says so in the report and moves on. The
       # README's "Repeated guidance across repos" says who acts on each entry.
       - name: Setup Node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "20"
 

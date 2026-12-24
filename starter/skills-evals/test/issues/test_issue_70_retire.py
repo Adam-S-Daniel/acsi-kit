@@ -282,6 +282,12 @@ class EventTests(Base):
         with self.assertRaises(retire_skill.RetireError):
             retire_skill.check_event({"GITHUB_EVENT_NAME": "workflow_dispatch"})
 
+    def test_check_event_refuses_a_dispatch_whoever_sends_it(self):
+        for events in (("schedule",), retire_skill.WITHDRAW_EVENTS):
+            with self.subTest(events=events), self.assertRaises(retire_skill.RetireError):
+                retire_skill.check_event({"GITHUB_EVENT_NAME": "workflow_dispatch",
+                                          "GITHUB_ACTOR": "someone"}, events)
+
 
 class ProposalTests(Base):
     def test_files_an_issue_when_none_is_open(self):

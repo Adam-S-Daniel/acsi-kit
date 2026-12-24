@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: c36bf3dfd39d1ed113f43ae4e89891232d77e05c
+source_sha: d885b575720f30763cabf70d7918d0cbbe691931
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -147,6 +147,74 @@ exclude:
     why: X9. Every test in it locks the ci-job-performance fixture, which the kit does not ship.
 
 edits:
+  - path: test/issues/test_issue_fair_checks_ci_and_tasks.py
+    old: "b@x.test"
+    new: "b@example.com"
+    count: 7
+    why: >-
+      Round 40. An invented identity on a reserved test domain reads as an
+      email address to the kit's leak scan, which passes example.com.
+  # ---- Re-pin round 36: the source owner's time zone is never a setting here
+  # (diagnose_triggers.py counts a week from Monday 00:00 US Eastern).
+  - path: scripts/diagnose_triggers.py
+    old: "EASTERN = ZoneInfo(\"America/New_York\")"
+    new: "EASTERN = ZoneInfo(\"UTC\")"
+    why: >-
+      Round 36. The diagnose triggers' week and start date are read in the zone
+      the source fixes at the owner's (US Eastern). The kit never ships that zone,
+      so they are read as UTC, the kit's neutral zone; the test follows.
+  - path: scripts/diagnose_triggers.py
+    old: "(Monday 00:00 US Eastern)"
+    new: "(Monday 00:00 UTC)"
+    why: Round 36. The same zone change, followed here.
+  - path: scripts/diagnose_triggers.py
+    old: "\"\"\"Monday 00:00 US Eastern of"
+    new: "\"\"\"Monday 00:00 UTC of"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "# Wednesday 2026-12-30 15:00 UTC = 10:00 Eastern; the week began"
+    new: "# Wednesday 2026-12-30 15:00 UTC; the week began"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "        # Sunday 23:59 Eastern is still last week; Monday 00:00 starts the new one.\n"
+    new: "        # Sunday 23:59 UTC is still last week; Monday 00:00 starts the new one.\n"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "created=\"2026-12-28T04:59:59Z\"),\n                 issue(2, \"y\", \"parked\", created=\"2026-12-28T04:59:59Z\"),\n                 issue(3, \"z\", \"parked\", created=\"2026-12-28T04:59:59Z\")]"
+    new: "created=\"2026-12-27T23:59:59Z\"),\n                 issue(2, \"y\", \"parked\", created=\"2026-12-27T23:59:59Z\"),\n                 issue(3, \"z\", \"parked\", created=\"2026-12-27T23:59:59Z\")]"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "\"created_at\": \"2026-12-28T05:00:00Z\""
+    new: "\"created_at\": \"2026-12-28T00:00:00Z\""
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "early = dt.datetime(2026, 12, 29, 4, 0, tzinfo=dt.timezone.utc)  # Dec 28, 23:00 ET"
+    new: "early = dt.datetime(2026, 12, 28, 23, 0, tzinfo=dt.timezone.utc)  # Dec 28, 23:00 UTC"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "on = dt.datetime(2026, 12, 29, 5, 0, tzinfo=dt.timezone.utc)  # Dec 29, 00:00 ET"
+    new: "on = dt.datetime(2026, 12, 29, 0, 0, tzinfo=dt.timezone.utc)  # Dec 29, 00:00 UTC"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "test_week_start_is_monday_midnight_eastern_across_dst"
+    new: "test_week_start_is_monday_midnight_utc_in_every_season"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "dt.datetime(2026, 7, 13, 4, 0, tzinfo=dt.timezone.utc)"
+    new: "dt.datetime(2026, 7, 13, 0, 0, tzinfo=dt.timezone.utc)"
+    why: Round 36. The same zone change, followed here.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    old: "dt.datetime(2026, 12, 28, 5, 0, tzinfo=dt.timezone.utc)"
+    new: "dt.datetime(2026, 12, 28, 0, 0, tzinfo=dt.timezone.utc)"
+    why: Round 36. The same zone change, followed here.
+  - path: evals/diagnose.yml
+    old: "before this day (US Eastern)"
+    new: "before this day (UTC)"
+    why: Round 36. The same zone change, followed here.
+  - path: evals/diagnose.yml
+    old: "00:00 US Eastern), counted"
+    new: "00:00 UTC), counted"
+    why: Round 36. The same zone change, followed here.
   # ---- Re-pin round 32: the source owner's time zone is never a setting here.
   - path: dashboard/build.py
     old: 'STANDING_YES_ZONE = "America/New_York"'
@@ -289,6 +357,16 @@ edits:
     old: "    # The audit scripts still come from cms-platform, at the release named\n    # in _agent-guidance's .github/health-audit-platform-ref.\n"
     new: "    # The audit script is copied into _agent-guidance too (the adoption\n    # kit's DECISIONS C4).\n"
     why: C4. The kit has no platform repo and no release pin; the script lives in _agent-guidance.
+  # ---- Re-pin round 36: the source dispatches this caller from its scheduler
+  - path: .github/workflows/scheduled-run-health.yml
+    stage: output
+    old: "on:\n  workflow_dispatch:\n    inputs:\n"
+    new: "on:\n  # The schedule starts with the pin: bootstrap/regenerate.sh run-health-sha\n  # replaces the forty-zero sha below and turns the next line into the daily\n  # schedule (47 8 * * *, an off-peak minute; GitHub's cron lag is absorbed\n  # by the reusable's 48h scan window). A schedule at the placeholder would\n  # fail at \"Set up job\" every day until then. The source dispatches this\n  # workflow from its own scheduler; a clone has none, so the kit's starter\n  # carries the cron itself.\n  # schedule-starts-with-the-pin: - cron: '47 8 * * *'\n  workflow_dispatch:\n    inputs:\n"
+    why: >-
+      kit departure: base-only track. The caller ships at a placeholder sha
+      that only regenerate.sh (step 16) replaces, and the source no longer has
+      a schedule of its own in the file, so the schedule arrives with the pin,
+      in the same pull request, as in the other callers.
   # ---- C7: the routine's trigger id is the adopter's, held in a repo variable
   - path: .github/workflows/routine-eval-fire.yml
     stage: output
@@ -632,6 +710,331 @@ edits:
     old: "listed in `evals/rules-consistency.yml` (read-only, no token) and runs"
     new: "listed in `evals/rules-consistency.yml` (read-only, no token, so each must be a public repo that exists: a private one fails the run with `could not clone`) and runs"
     why: Rules-list. The workflow clones without a token; the doc now says what that needs.
+  # ---- Round 41: the workflows run on GitHub's own cron
+  - path: test/issues/test_issue_routine_draft_skill.py
+    stage: output
+    old: |2
+              # The fleet's workflow scheduler fires it on the cron in
+              # .github/scheduler.yml; a cron in the file too would fire it twice.
+              if set(on) != {"workflow_run", "workflow_dispatch"} \
+    new: |2
+              if set(on) != {"workflow_run", "schedule", "workflow_dispatch"} \
+    why: >-
+      As above.
+  - path: test/issues/test_issue_routine_draft_skill.py
+    stage: output
+    old: |2
+              if "schedule" in on or schedule("draft-fixtures-follow.yml") != [{"cron": "7,37 * * * *"}]:
+    new: |2
+              if on.get("schedule") != [{"cron": "7,37 * * * *"}]:
+    why: >-
+      As above.
+  - path: test/issues/test_issue_routine_draft_skill.py
+    stage: output
+    old: |
+      from scheduler_schedules import schedule, scheduled_on  # noqa: E402
+    new: |
+      from scheduler_schedules import scheduled_on  # noqa: E402
+    why: >-
+      As above; the import is no longer used.
+  - path: test/test_propagation.py
+    stage: output
+    old: |2
+              # The fleet's workflow scheduler dispatches the daily run on the cron
+              # in .github/scheduler.yml; a cron here too would start a second run.
+              import yaml
+              self.assertNotIn("schedule", self.on)
+              schedules = yaml.safe_load(
+                  (self.WORKFLOW.parents[1] / "scheduler.yml").read_text(encoding="utf-8"))
+              self.assertTrue(schedules[self.WORKFLOW.name]["schedules"])
+    new: |2
+              self.assertIn("schedule", self.on)
+    why: >-
+      As above.
+  - path: .github/workflows/propagation.yml
+    stage: output
+    old: |
+      # keeps iteration cheap. The workflow scheduler's dispatch (asd-fleet-workflow-scheduler[bot]) is
+      # the scheduled run, so it takes the schedule's group, not a manual run's.
+    new: |
+      # keeps iteration cheap.
+    why: >-
+      The kit puts each cron back in its workflow (export/schedules.py), so a
+      scheduled run is a `schedule` event and the comments, the SCHEDULED_RUN
+      flag and its test case for a scheduler's dispatch go.
+  - path: .github/workflows/propagation.yml
+    stage: output
+    old: |2
+                # The workflow scheduler's dispatch stands for the schedule.
+    new: ""
+    why: >-
+      As above.
+  - path: .github/workflows/propagation.yml
+    stage: output
+    old: |2
+                # The workflow scheduler (.github/scheduler.yml) starts the
+                # scheduled run by dispatch, as its bot; that run may close the
+                # tracking issue like a schedule event.
+                SCHEDULED_RUN: ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]' }}
+    new: ""
+    why: >-
+      As above.
+  - path: .github/workflows/propagation.yml
+    stage: output
+    old: |2
+                  if [ "$GITHUB_EVENT_NAME" != "schedule" ] && [ "$SCHEDULED_RUN" != true ]; then
+    new: |2
+                  if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
+    why: >-
+      As above.
+  - path: test/test_propagation.py
+    stage: output
+    old: |2
+                       event="schedule", scheduled_run="false"):
+    new: |2
+                       event="schedule"):
+    why: >-
+      As above.
+  - path: test/test_propagation.py
+    stage: output
+    old: |2
+                          f"{open_issue or 'none'}-{dry_run or 'live'}-{scheduled_run}")
+    new: |2
+                          f"{open_issue or 'none'}-{dry_run or 'live'}")
+    why: >-
+      As above.
+  - path: test/test_propagation.py
+    stage: output
+    old: |2
+                  "SCHEDULED_RUN": scheduled_run,
+    new: ""
+    why: >-
+      As above.
+  - path: test/test_propagation.py
+    stage: output
+    old: |2
+              # The fleet's workflow scheduler starts the scheduled run as a
+              # workflow_dispatch of the default branch, so its green run closes too.
+              calls, _, _, _ = self.run_step(gate="success", arms_result="success",
+                                             open_issue="51",
+                                             event="workflow_dispatch",
+                                             scheduled_run="true")
+              self.assertEqual(calls, ["issue close 51"])
+    new: ""
+    why: >-
+      As above.
+  - path: .github/workflows/routine-eval-watchdog.yml
+    stage: output
+    old: |
+      # * Check mode (the scheduler's dispatch, or a schedule): a backstop if a timer was lost. It never sleeps,
+    new: |
+      # * Check mode (the schedule): a backstop if a timer was lost. It never sleeps,
+    why: >-
+      As above.
+  - path: .github/workflows/routine-eval-watchdog.yml
+    stage: output
+    old: |
+      # Keyed on the mode, not the event: the workflow scheduler's check-mode
+      # runs are workflow_dispatch runs too, and must not cancel a wait-mode timer.
+    new: |
+      # Keyed on the mode: a check-mode run must not cancel a wait-mode timer.
+    why: >-
+      As above.
+  - path: test/issues/test_issue_closed_loop_planner.py
+    stage: output
+    old: |2
+                  "group": "routine-eval-watchdog-${{ (github.event_name == 'schedule' || "
+                           "github.actor == 'asd-fleet-workflow-scheduler[bot]') && 'check' || 'wait' }}",
+    new: |2
+                  "group": "routine-eval-watchdog-${{ github.event_name == 'schedule' && 'check' || 'wait' }}",
+    why: >-
+      As above; the source splits the expression over two strings, which
+      export/schedules.py cannot match.
+  - path: test/issues/test_issue_64.py
+    stage: output
+    old: |2
+              # The scheduler's dispatch (asd-fleet-workflow-scheduler[bot]) is the
+              # scheduled run now that the cron lives in .github/scheduler.yml.
+    new: ""
+    why: >-
+      As above.
+  - path: scripts/retire_skill.py
+    stage: output
+    old: |2
+          (`GITHUB_EVENT_NAME` must be `schedule`, or `workflow_dispatch` by the
+          workflow scheduler's bot): never from any other dispatch, a pull
+          request or a terminal;
+    new: |2
+          (`GITHUB_EVENT_NAME` must be `schedule`): never from a dispatch, a pull
+          request or a terminal;
+    why: >-
+      The kit puts each cron back in its workflow (export/schedules.py), so only
+      a `schedule` event is a scheduled pass.
+  - path: scripts/retire_skill.py
+    stage: output
+    old: |
+      #: The workflow scheduler's bot. Since 2026-12-14 it dispatches the workflow's
+      #: slots on time (`.github/scheduler.yml`), so a scheduled pass arrives as a
+      #: `workflow_dispatch` run whose actor is this bot, which a person cannot be.
+      SCHEDULER_ACTOR = "asd-fleet-workflow-scheduler[bot]"
+
+
+      def check_event(env, events=("schedule",)) -> None:
+    new: |
+      def check_event(env, events=("schedule",)) -> None:
+    why: >-
+      As above.
+  - path: scripts/retire_skill.py
+    stage: output
+    old: |2
+          withdrawal (`WITHDRAW_EVENTS`) also runs after every ingest. A dispatch
+          by the workflow scheduler's bot counts as the `schedule` event, as the
+          workflow's own `if:` lines count it."""
+          event = env.get("GITHUB_EVENT_NAME")
+          if event == "workflow_dispatch" and env.get("GITHUB_ACTOR") == SCHEDULER_ACTOR:
+              event = "schedule"
+          if event not in events:
+    new: |2
+          withdrawal (`WITHDRAW_EVENTS`) also runs after every ingest."""
+          if env.get("GITHUB_EVENT_NAME") not in events:
+    why: >-
+      As above.
+  - path: test/issues/test_issue_70_retire.py
+    stage: output
+    old: |2
+          def test_check_event_accepts_the_workflow_schedulers_dispatch(self):
+              bot = {"GITHUB_EVENT_NAME": "workflow_dispatch",
+                     "GITHUB_ACTOR": "asd-fleet-workflow-scheduler[bot]"}
+              retire_skill.check_event(bot)
+              retire_skill.check_event(bot, retire_skill.WITHDRAW_EVENTS)
+              for env in ({"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "someone"},
+                          {"GITHUB_EVENT_NAME": "workflow_dispatch"},
+                          {"GITHUB_EVENT_NAME": "pull_request",
+                           "GITHUB_ACTOR": "asd-fleet-workflow-scheduler[bot]"}):
+                  with self.subTest(env=env), self.assertRaises(retire_skill.RetireError):
+                      retire_skill.check_event(env)
+    new: |2
+          def test_check_event_refuses_a_dispatch_whoever_sends_it(self):
+              for events in (("schedule",), retire_skill.WITHDRAW_EVENTS):
+                  with self.subTest(events=events), self.assertRaises(retire_skill.RetireError):
+                      retire_skill.check_event({"GITHUB_EVENT_NAME": "workflow_dispatch",
+                                                "GITHUB_ACTOR": "someone"}, events)
+    why: >-
+      As above.
+  - path: scripts/automatic_spend.py
+    stage: output
+    old: |2
+          `.github/scheduler.yml` and `scheduler.d/`, which hold most crons;
+    new: |2
+          `.github/scheduler.yml` and `scheduler.d/`, where a repo has them;
+    why: >-
+      The kit puts each cron back in its workflow (export/schedules.py), so few
+      repos hold a scheduler file. The reader stays: a checkout without the
+      files reads as none.
+  - path: dashboard/README.md
+    stage: output
+    old: |2
+           then `git sparse-checkout set .github/workflows .github/scheduler.d`, which also brings
+           `.github/scheduler.yml`: the crons live in those scheduler files) and export `WORKFLOWS_ROOT=<root>`: the fleet
+    new: |2
+           then `git sparse-checkout set .github/workflows`) and export `WORKFLOWS_ROOT=<root>`: the fleet
+    why: >-
+      As above: the crons are in the workflow files.
+  # ---- Round 41: the trace triggers count in UTC
+  - path: scripts/trace_triggers.py
+    stage: output
+    old: |-
+      week (Monday 00:00 US Eastern)
+    new: |-
+      week (Monday 00:00 UTC)
+    why: >-
+      Round 36 made `diagnose_triggers.EASTERN` UTC, the kit's neutral zone, and
+      trace_triggers.py counts its weeks and its start day with it.
+  - path: evals/trace-parts.yml
+    stage: output
+    old: |-
+      is filed before this day (US Eastern)
+    new: |-
+      is filed before this day (UTC)
+    why: >-
+      As above.
+  - path: evals/trace-parts.yml
+    stage: output
+    old: |-
+      (Monday 00:00 US Eastern), counted
+    new: |-
+      (Monday 00:00 UTC), counted
+    why: >-
+      As above.
+  - path: test/issues/test_issue_trace_triggers.py
+    stage: output
+    old: |-
+      # Wednesday 2026-12-30 15:00 UTC = 10:00 Eastern; the week began Mon 2026-12-28.
+    new: |-
+      # Wednesday 2026-12-30 15:00 UTC; the week began Mon 2026-12-28.
+    why: >-
+      As above.
+  - path: test/issues/test_issue_trace_triggers.py
+    stage: output
+    old: |-2
+        # after the start date (Dec 29 00:00 Eastern = 05:00Z)
+    new: |-2
+        # after the start date
+    why: >-
+      As above.
+  - path: test/issues/test_issue_trace_triggers.py
+    stage: output
+    old: |-
+      "2026-12-29T04:59:59Z"  # Dec 28, 23:59 Eastern
+    new: |-
+      "2026-12-28T23:59:59Z"
+    why: >-
+      As above.
+  - path: test/issues/test_issue_trace_triggers.py
+    stage: output
+    old: |-
+      on = "2026-12-29T05:00:00Z"
+    new: |-
+      on = "2026-12-29T00:00:00Z"
+    why: >-
+      As above.
+  - path: test/issues/test_issue_trace_triggers.py
+    stage: output
+    old: |-
+      early = dt.datetime(2026, 12, 29, 4, 0, tzinfo=dt.timezone.utc)  # Dec 28, 23:00 ET
+    new: |-
+      early = dt.datetime(2026, 12, 28, 23, 0, tzinfo=dt.timezone.utc)
+    why: >-
+      As above.
+  - path: test/issues/test_issue_trace_triggers.py
+    stage: output
+    old: |-
+      on = dt.datetime(2026, 12, 29, 5, 0, tzinfo=dt.timezone.utc)
+    new: |-
+      on = dt.datetime(2026, 12, 29, 0, 0, tzinfo=dt.timezone.utc)
+    why: >-
+      As above.
+  - path: test/issues/test_issue_trace_triggers.py
+    stage: output
+    old: |-
+      "created_at": "2026-12-28T04:59:59Z"
+    new: |-
+      "created_at": "2026-12-27T23:59:59Z"
+    why: >-
+      As above.
+  # ---- Round 41, continued
+  - path: scripts/automatic_spend.py
+    stage: output
+    old: |2
+          and `.github/scheduler.d/*.yml`, where the fleet's workflow scheduler
+          (private-infra-repo docs/scheduler.md) keeps the schedule of a workflow it
+          dispatches; such a workflow has no `on: schedule` of its own. A file that
+    new: |2
+          and `.github/scheduler.d/*.yml`, where a workflow scheduler of your own
+          would keep the schedule of a workflow it dispatches; such a workflow has
+          no `on: schedule` of its own. A file that
+    why: >-
+      The kit has no such scheduler (export/schedules.py).
 
 patches:
   - file: owner_constants.py
@@ -685,6 +1088,7 @@ patches:
       account stop, set by key rather than by matching the source's
       comments, which change most weeks; the committed-budget test checks
       those two values against its LIMITS.
+      The source owner's temporary spending exceptions are dropped.
   - file: cold_start_registries.py
     why: >-
       Cold start (DECISIONS "Cold-start fixes"). A registry entry may declare
@@ -778,6 +1182,14 @@ regenerate:
     why: The vendored agent-checks runner is the kit template (X9 ships it with no checks).
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/dated-phrasing-allowlist.txt, to: .githooks/dated-phrasing-allowlist.txt}
     why: The sync delivers the dated-phrasing allowlist from _agent-guidance's templates; it carries that repo's C11 trim.
+  - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/workflow-rules.js, to: .githooks/workflow-rules.js}
+    why: >-
+      The sync delivers the workflow rules from _agent-guidance's templates;
+      the kit's copy has no rule against a cron on GitHub (round 41).
+  - copy_from_kit: {repo: _agent-guidance, from: templates/dependabot-auto-merge/dependabot-auto-merge.yml, to: .github/workflows/dependabot-auto-merge.yml}
+    why: >-
+      The sync delivers the sweep from _agent-guidance's templates; the kit's
+      copy carries its own cron (round 41).
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/agent-checks-guard.sh, to: .claude/hooks/agent-checks-guard.sh}
     why: The vendored PreToolUse guard is the kit template, byte for byte.
   - copy_from_kit: {repo: _agent-guidance, from: .claude/hooks/fleet-memory.sh, to: .claude/hooks/fleet-memory.sh}

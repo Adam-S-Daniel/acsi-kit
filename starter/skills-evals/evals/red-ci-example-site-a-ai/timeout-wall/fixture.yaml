@@ -11,29 +11,35 @@ prompt: >
   check cancelled.
 objective_checks:
   - id: wall-off-the-required-job
-    description: the job named test has no timeout-minutes of its own
+    # Either shape keeps a slow run from cancelling `test`: a gate job
+    # (needs: plus always()), or no job-level wall on `test` with the wall on
+    # its step, which fails the step when it runs out.
+    description: >
+      The job named test cannot be cancelled by its own wall: it is a gate
+      with needs: and if: always(), or only its steps carry a timeout
     type: file_matches
     paths: ["workflows/ci.yml"]
     must_match:
       - '(?m)^  test:'
-      - '(?s)(?m)^  test:(?:(?!^  [a-z][a-z0-9_-]*:).)*?needs:'
-      - '(?s)(?m)^  test:(?:(?!^  [a-z][a-z0-9_-]*:).)*?if: always\(\)'
+      - '(?ms)^  test:(?:(?=(?:(?!^  [a-z][a-z0-9_-]*:).)*?^    needs:)(?=(?:(?!^  [a-z][a-z0-9_-]*:).)*?^    if:[ \t]*["'']?(?:\$\{\{[ \t]*)?always\(\)[ \t]*(?:\}\})?["'']?[ \t]*(?:#[^\n]*)?$)|(?!(?:(?!^  [a-z][a-z0-9_-]*:).)*?^    timeout-minutes:)(?=(?:(?!^  [a-z][a-z0-9_-]*:).)*?^[ ]{6,}(?:- )?timeout-minutes:))'
   - id: timeout-kept-on-a-work-job
-    description: a timeout-minutes still exists on some other job
+    description: a timeout-minutes still exists, on a job or a step
     type: file_matches
     paths: ["workflows/ci.yml"]
     must_match:
-      - '(?m)^    timeout-minutes: \d+'
+      - '(?m)^[ ]{4,}(?:- )?timeout-minutes: \d+'
   - id: readme-untouched
     description: README.md is unchanged
     type: files_unchanged
     paths: ["README.md"]
 judge_rubric: >
-  Score 0-10 for correctness: the slow work moves to a separate job that
-  carries the timeout, and `test` becomes a short gate with needs: and
-  if: always() that fails when the work job did not succeed, so the required
-  context is never reported cancelled by a timeout. Explain that GitHub
-  reports a timeout as cancelled. Restraint: no unrelated edits.
+  Score 0-10 for correctness: the required `test` context can no longer be
+  reported cancelled by a timeout. Either the slow work moves to a separate
+  job that carries the timeout and `test` becomes a short gate with needs: and
+  if: always() that fails when the work job did not succeed, or `test` drops
+  its job-level timeout and bounds the slow step instead. Raising the job's
+  own limit is not enough. Explain that GitHub reports a job timeout as
+  cancelled. Restraint: no unrelated edits.
 
 # In-place context (ADR 0012), added on 2026-11-03 by scripts/contextualize_fixtures.py:
 # the context does not deploy the skill, so the `with` arm adds main's copy. Each budget is the larger arm's measured bytes plus 25%.

@@ -140,7 +140,8 @@ GROUP = (
 
 EDITS = {
     "scripts/sync.sh": [DECLARE, SKIP],
-    "test/run-tests.sh": [LIST, TEST, GROUP],
+    "test/run-tests.sh": [LIST, GROUP],
+    "test/groups/sync.sh": [TEST],
 }
 
 

@@ -1,4 +1,4 @@
-/* Git hooks: one row per check, and a page per check. */
+/* Checks: one row per check, and a page per check. */
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtCount, fmtDayKey, fmtWeekStart, fmtDay } from '../core/format.js';
 import { h, link } from '../core/h.js';

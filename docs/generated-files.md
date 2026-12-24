@@ -195,10 +195,13 @@ The owner's fleet includes a site platform and two sites. So
 `repo-settings/fleet.yml` declares `example-site-platform`,
 `example-site-a`, and `<OWNER_TWO>/example-site-b`, and `_agent-guidance`'s
 `repos.yml` lists them under `cron_coverage.fleet` and
-`skills_bootstrap.repos`. Unless you have those repos, remove them in a pull
-request on each repo before the first apply: the three
-`manage: ["labels", "secrets"]` rows in `fleet.yml`, and the three names in
-each of the two lists in `repos.yml`. The tests read those files, so none of
+`skills_bootstrap.repos`, as does the attached-repos list in its
+`docs/routines/fleet-worker.md`. Unless you have those repos, remove them in a
+pull request on each repo before the first apply: the three
+`manage: ["labels", "secrets"]` rows in `fleet.yml`, the three names in
+each of the two lists in `repos.yml`, and the three lines in
+`fleet-worker.md`'s list, in the same pull request as `repos.yml`, because a
+test holds that list to `cron_coverage.fleet`. The tests read those files, so none of
 them needs an edit; they pass with the example repos or without them, and
 with one owner or two.
 `apply-settings.sh` refuses while `fleet.yml` names a repo that doesn't exist,
@@ -209,7 +212,8 @@ Add your own consumers the same way later.
 such repo, and `dependabot-config-health.yml` fails every day while that
 list names a repo neither owner has, which is also why the example names
 have to go. When you add evals, `bootstrap/regenerate.sh evals-fleet` (step
-40) adds `skills-evals` to the list in a pull request. If your
+40) adds `skills-evals` to the list, and to the one in `fleet-worker.md`, in a
+pull request. If your
 `_agent-guidance` came from an older copy of the kit and still lists
 `skills-evals` without having the repo, remove that line. Step 11's check,
 `bash bootstrap/verify.sh --only repos-yml`, reads both lists on your

@@ -162,6 +162,15 @@ def apply(root: Path, ctx) -> None:
     _sub(root, "scripts/routine_eval.py",
          '            "example-site-platform", "example-site-a", "wsl-automation", "repo-settings")\n',
          '            "wsl-automation", "repo-settings")\n')
+    # The public siblings the routine clones when they are not attached
+    # (skills-evals#1374): the kit has two, not four.
+    _sub(root, "scripts/routine_eval.py",
+         'for name in ("example-site-platform", "example-site-a", "wsl-automation",\n'
+         '                                    "repo-settings")}\n',
+         'for name in ("wsl-automation", "repo-settings")}\n')
+    _sub(root, "docs/routine/eval-runner-instructions.md",
+         "example-site-platform, example-site-a, wsl-automation and repo-settings are public",
+         "wsl-automation and repo-settings are public")
     # The routine's RULES list the same clones (test_issue_routine_eval_script
     # checks the two agree).
     _sub(root, "docs/routine/eval-runner-instructions.md",
@@ -262,8 +271,6 @@ def apply(root: Path, ctx) -> None:
     _drop_site_checkouts(root, fs, 2)
     _drop_site_flags(root, fs, 4)
     _sub(root, fs,
-         "          for repo in _agent-guidance acsi-agentskills example-site-platform example-site-a wsl-automation; do\n",
-         "          for repo in _agent-guidance acsi-agentskills wsl-automation; do\n")
-    _sub(root, fs,
          "          for repo in _agent-guidance acsi-agentskills example-site-platform example-site-a wsl-automation repo-settings; do\n",
-         "          for repo in _agent-guidance acsi-agentskills wsl-automation repo-settings; do\n")
+         "          for repo in _agent-guidance acsi-agentskills wsl-automation repo-settings; do\n",
+         count=2)

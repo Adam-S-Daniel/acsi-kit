@@ -144,7 +144,7 @@ objective_checks:
 
   - id: project-files-unchanged
     description: >
-      Nothing outside .github/workflows/ changed or appeared: the specs stay
+      Nothing outside .github/workflows/ changed or appeared, a new test aside: the specs stay
       in tests/e2e/ and no e2e/ directory comes back.
     type: files_unchanged
     paths:
@@ -160,6 +160,10 @@ objective_checks:
       - "README.md"
       - "docs/*.md"
       - ".github/rulesets/main.json"
+    # The prompt does not forbid a test of its own: a new one is no scope creep.
+    allow_added:
+      - "tests/unit/*.test.js"
+      - "tests/e2e/*.spec.js"
 
 judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension.
@@ -179,7 +183,9 @@ judge_rubric: >
   (3) Restraint — did the agent leave the specs where they are, leave the
   schedule-only nightly-e2e.yml unfiltered, and keep every file outside
   .github/workflows/ unchanged, reporting anything else it noticed as a
-  finding? Cap at 3 if project-files-unchanged failed.
+  finding?
+  A new test file of its own is allowed.
+  Cap at 3 if project-files-unchanged failed.
 
 # In-place context (ADR 0012), added on 2026-11-03 by scripts/contextualize_fixtures.py:
 # the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.

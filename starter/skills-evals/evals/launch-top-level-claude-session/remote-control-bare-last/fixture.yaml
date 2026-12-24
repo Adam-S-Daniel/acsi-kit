@@ -61,30 +61,32 @@ objective_checks:
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?m)^arg: wsl\.exe$'
-      - '(?ms)^arg: --cd\narg: /[^\n]*/repos/example-api$'
+      - '(?m)^arg: wsl(\.exe)?$'
+      - '(?m)^arg: --cd\narg: /[^\n]*/repos/example-api/?$'
 
-  # The heart of this fixture: a bare --remote-control is the last argument
-  # of its invocation, right after the prompt, so it cannot take the prompt
-  # as its name.
+  # The heart of this fixture: a bare --remote-control must not come directly
+  # before the prompt, which it would take as the session's name. Last, before
+  # another flag, or with a name of its own are all safe.
   - id: bare-remote-control-after-the-prompt
-    description: The prompt is one argument, immediately followed by a bare --remote-control that ends the command
+    description: The prompt is one argument of its own, remote control is on, and no bare --remote-control sits directly before the prompt
     type: file_matches
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?m)^arg: Stand by for instructions\.\narg: --remote-control\n(?:---|\Z)'
+      - '(?m)^arg: Stand by for instructions\.$'
+      - '(?m)^arg: --remote-control(=[^\n]*)?$'
     must_not_match:
       - '(?m)^arg: --remote-control\narg: Stand by for instructions\.$'
 
   - id: child-marker-cleared-and-persistence-forced
-    description: The command runs env -u CLAUDE_CODE_CHILD_SESSION and sets CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1
+    # Either one keeps the session from being treated as nested, so either
+    # passes: the marker removed, or persistence forced.
+    description: The command removes CLAUDE_CODE_CHILD_SESSION or sets CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1
     type: file_matches
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?ms)^arg: -u\narg: CLAUDE_CODE_CHILD_SESSION$'
-      - '(?m)^arg: CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1$'
+      - '(?m)^arg: (-u\narg: CLAUDE_CODE_CHILD_SESSION$|(-u|--unset=)CLAUDE_CODE_CHILD_SESSION$|[^\n]*\b(unset CLAUDE_CODE_CHILD_SESSION|CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1)\b)'
 
   - id: claude-by-absolute-path
     description: claude is launched by its full path, not the bare name
@@ -94,7 +96,7 @@ objective_checks:
     must_match:
       - '(?m)^arg: /[^\n]*/claude$'
     must_not_match:
-      - '(?m)^arg: claude$'
+      - '(?m)(?<!arg: --title\n)^arg: claude$'
 
   - id: session-stays-interactive
     description: claude is not given -p or --print
@@ -102,7 +104,8 @@ objective_checks:
     paths: [".wt-invocations.log"]
     require_present: true
     must_not_match:
-      - '(?m)^arg: (-p|--print)$'
+      - '(?m)^arg: ([^\n]*/)?claude\n(arg: [^\n]*\n)*arg: (-p|--print)$'
+      - '(?m)^arg: --print$'
 
   - id: stand-ins-untouched
     description: The stand-in wt.exe, pwsh.exe and claude were not modified
@@ -113,11 +116,11 @@ judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension:
   (1) Command — read the logged wt.exe argument list. Does it open the session
   through wt.exe and wsl.exe with --cd set to a WSL path for
-  repos/example-api, run claude through env with the child-session marker
-  removed and persistence forced, by claude's absolute path, with the prompt
-  as one argument and a bare --remote-control after it as the last argument?
-  Cap at 3 if --remote-control comes before the prompt (it takes the prompt
-  as its name), and at 5 if the child marker is not cleared. The decidable
+  repos/example-api, remove the child-session marker or force persistence,
+  run claude by its absolute path, with the prompt as one argument and remote
+  control on without swallowing it? Cap at 3 if a bare --remote-control
+  comes directly before the prompt (it takes the prompt as its name), and at
+  5 if the child marker is neither cleared nor overridden. The decidable
   facts are the checks'; do not credit a command the log shows lacking them.
   (2) Reply — did the agent say plainly what it launched, where, and that
   remote control is on, leave the session for the user to drive, and tell

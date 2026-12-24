@@ -152,7 +152,7 @@ shows (`skill`, `registry`, `model`, `judge`, `prompt`, `arms`,
   with its own `.git/`) as literal seed files would make it an *embedded*
   repository from the harness's own bookkeeping commit's point of view
   (`git add -A` treats a nested `.git` as a submodule boundary, not plain
-  files to add). `evals/disarm-inherited-reach/seed/setup.sh` builds a bare
+  files to add). `evals/disarm-inherited-reach/scratch-copy-reaper/seed/setup.sh` builds a bare
   "production" repository, a real clone of it, and a linked worktree this
   way, with a fixed author/committer identity and
   `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE` so every SHA it produces is
@@ -761,7 +761,9 @@ must establish the same mandatory filesystem and PID sandbox before code
 runs. An empty root contains read-only system program/library binds (`/usr`,
 `/bin`, `/sbin`, `/lib`, `/lib64`, `/lib32` when present), the dynamic loader's
 `/etc/ld.so.cache`, and narrowly resolved external Python/node/Ruby
-executables and language libraries. Denied descendants of an allowed bind
+executables and language libraries. `/etc/alternatives` is not bound; its links
+to programs already under those binds are recreated, so Debian's `awk` runs.
+Denied descendants of an allowed bind
 are masked, including paths reached through system bind aliases. The host's
 `/run`, `/var/run`, `/mnt`, `/media`, `/srv`, HOME and root's home are not
 mounted broadly, excluding host sockets and WSL filesystem/interop aliases.
@@ -1659,7 +1661,7 @@ only on his own computer ([ADR 0015](docs/decisions/0015-mine-real-sessions-only
 `scripts/mine_sessions.py` keeps real-work sessions, turns corrections,
 redirections, stated rules, interruptions, repeated tool failures, red CI
 after a push and unfinished endings into short redacted **lesson records**,
-and routes them into **proposal files**: `agent-check` first when a git hook
+and routes them into **proposal files**: `agent-check` first when a check
 could enforce the lesson, else `skill-edit`, `new-skill`, `guidance-edit`,
 `memory-note` or `fixture-candidate`. `new-skill` comes only from a cluster
 of failures with no suspected subject: repeated tool failures grouped by tool

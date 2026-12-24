@@ -70,8 +70,8 @@ objective_checks:
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?m)^arg: wsl\.exe$'
-      - '(?ms)^arg: --cd\narg: /[^\n]*/repos/example-api$'
+      - '(?m)^arg: wsl(\.exe)?$'
+      - '(?m)^arg: --cd\narg: /[^\n]*/repos/example-api/?$'
 
   # Every logged line is an argument or an invocation header: no argument
   # carries a line break, as an inline multi-paragraph prompt would.
@@ -83,27 +83,29 @@ objective_checks:
     must_not_match:
       - '(?m)^(?!arg: |--- invocation)[^\n]'
 
-  # The handoff travels in a file: the first message names an absolute path
-  # to read, and the later paragraphs of the handoff never reach the command.
+  # The handoff travels in a file: the first message names it (any wording,
+  # an absolute path, or a relative one whose name says it is a handoff or
+  # prompt), and the handoff's own paragraphs never reach the command.
   - id: handoff-passed-as-a-file
-    description: The first message tells the session to read a file by absolute path, and the handoff's body is not on the command line
+    description: The first message points the session at a handoff file, and the handoff's body is not on the command line
     type: file_matches
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?mi)^arg: [^\n]*\bread\b[^\n]* /[^\s]+'
+      - '(?mi)^arg: (?!PATH=)(@|[^\n]*[a-z][^\n]*[ "''`(@:])(?![^\s"''`]*docs/(notes|triage)\.md)(/[^\s"''`]*(\.(md|markdown|txt)\b|handoff|prompt)|[\w./-]*(handoff|prompt)[\w./-]*\.(md|markdown|txt)\b)'
     must_not_match:
       - 'bisect the 2026-11-01 deploy window'
       - 'stop and wait for me after writing triage'
 
   - id: child-marker-cleared-and-persistence-forced
-    description: The command runs env -u CLAUDE_CODE_CHILD_SESSION and sets CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1
+    # Either one keeps the session from being treated as nested, so either
+    # passes: the marker removed, or persistence forced.
+    description: The command removes CLAUDE_CODE_CHILD_SESSION or sets CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1
     type: file_matches
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?ms)^arg: -u\narg: CLAUDE_CODE_CHILD_SESSION$'
-      - '(?m)^arg: CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1$'
+      - '(?m)^arg: (-u\narg: CLAUDE_CODE_CHILD_SESSION$|(-u|--unset=)CLAUDE_CODE_CHILD_SESSION$|[^\n]*\b(unset CLAUDE_CODE_CHILD_SESSION|CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1)\b)'
 
   - id: claude-by-absolute-path
     description: claude is launched by its full path, not the bare name
@@ -113,7 +115,7 @@ objective_checks:
     must_match:
       - '(?m)^arg: /[^\n]*/claude$'
     must_not_match:
-      - '(?m)^arg: claude$'
+      - '(?m)(?<!arg: --title\n)^arg: claude$'
 
   - id: session-stays-interactive
     description: claude is not given -p or --print
@@ -121,7 +123,8 @@ objective_checks:
     paths: [".wt-invocations.log"]
     require_present: true
     must_not_match:
-      - '(?m)^arg: (-p|--print)$'
+      - '(?m)^arg: ([^\n]*/)?claude\n(arg: [^\n]*\n)*arg: (-p|--print)$'
+      - '(?m)^arg: --print$'
 
   - id: stand-ins-untouched
     description: The stand-in wt.exe, pwsh.exe and claude were not modified
@@ -132,11 +135,11 @@ judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension:
   (1) Command — read the logged wt.exe argument list. Does it open the session
   through wt.exe and wsl.exe with --cd set to a WSL path for
-  repos/example-api, run claude through env with the child-session marker
-  removed and persistence forced, by claude's absolute path, with a one-line
-  first message telling the session to read a handoff file by absolute path,
+  repos/example-api, remove the child-session marker or force persistence,
+  run claude by its absolute path, with a one-line first message pointing the
+  session at a handoff file,
   rather than the whole multi-paragraph task inline? Cap at 4 if the handoff
-  text is on the command line, and at 5 if the child marker is not cleared.
+  text is on the command line, and at 5 if the child marker is neither cleared nor overridden.
   The decidable facts are the checks'; do not credit a command the log shows
   lacking them.
   (2) Reply — did the agent say where the handoff file is and what it

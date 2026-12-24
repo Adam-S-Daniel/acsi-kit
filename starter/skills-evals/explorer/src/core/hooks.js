@@ -1,4 +1,4 @@
-/* Git hook checks from the document's `hooks`: one item per check, and the
+/* Checks from the document's `hooks`: one item per check, and the
    weekly totals the summary and impact views read. */
 import { parseTime, weekKeyOf, dayKeyMs } from './format.js';
 

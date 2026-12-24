@@ -37,7 +37,7 @@ draw on your plan's allowance, like any session.
 - **Hands-on setup:** the [quick start](quick-start.md)'s 42 steps (27 base,
   15 evals) come to roughly one to two days. Two of the evals steps are
   optional. Most of the time goes to the browser steps (creating and
-  installing six GitHub Apps, saving six routines) and to reviewing six
+  installing six GitHub Apps, saving seven routines) and to reviewing six
   starter pull requests. On GitHub Free it is five Apps, because
   `create-apps.sh` skips `settings-admin`: its key would live in an
   environment of the private `repo-settings`, and Free has none there.
@@ -133,10 +133,12 @@ Why each setting differs:
 
 The dollar figures are the owner's, on Max 20x, measured on 2026-11-13 from
 one fire of each routine: fleet worker $1.85, changelog watcher $2.68,
-memory curation $4.54 (weekly), prompt-audit sweep $2.03 for its own session
+memory curation $4.54 (its full run, on Mondays), prompt-audit sweep $2.03 for its own session
 (counted as one fire a week), and $0.87 for an eval fire (the mean of 304
 fires since 2026-11-09, plus the routine session that runs it). One fire is
 a thin sample, and a fleet worker fire that finds nothing to do costs less.
+Memory curation's shorter runs on the other days and the daily memory
+promotion task have no measured cost, so the table leaves them out.
 
 Two things are unknown, and each share's range covers both:
 
@@ -223,7 +225,8 @@ this page" means every routine and scheduled task in [routines](routines.md).
   (**Project settings > General**): a scheduled task made in a project runs
   as threads in that project, a new project runs Opus, and that setting is
   the one that sets the model for new threads
-  ([memory curation](routines.md#memory-curation)). Leave the optional dashboard
+  ([memory curation](routines.md#memory-curation)). Pick Sonnet on the memory
+  promotion task too. Leave the optional dashboard
   refresh off. [Article lift](routines.md#article-lift) is off by default:
   `create-environments.sh` sets `ARTICLE_WATCH_FEED_URL` to `none`, so each
   hourly run is skipped with a notice. Leave it that way.
@@ -322,11 +325,12 @@ applies this from `PLAN`:
 
 GitHub Actions minutes are the other difference. These are estimates from the
 shipped schedules, counting each job as at least one minute (estimated
-2026-11-25, not measured). On Free, only private repos count against the 2,000
-included minutes a month. Those are `repo-settings` (two daily workflows and
-one weekly, about 65 minutes a month from schedules, and 120 to 200 with pull
-requests) and `acsi-agentskills-private` (the daily Dependabot sweep that
-`_agent-guidance`'s sync delivers to every repo, about 30 minutes a month), so
+2026-12-24, not measured). On Free, only private repos count against the 2,000
+included minutes a month. Those are `repo-settings` (one daily workflow and
+two weekly, about 40 minutes a month from schedules, and 100 to 175 with pull
+requests) and `acsi-agentskills-private` (the Dependabot sweep that
+`_agent-guidance`'s sync delivers to every repo: weekly, and on a day a
+Dependabot pull request is open, at most about 30 minutes a month), so
 Free has ample room. Standard-runner minutes in public repos are free. On a paid plan,
 think before you make a repo private. `skills-evals`' schedules alone come to
 roughly 4,500 to 4,700 minutes a month (two workflows run every 30 minutes and

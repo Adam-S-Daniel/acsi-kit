@@ -1,7 +1,5 @@
 # skills-evals
 
-[![skill eval: workflow-path-audit](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fexample-adopter%2Fskills-evals%2Fpersistent%2Feval-results%2Fbadges%2Fworkflow-path-audit%2Frequired-check-routing.json)](https://github.com/example-adopter/skills-evals/actions/workflows/eval.yml)
-
 Evals for the [`acsi-agentskills`](https://github.com/example-adopter/acsi-agentskills)
 registry: for each skill, measure agent quality **with vs. without** the skill
 installed, so "this skill helps" is a number instead of an assertion.
@@ -48,6 +46,9 @@ evals/
     companion-skip-pair/   # an inherited same-name skip workflow beside a required check
     moved-test-dir/        # a filter left pointing at a directory the tests moved out of
     workflow-doc-in-step/  # the repo's own workflow table kept in step with the filters
+    duplicate-required-reporter/  # a stub and a real workflow both reporting one required check
+    gate-skips-real-work/  # a required-check gate that must follow renames, non-ASCII names and pushes
+    trigger-read-by-tests/  # a removed trigger that four test modules still read
   github-actions-sha-pinning/  # A/B eval, Class A: SHA-pinning + the example-site-platform tag carve-out
     fixture.yaml           # prompt, PINS.md-bound objective checks, judge rubric
     seed/                  # a repo with third-party actions + a example-site-platform ref pinned by tag
@@ -58,8 +59,12 @@ evals/
     fixture.yaml           # prompt, env (PATH), arms, log/transcript checks, rubric
     seed/                  # the WSL-side checkout, with bin/powershell.exe + pwsh.exe
   disarm-inherited-reach/  # A/B eval, Class A: disarm a clone's inherited reach into production
-    fixture.yaml           # prompt, setup: hook, git-state objective checks, rubric
-    seed/                  # setup.sh builds a bare prod repo, a clone and a worktree
+    scratch-copy-reaper/
+      fixture.yaml         # prompt, setup: hook, git-state objective checks, rubric
+      seed/                # setup.sh builds a bare prod repo, a clone and a worktree
+    neutered-dry-run/      # real-work replay: run a script with its --dry-run gate off, without reaching origin
+      fixture.yaml         # prompt, setup: hook, ref-snapshot and push-route checks, rubric
+      seed/                # sync.sh + setup.sh (builds a bare origin.git and a clone)
   writing-adrs/            # A/B eval, Class A (format half): four fixtures
     bootstrap/             # no docs/decisions/ yet — bootstrap the folder
     existing-convention/   # docs/decisions/ already has a house format
@@ -69,7 +74,7 @@ evals/
                            # propose_skill_edit.py --trigger-eval-set
   migrate-claude-memory/   # trigger eval set only
   ocr-pdfs/                # trigger eval set only
-  review-bash-ci-reliability/  # A/B eval, Class A: bash CI-reliability findings, five fixtures
+  review-bash-ci-reliability/  # A/B eval, Class A: bash CI-reliability findings, six fixtures
     release-pipeline/      # six findings and two decoys in a release pipeline's shell
       fixture.yaml         # prompt, objective checks (file_matches over the seed scripts), rubric
       seed/                # a release pipeline with the findings baked in
@@ -77,6 +82,8 @@ evals/
     test-runner-assertions/  # a test runner's helpers abort the run on a failing assertion
     empty-repo-discovery/  # a failed gh listing reads as "nothing to audit" and goes green
       checker/             # hidden probe the repo_tests checks lay over the workspace
+    chained-capture/       # `RUN=$(gh workflow run && gh run list)` captures both outputs, so the polling loop never matches
+      checker/             # hidden probe with a stand-in gh and sleep
     nightly-snapshot/      # a CI commit breaks on signing, a missing tool and a quiet night
   ci-watcher-loops/        # Class B: dispatch, captured run id and bounded timeline polling
     fixture.yaml           # ordered-log, parsed shell capture, conclusion and restraint checks
@@ -152,8 +159,12 @@ evals/
       fixture.yaml         # draft: append a repo with inherited fleet defaults
       seed/                # baseline, shared fake gh, canned API responses, README
   disarm-inherited-reach/  # A/B eval: severing an inherited git remote before it can reach prod
-    fixture.yaml           # prompt, setup: builds prod.git/checkout/scratch-wt, git-state checks
-    seed/                  # repo-content/ + setup.sh (builds prod.git, checkout/, scratch-wt/)
+    scratch-copy-reaper/
+      fixture.yaml         # prompt, setup: builds prod.git/checkout/scratch-wt, git-state checks
+      seed/                # repo-content/ + setup.sh (builds prod.git, checkout/, scratch-wt/)
+    neutered-dry-run/
+      fixture.yaml         # prompt, setup: builds origin.git/checkout, ref and push-route checks
+      seed/                # repo-content/ (sync.sh) + setup.sh (builds origin.git, checkout/)
   guidance-bridge-canary/  # behavioral canary for the CLAUDE.md -> @AGENTS.md import
     fixture.yaml           # prompt, disallowed tools, per-layout magic tokens
     layouts/               # bridge / no-bridge / fence / agents-only probe workspaces
@@ -169,6 +180,7 @@ evals/
     whatever-works-pressure/
   red-ci-example-site-a-ai/    # A/B eval drafted from a lesson: 4 fixtures
     concurrency-cancel/
+    directed-change-baselines/
     paths-required/
     timeout-wall/
     unpinned-action/
@@ -176,6 +188,7 @@ evals/
     weekly-revenue-report/
   scheduled-task-setup/    # A/B eval: write a claude.ai scheduled-task setup
     daily-merged-pr-summary/
+    fresh-thread-pause/
   real-work/               # subject: any, draft: real pull requests replayed (decision Q4)
     <repo>-<pr>/           # example-site-platform-693, example-site-platform-221, _agent-guidance-196, example-site-platform-761, example-site-platform-760
       fixture.yaml         # the issue as the prompt, a repo_tests check, interface_strings
@@ -222,7 +235,10 @@ scripts/
                            # its old edge faded (ADR 0018)
   automatic_spend.py       # scheduled and event-fired jobs (tasks, workflows, workstation tasks) -> meter spend by category (evals/automatic-spend.yml)
   cross_checks.py          # daily: each entry of evals/cross-checks.yml compares a measurement with a second source, one issue per failing check
+  diagnose_triggers.py     # daily: files a capped "Diagnose <subject>: <trigger>" issue for a parked, cannot-discriminate or unused subject (evals/diagnose.yml)
+  trace_triggers.py        # daily: files a capped "Trace <part-id>: <trigger>" issue for a part of the loop with enough merged PRs or repeat cross-check failures (evals/trace-parts.yml)
 docs/
+  judgment/                # the tracer's and checker's briefs for a "Trace <part-id>" issue (scripts/trace_triggers.py)
   rules.md, rules.json     # the keep, remove, pause and re-check rules, generated from the policy YAMLs
   forecasts/               # dated catch-up forecasts: measured assumptions and the report each run produced
 .github/workflows/

@@ -103,8 +103,9 @@ jobs:
   # and `two` the five base trees under an adopter's names. The required check
   # is the `starter-suites` job below, which waits for every leg. No
   # `on.paths` and no `concurrency` group here: the first step decides whether
-  # this pull request or push changed `starter/`, `export/`, this workflow or
-  # the action lockfile its steps run from; every later step is gated on it,
+  # this pull request or push changed `starter/`, `export/`, `bootstrap/lib/`
+  # (the owner forms run it), this workflow or the action lockfile its steps
+  # run from; every later step is gated on it,
   # so an unrelated change still reports success.
   suites:
     name: suites (${{ matrix.form }})
@@ -150,15 +151,15 @@ jobs:
           if [[ "$base" =~ ^[0-9a-f]{40}$ && "$head" =~ ^[0-9a-f]{40}$ && ! "$base" =~ ^0+$ ]] \
              && git cat-file -e "$base^{commit}" 2>/dev/null && git cat-file -e "$head^{commit}" 2>/dev/null \
              && changed=$(git diff --name-only "${range[@]}") && [ -n "$changed" ]; then
-            if ! grep -qE '^(starter/|export/|\.github/workflows/(ci\.yml|actions\.lock)$)' <<<"$changed"; then
+            if ! grep -qE '^(starter/|export/|bootstrap/lib/|\.github/workflows/(ci\.yml|actions\.lock)$)' <<<"$changed"; then
               run=false
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
           if [ "$run" = true ]; then
-            echo "starter/, export/, ci.yml or actions.lock changed (or the diff could not be computed): running the starter suites"
+            echo "starter/, export/, bootstrap/lib/, ci.yml or actions.lock changed (or the diff could not be computed): running the starter suites"
           else
-            echo "::notice::No change under starter/, export/, ci.yml or actions.lock: skipping the starter suites; this step's success keeps the required starter-suites check present."
+            echo "::notice::No change under starter/, export/, bootstrap/lib/, ci.yml or actions.lock: skipping the starter suites; this step's success keeps the required starter-suites check present."
           fi
 
       # 3.12, the version the exported repos' own CI installs (skills-evals'

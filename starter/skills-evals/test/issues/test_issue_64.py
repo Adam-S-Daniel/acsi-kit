@@ -1159,7 +1159,9 @@ class PublicationWorkflow(unittest.TestCase):
                                           capture_output=True, text=True, timeout=10)
                     self.assertEqual(proc.returncode, expected, proc.stderr)
         ci = yaml.load(CI_YML.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-        self.assertIn(".github/workflows/propagation.yml", ci["on"]["push"]["paths"])
+        salient = next(s for s in ci["jobs"]["suite"]["steps"] if s.get("id") == "salient")
+        self.assertIn(".github/workflows/propagation.yml",
+                      salient["env"]["SALIENT_PATHS"].splitlines())
 
 
 def ast_imports(path: Path) -> set[str]:

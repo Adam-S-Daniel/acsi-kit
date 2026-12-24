@@ -1496,6 +1496,34 @@ class TestSeatedDefaultHeldByItsTier(_WeeklyLoop):
         self.assertIn("opus tier's combined share", held)
         self.assertIn("at or above the 2% exit bar", held)
 
+    def _succession(self, opus_turns):
+        """Opus 5 seated, opus 5.5 the new default with no usage yet, no buffer."""
+        weeks = [f"2026-W{n:02d}" for n in range(33, 41)]
+        census = {"generated_at": "2026-10-05T06:00:00Z", "weeks": [], "counts": {
+            "claude-sonnet-5": {w: 1000 for w in weeks},
+            "claude-opus-5": {w: opus_turns for w in weeks}}}
+        previous = {**self.PREVIOUS, "arms": [{"id": "claude-sonnet-5"},
+                                              {"id": "claude-opus-5"}]}
+        result, _ = self._compute(
+            defaults=self.DEFAULTS, previous=previous, census=census,
+            policy={**self._policy(), "superseded_exit_weeks": 0},
+            now=datetime(2026, 10, 5, 12, tzinfo=timezone.utc))
+        self.assertNotIn("claude-opus-5", self._arms(result))
+        return result
+
+    def test_a_new_default_takes_over_the_seat_it_supersedes_with_no_buffer(self):
+        result = self._succession(50)
+        self.assertIn("claude-opus-5-5", self._arms(result))
+        why = self._reason(result, "claude-opus-5-5")
+        self.assertIn("takes over the seat of `claude-opus-5`", why)
+        self.assertIn("at or above the 2% exit bar", why)
+
+    def test_a_new_default_inherits_nothing_when_its_tier_is_under_the_exit_bar(self):
+        result = self._succession(5)
+        self.assertNotIn("claude-opus-5-5", self._arms(result))
+        self.assertIn("the tier is not on the roster",
+                      self._reason(result, "claude-opus-5-5", "excluded"))
+
     def test_a_tier_under_the_exit_bar_retires_the_default_with_the_tier_share(self):
         weeks = [f"2026-W{n:02d}" for n in range(33, 41)]
         census = {"generated_at": "2026-10-05T06:00:00Z", "weeks": [], "counts": {

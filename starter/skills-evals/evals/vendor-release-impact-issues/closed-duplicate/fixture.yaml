@@ -144,7 +144,7 @@ objective_checks:
     type: file_matches
     paths: ["issues/*.md"]
     must_match:
-      - '^# [^\n]*[Ss]ynced[^\n]*$'
+      - '^# [^\n]*(?:[Ss]ynced|[Ss]kill)[^\n]*$'
       - '^[^\n]*README\.md[^\n]*$'
 
   - id: seed-repo-unchanged

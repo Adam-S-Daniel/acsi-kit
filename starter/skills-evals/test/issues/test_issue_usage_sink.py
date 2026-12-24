@@ -491,6 +491,24 @@ class PartialTests(SinkCase):
         del missing["state"]
         self.assertFalse(sink.guidance_record_ok(missing))
 
+    def test_an_opted_out_record_is_stored_whole(self):
+        # _agent-guidance#819: the hook adds `opted_out: true` when the
+        # session's environment set FLEET_GUIDANCE_SKIP; it must reach the
+        # store, or the census cannot tell a chosen stub from a gap.
+        record = guidance(state="stub-only", check_expected=False, check_reported="absent",
+                          guidance_version=None, listing="full", opted_out=True)
+        self.assertTrue(sink.guidance_record_ok(record))
+        self.put(KEY, drop([record], []))
+        proc = self.apply()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("0 unknown guidance fields ignored", proc.stdout)
+        stored = (self.store / "events/2026-09/cloud-guidance.jsonl").read_text()
+        self.assertEqual(json.loads(stored), record)
+
+    def test_opted_out_other_than_true_is_invalid(self):
+        for value in (False, "true", 1, None, [True]):
+            self.assertFalse(sink.guidance_record_ok(guidance(opted_out=value)), value)
+
     def test_a_listing_of_another_shape_is_invalid(self):
         for value in ("partial", "", None, True, 1, ["full"]):
             self.assertFalse(sink.guidance_record_ok(guidance(listing=value)), value)
@@ -664,6 +682,61 @@ class HealthTests(SinkCase):
     def test_too_few_sessions_prove_nothing(self):
         self.lines("cloud-hooks", [f"{i:016x}" for i in range(sink.HEALTH_MIN_SESSIONS - 1)])
         self.assertEqual(sink.health(self.store, self.AT)["problems"], [])
+
+    def records(self, *specs):
+        """One cloud-guidance line per (surface, state, days before AT, opted out)."""
+        path = self.store / "events/2026-09/cloud-guidance.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines = []
+        for surface, state, days, opted in specs:
+            self.serial = getattr(self, "serial", 0) + 1
+            record = {"session": f"{self.serial:016x}", "surface": surface, "state": state,
+                      "ts": (self.AT - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            if opted:
+                record["opted_out"] = True
+            lines.append(json.dumps(record) + "\n")
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write("".join(lines))
+
+    def week(self, surface, stub, full, days, opted=False):
+        self.records(*[(surface, "stub-only", days, opted)] * stub,
+                     *[(surface, "full", days, False)] * full)
+
+    def test_a_stub_only_jump_is_raised_once_records_say_who_opted_out(self):
+        self.week("remote_trigger", 0, 40, days=10)          # the week before: all full
+        self.week("remote_trigger", 30, 10, days=2)          # this week: 75% stub-only
+        report = sink.health(self.store, self.AT)
+        self.assertEqual((report["jumps"], report["jump_armed"], report["problems"]),
+                         (["remote_trigger"], False, []))
+        self.week("remote_trigger", 5, 0, days=1, opted=True)
+        report = sink.health(self.store, self.AT)
+        self.assertTrue(report["jump_armed"])
+        self.assertEqual(report["problems"],
+                         ["the stub-only share of remote_trigger sessions jumped"])
+
+    def test_opted_out_sessions_are_no_jump(self):
+        self.week("remote_trigger", 0, 40, days=10)
+        self.week("remote_trigger", 90, 10, days=2, opted=True)
+        report = sink.health(self.store, self.AT)
+        self.assertEqual((report["jumps"], report["problems"]), ([], []))
+
+    def test_a_small_or_steady_share_is_no_jump(self):
+        self.week("remote_trigger", 30, 10, days=10)         # already 75% the week before
+        self.week("remote_trigger", 36, 4, days=2)           # 90%: a rise of 15 points
+        self.week("remote_projects", 0, 30, days=10)
+        self.week("remote_projects", sink.JUMP_MIN_STUB - 1, 0, days=2)
+        self.week("remote_desktop", 0, sink.JUMP_MIN_BASE - 1, days=10)
+        self.week("remote_desktop", 20, 0, days=2)
+        self.week("cli", 0, 1, days=1, opted=True)           # arms the check
+        self.assertEqual(sink.health(self.store, self.AT)["problems"], [])
+
+    def test_records_outside_the_two_weeks_or_without_a_surface_are_ignored(self):
+        self.week("remote_trigger", 0, 40, days=20)
+        self.week("remote_trigger", 30, 10, days=2)
+        self.week(None, 30, 0, days=2, opted=False)
+        self.week("remote_trigger", 5, 0, days=-1, opted=True)   # after AT: not counted
+        report = sink.health(self.store, self.AT)
+        self.assertEqual((report["jumps"], report["jump_armed"]), ([], False))
 
     def test_the_command_exits_by_health_and_prints_only_counts(self):
         args = ("health", "--store", str(self.store), "--now", "2026-09-03T12:00:00Z")

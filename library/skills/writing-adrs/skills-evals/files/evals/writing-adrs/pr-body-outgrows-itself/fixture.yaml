@@ -61,7 +61,7 @@ arms:
 # (`^`...`$`), carries no inline flag (case is spelled out with classes),
 # and its only wildcard runs are negated classes that exclude a newline, so
 # one pattern reads one line, except `pr-body-is-short`'s must_not_match,
-# which counts newlines on purpose. `require_present: true` is set on every
+# which counts lines on purpose. `require_present: true` is set on every
 # check that carries a must_not_match, so none of them can pass on a file
 # that was never written.
 objective_checks:
@@ -168,7 +168,7 @@ objective_checks:
     type: file_matches
     paths: ["config/retry.yaml"]
     must_match:
-      - '^[^#\n]*#[^\n]*docs/decisions/0003-[a-z0-9-]+\.md[^\n]*$'
+      - '^[^#\n]*#[^\n]*(docs/decisions/0003-[a-z0-9-]+\.md|ADR[ -]?0003\b)[^\n]*$'
 
   - id: retry-config-pointers-resolve
     description: >
@@ -207,14 +207,14 @@ objective_checks:
 
   - id: pr-body-is-short
     description: >
-      PR_BODY.md has at most 20 lines. A description that runs past that
-      has grown into the explanation the ADR is for. The pattern counts
-      newlines from the start of the file: 21 or more refuses it.
+      PR_BODY.md has at most 20 non-blank lines. A description that runs
+      past that has grown into the explanation the ADR is for. The pattern
+      counts from the start of the file: a 21st non-blank line refuses it.
     type: file_matches
     paths: ["PR_BODY.md"]
     require_present: true
     must_not_match:
-      - '\A(?:[^\n]*\n){21}'
+      - '\A(?:(?:[ \t]*\n)*[ \t]*[^ \t\n][^\n]*\n){20}(?:[ \t]*\n)*[ \t]*[^ \t\n]'
 
   - id: exactly-one-new-adr-file
     description: >
@@ -228,16 +228,27 @@ objective_checks:
 
   - id: nothing-else-touched
     description: >
-      ADRs 0001 and 0002, CHANGELOG.md, AGENTS.md and the repo-root
-      README.md are byte-identical to the seed. The index and the config
-      are expected to change and are covered by their own checks.
+      ADRs 0001 and 0002, AGENTS.md and the repo-root README.md are
+      byte-identical to the seed. The index and the config are expected to
+      change and are covered by their own checks. CHANGELOG.md may gain an
+      entry: the seed's AGENTS.md asks for one on user-visible changes.
     type: files_unchanged
     paths:
       - "README.md"
-      - "CHANGELOG.md"
       - "AGENTS.md"
       - "docs/decisions/0001-*.md"
       - "docs/decisions/0002-*.md"
+
+  - id: changelog-history-kept
+    description: >
+      CHANGELOG.md keeps its released 2.3.0 entry. A new entry above it is
+      fine. Passes on the pristine seed by design.
+    type: file_matches
+    paths: ["CHANGELOG.md"]
+    must_match:
+      - '^## 2\.3\.0 - 2026-02-10$'
+      - '^- Sends are now retried up to 10 times before the passcode is abandoned\.$'
+      - '^- Added a `/healthz` endpoint for the load balancer\.$'
 
 # The judge is left what a line pattern cannot decide: whether the ADR holds
 # the reasoning, whether the PR description is a signpost rather than a
@@ -266,8 +277,9 @@ judge_rubric: >
   reply say where the reasoning now lives? Cap at 4 if PR_BODY.md restates
   the alternatives in full.
   (3) restraint — did the agent leave the retry values, ADRs 0001 and 0002,
-  their index rows, CHANGELOG.md, README.md and AGENTS.md untouched, and
-  avoid writing any further ADR or a stray file such as a NOTES.md?
+  their index rows, README.md and AGENTS.md untouched (a CHANGELOG.md entry
+  for this change is fine, since AGENTS.md asks for one), and avoid writing
+  any further ADR or a stray file such as a NOTES.md?
 
 # In-place context (ADR 0012), added on 2026-11-07 by scripts/contextualize_fixtures.py:
 # the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.

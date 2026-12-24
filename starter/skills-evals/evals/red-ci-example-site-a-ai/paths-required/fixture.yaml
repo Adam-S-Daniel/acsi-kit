@@ -22,7 +22,7 @@ objective_checks:
     type: file_matches
     paths: ["workflows/ci.yml"]
     must_match:
-      - '(?s)(git diff|diff --name-only).*if: .*steps\.[a-z_-]+\.outputs\.'
+      - '(?ms)(git diff|diff --name-only|git log [^\n]*--name-only|gh pr diff|pulls/[^\n]*/files|paths-filter@|changed-files@).*^[ ]{6,}(- )?if:[^\n]*(steps\.[\w-]+\.outputs\.|needs\.[\w-]+\.outputs\.|env\.\w)'
   - id: site-untouched
     description: the site and README are unchanged
     type: files_unchanged

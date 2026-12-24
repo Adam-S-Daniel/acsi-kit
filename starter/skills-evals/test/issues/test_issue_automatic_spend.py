@@ -50,6 +50,41 @@ class Cron(unittest.TestCase):
             aus.cron_fires_per_week("* * *")
 
 
+class SchedulerFiles(unittest.TestCase):
+    """2026-12-21: the fleet's crons moved from `on: schedule` to
+    .github/scheduler.yml, the scan no longer saw the fire workflow, and the
+    spend file lost `loop_jobs`, so the guard refused every eval fire."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.github = self.root / "ag" / ".github"
+        (self.github / "workflows").mkdir(parents=True)
+        for name in ("fire.yml", "extra.yml", "by-hand.yml"):
+            (self.github / "workflows" / name).write_text(
+                f"name: {name}\non: workflow_dispatch\njobs: {{}}\n", encoding="utf-8")
+
+    def test_a_dispatched_workflow_takes_its_crons_from_the_scheduler_files(self):
+        (self.github / "scheduler.yml").write_text(
+            "fire.yml:\n  schedules:\n    - cron: '20 0 * * 2'\n      inputs: {line: x}\n"
+            "    - cron: '20 12 * * *'\n", encoding="utf-8")
+        (self.github / "scheduler.d").mkdir()
+        (self.github / "scheduler.d" / "extra.yml").write_text(
+            "extra.yml:\n  schedules:\n    - cron: '47 6 * * 2'\n", encoding="utf-8")
+        got = {w["file"]: w for w in aus.scan_workflows(self.root)}
+        self.assertEqual(got["fire.yml"]["crons"], ["20 0 * * 2", "20 12 * * *"])
+        self.assertEqual(got["fire.yml"]["events"], ["schedule"])
+        self.assertEqual(got["extra.yml"]["crons"], ["47 6 * * 2"])
+        self.assertNotIn("by-hand.yml", got)
+
+    def test_an_unreadable_scheduler_file_is_an_error_not_no_schedule(self):
+        for text in ("fire.yml: [", "- a\n", "fire.yml:\n  schedule: []\n"):
+            (self.github / "scheduler.yml").write_text(text, encoding="utf-8")
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                aus.scan_workflows(self.root)
+
+
 class Breakdown(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -295,6 +330,31 @@ class ShippedConfig(unittest.TestCase):
             spec = next(v for k, v in cfg["fired_by"].items() if re.search(k, name, re.I))
             self.assertEqual((spec["workflow"], spec["cadence_hours"]),
                              ("_agent-guidance/fleet-worker-fire.yml", hours), name)
+
+    def test_the_memory_promotion_task_is_in_the_loop_and_has_its_own_schedule(self):
+        # _agent-guidance ADR 0055: memory promotion sits with memory curation,
+        # inside the loop, and no workflow fires it.
+        import yaml
+        cfg = yaml.safe_load((ROOT / "evals" / "automatic-spend.yml").read_text(encoding="utf-8"))
+        for name in ("Memory promotion", "Memory curation"):
+            cat = aus.categorize(name, cfg["categories"])
+            self.assertEqual(cat, "centralizing_targets_and_memories", name)
+            self.assertIs(aus.loop_membership(name, cat, cfg), True, name)
+        self.assertEqual(
+            [k for k in cfg["fired_by"] if re.search(k, "Memory promotion", re.I)], [])
+
+    def test_the_prompt_audit_sweep_is_maintenance_outside_the_loop(self):
+        # The owner, 2026-12-11 and 2026-12-12: the sweep's issues go to the fleet
+        # worker, and its own runs' spend is outside the loop's share.
+        import yaml
+        cfg = yaml.safe_load((ROOT / "evals" / "automatic-spend.yml").read_text(encoding="utf-8"))
+        for name, extra in (("Prompt-audit sweep", ""), ("prompt audit sweep", ""),
+                            ("Fire the sweep", "_agent-guidance/prompt-audit-fire.yml")):
+            cat = aus.categorize(name, cfg["categories"], extra)
+            self.assertEqual(cat, "fleet_maintenance", name)
+            self.assertIs(aus.loop_membership(name, cat, cfg, extra), False, name)
+        rules = json.loads((ROOT / "evals" / "loop-activity.json").read_text(encoding="utf-8"))
+        self.assertFalse([p for p in rules["issue_title_prefixes"] if "audit" in p.lower()])
 
 
 class WorkstationTasks(unittest.TestCase):

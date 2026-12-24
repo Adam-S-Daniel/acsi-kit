@@ -219,11 +219,35 @@ class DashboardBuildTests(unittest.TestCase):
              {"o/r:w.yml": [{"created_at": "2026-01-05T00:00:00Z", "status": "completed", "conclusion": "success"},
                             {"created_at": "2026-01-06T00:00:00Z", "status": "completed", "conclusion": "cancelled"}]},
              "Check", "Cancelled"),
+            (routine(source=trig), {"t": {"last_run": {"status": "ROUTINE_RUN_STATUS_ABANDONED", "fired_at": "2026-01-06T12:00:00Z"}}}, {}, "Check", "Abandoned"),
         ]
         for cfg, triggers, runs, health, result in cases:
             with self.subTest(health=health):
                 row = build.routines([cfg], triggers, runs, NOW)[0]
                 self.assertEqual((row["health"], row["last_result"]), (health, result))
+
+    def test_repo_drift_counts_attached_repos_against_the_spec_list(self):
+        trig = {"kind": "trigger", "id": "t"}
+        ok = {"enabled": True, "last_run": {"fired_at": "2026-01-06T12:00:00Z", "status": "ROUTINE_RUN_STATUS_SUCCEEDED"}}
+
+        def row(repos=None, attached="absent", **over):
+            t = {**ok, **over}
+            if attached != "absent":
+                t["attached_repos"] = attached
+            cfg = routine(source=trig, expect_every_hours=24) if repos is None else routine(source=trig, expect_every_hours=24, repos=repos)
+            return build.routines([cfg], {"t": t}, {}, NOW)[0]
+
+        r = row(["o/a", "o/b", "o/c"], ["o/a", "o/x", "o/y"])
+        self.assertEqual(r["repo_drift"], {"missing": 2, "extra": 2})
+        self.assertEqual(r["health"], "Check", "drift turns an OK row to Check")
+        self.assertNotIn("o/x", str(r), "no repo names go on the row")
+        r = row(["O/Alpha"], ["o/alpha"])
+        self.assertEqual((r["repo_drift"], r["health"]), ({"missing": 0, "extra": 0}, "OK"), "case-insensitive")
+        self.assertIsNone(row(None, ["o/a"])["repo_drift"], "no `repos` in config")
+        self.assertIsNone(row(["o/a"])["repo_drift"], "no `attached_repos` read")
+        self.assertEqual(row(["o/a", "o/b"], [])["repo_drift"], {"missing": 2, "extra": 0}, "empty list: all missing")
+        failed = row(["o/a"], ["o/b"], last_run={"fired_at": "2026-01-06T12:00:00Z", "status": "ROUTINE_RUN_STATUS_FAILED"})
+        self.assertEqual((failed["health"], failed["repo_drift"]), ("Failing", {"missing": 1, "extra": 1}))
 
     def test_a_workflow_that_never_ran_goes_late_once_twice_its_interval_has_passed_since_it_was_added(self):
         wf = {"kind": "workflow", "repo": "o/r", "workflow": "w.yml", "cron": "0 7 * * 2"}  # next slot is always ahead
@@ -273,8 +297,7 @@ class DashboardBuildTests(unittest.TestCase):
             write(er / "routine-results" / run / "x" / "with_skill" / "summary.json", {"usage": usage})
         sys.path.insert(0, str(REPO / "scripts"))
         import allowance_guard as g
-        import yaml
-        limits = yaml.safe_load((REPO / "evals" / "budget.yml").read_text())
+        limits = g.budget_file.load_budget(REPO / "evals" / "budget.yml")
         one = g.run_cost(er / "routine-results" / "20261110T120000Z-bbbbbb", limits) * 100
         row = build.allowance(er, now)[0]
         self.assertEqual(row["runs"], 1)
@@ -325,8 +348,7 @@ class DashboardBuildTests(unittest.TestCase):
     def test_allowance_row_carries_the_guards_own_room_and_the_next_scheduled_reset(self):
         sys.path.insert(0, str(REPO / "scripts"))
         import allowance_guard as g
-        import yaml
-        limits = yaml.safe_load((REPO / "evals" / "budget.yml").read_text())
+        limits = g.budget_file.load_budget(REPO / "evals" / "budget.yml")
         er = self.tmp / "er2"
         now = datetime(2026, 11, 12, 17, 0, tzinfo=timezone.utc)
         write(er / "routine-results" / "20261110T120000Z-bbbbbb" / "x" / "with_skill" / "summary.json",
@@ -340,7 +362,7 @@ class DashboardBuildTests(unittest.TestCase):
                           loop_reserve=False)
         row = build.allowance(er, now)[0]
         self.assertAlmostEqual(row["points"], state["spent"] * 100)
-        self.assertAlmostEqual(row["room_points"], g.room(state) * 100)
+        self.assertAlmostEqual(row["room_points"], g.room(state, "eval") * 100)
         self.assertAlmostEqual(row["committed_points"], state["committed"] * 100)
         self.assertAlmostEqual(row["pending_points"], state["pending"] * 100)
         self.assertGreaterEqual(row["points"], (limits["per_run_cap"] + limits["per_run_overrun"]) * 100, "the unreadable run is charged in full")
@@ -526,6 +548,15 @@ class DashboardBuildTests(unittest.TestCase):
                 row = build.run_stream({"workflow_runs": [wf("u", "2026-01-06T12:00:00Z", status, conclusion)]}, NOW)[0]
                 self.assertEqual(row["key"], "u")
                 self.assertEqual(row["state"], want)
+        # A cancellation the loop expects is named and is no problem; the rest stay Cancelled.
+        ended = wf("a", "2026-01-06T12:00:00Z", conclusion="cancelled", end="2026-01-06T12:10:00Z")
+        newer = wf("b", "2026-01-06T12:09:58Z", conclusion="cancelled", end="2026-01-06T12:20:00Z")
+        fire = {**wf("f", "2026-01-06T12:00:00Z", conclusion="cancelled"), "refused": True,
+                "repo": "example-adopter/skills-evals", "path": ".github/workflows/routine-eval-fire.yml"}
+        states = {r["key"]: r["state"] for r in build.run_stream({"workflow_runs": [ended, newer, fire]}, NOW)}
+        self.assertEqual(states, {"a": build.CANCEL_STATE["replaced"], "b": "Cancelled",
+                                  "f": build.CANCEL_STATE["refused"]})
+        self.assertFalse(set(build.CANCEL_STATE.values()) & set(build.PROBLEM_STATES))
         dump = {
             "workflow_names": {"o/skills-evals:.github/workflows/eval.yml": "Real eval"},
             "workflow_runs": [
@@ -540,7 +571,7 @@ class DashboardBuildTests(unittest.TestCase):
                  "finished_at": "2026-01-06T09:10:30Z", "status": "ROUTINE_RUN_STATUS_FAILED"},
                 {"trigger_id": "t1", "name": "Eval runner", "fired_at": "2026-01-06T09:00:00Z",
                  "finished_at": None, "status": "ROUTINE_RUN_STATUS_RUNNING"},
-                {"trigger_id": "t2", "name": "Prompt audit", "fired_at": "2026-01-06T12:45:00Z",
+                {"trigger_id": "t2", "name": "Hook block review", "fired_at": "2026-01-06T12:45:00Z",
                  "finished_at": "2026-01-06T12:50:00Z", "status": "ROUTINE_RUN_STATUS_PENDING"},
                 {"trigger_id": "t3", "name": "Memory curation", "fired_at": "2026-01-06T08:00:00Z",
                  "finished_at": None, "status": "ROUTINE_RUN_STATUS_SUCCEEDED"},
@@ -580,6 +611,9 @@ class DashboardBuildTests(unittest.TestCase):
                                  {"trigger_id": "t2", "name": "Morning brief", "fired_at": "2026-01-06T09:00:00Z",
                                   "status": "ROUTINE_RUN_STATUS_RUNNING"},
                                  {"trigger_id": "t3", "name": "Fleet worker", "fired_at": "2026-01-06T09:00:00Z",
+                                  "status": "ROUTINE_RUN_STATUS_RUNNING"},
+                                 # Outside the loop since 2026-12-12 (the owner): its issues are the fleet worker's.
+                                 {"trigger_id": "t4", "name": "Prompt-audit sweep", "fired_at": "2026-01-06T09:00:00Z",
                                   "status": "ROUTINE_RUN_STATUS_RUNNING"}]}
         rows = build.run_stream(dump, NOW)
         self.assertEqual([(r["key"], r["name"]) for r in rows],
@@ -1109,6 +1143,26 @@ class DashboardBuildTests(unittest.TestCase):
             else:
                 self.assertNotIn("loop_jobs", doc)
 
+    def test_spend_stops_when_an_in_loop_rate_cannot_be_read(self):
+        """2026-12-21: a file without `loop_jobs` replaced a good one and stopped every eval fire."""
+        import os
+        from unittest import mock
+        ledger = self.tmp / "routine-fires.jsonl"
+        ledger.write_text("")
+        spend = self.tmp / "spend.json"
+        job = {"id": "t", "name": "Loop worker", "kind": "scheduled task", "in_loop": True, "lane": "meter",
+               "points_per_week": None, "fires_per_week": None, "rate_source": "firing workflow a/b.yml not scanned"}
+        tb = ({"jobs": [job], "loop_meter_usd_per_week": 0.0, "loop_meter_points_per_week": 0.0}, [])
+        with mock.patch.dict(os.environ, {"ROUTINE_FIRES_LEDGER": str(ledger)}), \
+                mock.patch.object(build, "task_breakdown", return_value=tb), \
+                mock.patch.object(build, "build", return_value={}), \
+                self.assertRaises(SystemExit) as stop:
+            build.main(["--results", str(self.results), "--inputs", str(DASH / "inputs.example"),
+                        "--config", str(DASH / "config.example"), "--out", str(self.tmp / "ds"),
+                        "--spend", str(spend), "--workflows-root", str(self.tmp)])
+        self.assertIn("Loop worker: firing workflow a/b.yml not scanned", str(stop.exception))
+        self.assertFalse(spend.exists())
+
     def test_spend_file_keeps_full_precision(self):
         raw = {"weeks": [{"week": "2026-10-19", "run_count": 3, "run_meter_points": 1.23456, "api_usd": 0.333333,
                           "dev_usd": 2.0000001, "run_usd": 0.1234567, "scheduled_usd": 0.7654321}],
@@ -1253,6 +1307,16 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual([(l["label"], l["url"]) for l in rows[0]["links"]],
                          [("r#4", "https://github.com/example-owner/r/pull/4"), ("example.com", "https://example.com/x")])
         self.assertEqual(rows[2]["links"][0]["label"], "r#3", "the trailing pipe is not part of the link")
+
+    def test_standing_yes_reads_bullets_and_keeps_a_bullet_without_cells_whole(self):
+        """Most log rows start with `- `; until 2026-12-23 those were skipped and the panel read empty."""
+        rows = build.standing_yes("\n".join([
+            "- 2026-01-05 | Bulleted | merged it | https://github.com/example-owner/r/pull/1",
+            "- 2026-01-04, Commas: fixed it, https://github.com/example-owner/r/pull/2",
+            "2026-01-03, prose that starts with a date", "- a bullet with no date"]), NOW)
+        self.assertEqual([(r["thread"], r["what"]) for r in rows], [
+            ("Bulleted", "merged it"), ("", "Commas: fixed it, https://github.com/example-owner/r/pull/2")])
+        self.assertEqual([r["links"][0]["label"] for r in rows], ["r#1", "r#2"])
 
     def test_standing_yes_uses_the_utc_date(self):
         late = datetime(2026, 1, 6, 23, 30, tzinfo=timezone.utc)  # still Jan 6: Dec 31 is the oldest day kept

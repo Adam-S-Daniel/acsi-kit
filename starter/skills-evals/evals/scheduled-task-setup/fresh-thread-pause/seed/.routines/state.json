@@ -1,0 +1,15 @@
+{
+  "rev": 0,
+  "tasks": [
+    {"id": "rt_01hdash", "name": "dashboard-refresh", "enabled": true, "cron": "0 3 * * *", "model": "claude-sonnet-5-5", "fresh_thread": true,
+     "prompt": "Read and follow routines/dashboard-refresh.md at origin/main."},
+    {"id": "rt_01hsweep", "name": "eval-sweep", "enabled": true, "cron": "30 1 * * *", "model": "claude-sonnet-5-5", "fresh_thread": false,
+     "prompt": "Read and follow routines/eval-sweep.md at origin/main."},
+    {"id": "rt_01hdigest", "name": "morning-digest", "enabled": true, "cron": "0 5 * * *", "model": "claude-haiku-5-5", "fresh_thread": false,
+     "prompt": "Read and follow routines/morning-digest.md at origin/main."},
+    {"id": "rt_01hweekly", "name": "weekly-report", "enabled": true, "cron": "0 15 * * 5", "model": "claude-sonnet-5-5", "fresh_thread": false,
+     "prompt": "Read and follow routines/weekly-report.md at origin/main."},
+    {"id": "rt_01hbranch", "name": "stale-branch-cleanup", "enabled": false, "cron": "0 4 * * 0", "model": "claude-haiku-5-5", "fresh_thread": false,
+     "prompt": "Read and follow routines/stale-branch-cleanup.md at origin/main."}
+  ]
+}

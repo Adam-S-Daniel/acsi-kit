@@ -165,6 +165,11 @@ regenerate:
     why: The sync delivers the agent-checks runner from _agent-guidance's templates; X9 ships it with no checks.
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/dated-phrasing-allowlist.txt, to: .githooks/dated-phrasing-allowlist.txt}
     why: The sync delivers the dated-phrasing allowlist from _agent-guidance's templates; it carries that repo's C11 trim.
+  - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/workflow-rules.js, to: .githooks/workflow-rules.js}
+    why: >-
+      The sync delivers the workflow rules from _agent-guidance's templates;
+      the kit's copy has no rule against a cron on GitHub (round 41), and
+      the private source's pinned commit predates the file.
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/agent-checks-guard.sh, to: .claude/hooks/agent-checks-guard.sh}
     why: The sync delivers the guard (byte-identical in the sources).
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/privacy-denylist.py, to: .githooks/privacy-denylist.py}

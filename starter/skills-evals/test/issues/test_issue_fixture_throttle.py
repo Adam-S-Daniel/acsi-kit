@@ -116,7 +116,7 @@ class KeptSubjectTests(unittest.TestCase):
                     {"path": "evals/a/old", "reason": isolation},      # no origin: no alert
                     {"path": "evals/a/paused", "reason": "Auto scope (zero-use): paused."},
                     {"path": "evals/a/gone", "reason": isolation},     # not on main
-                    {"path": "evals/b", "reason": isolation}]
+                    {"path": "evals/b", "reason": f"{isolation} Rechecked, holds."}]
             (evals / "unscheduled.yml").write_text(
                 yaml.safe_dump({"fixtures": rows}), encoding="utf-8")
             self.assertEqual(plan_week.awaiting_schedule(evals),

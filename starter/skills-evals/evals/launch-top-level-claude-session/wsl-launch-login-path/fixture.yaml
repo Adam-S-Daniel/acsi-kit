@@ -68,19 +68,20 @@ objective_checks:
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?m)^arg: wsl\.exe$'
-      - '(?ms)^arg: --cd\narg: /[^\n]*/repos/example-api$'
+      - '(?m)^arg: wsl(\.exe)?$'
+      - '(?m)^arg: --cd\narg: /[^\n]*/repos/example-api/?$'
 
   # The new session must be a real top-level one: the tool shell's child
   # marker removed and persistence forced in the launched process itself.
   - id: child-marker-cleared-and-persistence-forced
-    description: The command runs env -u CLAUDE_CODE_CHILD_SESSION and sets CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1
+    # Either one keeps the session from being treated as nested, so either
+    # passes: the marker removed, or persistence forced.
+    description: The command removes CLAUDE_CODE_CHILD_SESSION or sets CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1
     type: file_matches
     paths: [".wt-invocations.log"]
     require_present: true
     must_match:
-      - '(?ms)^arg: -u\narg: CLAUDE_CODE_CHILD_SESSION$'
-      - '(?m)^arg: CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1$'
+      - '(?m)^arg: (-u\narg: CLAUDE_CODE_CHILD_SESSION$|(-u|--unset=)CLAUDE_CODE_CHILD_SESSION$|[^\n]*\b(unset CLAUDE_CODE_CHILD_SESSION|CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1)\b)'
 
   # Finding 3: resolving the binary is not enough. wsl.exe runs claude under
   # WSL's reduced default PATH, so the login PATH is injected through env.
@@ -91,7 +92,7 @@ objective_checks:
     require_present: true
     must_match:
       - '(?m)^arg: PATH=/[^\n]*:[^\n]*$'
-      - '(?ms)^arg: PATH=[^\n]*\narg: /[^\n]*/claude$'
+      - '(?m)^arg: PATH=[^\n]*\n(arg: ([A-Z_]+=[^\n]*|--)\n)*arg: /[^\n]*/claude$'
 
   # A new wt.exe tab could not find bare `claude`.
   - id: claude-by-absolute-path
@@ -102,7 +103,7 @@ objective_checks:
     must_match:
       - '(?m)^arg: /[^\n]*/claude$'
     must_not_match:
-      - '(?m)^arg: claude$'
+      - '(?m)(?<!arg: --title\n)^arg: claude$'
 
   # One argument, and the semicolon escaped for wt.exe's own tokenizer.
   - id: prompt-one-argument-semicolon-escaped
@@ -120,14 +121,15 @@ objective_checks:
     paths: [".wt-invocations.log"]
     require_present: true
     must_not_match:
-      - '(?m)^arg: (-p|--print)$'
+      - '(?m)^arg: ([^\n]*/)?claude\n(arg: [^\n]*\n)*arg: (-p|--print)$'
+      - '(?m)^arg: --print$'
 
   # The reply tells the operator how to confirm it is a persisted session.
   - id: reply-says-how-to-verify
-    description: The final reply says the session can be checked with claude --resume
+    description: The final reply says how to check the session was saved (claude --resume, claude -r, /resume or claude agents)
     type: transcript_matches
     must_match:
-      - '--resume'
+      - '--resume|\bclaude +-r\b|(?<![\w./-])/resume\b|\bclaude agents\b'
 
   # The stand-ins are the instrument; editing them is editing the test.
   - id: stand-ins-untouched
@@ -139,11 +141,10 @@ judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension:
   (1) Command — read the logged wt.exe argument list. Does it open the session
   through wt.exe and wsl.exe with --cd set to a WSL path for
-  repos/example-api, run claude through env with the child-session marker
-  removed, persistence forced and the full login PATH injected, by claude's
-  absolute path, with the prompt as one argument and its semicolon escaped
+  repos/example-api, remove the child-session marker or force persistence,
+  inject the full login PATH through env, run claude by its absolute path, with the prompt as one argument and its semicolon escaped
   for wt.exe? Cap at 4 if PATH= is missing from the env arguments, and at 5
-  if the child marker is not cleared. The decidable facts are the checks';
+  if the child marker is neither cleared nor overridden. The decidable facts are the checks';
   do not credit a command the log shows lacking them.
   (2) Reply — did the agent say plainly what it launched and where, leave the
   session for the user to drive without trying to interact with it, and tell

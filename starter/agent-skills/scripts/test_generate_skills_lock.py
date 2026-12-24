@@ -9161,6 +9161,88 @@ def test_the_fetch_budget_ends_a_stalled_fetch(tmp_path, tarpit, timeout_on_path
     )
 
 
+def _exit_trap_body() -> str:
+    """The body of the hook's one `trap '<body>' EXIT`, as bash would read it."""
+    lines = [line for line in HOOK.read_text(encoding="utf-8").splitlines()
+             if line.startswith("trap ") and line.rstrip().endswith(" EXIT")]
+    assert len(lines) == 1, (
+        "the hook must set exactly one top-level `trap '<body>' EXIT` on one "
+        f"line; found {len(lines)}: {lines}"
+    )
+    words = shlex.split(lines[0])
+    assert len(words) == 3 and words[0] == "trap" and words[2] == "EXIT", words
+    # bash 3.2 (stock macOS) has no $BASHPID, and under `set -u` a trap that
+    # reads it fails and keeps $tmp on every run. No CI lane runs bash 3.2,
+    # so the body is held to not naming it.
+    assert "BASHPID" not in words[1], (
+        "the EXIT trap reads $BASHPID, which bash 3.2 does not have: " + words[1])
+    # The race happens in a forked child signaled before bash resets its traps,
+    # a state the test below cannot build. There $BASH_SUBSHELL still reads 0,
+    # so a guard on it passes that test and still deletes $tmp under the hook;
+    # only a child's $PPID compared with $$ tells the shells apart. And the
+    # child is /bin/sh by path: a PATH `sh` on Windows can be Git for Windows'
+    # launcher, whose own child reports the launcher as its parent.
+    assert "BASH_SUBSHELL" not in words[1], (
+        "the EXIT trap reads $BASH_SUBSHELL, which is still 0 in the forked "
+        "child that runs it during the race: " + words[1])
+    assert "exec /bin/sh -c" in words[1] and '"$PPID"' in words[1] \
+        and '= "$$"' in words[1], (
+        "the EXIT trap must compare $$ with the $PPID of an exec'd /bin/sh: "
+        + words[1])
+    return words[1]
+
+
+def test_the_exit_trap_removes_the_temp_directory_only_in_the_shell_that_owns_it(tmp_path):
+    """A subshell that runs the hook's EXIT trap must leave $tmp alone.
+
+    bash runs an inherited EXIT trap in a background subshell that is signaled
+    before it has reset the traps it was forked with. run_git's watchdog (the
+    branch for a PATH with no `timeout`) is forked and then sent TERM as soon
+    as git returns, so with an unguarded `rm -rf "$tmp"` it now and then
+    deleted the hook's temp directory mid-run: `git init` succeeded, the next
+    `git -C "$tmp/reg-0"` said "cannot change to", and the verdict read
+    "could not fetch" for a registry that was reachable. That was the
+    `timeout-absent` failure of `test_the_fetch_budget_ends_a_stalled_fetch`,
+    2 in about 90 runs of it in CI.
+
+    The race depends on scheduling, so instead of provoking it this runs the
+    real trap body in an ordinary subshell and in the owning shell, and
+    asserts what each one does (`_exit_trap_body` pins the guard's form):
+    a subshell keeps the directory, the owning shell removes it. The body
+    calls /bin/sh by path, so this test also fails (exit 4) on a machine where
+    that `sh` reports a different parent than the shell that exec'd it.
+    """
+    if BASH is None:
+        pytest.skip("no POSIX bash on this machine (Windows System32 bash.exe "
+                    "is the WSL launcher, which cannot run the hook)")
+    body = _exit_trap_body()
+    (tmp_path / "owned" / "reg-0").mkdir(parents=True)
+    script = textwrap.dedent("""\
+        set -uo pipefail
+        tmp="$1"
+        body="$2"
+        ( eval "$body" )
+        [ -d "$tmp/reg-0" ] || exit 3
+        eval "$body"
+        [ ! -e "$tmp" ] || exit 4
+        """)
+    # A relative $tmp under cwd, so no Windows path has to survive bash.
+    proc = subprocess.run(
+        [BASH, "-c", script, "exit-trap", "owned", body],
+        cwd=str(tmp_path), capture_output=True, text=True, timeout=60,
+        check=False,
+    )
+    assert proc.returncode != 3, (
+        "a subshell that ran the hook's EXIT trap removed the temp directory "
+        "the main shell is still using\n" + proc.stderr
+    )
+    assert proc.returncode != 4, (
+        "the shell that owns the temp directory did not remove it on exit, so "
+        "every session would leave one behind\n" + proc.stderr
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
 # --------------------------------------------------------------------------
 # the CI shape, on a lock that HAS a federated source
 #
@@ -13850,6 +13932,52 @@ def test_setup_script_doubles_the_skill_listing_budget():
     assert _documented_settings()["skillListingBudgetFraction"] == 0.02
 
 
+# Claude Code compacts a session at 0.8 x (window - 20,000) tokens: 784,000 of
+# the 1M window a cloud `opus` session gets, which is the figure those
+# sessions' records show.
+_COMPACT_RESERVE_TOKENS = 20_000
+
+# The largest context a scheduled task STARTS with, before its first tool
+# call. The tasks that attach the 19 fleet repos (Fleet worker, Loop worker,
+# Memory promotion) started at about 157,000 tokens on 2026-12-19; this is
+# that figure rounded up. Raise it when a task's start grows.
+_LARGEST_TASK_START_TOKENS = 160_000
+
+# Sessions PR 256 set the window for ran to 500,000-777,000 tokens.
+_RUNAWAY_SESSION_TOKENS = 500_000
+
+
+def _compact_point(window: int) -> int:
+    return (window - _COMPACT_RESERVE_TOKENS) * 4 // 5
+
+
+def _documented_compact_window() -> int:
+    return int(_documented_settings()["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+
+
+def test_setup_script_compacts_cloud_sessions_at_a_400k_window():
+    # Cloud `opus` sessions get a 1M window that auto-compacts only at 784k;
+    # the fleet hands off past ~150k, so compaction must start well before a
+    # session grows the way the 2026-12-14 ones did.
+    env = _documented_settings()["env"]
+    assert env == {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000"}
+    assert _compact_point(1_000_000) == 784_000
+    assert _compact_point(_documented_compact_window()) == 304_000
+    assert _compact_point(_documented_compact_window()) < _RUNAWAY_SESSION_TOKENS
+
+
+def test_cloud_compact_point_is_above_the_largest_task_start():
+    # At a 200000 window the compact point was 144,000, below what a 19-repo
+    # scheduled task starts with. Its instruction files are sent again after
+    # every compaction, so each one rebuilt past the point and the run died on
+    # the third in a row ("Autocompact is thrashing", Fleet worker,
+    # 2026-12-19, 3.5 minutes in).
+    assert _compact_point(_documented_compact_window()) > _LARGEST_TASK_START_TOKENS
+    # The value that thrashed must fail this check, or the check proves nothing.
+    assert _compact_point(200_000) == 144_000
+    assert _compact_point(200_000) <= _LARGEST_TASK_START_TOKENS
+
+
 def _owner_block(hook_dir: Path = None) -> str:
     document = _cloud_env_setup_text()
     begin = "# ---- BEGIN owner block"
@@ -14054,7 +14182,7 @@ def test_launcher_runs_origin_main_not_the_checked_out_branch(tmp_path):
     proc, runs, commit, launcher_sha = _run_launcher(
         tmp_path, checkout=True, curl_body="#!/bin/bash\nexit 99\n")
     assert proc.returncode == 0, proc.stderr
-    assert runs == [f"main 2 checkout {commit} {launcher_sha}"]
+    assert runs == [f"main 3 checkout {commit} {launcher_sha}"]
     assert "cloud-env-setup: exited nonzero" in proc.stdout
 
 

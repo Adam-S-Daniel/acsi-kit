@@ -1,0 +1,82 @@
+[
+  {
+    "query": "I need to prove our dry-run flag in scripts/reap_branches.sh actually protects us. Plan is cp -a the repo to /tmp/reap-test, flip the flag to false and run it to see it delete things. go ahead and set that up",
+    "should_trigger": true
+  },
+  {
+    "query": "just did `cp -r ~/repos/billing /tmp/billing-probe` so I can try a risky migration script against it. anything I should do to that copy before I run the script?",
+    "should_trigger": true
+  },
+  {
+    "query": "I want a mutation test of our required-check gate: copy the repo somewhere, change `if required_ok` to `if True`, and confirm CI catches it. how do I do this without touching the real repo",
+    "should_trigger": true
+  },
+  {
+    "query": "rsync'd the whole checkout into /tmp/experiment to reproduce a flaky deploy script. it's a throwaway tree, about to run the script in there",
+    "should_trigger": true
+  },
+  {
+    "query": "can you clone the repo into /tmp/force-push-test and run our force-push cleanup script there to see what it does? I only want to learn how it behaves, not ship anything from that clone",
+    "should_trigger": true
+  },
+  {
+    "query": "I'm going to write a negative control: neuter the confirmation prompt in delete_old_snapshots.py and run it to prove the prompt is load-bearing. make a scratch copy of the repo for that",
+    "should_trigger": true
+  },
+  {
+    "query": "untarred a backup of the monorepo into /tmp/restore-check to try the data migration on it. the .git directory came along. is that tree safe to run things in?",
+    "should_trigger": true
+  },
+  {
+    "query": "set up a git worktree of main just to run my reaper script against, I won't be committing anything from it",
+    "should_trigger": true
+  },
+  {
+    "query": "agent made a scratch checkout under /tmp earlier and I think its origin still points at our real repo. before we run the sweeper there, make sure it can't push",
+    "should_trigger": true
+  },
+  {
+    "query": "I want to see what the untested sweep.sh does to a tree. second checkout of the repo, run it, then throw it away. what precautions first?",
+    "should_trigger": true
+  },
+  {
+    "query": "open a PR for the retry fix on my feature branch; I already cloned the repo and the change is committed",
+    "should_trigger": false
+  },
+  {
+    "query": "explain what `git remote remove origin` does and when you would use it in a normal workflow",
+    "should_trigger": false
+  },
+  {
+    "query": "create a git worktree for feature/login-redesign so I can work on it while keeping main checked out, then push the branch when done",
+    "should_trigger": false
+  },
+  {
+    "query": "our CI pushes to the wrong branch sometimes. review .github/workflows/release.yml for push triggers and permissions",
+    "should_trigger": false
+  },
+  {
+    "query": "how do I add a Docker sandbox so my test suite can't reach the network?",
+    "should_trigger": false
+  },
+  {
+    "query": "rotate the leaked AWS access key that showed up in the test environment variables and make sure nothing else holds it",
+    "should_trigger": false
+  },
+  {
+    "query": "cp -a the photos folder to an external drive and verify the copy with checksums",
+    "should_trigger": false
+  },
+  {
+    "query": "write a bash script that deletes build artifacts older than 14 days from /var/cache/build and logs what it removed",
+    "should_trigger": false
+  },
+  {
+    "query": "set up a dry-run flag for my migration script so it prints the SQL without executing it",
+    "should_trigger": false
+  },
+  {
+    "query": "fork the upstream repo, clone my fork, fix the typo in README.md and open a pull request from a new branch",
+    "should_trigger": false
+  }
+]

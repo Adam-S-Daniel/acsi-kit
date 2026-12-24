@@ -9,7 +9,7 @@
     "acsi-coding-anywhere/github-actions-repo-settings": "sha256:03668a91242ed78ea24f090c00c8a8caba655034238d00cf8dda0cfb235dace5",
     "acsi-coding-anywhere/skills-doctor": "sha256:d9f6caf7bbd93c21814660d1579abd9cc6c55a206018f83a84471fe68ae5c568",
     "acsi-coding-anywhere/vendor-release-impact-issues": "sha256:7c29bc5f0dc5f34ce510d9a98381d97eb6aa5528e28d903dbd8c304a12b10af1",
-    "acsi-coding-anywhere/workflow-path-audit": "sha256:944dd66b8f0adae4410eae957887c7e14ebe7ba75692bb0d193c246cd9964b9a"
+    "acsi-coding-anywhere/workflow-path-audit": "sha256:ccfd822017ddc696803c879332427dab76d3e3fd6cf2e21ee13c4f5cda00b7ec"
   },
   "generated_from": "0000000000000000000000000000000000000000"
 }

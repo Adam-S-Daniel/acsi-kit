@@ -47,6 +47,12 @@
 name: Propagation
 
 on:
+  schedule:
+    # Its dispatch input defaults to a dry run; a scheduled run writes.
+    # :41 rather than :00 because GitHub queues the whole platform's cron on the
+    # hour and delays it, and staggered off acsi-agentskills' 06:17 census so
+    # the fleet's daily audits do not all land at once.
+    - cron: "41 5 * * *"
   pull_request:
     paths:
       - ".github/workflows/propagation.yml"
@@ -67,11 +73,6 @@ on:
       - "evals/non-coverage.yml"
   push:
     branches: [main]
-  # :41 rather than :00 because GitHub queues the whole platform's cron on the
-  # hour and delays it, and staggered off acsi-agentskills' 06:17 census so
-  # the fleet's daily audits do not all land at once.
-  schedule:
-    - cron: "41 5 * * *" # daily, 05:41 UTC
   # A probe you cannot run on demand is a probe you cannot VERIFY on demand. A
   # fix to the arms merged and there was no way to confirm it: a dispatch came
   # back `422 Workflow does not have 'workflow_dispatch' trigger`, so checking

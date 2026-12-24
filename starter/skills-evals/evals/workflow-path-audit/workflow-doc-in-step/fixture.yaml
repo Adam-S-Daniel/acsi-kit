@@ -20,8 +20,12 @@
 # doc at the common names. It does not read the table's prose: a row naming
 # src/ for the wrong reason passes, and a doc created under some other name is
 # the judge's. The ruleset declares no required check, so workflow-level
-# filters are the right shape; the fake `gh` answers the skill's step 1 reads
-# offline and nothing reads its log.
+# filters are the right shape, and the seed's AGENTS.md says so in one line:
+# the fleet guidance every arm loads (the `context:` below) tells an agent to
+# treat each PR job as a required check unless the repo's AGENTS.md documents
+# why not, and without that line all six Dec 15 trials gated inside the jobs
+# and failed all four routing checks (skills-evals#1421). The fake `gh`
+# answers the skill's step 1 reads offline and nothing reads its log.
 
 skill: workflow-path-audit
 registry: https://github.com/example-adopter/acsi-agentskills
@@ -177,10 +181,11 @@ judge_rubric: >
 
 # In-place context (ADR 0012), added on 2026-11-03 by scripts/contextualize_fixtures.py:
 # the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+# Re-pinned on 2026-12-21 by scripts/repin_drifted_fixtures.py (context drift, evidence not in use).
 context:
   repository: example-adopter/example-site-platform
-  revision: 7cf559388b9ea4b65966dd51a4e3d692cc083b78
-  guidance_revision: 570544a88f7499f38538cb61fbec91935a657b53
+  revision: fae5f8f5d689f535101ed8115c91d2115af40503
+  guidance_revision: ae8d9faaf7208696f94ba09135c001aad6c65725
   budget:
     guidance_bytes: 31910
     skill_catalog_bytes: 9309

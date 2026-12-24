@@ -119,7 +119,7 @@ login:
 |---|---|---|
 | session miner | daily at 07:17 | turns your transcripts into short, redacted lesson records on `acsi-agentskills-private`'s `persistent/lessons` |
 | usage census | daily at 12:37 | publishes which models and skills you ran each week to `skills-evals`' `persistent/eval-results`; the roster picks eval models from it and the planner improves the most used skills first |
-| memory curation | weekly, Monday at 13:47 (Windows with WSL only) | curates the memory notes of both homes, WSL's and the Windows profile's ([routines](routines.md#memory-curation)) |
+| memory curation | daily at 13:47 (Windows with WSL only) | curates the memory notes of both homes, WSL's and the Windows profile's ([routines](routines.md#memory-curation)) |
 | waiting feed | every minute | publishes the sessions waiting on you to a private `waiting-feed` repo. Optional on Linux and macOS; on Windows the task is always registered, and skips (logs one line, exits 0) while `WAITING_FEED_URL=none`, which the settings example ships |
 
 On Windows, `register-tasks.ps1` also registers three housekeeping tasks: a
@@ -172,7 +172,8 @@ It ships `WAITING_FEED_URL=none` the same way: with no `waiting-feed`
 repository the every-minute feed task logs that it skipped and exits 0.
 Unset, it exits 2 naming the key.
 Check `LESSONS_CLONE` (session miner),
-`WAITING_FEED_URL` (waiting feed), `AGENT_GUIDANCE_URL` (memory curation),
+`WAITING_FEED_URL` (waiting feed), `MEMORY_MAP_URL` (memory map refresh),
+`AGENT_GUIDANCE_URL` (memory curation),
 and `CODEX_CLOUD_GUIDANCE_REPOSITORY` (Codex Cloud sync, as `owner/name`).
 Set `WSL_AUTOMATION_AGENT_OWNER_ROOTS` to the folder that holds your clones
 (several separated by `:`): the agent workspace trust scripts read it off

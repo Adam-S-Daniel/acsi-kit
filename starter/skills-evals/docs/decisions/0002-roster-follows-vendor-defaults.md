@@ -12,6 +12,12 @@
   weeks (were 1, 4 and 8), the owner's decision: a roster seating a replaced
   model is "entirely backward-looking". The text below records the original
   decision.
+- **Amended 2026-12-22:** with that buffer at 0 the superseded arm retires on
+  the same run its successor becomes the default, and the successor was not a
+  previous arm, so a tier between the bars lost its only arm (the sonnet tier
+  at 8.7% on that day's run). The successor now takes over the seat while the
+  tier's combined share clears the exit bar, as the consequence below already
+  promised ("a tier between the bars keeps an arm across a version change").
 
 ## Context
 

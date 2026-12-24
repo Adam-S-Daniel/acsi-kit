@@ -12,7 +12,7 @@ name: Routine eval watchdog
 #   newer timer cancels it (cancel-in-progress), so only the newest sweep's
 #   timer is live. Not workflow_run: GitHub stops a workflow_run chain at
 #   three levels, and push, ingest, sweep is already three.
-# * Check mode (schedule): a backstop if a timer was lost. It never sleeps,
+# * Check mode (the schedule): a backstop if a timer was lost. It never sleeps,
 #   stands down while a wait-mode run is in progress or a sweep is queued
 #   or running, and otherwise dispatches when the newest finished sweep's
 #   end is past the same due time. GitHub never started this repository's
@@ -27,8 +27,9 @@ on:
     - cron: "11,41 * * * *"
   workflow_dispatch:
 
+# Keyed on the mode: a check-mode run must not cancel a wait-mode timer.
 concurrency:
-  group: routine-eval-watchdog-${{ github.event_name }}
+  group: routine-eval-watchdog-${{ github.event_name == 'schedule' && 'check' || 'wait' }}
   cancel-in-progress: true
 
 permissions: {}

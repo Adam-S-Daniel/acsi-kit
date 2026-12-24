@@ -286,12 +286,14 @@ the work. A home is **dangling** when a local clone of `<repo>` is found but
 The hooks never move a note — choosing which repo owns a fact, and which file
 inside it, is judgment. Reasoning:
 [`docs/decisions/0013`](docs/decisions/0013-a-memory-note-outside-a-repo-names-its-home.md).
-Curation and promotion are a separate weekly routine instead:
+Curation and promotion are a separate daily routine instead:
 [`scripts/memory_audit.py`](scripts/memory_audit.py) reports homeless,
 duplicate, stale, unindexed and oversize notes and proposes the text a home
 file still lacks, and [`docs/routines/memory-curation.md`](docs/routines/memory-curation.md)
-acts on it, filing promotions for the fleet worker
-([`docs/decisions/0026`](docs/decisions/0026-memory-is-curated-by-a-routine-and-promoted-through-the-fleet-worker.md)).
+acts on it, filing promotions that the Memory promotion task
+([`docs/routines/memory-promotion.md`](docs/routines/memory-promotion.md)) turns into reviewed changes
+([`docs/decisions/0026`](docs/decisions/0026-memory-is-curated-by-a-routine-and-promoted-through-the-fleet-worker.md),
+[`docs/decisions/0055`](docs/decisions/0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)).
 
 ```bash
 python3 scripts/memory_audit.py <memory-dir> --clone-root ~/repos --summary summary.md > audit.json
@@ -753,6 +755,29 @@ Local dry run:
 
 ```bash
 SYNC_OWNERS="example-adopter example-adopter-two" node scripts/dependabot-config-health.js --dry-run
+```
+
+## Dependabot sweep fire
+
+A daily job (`.github/workflows/dependabot-sweep-fire.yml`, running
+`scripts/dependabot-sweep-fire.js`) lists the open pull requests of every
+non-fork, non-archived repo under both `SYNC_OWNERS`. Where one is by
+`dependabot[bot]` and the repo's `dependabot-auto-merge.yml` listens for it,
+the job sends the `dependabot-auto-merge-sweep` `repository_dispatch` event,
+which starts the sweep there. A repo with no Dependabot pull request gets no
+run that day, so a private repo spends no billed minute on an empty sweep;
+each repo's sweep also runs once a week whatever is open. See
+[ADR 0057](docs/decisions/0057-the-dependabot-sweep-runs-where-a-pull-request-is-open.md)
+for the measurements and the rejected alternatives.
+
+Credential: the same `agents-md-sync` App tokens, down-scoped at mint time to
+`contents: write` (what a `repository_dispatch` event needs) and
+`pull-requests: read`. The log counts private repos and does not name them.
+
+Local dry run (sends nothing):
+
+```bash
+SYNC_OWNERS="example-adopter example-adopter-two" node scripts/dependabot-sweep-fire.js --dry-run
 ```
 
 ## Impact report

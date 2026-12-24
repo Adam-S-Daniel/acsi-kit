@@ -168,6 +168,14 @@ class AgentMadeTests(unittest.TestCase):
         self.assertIsNone(none["rule_since"])
         self.assertIsNone(self.item(none, "check", "new-check")["origin"])
 
+    def test_ci_run_check_keeps_counted_runs(self):
+        d = doc()
+        d["hooks"]["checks"][1]["window_totals"] = {"invocations": None, "invocations_counted": 4, "blocked": 2}
+        out = agent_made.build(d, self.guidance.path, {"reg": self.registry.path}, self.manifest, traced={})
+        impact = self.item(out, "check", "new-check")["impact"]
+        self.assertEqual((impact["runs"], impact["runs_counted"]), (None, 4))
+        self.assertEqual(out["summary"]["check"]["agent_runs"], 4)
+
     def test_summary_sums_agent_impact(self):
         s = self.build()["summary"]
         self.assertEqual(s["check"]["by_origin"], {"agent": 1, "loop": 0, "person": 1, "unknown": 0})
@@ -276,6 +284,17 @@ class AgentMadeTests(unittest.TestCase):
                            ("Do X, e.g. Y. Then Z.", "Do X, e.g. Y."), ("v1.2 ships. Next.", "v1.2 ships."),
                            ('Use it. "Quoted" next.', "Use it.")):
             self.assertEqual(agent_made.first_sentence(text), want, text)
+
+    def test_trailers_naming_no_listed_subject_are_counted_per_repo(self):
+        # #1247: `plain`, `asked-one` and `memo` are not listed in `doc()`, so
+        # their trailers (two in guidance, one in the registry) were silently
+        # dropped; `new-check` is listed, so it is not counted.
+        out = self.build()
+        self.assertEqual(out["unmatched_captures"], {"guidance": 2, "reg": 1})
+        listed = self.build_causes(None)
+        self.assertEqual(listed["unmatched_captures"], {"guidance": 0, "reg": 0})
+        # An unusable guidance checkout is absent, not zero.
+        self.assertEqual(self.build(guidance=False)["unmatched_captures"], {"reg": 1})
 
     def test_no_personal_data_in_output(self):
         text = json.dumps(self.build())

@@ -124,8 +124,13 @@ WORKFLOW_EDITS = [
 # scripts/set_privacy_denylist.py sets it). Every job that plans or applies the
 # `secrets` surface reads it to tell a stale copy from a current one. The VALUE
 # is passed only to the two apply steps below.
+#
+# PYTHONUNBUFFERED: the engine prints one repo at a time, and block-buffered
+# output reached the log in 25-50 s clumps, so a slow or hung repo could not be
+# told from the ones before it.
 env:
   PRIVACY_DENYLIST_UPDATED_AT: ${{ vars.PRIVACY_DENYLIST_UPDATED_AT }}
+  PYTHONUNBUFFERED: "1"
 
 jobs:''',
      '''# Account-specific App ids that fleet.yml names as "${NAME}" (the adoption
@@ -135,6 +140,7 @@ jobs:''',
 env:
   GUIDANCE_SYNC_APP_ID: ${{ vars.GUIDANCE_SYNC_APP_ID }}
   ROSTER_WRITER_APP_ID: ${{ vars.ROSTER_WRITER_APP_ID }}
+  PYTHONUNBUFFERED: "1"
 
 jobs:'''),
 ]
@@ -304,7 +310,7 @@ TEST_EDITS = {
         ('        "example-adopter/retired-agentskills": ["pytest-windows"],\n', ""),
         ('                "example-adopter/_agent-guidance",\n                "example-adopter/GHA-bench",\n                "example-adopter/security-alerts",\n',
          '                "example-adopter/_agent-guidance",\n'),
-        ("        self.assertEqual(checked, 24)\n",
+        ("        self.assertEqual(checked, 27)\n",
          "        # The count is the adopter's: dropping or adding example repos moves it.\n"
          "        self.assertGreaterEqual(checked, 1)\n"),
         ('        self.assertEqual(t["declared"]["extra_rulesets"][0], EXTRA_CFG)\n',
@@ -328,15 +334,17 @@ TEST_EDITS = {
     }''',
          '''    # None in the kit's fleet (DECISIONS C11 dropped them).
     WERE_FALSE: set = set()'''),
+        ('    EMPTY_SINCE = {"example-adopter/hamhock-arcade"}',
+         '    EMPTY_SINCE: set = set()'),
         ('''        self.assertEqual(set(by_value), {("all",), (), ("labels", "secrets")})
-        self.assertEqual(by_value[()], self.WERE_FALSE)
+        self.assertEqual(by_value[()], self.WERE_FALSE | self.EMPTY_SINCE)
         self.assertEqual(by_value[("labels", "secrets")], self.LABELS_ONLY)
-        self.assertEqual(len(by_value[("all",)]), 21)''',
+        self.assertEqual(len(by_value[("all",)]), 22)''',
          '''        # The adopter drops the example repos, the only label-only rows, so a
         # file with none is as valid as one with three.
         self.assertLessEqual(set(by_value), {("all",), ("labels", "secrets")})
         self.assertIn(("all",), by_value)
-        self.assertEqual(by_value.get((), set()), self.WERE_FALSE)
+        self.assertEqual(by_value.get((), set()), self.WERE_FALSE | self.EMPTY_SINCE)
         self.assertEqual(by_value.get(("labels", "secrets"), set()), self.LABELS_ONLY)
         # What the engine guards as label-only must be marked so in the file.
         for name in {e["name"] for e in cfg["repos"]}:

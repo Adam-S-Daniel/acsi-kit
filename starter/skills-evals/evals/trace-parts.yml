@@ -1,0 +1,354 @@
+# Trace triggers (judgment loop, proposal 5; skills-evals#1297): when
+# scripts/trace_triggers.py may file a "Trace <part-id>: <trigger>" issue.
+# The fleet worker (loop role, Sonnet) runs the trace in its issue pass: one
+# read-only Opus tracer, one separate Sonnet checker (docs/judgment/).
+# Read in one place, `load_config`; a missing key is an error, never a default.
+#
+# Settings
+#   start_date             no issue is filed before this day (UTC)
+#   max_per_week           at most this many new trace issues per ISO week
+#                          (Monday 00:00 UTC), counted over issues of any state
+#   merged_prs_threshold   a part triggers once this many pull requests that
+#                          touch its paths merged since its last trace issue
+#                          closed (or since start_date)
+#   cross_check_repeat     a part triggers once its cross-checks' issues were
+#                          opened or reopened this many times since then
+#   min_days_between_traces  a part is not traced again within this many days
+#                          of its last trace issue closing
+#
+# Parts: the seven of the Dec 8 judgment sweep (id, name). A part's `paths` map
+# a repository to the globs of files whose merged changes count toward it, and
+# `cross_checks` lists the ids in evals/cross-checks.yml that belong to it.
+#   Glob syntax: `*` and `?` stay inside one path segment, `**` crosses
+#   segments, everything else is literal. Matches are on the path from the
+#   repository root.
+#   Each cross-check id is in exactly one part (the test fails otherwise, so a
+#   new cross-check names its part in the same change). In this repository no
+#   file is in two parts, so one merged PR counts once toward a part and a
+#   file's part is never ambiguous.
+#   Left out on purpose: tests (`test/**`), fixture directories under
+#   `evals/<subject>/`, generated or bot-written files (`actions.lock`,
+#   `skills.lock`, `evals/scheduled.yml`, `evals/scope-auto.yml`), and the
+#   explorer, dashboard and site (the owner-view part was traced on Nov 15).
+#   Pull requests by a `[bot]` account never count (dependency bumps).
+#   An owner ask landing in a part cannot be read by a script and is not a
+#   trigger here (skills-evals#1297).
+start_date: 2026-12-29
+max_per_week: 2
+merged_prs_threshold: 50
+cross_check_repeat: 2
+min_days_between_traces: 28
+
+parts:
+  p1:
+    name: Scheduled tasks and routines
+    cross_checks:
+      - spend-weekly-fresh
+      - agent-ready-issue-unworked
+      - eval-points-two-dashboards
+      - priced-questions-fresh
+    paths:
+      example-adopter/skills-evals:
+        - ".github/workflows/routine-eval-*.yml"
+        - ".github/workflows/routine-fixture-supply.yml"
+        - ".github/workflows/scheduled-run-health.yml"
+        - ".github/workflows/site-freshness.yml"
+        - ".github/workflows/target-arrivals.yml"
+        - ".github/workflows/credit-lane.yml"
+        - ".github/workflows/spend-pushed.yml"
+        - "scripts/routine_*.py"
+        - "scripts/plan_week.py"
+        - "scripts/plan_scheduled_evals.py"
+        - "scripts/allowance_guard.py"
+        - "scripts/credit_lane.py"
+        - "scripts/loop_status.py"
+        - "scripts/account_checks.py"
+        - "scripts/site_freshness.py"
+        - "scripts/spend_weeks.py"
+        - "scripts/automatic_spend.py"
+        - "scripts/target_arrivals.py"
+        - "scripts/forecast_catch_up.py"
+        - "harness/budget.py"
+        - "harness/account_week.py"
+        - "harness/allowance_points.py"
+        - "evals/budget.yml"
+        - "evals/account-week.yml"
+        - "evals/automatic-spend.yml"
+        - "evals/credit-policy.yml"
+        - "evals/forecast.yml"
+      example-adopter/_agent-guidance:
+        - "docs/routines/article-lift.md"
+        - "docs/routines/fleet-health-audit.md"
+        - "docs/routines/fleet-worker.md"
+        - "docs/routines/lockfile-weekly-check.md"
+        - "docs/routines/prompt-audit-sweep.md"
+        - "docs/reference/agent-issue-worker.md"
+        - ".github/workflows/fleet-worker-fire.yml"
+        - ".github/workflows/prompt-audit-fire.yml"
+        - ".github/workflows/article-watch.yml"
+        - ".github/workflows/scheduled-run-health*.yml"
+        - ".github/workflows/health-escalation.yml"
+        - ".github/workflows/impact-report.yml"
+        - ".github/workflows/actions-minutes.yml"
+        - ".github/workflows/skills-lock-bump.yml"
+        - "scripts/base-md-merge-window.*"
+        - "scripts/article_watch.py"
+        - "scripts/actions-minutes.js"
+        - "scripts/health-escalation.js"
+        - "scripts/impact-report.js"
+        - "scripts/worker-preflight.js"
+        - "scripts/live-work.js"
+        - "scripts/stale-claims.js"
+        - "scripts/stamped-heads.js"
+        - "scripts/prompt-audit-run.sh"
+        - "docs/health-escalation.md"
+        - "docs/actions-minutes-cap.md"
+      example-adopter/acsi-agentskills:
+        - "docs/routines/**"
+      example-adopter/acsi-kit: []
+  p2:
+    name: Eval measurement
+    cross_checks:
+      - fixture-queue-open-count
+      - guidance-run-rows
+      - arm-error-on-every-arm
+      - evidence-file-never-written
+    paths:
+      example-adopter/skills-evals:
+        - "harness/run_eval.py"
+        - "harness/scorers/**"
+        - "harness/answer_leak.py"
+        - "harness/seed_prep.py"
+        - "harness/workspace_git.py"
+        - "harness/harness_repo.py"
+        - "harness/judge_policy.py"
+        - "harness/roster.py"
+        - "harness/cli_json.py"
+        - "harness/cache_ttl.py"
+        - "harness/timeweeks.py"
+        - "harness/guidance.py"
+        - "harness/guidance_violations.py"
+        - "harness/usage_feed.py"
+        - "scripts/eval_scope.py"
+        - "scripts/eval_facts.py"
+        - "scripts/eval_coverage.py"
+        - "scripts/local_eval*.py"
+        - "scripts/roster_arm.py"
+        - "scripts/refresh_models.py"
+        - "scripts/render_roster_yaml.py"
+        - "scripts/probe_model_defaults.py"
+        - "scripts/run_costs.py"
+        - "scripts/improve_cost.py"
+        - "scripts/work_item_issues.py"
+        - "scripts/fixture_queue.py"
+        - "scripts/fixture_pr_gate.py"
+        - "scripts/contextualize_fixtures.py"
+        - "scripts/repin_drifted_fixtures.py"
+        - "scripts/relocate_colliding_runs.py"
+        - ".github/workflows/eval.yml"
+        - ".github/workflows/eval-scope.yml"
+        - ".github/workflows/roster-refresh.yml"
+        - ".github/workflows/draft-fixtures-follow.yml"
+        - "evals/roster.yml"
+        - "evals/roster-policy.yml"
+        - "evals/scope-policy.yml"
+        - "evals/stakes.yml"
+        - "evals/usage-weights.lock"
+      example-adopter/_agent-guidance: []
+      example-adopter/acsi-agentskills: []
+      example-adopter/acsi-kit: []
+  p3:
+    name: Guidance and skill delivery
+    cross_checks:
+      - guidance-usage-records-recent
+      - local-skill-calls-recent
+    paths:
+      example-adopter/skills-evals:
+        - "harness/context.py"
+        - "harness/delivery.py"
+        - "harness/fleet_hooks.py"
+        - "harness/session_surface.py"
+        - "harness/skill_digest.py"
+        - "harness/skill_usage.py"
+        - "harness/upstream_skills.*"
+        - "harness/run_canary.py"
+        - "harness/run_propagation.py"
+        - "harness/propagation/**"
+        - "harness/registries.yml"
+        - "scripts/copy_alert_issues.py"
+        - "scripts/usage_feed_check.py"
+        - "scripts/ingest_usage_sink.py"
+        - "scripts/model_usage_census.py"
+        - "scripts/publish_usage_census.sh"
+        - "scripts/skills_lock_bump_due.sh"
+        - "scripts/install_claude_code.sh"
+        - ".github/workflows/propagation.yml"
+        - ".github/workflows/skills-lock-bump-dispatch.yml"
+        - "evals/target-sources.yml"
+      example-adopter/_agent-guidance:
+        - "agents-md/**"
+        - "AGENTS.md"
+        - ".claude/**"
+        - ".github/fleet-contributor-rules.md"
+        - ".github/workflows/sync.yml"
+        - ".github/workflows/drift-report.yml"
+        - "scripts/build-agents-md.sh"
+        - "scripts/build-contributor-rules.js"
+        - "scripts/sync.sh"
+        - "scripts/drift-report.*"
+        - "scripts/cloud-env-setup.sh"
+        - "scripts/bump-consumer-locks.sh"
+        - "scripts/bump-hook-pin.sh"
+        - "scripts/register-*-hook.sh"
+        - "scripts/unregister-hook.sh"
+        - "scripts/bootstrap-status.sh"
+        - "scripts/bridge-status.sh"
+        - "scripts/check-codex-cloud-*.py"
+        - "scripts/codex_cloud_response.py"
+        - "scripts/set-skill-shell-setting.sh"
+        - "scripts/hook-eol-gitattributes.sh"
+        - "scripts/check-fleet-guidance-mirror.js"
+        - "repos.yml"
+        - "docs/codex-cloud.md"
+      example-adopter/acsi-agentskills:
+        - "plugins/*/hooks/**"
+        - "scripts/cloud-env-setup.sh"
+        - "scripts/drift-report.sh"
+        - "scripts/plugin_runtime_upstream_copies.json"
+        - "docs/multi-repo-delivery.md"
+        - "setup.sh"
+      example-adopter/acsi-kit: []
+  p4:
+    name: Session mining and lesson capture
+    cross_checks:
+      - lesson-funnel-vs-ledger
+    paths:
+      example-adopter/skills-evals:
+        - "scripts/mine_sessions.py"
+        - "scripts/mine_real_work.py"
+        - "scripts/run_session_miner.sh"
+        - "scripts/lesson_evidence.py"
+        - "scripts/draft_new_skill.py"
+        - "scripts/scaffold_*.py"
+        - "scripts/harvest_judge_rationales.py"
+        - "scripts/hook_block_report.py"
+        - "scripts/agent_made.py"
+        - "scripts/loop_activity.py"
+        - ".github/workflows/routine-scaffold-*.yml"
+        - ".github/workflows/routine-draft-skill*.yml"
+        - "evals/agent-made-causes.yml"
+        - "evals/agent-made-origins.yml"
+        - "evals/hook-policy.yml"
+        - "evals/loop-activity.json"
+      example-adopter/_agent-guidance:
+        - "docs/agent-checks-lessons.md"
+        - "docs/routines/memory-curation.md"
+        - "docs/routines/memory-promotion.md"
+        - "templates/agent-checks/**"
+        - ".githooks/**"
+        - "scripts/agent_check_lane.py"
+        - "scripts/memory_audit.py"
+        - "scripts/audit-codex-memory.py"
+      example-adopter/acsi-agentskills:
+        - "plugins/*/skills/**/lesson*"
+        - "scripts/mine*"
+      example-adopter/acsi-kit: []
+  p5:
+    name: Verdicts through to action
+    cross_checks:
+      - regression-issue-unlisted-subject
+      - improvement-retest-wait
+    paths:
+      example-adopter/skills-evals:
+        - "harness/gates.py"
+        - "harness/removal_policy.py"
+        - "harness/regression.py"
+        - "scripts/compute_gates.py"
+        - "scripts/retire_skill.py"
+        - "scripts/removal_review.py"
+        - "scripts/regression_issue.py"
+        - "scripts/improve_gate.py"
+        - "scripts/improve_outcomes.py"
+        - "scripts/guidance_improve_gate.py"
+        - "scripts/guidance_merge_window.py"
+        - "scripts/propose_*_edit.py"
+        - "scripts/simulate_rest_guard.py"
+        - "scripts/stakes.py"
+        - "scripts/build_rules.py"
+        - "scripts/check_rule_restatements.py"
+        - ".github/workflows/routine-improve-*.yml"
+        - ".github/workflows/routine-guidance-improve-*.yml"
+        - ".github/workflows/skill-coverage.yml"
+        - ".github/workflows/guidance-merge-window.yml"
+        - ".github/workflows/rules-consistency.yml"
+        - "evals/gate-policy.yml"
+        - "evals/improve-policy.yml"
+        - "evals/removal-policy.yml"
+        - "evals/regression-policy.yml"
+        - "evals/batch-policy.yml"
+        - "evals/usage-unknown.yml"
+        - "evals/non-coverage.yml"
+        - "docs/rules.md"
+        - "docs/rules.json"
+      example-adopter/_agent-guidance:
+        - "docs/guidance-impact.md"
+        - "scripts/check-guidance-*.js"
+        - "scripts/eval-protected.js"
+        - "scripts/guidance-overlap.js"
+        - "agents-md/eval-coverage.yml"
+      example-adopter/acsi-agentskills: []
+      example-adopter/acsi-kit: []
+  p6:
+    name: The adoption kit and its re-sync
+    cross_checks: []
+    paths:
+      example-adopter/skills-evals: []
+      example-adopter/_agent-guidance: []
+      example-adopter/acsi-agentskills: []
+      example-adopter/acsi-kit:
+        - "export/**"
+        - "starter/**"
+        - "*.md"
+        - ".github/workflows/**"
+        - "scripts/**"
+  p7:
+    name: Merge gates and what reaches the owner
+    cross_checks:
+      - broken-issue-open-a-week
+    paths:
+      example-adopter/skills-evals:
+        - ".github/workflows/ci.yml"
+        - ".github/workflows/agent-checks.yml"
+        - ".github/workflows/dependabot-auto-merge.yml"
+        - ".github/workflows/fixture-pr-seen.yml"
+        - ".github/workflows/fixture-pr-gate.yml"
+        - ".github/workflows/loop-pr-refresh.yml"
+        - "scripts/loop_door_check.py"
+        - "scripts/refresh_loop_prs.py"
+        - "scripts/protection_doc.py"
+        - "scripts/push_with_rebase_retry.sh"
+        - "scripts/upsert_comment.sh"
+        - "scripts/branch_exists.sh"
+      example-adopter/_agent-guidance:
+        - ".github/workflows/ci.yml"
+        - ".github/workflows/agent-checks.yml"
+        - ".github/workflows/dependabot-auto-merge.yml"
+        - ".github/workflows/vendor-changelog-merge.yml"
+        - ".github/workflows/vendor-discrepancy-alert.yml"
+        - ".github/workflows/privacy-comment-alert.yml"
+        - "docs/reference/settings-schema-design.md"
+        - "docs/reference/network-allowlists.md"
+        - "docs/reference/code-scanning-alerts.md"
+        - "scripts/routine-merge-gate.js"
+        - "scripts/discrepancy-alert.js"
+        - "scripts/check-ci-shards.js"
+        - "scripts/ci-scope.sh"
+        - "templates/dependabot/**"
+        - "templates/dependabot-auto-merge/**"
+        - "templates/privacy-comment-alert/**"
+      example-adopter/acsi-agentskills:
+        - ".github/workflows/plugin-runtime-review*.yml"
+        - ".github/workflows/ci.yml"
+        - "scripts/*one-way-door*"
+        - "scripts/plugin_layout.json"
+      example-adopter/acsi-kit: []

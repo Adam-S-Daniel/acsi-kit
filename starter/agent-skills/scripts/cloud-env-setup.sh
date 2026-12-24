@@ -52,9 +52,28 @@ fi
 apt-get update -q >/dev/null 2>&1 && apt-get install -y -q bubblewrap socat >/dev/null 2>&1 \
   || echo "wiring: bubblewrap/socat install failed; sandboxed evals will refuse to run"
 
+# Compact cloud sessions early: a 400000 window, not the 1M window `opus` gets
+# in a cloud container. Claude Code compacts at 0.8 x (window - 20,000)
+# tokens: 784,000 by default, 304,000 here. On 2026-12-14, 18 cloud sessions
+# that one session started ran to 150k-777k context: 17 of 18 passed the
+# fleet's ~150k handoff point, and every call re-read the whole context ($668
+# API-equivalent, 1.84B cache-read tokens). The written handoff rule did not
+# stop them; this does.
+#
+# THE COMPACT POINT MUST STAY ABOVE WHAT A SESSION STARTS WITH. The first
+# value, 200000, compacted at 0.8 x 180,000 = 144,000. A scheduled task that
+# attaches the 19 fleet repos starts at about 157,000 tokens, and its
+# instruction files are sent again after each compaction, so every compaction
+# rebuilt past the point. On 2026-12-19 the Fleet worker died that way 3.5
+# minutes in, on its third compaction in a row ("Autocompact is thrashing").
+# scripts/test_generate_skills_lock.py holds the compact point above the
+# largest recorded start; raise that record when a task's start grows.
 cat > "$user_claude/settings.json" <<'JSON'
 {
   "skillListingBudgetFraction": 0.02,
+  "env": {
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000"
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -133,7 +152,7 @@ done
 #   git -C <checkout> show origin/main:.claude/hooks/fleet-memory.sh | sha256sum
 # Merge the bump; environments pick it up when their setup snapshot expires.
 fleet_pin_commit=0ef732fdbd825e35ad6bd853855fe158b61ada2b
-fleet_pin_sha256=2a51a5dc7a097ca68bd72c3399f283eb54f89727ed52a353eaba179b2a79588d
+fleet_pin_sha256=9e6ee0f64f86155b5e995db1c84c6d617497ba74022975887ad010eb4321e139
 # The verified installer stays here: it re-reads its own file after it exits
 # (to write a delivery receipt), so it must outlive this script's temp dir.
 fleet_hook_dir=/opt/fleet-guidance

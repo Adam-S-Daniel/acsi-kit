@@ -6,6 +6,8 @@ Pure functions over the index `scripts/compute_gates.build_index` returns; no
 network, no subprocess, no clock. `scripts/regression_issue.py` reads the
 document this builds and files the issues. Thresholds live in
 `evals/regression-policy.yml`, one block for skills and one for guidance.
+`stale_after_days` is read by scripts/regression_issue.py (STALE REGRESSIONS),
+not by this module; like every key it is required and checked here.
 
 THE CELL. One (subject, id, fixture, model, pair) is compared against its own
 past: subject `skill` reads `index["runs"]` (id = the skill, no pair), subject
@@ -107,6 +109,7 @@ POLICY_KEYS = {
     "judge_drop": ("a number above 0 and at most 10", gates._number(0, 10, low_open=True)),
     "lost_delta_min_previous": ("a number above 0 and at most 1",
                                 gates._number(0, 1, low_open=True)),
+    "stale_after_days": ("a number above 0", gates._number(0, math.inf, low_open=True)),
 }
 SUBJECT_BLOCKS = {"skill": "skills", "guidance": "guidance"}
 

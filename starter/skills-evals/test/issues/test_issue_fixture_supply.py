@@ -54,6 +54,7 @@ import allowance_guard  # noqa: E402
 import plan_scheduled_evals as planner  # noqa: E402
 import run_eval  # noqa: E402
 import scaffold_real_work as scaffold  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 
 GIT_ENV = {
     "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
@@ -421,7 +422,8 @@ class SupplyWorkflowShapeTests(unittest.TestCase):
         return found[0]
 
     def test_triggers_and_permissions(self):
-        self.assertEqual(set(self.doc[True]), {"schedule", "workflow_dispatch"})
+        on = scheduled_on(self.doc[True], "routine-fixture-supply.yml")
+        self.assertEqual(set(on), {"schedule", "workflow_dispatch"})
         self.assertEqual(self.doc["permissions"], {})
         self.assertNotIn("concurrency", self.doc)
         self.assertEqual({name: job["permissions"] for name, job in self.jobs.items()}, {
@@ -518,6 +520,10 @@ class SupplyWorkflowShapeTests(unittest.TestCase):
         self.assertIs(settings["with"]["persist-credentials"], False)
         repin = next(s for s in steps if s.get("id") == "repin")
         self.assertIn("repo-settings", repin["run"])
+        # github-actions-repo-settings' fixtures sit in repo-settings, so the
+        # step that first gives one a context needs that checkout too.
+        contextualize = next(s for s in steps if s.get("id") == "contextualize")
+        self.assertIn("repo-settings", contextualize["run"])
 
     def test_over_budget_fixtures_get_one_issue_with_the_job_token(self):
         steps = self.jobs["promote"]["steps"]

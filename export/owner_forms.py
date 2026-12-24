@@ -27,7 +27,9 @@ removes the example repos' rows:
   repo-settings   repo-settings/fleet.yml: the `repos:` elements named
                   `<owner>/example-site-*`;
   agent-guidance  repos.yml: the `example-site-*` names of
-                  `cron_coverage.fleet` and `skills_bootstrap.repos`.
+                  `cron_coverage.fleet` and `skills_bootstrap.repos`, and
+                  their lines in docs/routines/fleet-worker.md's
+                  attached-repos block, which a test holds to the first.
 
 The rows are found by their node positions in the YAML parser's tree, with
 the comment lines directly above each, and the result is checked to load to
@@ -38,6 +40,7 @@ error: a tree that no longer has them needs this table changed.
 from __future__ import annotations
 
 import copy
+import re
 import shutil
 import subprocess
 import sys
@@ -64,6 +67,7 @@ CHOICES = ("invented", "one", "two")
 ZONES = {"one": "America/Chicago", "two": "Asia/Kolkata"}
 
 EXAMPLE_PREFIX = "example-site-"
+WORKER_SPEC = "docs/routines/fleet-worker.md"
 # kit tree -> [(file in the tree, key path to the list, rows expected)]
 DROPS = {
     "repo-settings": [("repo-settings/fleet.yml", ["repos"], 3)],
@@ -191,6 +195,14 @@ def drop_example_repos(tree: Path, kit_name: str) -> list:
         text = path.read_text(encoding="utf-8")
         path.write_text(drop_example_rows(text, key_path, expected), encoding="utf-8", newline="")
         changed.append(rel)
+    if kit_name == "agent-guidance":
+        path = Path(tree) / WORKER_SPEC
+        text = path.read_text(encoding="utf-8")
+        new, n = re.subn(rf"(?m)^  [A-Za-z0-9-]+/{EXAMPLE_PREFIX}\S+\n", "", text)
+        if n != 3:
+            raise FormError(f"expected 3 `{EXAMPLE_PREFIX}*` lines in {WORKER_SPEC}, found {n}")
+        path.write_text(new, encoding="utf-8", newline="")
+        changed.append(WORKER_SPEC)
     return changed
 
 

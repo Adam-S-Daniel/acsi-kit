@@ -26,7 +26,7 @@ for r in REPOS:
         except Exception as e:
             errs.append(f"{r}: {type(e).__name__}"); break
         for x in runs:
-            wf[x["html_url"]] = {"repo": r, "workflow": x["name"], "path": x.get("path"),
+            wf[x["html_url"]] = {"repo": r, "workflow": x["name"], "path": x.get("path"), "head_branch": x.get("head_branch"),
                                  "event": x["event"], "status": x["status"],
                                  "conclusion": x["conclusion"], "created_at": x["created_at"], "updated_at": x["updated_at"],
                                  "html_url": x["html_url"], "display_title": x["display_title"]}
@@ -47,6 +47,19 @@ for r in REPOS:
 for x in old.get("workflow_runs", []):
     if x["html_url"] not in wf and x["created_at"] >= since and any(e.startswith(x["repo"] + ":") for e in errs):
         wf[x["html_url"]] = x
+# An eval fire the allowance guard or the eval pause refused is cancelled by its own
+# `end-refused` job: build.py shows it as held back, not as a problem. One that cannot
+# be read stays an unexplained cancellation, and is asked for again next time.
+known = {x["html_url"] for x in old.get("workflow_runs", []) if x.get("refused")}
+for x in wf.values():
+    if x["conclusion"] != "cancelled" or x["path"] != ".github/workflows/routine-eval-fire.yml": continue
+    if x["html_url"] not in known:
+        out = subprocess.run(["gh", "api", f'repos/{x["repo"]}/actions/runs/{x["html_url"].rsplit("/", 1)[-1]}/jobs'],
+                             capture_output=True, text=True, timeout=60)
+        try: jobs = json.loads(out.stdout)["jobs"] if out.returncode == 0 else []
+        except (ValueError, KeyError): jobs = []
+        if not any(j["name"] == "end-refused" and j.get("started_at") and j.get("conclusion") != "skipped" for j in jobs): continue
+    x["refused"] = True
 rr = {f'{x["trigger_id"]}@{x["fired_at"]}': x for x in old.get("routine_runs", []) if x["fired_at"] >= since}
 for x in json.loads(sys.argv[1] if len(sys.argv) > 1 else "[]"):
     rr[f'{x["trigger_id"]}@{x["fired_at"]}'] = x

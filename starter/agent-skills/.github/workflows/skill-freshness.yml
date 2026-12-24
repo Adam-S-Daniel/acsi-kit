@@ -16,7 +16,7 @@ name: Skill freshness
 on:
   schedule:
     # Off the hour, where GitHub queues the platform's cron.
-    - cron: '41 7 * * *'
+    - cron: "41 7 * * *"
   workflow_dispatch:
 
 permissions:

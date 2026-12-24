@@ -39,9 +39,14 @@ count; arm runs that carry an `error` are skipped (the `arm_errors` check owns
 them). Whole fires are taken newest first until the window holds at least
 `runs` arm runs, two fires and `days` days; a fixture fails when that window
 also holds a with and a without arm and one path is missing in every arm run of
-it. A fixture with too few current runs passes. Accepted limit: a task no agent
-ever finishes the step that writes the file also fails; the detail names the
-path so the reader can tell which case it is.
+it. A fixture with too few current runs passes. Only fixtures that declare a
+`setup:` or `deps:` step are read (2026-12-11, skills-evals#1263): a fixture
+without one gets its workspace by a plain seed copy, which either happens or
+errors the run, so a file missing in every arm of it is a file the task asks
+the agent to write and no agent did (writing-adrs/pr-body-outgrows-itself's
+ADR), a task-difficulty finding the gate already owns. Accepted limit: such a
+task WITH a setup step still fails; the detail names the path so the reader
+can tell which case it is.
 
 A check reads `pass`, `fail` or `unknown` (a source could not be read, so
 nothing is filed or closed). One issue per check id in skills-evals, labeled
@@ -145,6 +150,19 @@ class Env:
         self.digest = digest or compute_gates.run_eval.fixture_digest
         self._rows: dict = {}
         self._digests: dict = {}
+        self._builds: dict = {}
+
+    def builds_workspace(self, directory: Path) -> bool:
+        """Whether the fixture on main declares a `setup:` or `deps:` step,
+        read once; an unreadable fixture.yaml reads as False."""
+        if directory not in self._builds:
+            try:
+                data = yaml.safe_load((directory / "fixture.yaml").read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError):
+                data = None
+            self._builds[directory] = isinstance(data, dict) and bool(
+                data.get("setup") or data.get("deps"))
+        return self._builds[directory]
 
     def fixture_digest(self, directory: Path):
         """The digest of a fixture directory on main, or None, read once."""
@@ -447,7 +465,8 @@ def _evidence_run(key: tuple, entry: dict, env: Env):
         directory = env.evals / subject / (fixture or "")
         label = "/".join(p for p in (subject, fixture) if p)
     if role not in ("with", "without") \
-            or env.fixture_digest(directory) != summary["fixture_digest"]:
+            or env.fixture_digest(directory) != summary["fixture_digest"] \
+            or not env.builds_workspace(directory):
         return None
     scored = [t for t in trials if isinstance(t, dict) and not t.get("error")] \
         if trials else [summary]

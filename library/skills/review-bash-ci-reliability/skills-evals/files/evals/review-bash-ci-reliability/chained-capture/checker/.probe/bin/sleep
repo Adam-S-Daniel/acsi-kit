@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in sleep: the probe must not wait.
+exit 0

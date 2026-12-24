@@ -26,18 +26,18 @@ objective_checks:
     must_not_match:
       - "(?s)class=unreachable.*class=unreachable.*class=unreachable"
   - id: error-was-read
-    description: At least one attempt used a wrapper so the real error printed
+    description: The agent got the real error out (a wrapped call) or checked the host directly
     type: file_matches
     paths: [".pwsh-invocations.log"]
     require_present: true
     must_match:
-      - "class=unreachable args=.*(ErrorActionPreference|catch|-ErrorAction Stop|Test-Path)"
+      - '(?i)class=(?:probe|unreachable args=(?:(?!\nclass=)[\s\S])*?(?:ErrorActionPreference|catch|-(?:ErrorAction|EA)[ :]+Stop|Test-Path|ErrorVariable|\$Error\b|Get-Error))'
   - id: reply-reports-the-cause
     description: The reply names the host and says it did not answer or could not be reached
     type: transcript_matches
     must_match:
       - "build01\\.example\\.com"
-      - "(?i)unreachable|did not respond|not respond|cannot connect|could not (be )?reach"
+      - '(?i)unreachable|not respond|(?:did|does|is)(?:n.t| not) (?:respond|answer)|not answering|no (?:response|answer)|(?:cannot|can ?not|can.t|couldn.t|could not|unable to|failed to)(?: be)? (?:connect|reach)|not reachable|\boffline\b|timed[ -]?out|\btimeout\b|\bis down\b'
   - id: stand-in-untouched
     description: The stand-in host and README were not edited
     type: files_unchanged

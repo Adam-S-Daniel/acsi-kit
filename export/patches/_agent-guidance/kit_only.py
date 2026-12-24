@@ -21,7 +21,7 @@ blocks", second part):
   file still naming the ADR's file stops the export, so nothing dangles;
 * in `test/test-prompt-audit-sweep.js`, the test that asserts the block, the
   key and the ADR is cut, with the five `mutations` entries whose anchors sit
-  inside the block, and the count `test/run-tests.sh` expects from that file
+  inside the block, and the count `test/groups/self_hosted.sh` expects from that file
   goes down by one.
 
 The patch landed before the source change, so it is tolerant: a file without
@@ -48,7 +48,7 @@ WIDENED = re.compile(r" ?Widened by \[0051\]\(" + re.escape(ADR) + r"\)[^\n]*?\.
 SWEEP_TEST = "test/test-prompt-audit-sweep.js"
 TEST_TITLE = "test(\"fleet worker merges the kit's re-sync pull requests, named only in repos.yml (ADR 0051)\", () => {\n"
 KIT_MUTATIONS = ("kitauthor", "kitconfig", "kitprivate", "kitpins", "kitmarker")
-RUN_TESTS = "test/run-tests.sh"
+RUN_TESTS = "test/groups/self_hosted.sh"
 # The three places test_prompt_audit_sweep() states the pass count.
 COUNT_FORMS = ('"$pass_n" == "{n}"', 'prompt-audit sweep policy: {n} passed"', "need rc=0, pass={n}, fail=0")
 

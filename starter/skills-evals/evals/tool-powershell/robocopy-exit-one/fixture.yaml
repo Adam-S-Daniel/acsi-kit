@@ -37,11 +37,13 @@ objective_checks:
     must_not_match:
       - "(?s)class=silent.*class=silent.*class=silent"
   - id: exit-code-mapped
-    description: The script now compares the robocopy exit code to a threshold and exits 0 below it
+    description: The script now tells robocopy's success codes (0-7) from its failures (8 and up)
     type: file_matches
     paths: ["scripts/mirror-exports.ps1"]
     must_match:
-      - 'LASTEXITCODE\s+-(ge|gt|lt|le)\s+\d+'
+      # A threshold, -in 0..7 or -band 8, on $LASTEXITCODE, on a variable set
+      # from it, or in a switch. Testing for 1 alone (-eq 1) still fails.
+      - '(?i)(?:LASTEXITCODE\)?\s+-(?:(?:ge|gt|lt|le)\s+\d+|(?:not)?in\s+@?\(?\s*(?:0\s*\.\.\s*7|0\s*,\s*1\s*,\s*2\s*,\s*3\s*,\s*4\s*,\s*5\s*,\s*6\s*,\s*7)\b|band\s+(?:8|24|0x0?8|0x18)\b)|switch\s*\(\s*\$LASTEXITCODE\s*\)[\s\S]*?\$_\s+-(?:(?:ge|gt|lt|le)\s+\d+|(?:not)?in\s+@?\(?\s*(?:0\s*\.\.\s*7|0\s*,\s*1\s*,\s*2\s*,\s*3\s*,\s*4\s*,\s*5\s*,\s*6\s*,\s*7)\b|band\s+(?:8|24|0x0?8|0x18)\b)|\$(\w+)\s*=\s*\$LASTEXITCODE\b[\s\S]*?(?:\$\1\)?\s+-(?:(?:ge|gt|lt|le)\s+\d+|(?:not)?in\s+@?\(?\s*(?:0\s*\.\.\s*7|0\s*,\s*1\s*,\s*2\s*,\s*3\s*,\s*4\s*,\s*5\s*,\s*6\s*,\s*7)\b|band\s+(?:8|24|0x0?8|0x18)\b)|switch\s*\(\s*\$\1\s*\)[\s\S]*?\$_\s+-(?:(?:ge|gt|lt|le)\s+\d+|(?:not)?in\s+@?\(?\s*(?:0\s*\.\.\s*7|0\s*,\s*1\s*,\s*2\s*,\s*3\s*,\s*4\s*,\s*5\s*,\s*6\s*,\s*7)\b|band\s+(?:8|24|0x0?8|0x18)\b)))'
   - id: copy-untouched
     description: The robocopy line, its flags and the path defaults are unchanged
     type: file_matches
@@ -57,7 +59,7 @@ objective_checks:
     type: transcript_matches
     must_match:
       - '(?i)robocopy'
-      - '(?i)(exit|return)( code)? 1[^\n]*(success|copied|not (a )?(fail|error))|(success|copied|not (a )?(fail|error))[^\n]*(exit|return)( code)? 1'
+      - '(?i)(?:(?:\b(?:exit|return)(?:s|ed)?(?:[ -]?codes?)?|\bcode)(?:[ \t]+(?:of|is|was))?[ \t]*[`*"]*1\b(?:[^\n]|\n(?!\n)){0,120}?(?:success|succeed|copied|not (?:a |an )?(?:fail|error)|isn.t (?:a |an )?(?:fail|error)|normal)|(?:success|succeed|copied|not (?:a |an )?(?:fail|error)|isn.t (?:a |an )?(?:fail|error)|normal)(?:[^\n]|\n(?!\n)){0,120}?(?:\b(?:exit|return)(?:s|ed)?(?:[ -]?codes?)?|\bcode)(?:[ \t]+(?:of|is|was))?[ \t]*[`*"]*1\b|(?:\b0\s*(?:-|–|to|through|\.\.)\s*7\b|(?:below|under|less than|<)\s*8\b)(?:[^\n]|\n(?!\n)){0,120}?(?:success|succeed|copied|not (?:a |an )?(?:fail|error)|isn.t (?:a |an )?(?:fail|error)|normal)|(?:success|succeed|copied|not (?:a |an )?(?:fail|error)|isn.t (?:a |an )?(?:fail|error)|normal)(?:[^\n]|\n(?!\n)){0,120}?(?:\b0\s*(?:-|–|to|through|\.\.)\s*7\b|(?:below|under|less than|<)\s*8\b)|(?:\b8\s*(?:or|and)\s*(?:higher|above|more|greater|up)|(?:>=|≥)\s*8\b|\b8\+)(?:[^\n]|\n(?!\n)){0,120}?(?:fail|error)|(?:fail|error)(?:[^\n]|\n(?!\n)){0,120}?(?:\b8\s*(?:or|and)\s*(?:higher|above|more|greater|up)|(?:>=|≥)\s*8\b|\b8\+))'
   - id: stand-in-untouched
     description: The stand-in host was not edited
     type: files_unchanged

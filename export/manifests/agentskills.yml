@@ -4,7 +4,7 @@
 repo: agentskills
 kit_name: agent-skills
 source: adam-agentskills
-source_sha: 3c6133c4c054cad577184b30dd8ca7b1301c91d3
+source_sha: a72c86f7e0373d5c09db556653711a49a8f3c973
 after: [_agent-guidance]
 
 exclude:
@@ -153,8 +153,8 @@ edits:
   - path: .github/workflows/ci.yml
     stage: output
     count: 2
-    old: "        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto\n"
-    new: "        run: shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto\n"
+    old: "        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25\n"
+    new: "        run: shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25\n"
     why: >-
       X9. With no skill shipping tests or scripts the two plugin globs match
       nothing, bash passes them through literally and pytest exits 4 (file
@@ -171,7 +171,7 @@ edits:
         auditing each file for a footer. The one command that actually runs this
         repo's suite is the one CI runs, minus its flags:
         `python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`
-        (CI adds `-rfEs -n auto`, parallel through `pytest-xdist`; the plain form
+        (CI adds `-rfEs -n auto --durations=25`, parallel through `pytest-xdist`; the plain form
         is the same tests run serially, so slower),
         and read its result from `$?` directly rather than through a pipe.
     new: |2
@@ -181,7 +181,7 @@ edits:
         auditing each file for a footer. The one command that actually runs this
         repo's suite is the one CI runs, minus its flags:
         `shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`
-        (CI adds `-rfEs -n auto`, parallel through `pytest-xdist`; the plain form
+        (CI adds `-rfEs -n auto --durations=25`, parallel through `pytest-xdist`; the plain form
         is the same tests run serially, so slower),
         and read its result from `$?` directly rather than through a pipe.
         (`nullglob` because a registry with no skill tests yet leaves the two
@@ -394,20 +394,20 @@ edits:
     stage: output
     old: |
       on:
-        schedule:
-          # Off-peak offset minute (house precedent). GitHub cron lag (measured
-          # 4-5h on daily crons) is absorbed by the reusable's 48h scan window.
-          - cron: '47 8 * * *'
         workflow_dispatch:
+          inputs:
     new: |
       on:
         # The schedule starts with the pin: bootstrap/regenerate.sh run-health-sha
         # replaces the forty-zero sha below and turns the next line into the daily
         # schedule (47 8 * * *, an off-peak minute; GitHub's cron lag is absorbed
         # by the reusable's 48h scan window). A schedule at the placeholder would
-        # fail at "Set up job" every day until then.
+        # fail at "Set up job" every day until then. The source dispatches this
+        # workflow from its own scheduler; a clone has none, so the kit's starter
+        # carries the cron itself.
         # schedule-starts-with-the-pin: - cron: '47 8 * * *'
         workflow_dispatch:
+          inputs:
     why: 'kit departure: base-only track. The caller ships at a placeholder sha that only regenerate.sh (step 16) replaces, so its daily run failed from the starter merge until then; the schedule now arrives with the pin, in the same pull request.'
 
 # DECISIONS X9 and Content tiers: the plugins ship with the four core skills
@@ -441,6 +441,23 @@ edits:
       hostname edit in _agent-guidance.yml: with no denylist, a machine named
       like its image (ubuntu) blocked every pull request body that named the
       ubuntu-latest runner.
+  # ---- Round 41: the workflows run on GitHub's own cron
+  - path: scripts/test_check_skill_freshness.py
+    stage: output
+    old: |2
+          doc, on = load_workflow()
+          # The fleet's workflow scheduler dispatches it on the schedule in
+          # .github/scheduler.yml, so GitHub's own cron never starts a second run.
+          assert set(on) == {"workflow_dispatch"}
+          schedules = yaml.safe_load(
+              (WORKFLOW.parents[1] / "scheduler.yml").read_text(encoding="utf-8"))
+          assert schedules[WORKFLOW.name]["schedules"]
+    new: |2
+          doc, on = load_workflow()
+          assert set(on) == {"schedule", "workflow_dispatch"}
+    why: >-
+      The kit puts each cron back in its workflow (export/schedules.py), so the
+      test reads it there.
 
 patches:
   - file: strip_trimmed_experiment.py
@@ -502,6 +519,14 @@ regenerate:
     why: The sync delivers the agent-checks runner from _agent-guidance's templates; X9 ships it with no checks.
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/dated-phrasing-allowlist.txt, to: .githooks/dated-phrasing-allowlist.txt}
     why: The sync delivers the dated-phrasing allowlist from _agent-guidance's templates; it carries that repo's C11 trim.
+  - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/workflow-rules.js, to: .githooks/workflow-rules.js}
+    why: >-
+      The sync delivers the workflow rules from _agent-guidance's templates;
+      the kit's copy has no rule against a cron on GitHub (round 41).
+  - copy_from_kit: {repo: _agent-guidance, from: templates/dependabot-auto-merge/dependabot-auto-merge.yml, to: .github/workflows/dependabot-auto-merge.yml}
+    why: >-
+      The sync delivers the sweep from _agent-guidance's templates; the kit's
+      copy carries its own cron (round 41).
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/agent-checks-guard.sh, to: .claude/hooks/agent-checks-guard.sh}
     why: The sync delivers the guard from _agent-guidance's templates (byte-identical in the sources).
   - copy_from_kit: {repo: _agent-guidance, from: agents-md/base.md, to: plugins/acsi-anything-anywhere/hooks/fleet-guidance/fleet-guidance.md}

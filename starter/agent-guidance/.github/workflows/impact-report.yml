@@ -26,7 +26,7 @@ on:
   schedule:
     # Off-peak offset minute, clear of this repo's other crons (0 6, 17 6,
     # 29 7, 41 1/7/13/19, 47 8) and ahead of scheduled-run-health.
-    - cron: '53 6 * * *'
+    - cron: "53 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -69,7 +69,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         if: steps.gate.outputs.publish == 'true'
         with:
           node-version: "20"

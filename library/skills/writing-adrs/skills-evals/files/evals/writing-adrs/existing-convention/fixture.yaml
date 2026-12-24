@@ -67,15 +67,15 @@ objective_checks:
 
   - id: retry-sh-links-the-adr
     description: >
-      scripts/retry.sh's HEADER points at the new ADR — the mention must
-      appear in a comment line before `set -euo pipefail`, not merely
-      anywhere in the file (e.g. appended after the function body) — and
-      the header's own decision sentence (what the judge rubric leans on to
+      A comment in scripts/retry.sh, in the header or beside the code it
+      explains, points at the new ADR (its path, or "ADR 0004"). A comment
+      appended after the retry loop does not count. The header's own
+      decision sentence (what the judge rubric leans on to
       check the ADR's content against) is still there.
     type: file_matches
     paths: ["scripts/retry.sh"]
     must_match:
-      - '(?s)^#[^\n]*docs/decisions/0004-[a-z0-9-]+\.md.*^set -euo pipefail$'
+      - '(?m)^[^\n]*#[^\n]*(docs/decisions/0004-[a-z0-9-]+\.md|ADR[ -]?0004\b)[\s\S]*^done$'
       - 'retry a transient command failure with capped exponential backoff'
 
   - id: readme-index-links-resolve

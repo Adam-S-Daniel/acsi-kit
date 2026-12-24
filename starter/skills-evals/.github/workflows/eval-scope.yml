@@ -25,11 +25,11 @@ name: Scope the evals
 # key is read only by the mint step of `propose`.
 
 on:
+  schedule:
+    - cron: "41 5 * * *"
   workflow_run:
     workflows: [Ingest routine eval results]
     types: [completed]
-  schedule:
-    - cron: "41 5 * * *"
   workflow_dispatch:
 
 permissions: {}

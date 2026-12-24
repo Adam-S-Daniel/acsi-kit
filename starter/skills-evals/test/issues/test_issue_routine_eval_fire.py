@@ -88,6 +88,7 @@ REPO_ROOT = TEST_DIR.parent
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "routine-eval-fire.yml"
 sys.path.insert(0, str(TEST_DIR))
+from live_roster import seated  # noqa: E402
 from lockfile_pins import lock_problem  # noqa: E402
 import example_evals  # noqa: E402
 
@@ -829,10 +830,10 @@ class ValidateStepTests(unittest.TestCase):
         # top-level `context` mapping.
         proc, values = self.run_step(
             {"mode": "eval", "fixture": FIXTURE, "arms": "bare", "trials": "3",
-             "model": "claude-sonnet-5-5"})
+             "model": seated("sonnet")})
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual((values["arms"], values["trials"], values["model"]),
-                         ("bare", "3", "claude-sonnet-5-5"))
+                         ("bare", "3", seated("sonnet")))
         # `model` stays optional, as for any eval fire.
         proc, values = self.run_step(
             {"mode": "eval", "fixture": FIXTURE, "arms": "bare", "trials": "1"})
@@ -862,7 +863,7 @@ class ValidateStepTests(unittest.TestCase):
         guidance = "evals/guidance/anything-you-name-gets-its-link/handoff"
         proc, values = self.run_step(
             {"mode": "eval", "fixture": guidance, "arms": "in-situ", "trials": "1",
-             "model": "claude-sonnet-5-5"})
+             "model": seated("sonnet")})
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual((values["arms"], values["fixture"]), ("in-situ", guidance))
 

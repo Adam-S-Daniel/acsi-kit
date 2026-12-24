@@ -16,19 +16,20 @@
 schema: 1
 
 arms:
-  - id: "claude-sonnet-5-5"
+  - id: "claude-sonnet-5-6"
     reason: >-
-      vendor default for the sonnet tier per claude-code-cli 2.1.319 (probed
-      2026-11-09T19:18:52Z), seated with no cooling-off; held over from the
+      vendor default for the sonnet tier per claude-code-cli 2.1.355 (probed
+      2026-12-22T14:56:26Z), seated with no cooling-off; takes over the seat
+      of `claude-sonnet-5-5`, which it supersedes; held over from the
       previous roster: the sonnet tier's combined share — every `sonnet`
       model in it, which is what a seated default's exit check measures — is
-      still 8.3% of rankable census usage over the last 2 weeks (at or above
+      still 8.7% of rankable census usage over the last 2 weeks (at or above
       the 2% exit bar)
-  - id: "claude-opus-5-5"
+  - id: "claude-opus-5-6"
     reason: >-
-      vendor default for the opus tier per claude-code-cli 2.1.319 (probed
-      2026-11-09T19:18:52Z), seated with no cooling-off; the tier qualifies
-      by usage: `claude-opus-5-5` carries 91.4% of rankable census usage
+      vendor default for the opus tier per claude-code-cli 2.1.355 (probed
+      2026-12-22T14:56:26Z), seated with no cooling-off; the tier qualifies
+      by usage: `claude-opus-5-5` carries 49.9% of rankable census usage
       over the last 2 weeks (at or above the 10% entry bar)
 judge:
   id: "claude-fable-5-2"
@@ -50,35 +51,39 @@ preflight:
 # (human-reviewed, or CI-gated-automatic under `roster_mode: auto`).
 catalogue_seen:
   - id: "claude-fable-5"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-fable-5-1"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-fable-5-2"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-haiku-4-5-20251001"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-haiku-5-5"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-opus-4-5-20251101"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-opus-4-6"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-opus-4-7"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-opus-4-8"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-opus-5"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-opus-5-5"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
+  - id: "claude-opus-5-6"
+    last_seen: "2026-12-22"
   - id: "claude-sonnet-4-5-20250929"
     last_seen: "2026-11-09"
   - id: "claude-sonnet-4-6"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-sonnet-5"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
   - id: "claude-sonnet-5-5"
-    last_seen: "2026-11-09"
+    last_seen: "2026-12-22"
+  - id: "claude-sonnet-5-6"
+    last_seen: "2026-12-22"
 
 provenance:
   seeded: >-
@@ -88,10 +93,10 @@ provenance:
     roster_mode: auto), per ADR 0001 and ADR 0003
   from: >-
     the committed evals/roster.yml, the Models API catalogue fetched at
-    2026-11-09T19:18:54Z, and the usage census published at
-    2026-11-09T17:37:31Z; rendered from harness/roster.py's proposal
-  run_id: "42680911395"
-  eval_results_commit: "816c8213dd80306d42821bc9abc89d74e0cb95b9"
-  models_api_at: "2026-11-09T19:18:54Z"
-  census_at: "2026-11-09T17:37:31Z"
-generated_at: "2026-11-09T19:18:55Z"
+    2026-12-22T14:56:27Z, and the usage census published at
+    2026-12-21T17:37:16Z; rendered from harness/roster.py's proposal
+  run_id: "51088478719"
+  eval_results_commit: "76b149a639cb41805fdaff6ce039b06190341db3"
+  models_api_at: "2026-12-22T14:56:27Z"
+  census_at: "2026-12-21T17:37:16Z"
+generated_at: "2026-12-22T14:56:28Z"

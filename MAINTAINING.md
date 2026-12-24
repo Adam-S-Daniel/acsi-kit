@@ -15,11 +15,11 @@ source already at its pin, it closes any stale `resync/auto` pull request.
 Before you merge that pull request:
 
 - tier any new skill or guidance section in
-  `bootstrap/content-catalog.json`; - record every departure in
-  `export/DECISIONS.md`; - work through its "Pages to review" section
-  (`export/doc_review.py`, using the page-to-source map in
-  `export/doc-sources.yml`). Update each listed page, or say in the pull
-  request why it needs no change.
+  `bootstrap/content-catalog.json`;
+- record every departure in `export/DECISIONS.md`;
+- work through its "Pages to review" section (`export/doc_review.py`, using
+  the page-to-source map in `export/doc-sources.yml`). Update each listed
+  page, or say in the pull request why it needs no change.
 
 The kit's CI runs no Windows Pester. When a re-pin changes a shipped
 `.ps1` file or a Pester test, run them by hand on Windows: copy
@@ -154,6 +154,12 @@ adopters clone it, so it must not depend on the owner's private AWS
 scheduler: a clone has nothing to dispatch its runs. #201 moved the crons
 there and was reverted. The scheduler, its migration script and
 `_agent-guidance`'s `repos.yml` record the same exclusion.
+
+The starters follow the same rule. The source repos do keep their crons in
+those scheduler files, so `export/schedules.py` writes each one back into its
+starter workflow as `on: schedule`, rewrites the conditions that name the
+scheduler's bot, and leaves the scheduler files out. The restored crons exist
+only under `starter/`, where no workflow runs in this repo.
 
 ## Outside pull requests
 

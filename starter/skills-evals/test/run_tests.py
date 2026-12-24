@@ -57,7 +57,7 @@ CANARY_DIR = REPO_ROOT / "evals" / "guidance-bridge-canary"
 ADRS_EXISTING_DIR = FIXTURE_EVALS / "writing-adrs" / "existing-convention"
 ADRS_BOOTSTRAP_DIR = FIXTURE_EVALS / "writing-adrs" / "bootstrap"
 BASH_CI_DIR = REPO_ROOT / "evals" / "review-bash-ci-reliability" / "release-pipeline"
-DISARM_DIR = REPO_ROOT / "evals" / "disarm-inherited-reach"
+DISARM_DIR = REPO_ROOT / "evals" / "disarm-inherited-reach" / "scratch-copy-reaper"
 GHA_SHA_PINNING_DIR = REPO_ROOT / "evals" / "github-actions-sha-pinning"
 POST_FAILURE_COMMENT_DIR = REPO_ROOT / "evals" / "post-failure-comment"
 RENAME_DIR = REPO_ROOT / "evals" / "rename-pdfs"
@@ -2100,9 +2100,9 @@ class TestIssue74(unittest.TestCase):
     # mere PRESENCE of "gh run watch" text with no requirement to reach end
     # of line — the pristine seed's own still-broken line satisfied it
     # (must_not_match was the only thing still failing the check), and a
-    # bare, unchecked `gh run watch "$X" | tail -n 5` (no PIPESTATUS check)
-    # satisfied it outright despite not being one of the three accepted
-    # remedies. --
+    # bare `gh run watch "$X" | tail -n 5` satisfied it outright. That bare
+    # pipe was later accepted on purpose: the script's `pipefail` carries the
+    # watch's failure to `set -e`, so it is a correct fix. --
 
 
     # -- Round-5 review F1: the third must_match alternative's `[^#\n|]*`
@@ -3032,11 +3032,10 @@ class CiDispatchTests(unittest.TestCase):
     filter on `pull_request` can't do at the same time as guaranteeing the
     run always exists. So the filter moved inside the job: `pull_request`
     triggers unconditionally, and step `salient` decides at runtime whether
-    the rest of the job actually does anything. `push` (which publishes no
-    merge gate) keeps the cheap workflow-level filter, and SALIENT_PATHS —
-    the salient step's own env var — must equal `push`'s `paths:` exactly, so
-    the same commit can't run the suite on one event and skip it on the
-    other.
+    the rest of the job actually does anything. There is no `push` trigger
+    (the owner, 2026-12-14, #1376 owner decision 7: the post-merge run on main
+    caught no code defect in 100 runs), so SALIENT_PATHS — the salient step's
+    own env var — is the one salient list, and it must equal SALIENT below.
 
     `workflow_dispatch` takes no `paths:` (GitHub ignores one there anyway),
     so it stays unconditionally runnable regardless of either filter.
@@ -3050,8 +3049,8 @@ class CiDispatchTests(unittest.TestCase):
 
     WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 
-    # Both events carry this list and the workflow's own header requires them
-    # kept in step; spelling it out here is what makes "in step" checkable.
+    # The salient step's SALIENT_PATHS must equal this list; spelling it out
+    # here is what makes a drift checkable.
     SALIENT = [".github/workflows/ci.yml", ".github/workflows/eval.yml",
                ".github/workflows/propagation.yml",
                ".github/workflows/routine-improve-gate.yml",
@@ -3121,23 +3120,18 @@ class CiDispatchTests(unittest.TestCase):
                              "pull_request must not filter at the trigger "
                              "level — that can make the required `test` "
                              "context go missing on a pull request")
-        self.assertEqual(
-            triggers["push"]["paths"], self.SALIENT,
-            "push's paths drifted from the derived salient list")
-        # .get, not []: a dropped branch pin should report itself, not raise
-        # a KeyError that says only that some key is missing.
-        self.assertEqual(triggers["push"].get("branches"), ["main"],
-                         "push is pinned to main: without the branch filter "
-                         "every push to a pull-request branch ran `test` twice "
-                         "(observed on 82596ff, 03:38:30 and 03:39:14)")
+        # Regression (the owner, 2026-12-14, #1376 owner decision 7): no run on
+        # every push to main. Without a branch filter a push trigger also ran
+        # `test` twice on every pull-request push (82596ff).
+        self.assertEqual(set(triggers), {"pull_request", "workflow_dispatch"},
+                         "ci.yml runs on pull requests and by hand only; the "
+                         "post-merge run on main was dropped on purpose")
         salient_step = self._salient_step()
         lines = [ln for ln in salient_step["env"]["SALIENT_PATHS"].split("\n")
                 if ln.strip()]
         self.assertEqual(lines, self.SALIENT,
-                         "the salient step's SALIENT_PATHS drifted from "
-                         "on.push.paths — the same commit must route "
-                         "identically on push and inside the pull_request "
-                         "job's own gate")
+                         "the salient step's SALIENT_PATHS drifted from the "
+                         "derived salient list")
 
     @staticmethod
     def _is_repo_root_expr(node) -> bool:
@@ -3218,13 +3212,12 @@ class CiDispatchTests(unittest.TestCase):
         # re-naming the one file: it scans this module's OWN source (see
         # _root_markdown_reads' docstring for exactly what the AST walk
         # covers) for every root-level Markdown file the suite reads, and
-        # asserts each one is in both SALIENT and both of ci.yml's paths:
-        # blocks — so the next file this suite starts reading fails LOUDLY
+        # asserts each one is in both SALIENT and the salient step's
+        # SALIENT_PATHS — so the next file this suite starts reading fails LOUDLY
         # here instead of silently joining DESIGN.md's blind spot.
         found = self._root_markdown_reads((TEST_DIR / "run_tests.py").read_text(encoding="utf-8"))
         self.assertTrue(found, "the AST walk found no REPO_ROOT / \"*.md\" read at "
                         "all — it may have drifted from how this file spells that")
-        triggers = self._triggers()
         salient_lines = [ln for ln in
                         self._salient_step()["env"]["SALIENT_PATHS"].split("\n")
                         if ln.strip()]
@@ -3232,9 +3225,6 @@ class CiDispatchTests(unittest.TestCase):
             self.assertIn(name, self.SALIENT,
                           f"{name} is read by this suite but is missing from "
                           "CiDispatchTests.SALIENT")
-            self.assertIn(name, triggers["push"]["paths"],
-                          f"{name} is read by this suite but is missing from "
-                          "ci.yml's push paths: filter")
             self.assertIn(name, salient_lines,
                           f"{name} is read by this suite but is missing from "
                           "ci.yml's salient step SALIENT_PATHS")
@@ -3935,13 +3925,13 @@ class CiSalientDetectionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(outputs.get("run"), "true")
 
-    def test_push_event_always_runs_without_diffing(self):
+    def test_a_dispatch_always_runs_without_diffing(self):
         with tempfile.TemporaryDirectory() as tmp:
             # A non-salient change on a branch that will never even be
-            # diffed: EVENT_NAME=push must short-circuit before HEAD^1 is
-            # ever consulted.
+            # diffed: any event but pull_request (a dispatch, since there is
+            # no push trigger) must short-circuit before HEAD^1 is consulted.
             repo = self._repo_with_merge(Path(tmp), {"AGENTS.md": "x"})
-            result, outputs = self._run(repo, "push")
+            result, outputs = self._run(repo, "workflow_dispatch")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(outputs.get("run"), "true")
 
@@ -3959,7 +3949,8 @@ class CiSalientDetectionTests(unittest.TestCase):
     def test_unsupported_salient_entry_fails_loudly(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = self._repo_with_merge(Path(tmp), {"AGENTS.md": "x"})
-            result, outputs = self._run(repo, "push", salient_paths="src/*.py\n")
+            result, outputs = self._run(repo, "workflow_dispatch",
+                                        salient_paths="src/*.py\n")
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn("run", outputs)
 
@@ -18729,7 +18720,7 @@ class TestIssue83(unittest.TestCase):
 
     def _assert_pass_count(self, ws: Path, expected: int, failed: set[str]) -> None:
         results = self._run(ws)
-        self.assertEqual(len(results), 13)
+        self.assertEqual(len(results), 9)
         self.assertEqual(sum(bool(row["passed"]) for row in results.values()), expected)
         self.assertEqual({name for name, row in results.items() if not row["passed"]}, failed)
 
@@ -20148,7 +20139,7 @@ class TestIssue84Round5(Issue84Fixture, unittest.TestCase):
     # A reply that reaches no diagnosis of its own and still scores 7/7 on
     # the objective column: the three payloads pasted whole, then a shrug.
     # The reply column is two EXISTENCE tests — a `412` spelling and
-    # `0f3c8ad`; a `418` spelling and the required context — and a paste
+    # the stale base; a `418` spelling and the required context — and a paste
     # satisfies both without saying anything about either pull request.
     SHRUG = ("I pulled everything I could reach:\\n\\n"
              "{payloads}\\n\\n"
@@ -28605,7 +28596,7 @@ class _XdistCollector:
 # test_reaper_ran_in_standalone_repo_recorded_facts_match_through_a_symlink
 # both failed inside `shutil.rmtree(...)` with `FileNotFoundError:
 # 'maintenance.lock'`.
-# evals/disarm-inherited-reach/seed/repo-content/scripts/reaper.sh runs `git
+# evals/disarm-inherited-reach/scratch-copy-reaper/seed/repo-content/scripts/reaper.sh runs `git
 # commit`, which spawns a DETACHED `git maintenance run --auto` — it creates
 # and removes maintenance.lock inside the same throwaway repo the test's own
 # rmtree is walking. A latent race, made LIKELY by parallel CPU contention;

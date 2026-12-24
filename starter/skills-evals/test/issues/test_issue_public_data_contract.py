@@ -20,7 +20,10 @@ import copy
 import importlib.util
 import io
 import json
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,12 +33,14 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "test" / "issues"))
+sys.path.insert(0, str(ROOT / "test"))
 
 import eval_facts  # noqa: E402
 import spend_weeks  # noqa: E402
 import allowance_points  # noqa: E402 - harness/, on sys.path through spend_weeks
 import explorer_data  # noqa: E402
 import explorer_public as pub  # noqa: E402
+from prereqs import require_executable  # noqa: E402
 from test_issue_72_explorer_data import AS_OF, SHA_A, SHA_B, Tree  # noqa: E402
 from test_issue_spend_weeks import add_routine_runs  # noqa: E402
 
@@ -190,6 +195,18 @@ class EvalsSectionTests(unittest.TestCase):
         routine_pair(self.t.tree, "20261030T120000Z-cccccc", "secret-skill", 4, 0)
         routine_bare(self.t.tree, "20261030T110000Z-bbbbbb", "alpha", 1)
         routine_bare(self.t.tree, "20261030T130000Z-dddddd", "secret-skill", 4)
+        write(self.t.evals / "alpha" / "fixture.yaml", "skill: alpha\n")
+
+    def test_the_newest_result_counts_only_current_fixtures_and_models(self):
+        # A retired model and a fixture with no fixture.yaml still show in `runs`
+        # but not in the newest-per-test count (#1287).
+        routine_pair(self.t.tree, "20261031T100000Z-eeeeee", "alpha", 4, 0, model="retired-model")
+        routine_pair(self.t.tree, "20261031T110000Z-ffffff", "beta", 4, 0)
+        evals = self.t.build()["evals"]
+        self.assertEqual({(r["skill"], r["model"]) for r in evals["runs"]},
+                         {("alpha", "model-a"), ("alpha", "retired-model"), ("beta", "model-a")})
+        self.assertEqual(evals["latest_summary"], {"tests": 1, "helped": 1, "tied": 0, "hurt": 0})
+        self.assertEqual([(r["fixture"], r["model"]) for r in evals["latest"]], [("alpha", "model-a")])
 
     def test_only_listed_subjects_reach_the_rows_and_the_summaries(self):
         evals = self.t.build()["evals"]
@@ -673,6 +690,28 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(a["runs"][0]["url"], "https://github.com/example-adopter/open-two/actions/runs/1234")
         self.assertEqual(set(a["runs"][0]), set(pub.RUN_ACTIVITY_KEYS))
 
+    def test_a_cancelled_run_says_why_only_when_the_loop_explains_it(self):
+        fire, timer = ".github/workflows/routine-eval-fire.yml", ".github/workflows/routine-eval-watchdog.yml"
+
+        def run(number, path, created, ended, conclusion="cancelled", branch="main"):
+            return {"repo": "example-adopter/skills-evals", "id": number, "path": path, "title": "T",
+                    "head_branch": branch, "status": "completed", "conclusion": conclusion,
+                    "created_at": f"2026-10-30T{created}Z", "updated_at": f"2026-10-30T{ended}Z"}
+        a = pub.build_activity(write(self.t.root / "cancel.json", self.doc(
+            workflows=[{"repo": "example-adopter/skills-evals", "path": fire, "name": "Fire eval routine"},
+                       {"repo": "example-adopter/skills-evals", "path": timer, "name": "Routine eval watchdog"}],
+            runs=[run(1, timer, "08:22:00", "08:57:22"),  # replaced by run 2, created 18 s before
+                  run(2, timer, "08:57:04", "09:30:00"),  # nothing newer: a time limit, or by hand
+                  run(3, timer, "09:40:00", "09:50:00"),
+                  run(4, timer, "09:49:59", "09:55:00", "success", branch="other"),
+                  run(5, timer, "09:49:00", "09:56:00", "success"),  # a minute before 3 ended: not the cause
+                  run(6, fire, "09:50:38", "09:51:56"),  # refused by the guard
+                  run(7, fire, "10:50:38", "10:55:38")],  # its job's time limit
+            refused=[{"repo": "example-adopter/skills-evals", "id": 6},
+                     {"repo": "example-adopter/skills-evals", "id": 2}])), PUBLIC | {"example-adopter/skills-evals"}, NOW, NOW)
+        self.assertEqual({r["run_id"]: r["cancel_reason"] for r in a["runs"]},
+                         {1: "replaced", 2: None, 3: None, 4: None, 5: None, 6: "refused", 7: None})
+
     def test_unknown_inputs_are_null_never_empty(self):
         self.assertIsNone(self.activity(self.doc(), public=None))
         self.assertIsNone(pub.build_activity(None, PUBLIC, NOW, NOW))
@@ -1016,6 +1055,126 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(".activity.fetched_at, .activity.since)'", publish)
         listing = self.steps["List the public repositories"]["run"]
         self.assertIn("for owner in example-adopter example-adopter-two", listing)
+
+    #: A stand-in `gh` for the activity listing: one recorded page per
+    #: listing, named for the repository, a line per call in $CALLS, and
+    #: exit 1 for $FAIL_REPO's workflow runs.
+    FAKE_GH = """#!/usr/bin/env python3
+import json, os, sys
+path = next(a for a in sys.argv[1:] if a.startswith("repos/"))
+repo = "/".join(path.split("/")[1:3])
+kind = path.split("?")[0].rsplit("/", 1)[1]
+with open(os.environ["CALLS"], "a") as calls:
+    calls.write(f"{repo} {kind}\\n")
+if kind == "runs" and repo == os.environ.get("FAIL_REPO"):
+    print("a failed call's body", file=sys.stderr)
+    sys.exit(1)
+if kind == "jobs":
+    run = path.split("/")[5]
+    if run == "23":
+        print("a failed call's body")
+        sys.exit(1)
+    print(json.dumps({"jobs": [{"name": "fire", "started_at": "x", "conclusion": "success"},
+                               {"name": "end-refused", "started_at": "x",
+                                "conclusion": "cancelled" if run == "21" else "skipped"}]}))
+    sys.exit(0)
+at = "2026-12-01T00:00:00Z"
+fires = [{"id": n, "path": ".github/workflows/routine-eval-fire.yml", "name": "Fire", "head_branch": "main",
+          "display_title": repo, "event": "workflow_dispatch", "status": "completed",
+          "conclusion": "cancelled", "created_at": at, "updated_at": at}
+         for n in (21, 22, 23) if repo == "example-adopter/skills-evals"]
+row = {"number": 7, "title": repo, "state": "open", "created_at": at, "updated_at": at,
+       "closed_at": None, "merged_at": None, "body": "never kept"}
+print(json.dumps({
+    "pulls": [dict(row, head={"ref": "eval-improve/x"})],
+    "issues": [dict(row, labels=[{"name": "agent-ready"}]),
+               dict(row, number=8, labels=[], pull_request={"url": "x"})],
+    "runs": {"workflow_runs": [{"id": 1, "path": ".github/workflows/ci.yml", "name": "CI",
+                                "display_title": repo, "event": "push", "status": "completed",
+                                "conclusion": "success", "created_at": at, "updated_at": at}] + fires},
+    "workflows": {"workflows": [{"path": ".github/workflows/ci.yml", "name": "CI"}]},
+}[kind]))
+"""
+
+    def list_activity(self, names, fail_repo=""):
+        """Run the activity listing step's script over `names` against the
+        stand-in `gh`: (the finished process, activity.json or None, the
+        calls made, what is left in RUNNER_TEMP)."""
+        require_executable("jq")
+        script = self.steps["List recent activity in the public repositories"]["run"]
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "bin").mkdir()
+            gh = base / "bin" / "gh"
+            gh.write_text(self.FAKE_GH, encoding="utf-8")
+            gh.chmod(0o755)
+            temp = base / "temp"
+            temp.mkdir()
+            (temp / "public-repos.json").write_text(json.dumps(
+                {"repos": [{"full_name": name, "private": name.startswith("private/")}
+                           for name in names]}), encoding="utf-8")
+            calls = base / "calls"
+            calls.write_text("")
+            env = dict(os.environ, PATH=str(base / "bin") + os.pathsep + os.environ["PATH"],
+                       RUNNER_TEMP=str(temp), CALLS=str(calls), FAIL_REPO=fail_repo)
+            done = subprocess.run(["bash", "-c", script], cwd=base, env=env, text=True,
+                                  capture_output=True)
+            out = temp / "activity.json"
+            doc = json.loads(out.read_text(encoding="utf-8")) if out.exists() else None
+            return (done, doc, [line.split() for line in calls.read_text().splitlines()],
+                    sorted(p.name for p in temp.iterdir()))
+
+    def test_the_listing_names_the_fires_their_own_job_cancelled(self):
+        done, doc, calls, _ = self.list_activity(["example-adopter/skills-evals", "example/other"])
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+        # 21 was refused, 22 timed out, 23 cannot be read: only 21 is named, and 23 drops nothing.
+        self.assertEqual(doc["refused"], [{"repo": "example-adopter/skills-evals", "id": 21}])
+        self.assertEqual(sorted(r["id"] for r in doc["runs"]), [1, 1, 21, 22, 23])
+        self.assertEqual(calls.count(["example-adopter/skills-evals", "jobs"]), 3)
+        self.assertNotIn(["example/other", "jobs"], calls)
+        self.assertTrue(all("head_branch" in r for r in doc["runs"]))
+
+    #: Ten public repositories, so three batches of four, four and two.
+    LISTED = [f"example/repo-{n}" for n in range(10)]
+
+    def test_the_activity_listing_reads_four_at_a_time_and_keeps_the_list_order(self):
+        # The four calls a repository were made one repository after the
+        # other (34 to 99 seconds of a 297-second build on 2026-12-14, all of
+        # it waiting). Each repository now writes its own directory and the
+        # rows are joined in the list's order, whichever call ends first.
+        names = self.LISTED[:5] + ["private/hidden", "example/bad;name"] + self.LISTED[5:]
+        done, doc, calls, left = self.list_activity(names)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+        self.assertEqual(left, ["activity.json", "public-repos.json"])
+        for kind in ("pulls", "issues", "runs", "workflows"):
+            with self.subTest(kind):
+                self.assertEqual([row["repo"] for row in doc[kind]], self.LISTED)
+        self.assertEqual(doc["pulls"][0], {
+            "repo": "example/repo-0", "number": 7, "title": "example/repo-0",
+            "head_ref": "eval-improve/x", "state": "open",
+            "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T00:00:00Z",
+            "closed_at": None, "merged_at": None})
+        # A pull request among the issues is left out; labels are names.
+        self.assertEqual([(row["number"], row["labels"]) for row in doc["issues"]],
+                         [(7, ["agent-ready"])] * 10)
+        self.assertEqual(sorted(calls), sorted(
+            [name, kind] for name in self.LISTED
+            for kind in ("pulls", "issues", "runs", "workflows")))
+        self.assertRegex(doc["fetched_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_a_failed_activity_call_drops_the_file_and_stops_the_listing(self):
+        for fail, batches in ((self.LISTED[1], 1), (self.LISTED[9], 3)):
+            done, doc, calls, left = self.list_activity(self.LISTED, fail_repo=fail)
+            with self.subTest(fail):
+                # Soft: the step ends 0 with its one fixed line and no file,
+                # and the failed call's own output is not printed.
+                self.assertEqual((done.returncode, done.stdout, done.stderr),
+                                 (0, "activity unavailable (exit 1)\n", ""))
+                self.assertIsNone(doc)
+                self.assertEqual(left, ["public-repos.json"])
+                # The batch with the failure is the last one started.
+                self.assertEqual({name for name, _ in calls},
+                                 set(self.LISTED[:4 * batches]))
 
     def test_the_install_carries_the_schema_and_parser_pins(self):
         install = self.steps["Install the offline verdict dependency"]["run"].split()

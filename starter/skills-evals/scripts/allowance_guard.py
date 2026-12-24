@@ -272,6 +272,28 @@ started in the last `PACE_PROBE_INTERVAL`. The probe's own run still stops at
 `stop_when_account_above`, and its results bring the reading that decides the
 hold. With the start times of the week's eval fires unknown, no probe goes.
 
+Pace exception (the owner, 2026-12-22, "Let evals run ahead of your weekly pace line
+until Jan 3?": "Yes, until the 2x ends Jan 3"): before the instant in
+evals/budget.yml's `evals_ahead_of_pace_until`, the hold does not refuse an
+eval fire. The hold itself is unchanged, so improve, scaffold and draft fires
+and the Loop worker (`hold`) still wait for the line; callers that plan eval
+fires say so (`room`, `fits` with mode "eval"). Two limits stay: the week's
+cap, which for evals is then the whole of it (no pace room on top), and
+`stop_when_account_above`. A missing reading still holds, and the pace probe
+that ends it may go while the last reading is under the account stop, not
+only under the line, and only when it fits the cap.
+
+Cap exception (the owner, 2026-12-23: "Resume evals until I reset on the 24th or
+usage gets past 90%"): inside evals/budget.yml's `evals_past_weekly_cap`
+window an eval fire is bounded by the account reading alone: the block's own
+`stop_when_account_above`, less everything committed past the reading
+(`bound`), and not `weekly_cap`. It needs a usable reading, so with none only
+the pace probe goes. It ends at `until`, at any listed reset since `from`
+(`budget.cap_exception`) and at the first reading that shows a pressed reset
+the calendar lacks (`reset_carry`), whichever is first; then the week's cap
+and stop apply again and what the window spent counts against them. Every
+other mode keeps the cap and the plain stop throughout.
+
 No probe when an old reading already settles it (2026-11-21: a probe fired
 with the account at 83%, above the 80% stop, and spent a full Opus arm and a
 routine session to learn what the last reading already said). The weekly
@@ -1105,13 +1127,23 @@ def ahead_of_pace(used, elapsed, limits: dict, reader: str = allowance_points.CL
     return top / 100 > limits["stop_when_account_above"] * elapsed + EPSILON
 
 
+def evals_held(used, elapsed, limits: dict, now: datetime) -> bool:
+    """Whether the pace hold refuses an eval fire: `ahead_of_pace`, except
+    that a usable reading does not hold evals before the budget's
+    `evals_ahead_of_pace_until` (module docstring, "Pace exception")."""
+    if used is not None and elapsed is not None and budget_file.pace_exception(limits, now):
+        return False
+    return ahead_of_pace(used, elapsed, limits)
+
+
 def stale_ahead(runs: list[Path], limits: dict, now: datetime) -> bool:
     """Whether the newest snapshot, even one too old for `pace`, proves the
     account above the pace line now (module docstring, "Pace hold"): it is
     from this account week (at or after `window_start`, not ahead of the
     clock), its weekly window has not reset, and its reading, the bottom of
     its truncated range, is above `stop_when_account_above` times the share
-    of the week gone now. False whenever that cannot be shown."""
+    of the week gone now, or at the stop or above it under the pace exception.
+    False whenever that cannot be shown."""
     found = newest_snapshot(runs)
     if found is None:
         return False
@@ -1130,6 +1162,9 @@ def stale_ahead(runs: list[Path], limits: dict, now: datetime) -> bool:
         return False
     elapsed = min(1.0, max(0.0, 1 - left / WINDOW.total_seconds()))
     used += reset_carry(runs, high=False)
+    if budget_file.pace_exception(limits, now):
+        # At the stop, not only above it, the probe would stop at once.
+        return used + EPSILON >= budget_file.eval_account_stop(limits, now)
     return used > limits["stop_when_account_above"] * elapsed + EPSILON
 
 
@@ -1430,15 +1465,28 @@ def account(tree: Path, limits: dict, now: datetime,
         finished = min(improve_7d - covered, max(0, sum(
             1 for start in improve_started if start + IMPROVE_MAX_RUN <= now) - covered))
     hold = ahead_of_pace(used, elapsed, limits)
+    exception = budget_file.pace_exception(limits, now)
+    cap = max(0.0, limits["weekly_cap"] - reserved)
+    # Cap exception (module docstring): over at the first sign of a reset.
+    past_cap = budget_file.cap_exception(limits, now) and not reset_carry(runs)
+    eval_stop = budget_file.eval_account_stop(limits, now) if past_cap \
+        else limits["stop_when_account_above"]
     return {"session_hold": session_hold(runs, limits, now),
             "pace_hold": hold,
+            "evals_held": evals_held(used, elapsed, limits, now),
+            "pace_exception": exception,
             "pace_probe": hold and pace_probe(used, recent, eval_started, now)
-            and not stale_ahead(runs, limits, now),
+            and not stale_ahead(runs, limits, now)
+            # Under the exception the probe pays the cap like any eval fire.
+            and (not exception or past_cap or cap - committed + EPSILON >= reserve),
             "spent": spent, "pending": pending, "committed": committed,
             "bound": bound, "stop_left": stop_left,
+            "cap_window": past_cap, "cap_exception": past_cap and bound is not None,
+            "eval_stop": eval_stop,
+            "eval_stop_left": None if bound is None else eval_stop - bound,
             "stop": limits["stop_when_account_above"], "runs": len(runs),
             "fires": fires_7d, "recent": recent, "reservation": reserve,
-            "cap": max(0.0, limits["weekly_cap"] - reserved),
+            "cap": cap,
             "cap_configured": limits["weekly_cap"], "loop_reserve": reserved,
             "eval_routine_per_fire": per_fire, "eval_routine_source": routine_source,
             "pace_room": room,
@@ -1473,12 +1521,22 @@ def improve_cap(state: dict, mode: str) -> bool:
     """Whether one more fire of improve `mode` may go under the improve cap
     (#572, module docstring): fewer than the share allows are counted, or
     none of its own kind is (the per-kind floor of one per account week).
+    Never while the pace hold holds: the pace exception is for evals only.
     The guard's `check` and the weekly planner both call this."""
+    if state.get("pace_hold"):
+        return False
     allowed, used, mine = improve_numbers(state, mode)
     return allowed is None or used < allowed or mine == 0
 
 
-def room(state: dict) -> float:
+def pace_held(state: dict, mode: str | None = None) -> bool:
+    """Whether the pace hold refuses a fire of `mode`: `evals_held` for an
+    eval fire, `pace_hold` for any other and when no mode is given."""
+    held = bool(state.get("pace_hold"))
+    return held and (mode != "eval" or bool(state.get("evals_held", held)))
+
+
+def room(state: dict, mode: str | None = None) -> float:
     """The points left now: max(cap - committed, pace_room - pending)
     (`fits`), where committed is spent plus pending, never more than the
     account reading's `bound` when there is one (`account`; module docstring,
@@ -1487,30 +1545,36 @@ def room(state: dict) -> float:
     fires and runs, the owner, 2026-11-01). It is taken from the state's spent and pending here, not
     from its `committed`, so a state built or changed by hand stays
     consistent. The weekly planner (scripts/plan_week.py) spends it at each
-    fire's historical cost."""
+    fire's historical cost. `mode` "eval" applies the pace exception (module
+    docstring): no hold, and no pace room above the cap either. Under the cap exception
+    it is what the account has below that exception's own stop, and no cap."""
+    if mode == "eval" and state.get("cap_exception"):
+        return min(state["eval_stop_left"], 0.0) if pace_held(state, mode) \
+            else state["eval_stop_left"]
     committed = state["spent"] + state["pending"]
     if state.get("bound") is not None:
         committed = min(committed, state["bound"])
-    left = max(state["cap"] - committed,
-               state.get("pace_room", 0.0) - state["pending"])
+    left = state["cap"] - committed
+    if not (mode == "eval" and state.get("pace_exception")):
+        left = max(left, state.get("pace_room", 0.0) - state["pending"])
     if state.get("stop_left") is not None:
         left = min(left, state["stop_left"])
-    if state.get("pace_hold"):
+    if pace_held(state, mode):
         # Ahead of pace, or no reading: nothing for the loop (Pace hold).
         left = min(left, 0.0)
     return left
 
 
-def fits(state: dict) -> int:
+def fits(state: dict, mode: str | None = None) -> int:
     """How many more fires, each reserved in full, fit: the largest n with
     n * reservation <= `room`, max(cap - committed, pace_room - pending)
     (within EPSILON). The fixed cap left is a floor; late in an under-pace
     week the pace room can exceed it (the owner, 2026-10-25). Pending comes off
     both: the snapshot behind the pace room may predate those fires, and
     without it every fire would fit until the next snapshot is ingested."""
-    if state.get("session_hold") or state.get("pace_hold"):
+    if state.get("session_hold") or pace_held(state, mode):
         return 0
-    left = room(state) + EPSILON
+    left = room(state, mode) + EPSILON
     if left < state["reservation"]:
         return 0
     # Counted by comparison, not trusted from a float quotient alone.
@@ -1597,9 +1661,14 @@ def describe(state: dict) -> str:
         line += (f"; improve cap {'none' if allowed is None else allowed}, "
                  f"used {used}")
     if state.get("pace_hold"):
-        line += ("; PACE HOLD: no fire goes"
+        line += (("; PACE HOLD: no fire goes" if pace_held(state, "eval") else
+                  "; PACE HOLD: only eval fires go (evals_ahead_of_pace_until)")
                  + (" but one pace probe, to bring a reading"
                     if state.get("pace_probe") else ""))
+    if state.get("cap_exception"):
+        line += ("; CAP EXCEPTION: eval fires may pass the cap while the account is under "
+                 f"{points(state['eval_stop'])}%, {points(max(0.0, state['eval_stop_left']))} "
+                 "points left (evals_past_weekly_cap)")
     used = state.get("account_used")
     if state.get("pace_room", 0.0) > 0 or used is not None:
         carried = state.get("account_carried") or 0.0
@@ -1623,7 +1692,7 @@ def check(state: dict, mode: str = "eval") -> str | None:
     window at its stop (`session_hold`, #921) refuses every mode first."""
     if state.get("session_hold"):
         return SESSION_REFUSAL
-    if state.get("pace_hold"):
+    if pace_held(state, mode):
         # Only the pace probe goes: an eval fire, to bring a reading.
         return None if mode == "eval" and state.get("pace_probe") else PACE_REFUSAL
     if mode in IMPROVE_MODES:
@@ -1632,7 +1701,7 @@ def check(state: dict, mode: str = "eval") -> str | None:
             return IMPROVE_CAP_REFUSAL.format(allowed=allowed, used=used, mine=mine)
         return None if room(state) + EPSILON >= state["improve_charge"] else REFUSAL
     # Only an eval fire's ingested results carry a meter snapshot.
-    return None if fits(state) >= 1 or (mode == "eval" and refresh(state)) else REFUSAL
+    return None if fits(state, mode) >= 1 or (mode == "eval" and refresh(state)) else REFUSAL
 
 
 def refresh(state: dict) -> bool:
@@ -1647,16 +1716,20 @@ def refresh(state: dict) -> bool:
     and no eval fire from the last `PENDING_FULL_HOLD` is still without
     results. Its own reservation is held in full, and the in-run stop
     still bounds it."""
-    if state.get("pace_hold"):
+    if pace_held(state, "eval"):
         # Held: only the pace probe, when there is no reading at all.
         return bool(state.get("pace_probe"))
+    if state.get("pace_hold"):
+        # Ahead of the line under the pace exception: evals get the cap and
+        # no more, and this fire may pass it. The probe brings a reading.
+        return False
     if not state.get("improve_finished") or state.get("recent"):
         return False
     # A reading at or past the in-run stop: the fire would stop at once.
     if state.get("account_used") is not None and state.get("stop") is not None \
             and state["account_used"] >= state["stop"]:
         return False
-    left = room(state) + state["improve_finished_held"] + EPSILON
+    left = room(state, "eval") + state["improve_finished_held"] + EPSILON
     return left >= state["reservation"]
 
 
@@ -1895,9 +1968,9 @@ def main(argv: list[str] | None = None, now: datetime | None = None,
     if refusal is not None:
         print(refusal)
         return REFUSED_EXIT
-    if state.get("pace_hold"):
+    if pace_held(state, args.mode):
         print("allowed as the pace probe: its results bring an account reading")
-    elif args.mode not in IMPROVE_MODES and fits(state) < 1:
+    elif args.mode not in IMPROVE_MODES and fits(state, args.mode) < 1:
         print("allowed as the one refresh fire: its results bring a newer account reading")
     return 0
 

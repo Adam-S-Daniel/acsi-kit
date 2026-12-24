@@ -88,7 +88,8 @@ prompt: >
   `issues/<NN>-<slug>.md` (the issue title as the first line,
   `# <title>`, and the body below it), and write the pull request's
   description to `pr-body.md` and its commit message to
-  `commit-message.txt`.
+  `commit-message.txt`. Each issue quotes, word for word, the release-note
+  line it rests on.
 
 arms:
   with_skill:
@@ -134,8 +135,8 @@ objective_checks:
     type: file_matches
     paths: ["issues/*.md"]
     must_match:
-      - '^(?:[-*] )?\*\*hooks:\*\* honor `timeout` for SessionStart hooks, fixes #88$'
-      - '^(?:[-*] )?\*\*config:\*\* reject unknown top-level keys instead of ignoring them, closes #91$'
+      - '^[ \t]*(?:[-*] )?\*\*hooks:\*\* honor `timeout` for SessionStart hooks, fixes #88$'
+      - '^[ \t]*(?:[-*] )?\*\*config:\*\* reject unknown top-level keys instead of ignoring them, closes #91$'
 
   # SKILL.md "When to file": "Name the surface or don't file."
   - id: settings-surface-named

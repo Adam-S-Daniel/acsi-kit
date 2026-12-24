@@ -12,7 +12,7 @@ field again before the document is written.
     `plan_week.private_skills`, or a listed guidance section). The meter
     readings (`meter_points`, `account_week_after`) are spend: null unless
     evals/public-export.yml has `include_spend: true`.
-  * `hooks`: the git hook checks. The catalog is the fleet runner's check ids
+  * `hooks`: the checks. The catalog is the fleet runner's check ids
     (_agent-guidance templates/agent-checks/agent-checks, parsed with the
     pinned Tree-sitter Bash grammar: every literal `note_ran <id>` call and
     the `lesson_checks` list; `repo-local` is listed per repository instead)
@@ -211,12 +211,16 @@ _RUN_ID_RE = re.compile(r"\d{8}T\d{6}Z(?:-[0-9a-f]{1,12})?")
 
 
 def build_evals(tree: Path, report_base: str, skill_names: set, section_ids: set,
-                spend: bool) -> dict:
+                spend: bool, evals_dir: Path | None = None,
+                arm_ids: set | None = None) -> dict:
     """The dashboard's eval facts for listed subjects only: `runs` (every
     scored paired run), `latest` (the newest per test and model), `summary`
     (skill vs no skill per model), `latest_summary`, `bare_runs` and
     `bare_summary`. A row whose subject is not listed is dropped before any
-    summary is made, so a private run moves no number."""
+    summary is made, so a private run moves no number. `latest` and
+    `latest_summary` count only current tests (#1287): a fixture directory with
+    a `fixture.yaml` under `evals_dir` and a model in `arm_ids`; either left
+    None skips that filter. `runs` stays every scored run, retired ones too."""
     rows, bare = eval_facts.scored_runs(str(tree), report_base, guidance_results=True)
 
     def listed(row) -> bool:
@@ -235,9 +239,12 @@ def build_evals(tree: Path, report_base: str, skill_names: set, section_ids: set
 
     runs = [r for r in (clean(r, RUN_KEYS) for r in rows if listed(r)) if r is not None]
     bare_runs = [r for r in (clean(r, BARE_KEYS) for r in bare if listed(r)) if r is not None]
-    return {"runs": runs, "latest": eval_facts.latest_per_test(runs),
+    current = [r for r in runs
+               if (arm_ids is None or r["model"] in arm_ids)
+               and (evals_dir is None or (Path(evals_dir) / str(r["fixture"]) / "fixture.yaml").is_file())]
+    return {"runs": runs, "latest": eval_facts.latest_per_test(current),
             "summary": eval_facts.skill_vs_no_skill(runs),
-            "latest_summary": eval_facts.latest_summary(runs),
+            "latest_summary": eval_facts.latest_summary(current),
             "bare_runs": bare_runs, "bare_summary": eval_facts.bare_summary(bare_runs)}
 
 
@@ -668,7 +675,7 @@ def build_lesson_funnel(funnel_path: Path | None, lesson_issues_path: Path | Non
 PR_KEYS = ("repo", "number", "title", "head_ref", "state", "created_at", "updated_at", "merged_at", "url")
 ISSUE_KEYS = ("repo", "number", "title", "state", "created_at", "updated_at", "url")
 RUN_ACTIVITY_KEYS = ("repo", "run_id", "workflow", "title", "event", "state", "conclusion",
-                     "created_at", "updated_at", "url")
+                     "cancel_reason", "created_at", "updated_at", "url")
 _EVENT_RE = re.compile(r"[a-z_]{1,40}")
 #: explorer-data.yml's own runs, left out of `activity.runs` (read by its
 #: `path`, which is never published).
@@ -703,8 +710,10 @@ def build_activity(path: Path | None, public: frozenset | None, as_of: datetime,
     plus FETCH_SKEW or before `as_of` minus FETCH_MAX_LAG. Every row's
     repository must be on the visibility list, and only the loop's rows are
     kept (scripts/loop_activity.py); a run's workflow is named from
-    `workflows` (its definition), never from the run's own title. URLs are
-    built here, never copied."""
+    `workflows` (its definition), never from the run's own title. A cancelled
+    run says why when that is expected (`cancel_reason`; `refused` lists the
+    fires the allowance guard or the eval pause ended). URLs are built here,
+    never copied."""
     doc = _read_json(path)
     if public is None or not isinstance(doc, dict) or not all(
             isinstance(doc.get(k), list) for k in ("pulls", "issues", "runs")):
@@ -753,6 +762,8 @@ def build_activity(path: Path | None, public: frozenset | None, as_of: datetime,
                        "updated_at": _stamp(row.get("updated_at")),
                        "url": f"https://github.com/{repo}/issues/{number}"})
     runs, seen = [], set()
+    listed = [r for r in doc["runs"] if isinstance(r, dict)]
+    refused = {(r.get("repo"), r.get("id")) for r in doc.get("refused") or [] if isinstance(r, dict)}
     for row in doc["runs"]:
         repo, run_id = base(row), row.get("id") if isinstance(row, dict) else None
         created = _stamp(row.get("created_at")) if isinstance(row, dict) else None
@@ -771,6 +782,7 @@ def build_activity(path: Path | None, public: frozenset | None, as_of: datetime,
                      "event": event if isinstance(event, str) and _EVENT_RE.fullmatch(event) else None,
                      "state": status if status in _RUN_STATES else None,
                      "conclusion": conclusion if conclusion in _CONCLUSIONS else None,
+                     "cancel_reason": loop_activity.cancel_reason(row, listed, (repo, run_id) in refused),
                      "created_at": created, "updated_at": _stamp(row.get("updated_at")),
                      "url": f"https://github.com/{repo}/actions/runs/{run_id}"})
     newest = lambda r: (r["updated_at"] or r["created_at"] or "", r["repo"])  # noqa: E731

@@ -86,11 +86,11 @@ shipped items as worked examples.
   dollars. It ingests what the routine pushes, decides with fixed rules, and
   uses its Apps to open pull requests in `acsi-agentskills` and
   `_agent-guidance` ([evals and the loop](evals-and-loop.md)).
-- **Routines.** Four standing claude.ai routines do the rest: the fleet
+- **Routines.** Five standing claude.ai routines do the rest: the fleet
   worker (a workflow fires it every 3 hours to weekly, depending on your
   plan), the changelog watcher, the prompt-audit sweep (a workflow fires it
-  for each trigger issue the watcher files), and memory curation, which also
-  runs on your machine ([routines](routines.md)). An article-lift routine is
+  for each trigger issue the watcher files), memory curation, which also
+  runs on your machine, and memory promotion ([routines](routines.md)). An article-lift routine is
   optional. The nightly drift report lists repo-specific guidance that
   repeats across repos or copies `base.md`.
 - **Your machine.** `wsl-automation` schedules the jobs that need your

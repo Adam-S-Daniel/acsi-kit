@@ -23,6 +23,12 @@
       "fragment": "TestIssue80Supersede.py"
     },
     {
+      "op": "insert-class",
+      "file": "test/issues/test_issue_fair_checks_drafts_and_launches.py",
+      "class": "Adrs",
+      "fragment": "Adrs.py"
+    },
+    {
       "op": "copy-if",
       "requires": [
         "review-bash-ci-reliability",

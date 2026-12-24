@@ -500,6 +500,7 @@ ROOT = Path(__file__).resolve().parents[2]
 @@@ new
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lockfile_pins import lock_problem  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 import example_evals  # noqa: E402
 
 # The kit ships no fixtures and an empty schedule (its DECISIONS X9): these
@@ -511,12 +512,13 @@ ROOT = example_evals.checkout()
 @@@ old
 sys.path.insert(0, str(ROOT / "test"))
 from lockfile_pins import lock_problem  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 REVIEWED = ["evals/embeddable-tool-pages",
             "evals/review-bash-ci-reliability/release-pipeline",
             "evals/skills-doctor/bucketed-account-store",
             "evals/github-actions-sha-pinning",
             "evals/writing-adrs/bootstrap",
-            "evals/disarm-inherited-reach",
+            "evals/disarm-inherited-reach/scratch-copy-reaper",
             "evals/windows-elevation-from-wsl",
             # Guidance section fixtures (#124): four arms each.
             "evals/guidance/anything-you-name-gets-its-link/handoff",
@@ -873,7 +875,7 @@ ROOT = example_evals.checkout()
 @@@ end
 @@@ old
     FIXTURES = ["evals/github-actions-sha-pinning", "evals/writing-adrs/bootstrap",
-                "evals/disarm-inherited-reach", "evals/consumer-repo-provisioning",
+                "evals/disarm-inherited-reach/scratch-copy-reaper", "evals/consumer-repo-provisioning",
                 "evals/embeddable-tool-pages", "evals/review-bash-ci-reliability/release-pipeline"]
 @@@ new
     FIXTURES = ["evals/workflow-path-audit/required-check-routing",
@@ -920,7 +922,7 @@ ROOT = example_evals.checkout()
 @@@ end
 @@@ old
         doc["skills"]["disarm-inherited-reach"] = {"cells": [
-            {"fixture": None, "model": A, "class": "missing",
+            {"fixture": "scratch-copy-reaper", "model": A, "class": "missing",
 @@@ new
         doc["skills"]["workflow-path-audit"] = {"cells": [
             {"fixture": "required-check-routing", "model": A, "class": "missing",
@@ -1067,7 +1069,7 @@ ROOT = example_evals.checkout()
 PROMPT = ROOT / "docs" / "routine" / "eval-runner-instructions.md"
 @@@ end
 @@@ old
-            "disarm-inherited-reach": {"cells": [row(None, other_runs)]}}}
+            "disarm-inherited-reach": {"cells": [row("scratch-copy-reaper", other_runs)]}}}
 @@@ new
             "workflow-path-audit": {"cells": [row("required-check-routing", other_runs)]}}}
 @@@ end
@@ -1313,4 +1315,11 @@ class DispatchLegTests(unittest.TestCase):
 @@@ new
                     "2026-10-26T12:00:00+00:00", "--evidence", str(evidence),
                     "--max-fires", "3", "--out", str(plan_file)]
+@@@ end
+
+=== test/issues/test_issue_fair_checks_reports_and_tools.py
+# why: it imports a left-out module for the one class removed_tests.txt drops.
+@@@ old
+import test_issue_88_fixture as golang  # noqa: E402
+@@@ new
 @@@ end

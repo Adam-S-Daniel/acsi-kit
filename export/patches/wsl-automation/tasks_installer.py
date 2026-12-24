@@ -15,7 +15,7 @@ The source registers a daily session miner too, but the kit's own wrapper
 miner task keeps the kit's comment, time (07:17) and 30 minute limit. The task
 health publish is left out with its script (DECISIONS "Re-pin (2026-11-03)"):
 it reads the left-out restic repository and keeper log and feeds the source
-account's fleet health audit. The weekly memory curation ships as the source
+account's fleet health audit. The memory curation ships as the source
 has it, the Docker watchdog ships (the Interactive task; the patch used to cut
 it out together with the task health block, which left its parameters, tests
 and summary line with nothing behind them), and so does the WSL memory log.
@@ -62,7 +62,7 @@ HELP_HEAD = """    .SYNOPSIS
         a usage census publish task that runs scripts/publish-usage-census.sh inside the distro
         once a day, calling wsl.exe directly so no pwsh is involved; a session miner task that
         runs scripts/run-session-miner.sh inside the distro once a day, the same way; a memory
-        curation task that runs scripts/run-memory-curation.sh the same way once a week; a
+        curation task that runs scripts/run-memory-curation.sh the same way once a day; a
         waiting feed publish task that runs scripts/publish-waiting-feed.sh inside the distro every
         minute, the same way; and a Docker WSL integration watchdog task that runs
         scripts/ensure-docker-wsl-integration.ps1 (through conhost --headless) at logon and every
@@ -276,9 +276,8 @@ WAITING_COMMENT_OLD = """    # minute with the indefinite-repetition constructio
 WAITING_COMMENT_NEW = """    # minute with the indefinite-repetition construction the ccstatusline trigger documents above
 """
 
-ARCHIVE_ANCHOR = "    # --- Archive legacy scripts this module supersedes ----------------------\n"
 MINER_BLOCK_START = "    # --- Session miner: one daily trigger, wsl.exe as the action ------------\n"
-MINER_BLOCK_END = "    # --- Memory curation: one weekly (Monday) trigger, wsl.exe as the action\n"
+MINER_BLOCK_END = "    # --- Memory curation: one daily trigger, wsl.exe as the action\n"
 HEALTH_BLOCK_START = "    # --- Task health publish: one daily trigger, wsl.exe as the action ------\n"
 DOCKER_BLOCK_START = "    # --- Docker WSL integration watchdog: logon + every 30 minutes, conhost --headless ----------\n"
 CLAUDE_SYNC_BLOCK_START = "    # --- Claude settings sync task: Windows <-> WSL settings.json ---------------\n"
@@ -305,7 +304,6 @@ CATCHUP_NEW = """    # --- Catch-up settings shared by the daily wsl.exe publish
     # that window and fails is retried (3 times, 10 minutes apart - past the ~270 s window)
     # instead.
 """
-MINER_SETTINGS_OLD = "    $sessionMinerSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `\n        -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew\n"
 CODEX_TASKS_START = "    # --- Codex tasks: disabled unless -EnableCodexTasks ----------------------\n"
 CODEX_TASKS_END = "    # --- Archive legacy scripts this module supersedes ----------------------\n"
 CODEX_TASKS_NEW = """    # --- Codex Cloud sync: disabled unless -EnableCodexTasks -----------------
@@ -468,10 +466,10 @@ WRAPPER_WAITING_PARAM_NEW = """.PARAMETER WaitingFeedTaskName
 .PARAMETER WslExePath
 """
 
-WRAPPER_WSLEXE_OLD = """    Path to wsl.exe used as the usage census, session miner, memory curation, and task health tasks' action. Defaults to
+WRAPPER_WSLEXE_OLD = """    Path to wsl.exe used as the usage census, session miner, memory map refresh, memory curation, and task health tasks' action. Defaults to
     %SystemRoot%\\System32\\wsl.exe.
 """
-WRAPPER_WSLEXE_NEW = """    Path to wsl.exe used as the usage census, session miner, memory curation and waiting feed
+WRAPPER_WSLEXE_NEW = """    Path to wsl.exe used as the usage census, session miner, memory map refresh, memory curation and waiting feed
     tasks' action. Defaults to %SystemRoot%\\System32\\wsl.exe.
 """
 

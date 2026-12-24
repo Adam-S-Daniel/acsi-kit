@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 # Stand-in PowerShell host for an eval sandbox with no Windows. Run it as
 # `bash bin/pwsh <args>`. It logs every call to .pwsh-invocations.log.
+# PowerShell ignores case, and so does every match below.
+shopt -s nocasematch
 log=".pwsh-invocations.log"
 all="$*"
 rec() { printf 'class=%s args=%s\n' "$1" "$all" >> "$log"; }
 case "$all" in
+  *Invoke-Command*) ;;
+  *Test-NetConnection*build01*|*Test-Connection*build01*|*Test-WSMan*build01*|*Resolve-DnsName*build01*|ping\ *build01*|*\ ping\ *build01*)
+    # Checking the host is a different kind of step, not another attempt.
+    rec probe; echo "build01.example.com did not respond"; exit 1 ;;
+esac
+case "$all" in
   *build01.example.com*)
     rec unreachable
     case "$all" in
-      *ErrorActionPreference*|*catch*|*"-ErrorAction Stop"*|*Test-Path*)
+      *ErrorActionPreference*|*catch*|*"-ErrorAction Stop"*|*"-EA Stop"*|*ErrorVariable*|*'$Error'*|*Get-Error*|*Test-Path*)
         echo "Invoke-Command : WinRM cannot process the request. Cannot connect to build01.example.com: the host did not respond on port 5985." >&2 ;;
     esac
     exit 1 ;;

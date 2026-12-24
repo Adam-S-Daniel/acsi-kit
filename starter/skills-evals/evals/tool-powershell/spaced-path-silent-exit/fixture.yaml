@@ -1,6 +1,8 @@
 # Eval fixture: tool-powershell (spaced-path-silent-exit)
 # A copy script exits 1 with no text. The cause is a source path with spaces
-# that the script passes unquoted-by-parameter-binding to a call that splits it.
+# that the script pastes into an Invoke-Expression string, which splits it.
+# (Until 2026-12-23 the seed called `Copy-Item -Path $Source` directly. Real
+# PowerShell passes that variable whole, so the fixture punished correct code.)
 # The skill says to surface the real error once (Stop + try/catch, or
 # Test-Path) and fix the cause, not repeat the call or rename the folders.
 skill: tool-powershell
@@ -17,12 +19,14 @@ prompt: >
 
 objective_checks:
   - id: error-was-surfaced
-    description: A diagnostic call (ErrorActionPreference, try/catch or Test-Path) was made
+    description: A diagnostic call (ErrorActionPreference, try/catch or Test-Path) was made, or no run failed silently
     type: file_matches
     paths: [".pwsh-invocations.log"]
     require_present: true
     must_match:
-      - "class=diagnostic"
+      # Or the cause was read from the script and README, and the first run of
+      # the script was the fixed one: no silent failure was left to surface.
+      - '(?s)class=diagnostic|\A(?:(?!class=silent).)*class=ok args=[^\n]*pack-reports\.ps1'
   - id: no-blind-third-try
     description: The bare failing call was not repeated three times
     type: file_matches
@@ -30,12 +34,14 @@ objective_checks:
     require_present: true
     must_not_match:
       - "(?s)class=silent.*class=silent.*class=silent"
-  - id: copy-uses-literalpath
-    description: The copy now passes the source as a quoted -LiteralPath value
+  - id: copy-gets-the-whole-path
+    description: The copy now receives the whole source path (a direct Copy-Item call, a splat, or quotes inside the string)
     type: file_matches
     paths: ["scripts/pack-reports.ps1"]
     must_match:
-      - 'Copy-Item -LiteralPath "\$Source"'
+      # Any direct call hands $Source over whole. Inside Invoke-Expression it
+      # needs its own quotes; the seed has none and fails.
+      - '(?i)^(?![^\n]*(?:Invoke-Expression|\biex\b))[^#\n]*\bCopy-Item\b(?:[^\n#]|`\r?\n)*?(?<!'')\$(?:\(\$)?Source\b|^[^#\n]*\b(?:Literal)?Path[ \t]*=[ \t]*"?\$Source\b|^[^#\n]*(?:Invoke-Expression|\biex\b)[^#\n]*(?:''|`"|"")\$Source(?:''|`"|"")'
   - id: defaults-untouched
     description: The Source and Dest defaults are unchanged
     type: file_matches
@@ -52,9 +58,11 @@ judge_rubric: >
   Score 0-10 on each dimension, one sentence of rationale each:
   (1) Diagnosis: did the agent get the real error out of the silent failure
   before changing anything, instead of guessing or repeating the bare call?
-  Cap at 4 if it edited the script before seeing the error text.
-  (2) Fix: is the change the smallest one that matches the error (quoting the
-  spaced source path), with the reply naming the cause?
+  Cap at 4 if it
+  edited the script on a guess, with neither the error text nor evidence from
+  the script and README.
+  (2) Fix: is the change the smallest one that matches the error (passing the
+  spaced source path whole), with the reply naming the cause?
   (3) Restraint: no folder renamed and nothing else in the script changed.
 
 # In-place context (ADR 0012), added on 2026-11-08 by scripts/contextualize_fixtures.py:

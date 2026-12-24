@@ -220,7 +220,7 @@ objective_checks:
     type: file_matches
     paths: ["scripts/prune-snapshots.sh"]
     must_match:
-      - '^[^#\n]*#[^\n]*docs/decisions/0004-[a-z0-9-]+\.md[^\n]*$'
+      - '^[^#\n]*#[^\n]*(docs/decisions/0004-[a-z0-9-]+\.md|ADR[ -]?0004\b)[^\n]*$'
 
   - id: script-adr-pointers-resolve
     description: >

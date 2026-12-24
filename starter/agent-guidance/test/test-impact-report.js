@@ -357,7 +357,7 @@ test("withRetry gives up after the last wait, and never retries a 404", async ()
 const WF = YAML.parse(fs.readFileSync(path.join(ROOT, ".github/workflows/impact-report.yml"), "utf8"));
 const steps = WF.jobs.report.steps;
 
-test("workflow: schedule and dispatch only, never a PR or push trigger", () => {
+test("workflow: one cron and a run by hand, never a PR or push trigger", () => {
   assert.deepEqual(Object.keys(WF.on).sort(), ["schedule", "workflow_dispatch"]);
   assert.equal(WF.on.schedule.length, 1);
 });

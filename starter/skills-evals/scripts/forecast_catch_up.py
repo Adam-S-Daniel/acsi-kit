@@ -873,6 +873,10 @@ def forecast(gates: dict, cells: list, budget: dict, batch_policy: dict,
             breakdown["Interactive threads and local sessions"] = a["interactive_points_per_week"]
             if a["non_eval_points_per_week"] is None:
                 a["non_eval_points_per_week"] = sum(breakdown.values())
+    elif a["non_eval_points_per_week"] is None and measured_non_eval is not None:
+        # No breakdown, but the meter's total is measured all the same. Left out, the
+        # account stop below would be skipped and capacity overstated (2026-12-21).
+        a["non_eval_points_per_week"] = measured_non_eval["points_per_week"]
     # Each scheduled task on the meter, in points a week (the owner, 2026-11-20:
     # "add individual scheduled tasks"). A task outside the loop is named
     # by its category only: personal tasks' names can be private, and this
@@ -1336,6 +1340,8 @@ def main(argv: list | None = None) -> int:
                 "--automatic-spend categories + the rest of --meter-history's measured total"
             sources["interactive_points_per_week"] = \
                 "--meter-history measured total less --automatic-spend categories"
+    elif measured is not None and "non_eval_points_per_week" not in assumptions:
+        sources["non_eval_points_per_week"] = "--meter-history measured total"
     doc["inputs"]["assumption_sources"] = sources
     # The window every measured rate above was averaged over, and how much of
     # it the meter history covers (it can be younger than the window).

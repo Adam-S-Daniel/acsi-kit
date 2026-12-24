@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""coverage_fleet.py <check|add> <repos.yml> <label> <repo name>
+"""coverage_fleet.py <check|add|attach> <file> <label> <repo name>
 
 `_agent-guidance`'s repos.yml lists, under `cron_coverage.fleet`, the repos
 the audits expect to find: the daily Dependabot health check fails on a name
@@ -19,6 +19,10 @@ track has created the repo:
           last element. The result is parsed again, and nothing is written
           unless the list is the old one plus that name, in that place, and
           the rest of the document is unchanged.
+  attach  put `<owner>/<repo name>`, given as <repo name>, last in the
+          "Attached repos" block of docs/routines/fleet-worker.md. That repo's
+          suite holds the block to cron_coverage.fleet, so the two change in
+          one pull request. A block that names it is left as it is.
 
 The list is found by parsing the file with PyYAML (`cron_coverage` must be a
 mapping whose `fleet` is a block sequence of plain names); the edit is made
@@ -31,6 +35,7 @@ import re
 import sys
 
 NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
+FULL = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
 #: How the comment that holds a repo's place begins, after "# <name> ".
 #: export/patches/_agent-guidance/kit_repos.py writes it into the starter.
 MARKER = "is not listed while"
@@ -134,9 +139,25 @@ def add(text, name):
     return new
 
 
+#: The block _agent-guidance's test/test-worker-preflight.js reads.
+ATTACHED = re.compile(r"(\*\*Attached repos, the same for the Fleet worker.*?```text\n)(.*?\n)([ \t]*```)", re.S)
+
+
+def attach(text, full):
+    """The worker spec's text with `full` (owner/name) in its attached-repos block."""
+    m = ATTACHED.search(text)
+    rows = m.group(2).splitlines() if m else []
+    if not rows or not all(FULL.fullmatch(r.strip()) for r in rows):
+        raise ShapeError("has no attached-repos block of owner/name lines")
+    if full.lower() in (r.strip().lower() for r in rows):
+        return text
+    return text[:m.end(2)] + " " * _indent(rows[-1]) + full + "\n" + text[m.end(2):]
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 4 or argv[0] not in ("check", "add") or not NAME.fullmatch(argv[3]):
+    if len(argv) != 4 or argv[0] not in ("check", "add", "attach") \
+            or not (FULL if argv[0] == "attach" else NAME).fullmatch(argv[3]):
         print(__doc__.split("\n\n")[0], file=sys.stderr)
         return 2
     cmd, path, label, name = argv
@@ -152,7 +173,7 @@ def main(argv=None):
                 return 0
             print(f"NOT DONE: {label} cron_coverage.fleet does not name {name}")
             return 1
-        new = add(text, name)
+        new = (attach if cmd == "attach" else add)(text, name)
         if new != text:
             with open(path, "wb") as f:   # in place: the file keeps its mode
                 f.write(new.encode("utf-8"))

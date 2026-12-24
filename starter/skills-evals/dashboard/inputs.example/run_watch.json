@@ -1,0 +1,44 @@
+{
+ "checked_at": "2026-01-06T12:35:00Z",
+ "tasks": [
+  {
+   "trigger_id": "trig_example_runner",
+   "name": "Eval runner",
+   "enabled": true,
+   "cron_expression": "",
+   "last_run": {
+    "status": "ROUTINE_RUN_STATUS_SUCCEEDED",
+    "status_bucket": "review_ready",
+    "failure_reason": "ROUTINE_RUN_FAILURE_REASON_UNSPECIFIED",
+    "fired_at": "2026-01-06T08:00:00Z",
+    "finished_at": "2026-01-06T08:21:40Z",
+    "session_id": "cse_example_runner_run"
+   },
+   "autocompact_state": {
+    "effective_window": 180000,
+    "enabled": true,
+    "enforced": true,
+    "source": "auto",
+    "threshold": 144000
+   },
+   "start_context_tokens": 73000
+  },
+  {
+   "trigger_id": "trig_example_worker",
+   "name": "Fleet worker",
+   "enabled": true,
+   "cron_expression": "20 * * * *",
+   "last_run": {
+    "status": "ROUTINE_RUN_STATUS_FAILED",
+    "status_bucket": "failed",
+    "failure_reason": "ROUTINE_RUN_FAILURE_REASON_RUN_ERRORED",
+    "fired_at": "2026-01-06T12:20:00Z",
+    "finished_at": "2026-01-06T12:23:30Z",
+    "session_id": "cse_example_worker_run"
+   },
+   "autocompact_state": null,
+   "start_context_tokens": 157000,
+   "context_note": "get_session: no autocompact_state key"
+  }
+ ]
+}

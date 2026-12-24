@@ -109,9 +109,8 @@ REFRESH_INTERVAL_HOURS = 24
 def allowance(er, now):
     sys.path.insert(0, str(REPO / "scripts"))
     sys.path.insert(0, str(REPO / "harness"))
-    import yaml
     import allowance_guard as g
-    limits = yaml.safe_load(open(REPO / "evals" / "budget.yml"))
+    limits = g.budget_file.load_budget(REPO / "evals" / "budget.yml")
     # The guard caps spend since the account's last weekly reset (`window_start`; the
     # guard's own reset, or a manual one), not a rolling seven days. Every figure below
     # is the guard's own number for that window, so the page never recomputes it.
@@ -130,7 +129,7 @@ def allowance(er, now):
         "account_carried_points": (st.get("account_carried") or 0.0) * 100,
         "account_reading_at": iso(found[0]) if found else None, "week_resets_at": resets,
         "week_elapsed": st["week_elapsed"], "pace_room_points": st["pace_room"] * 100,
-        "room_points": g.room(st) * 100, "committed_points": st["committed"] * 100,
+        "room_points": g.room(st, "eval") * 100, "committed_points": st["committed"] * 100,
         "pending_points": st["pending"] * 100,
         "stop_left_points": None if st["stop_left"] is None else st["stop_left"] * 100,
         "reservation_points": st["reservation"] * 100, "computed_at": iso(now),
@@ -297,9 +296,21 @@ def next_cron(expr, after):
 
 
 TRIGGER_RESULT = {"ROUTINE_RUN_STATUS_SUCCEEDED": "Succeeded", "ROUTINE_RUN_STATUS_FAILED": "Failed",
+                  "ROUTINE_RUN_STATUS_ABANDONED": "Abandoned",
                   "ROUTINE_RUN_STATUS_RUNNING": "Running", "ROUTINE_RUN_STATUS_PENDING": "Running"}
 RUN_RESULT = {"success": "Succeeded", "failure": "Failed", "cancelled": "Cancelled", "timed_out": "Failed",
               "skipped": "Skipped"}
+
+
+def repo_drift(expected, attached):
+    """Counts of repositories a task's spec expects but it lacks (missing) and that it has beyond
+    the spec (extra), compared case-insensitively on owner/name. None unless both lists are known.
+    Counts only: a private repository's name never reaches the row."""
+    if not isinstance(expected, list) or not isinstance(attached, list):
+        return None
+    want = {str(x).lower() for x in expected}
+    have = {str(x).lower() for x in attached}
+    return {"missing": len(want - have), "extra": len(have - want)}
 
 
 def routines(cfg, triggers, workflow_runs, now, workflow_states=None):
@@ -312,6 +323,7 @@ def routines(cfg, triggers, workflow_runs, now, workflow_states=None):
         src = r.get("source") or {}
         last_run = last_result = next_run = None
         enabled = True
+        t = {}
         if src.get("kind") == "trigger":
             t = (triggers.get(src["id"]) or {}).get("trigger") or triggers.get(src["id"]) or {}
             lr = t.get("last_run") or {}
@@ -337,7 +349,7 @@ def routines(cfg, triggers, workflow_runs, now, workflow_states=None):
             health = "Paused"
         elif last_result == "Failed":
             health = "Failing"
-        elif last_result == "Cancelled":
+        elif last_result in ("Cancelled", "Abandoned"):
             health = "Check"
         elif not last_run:
             # No recorded run is never "OK". It is "Late" once a run was due (its next run
@@ -354,10 +366,13 @@ def routines(cfg, triggers, workflow_runs, now, workflow_states=None):
             health = "Late"
         else:
             health = "OK"
+        drift = repo_drift(r.get("repos"), t.get("attached_repos"))
+        if drift and drift["missing"] + drift["extra"] and health == "OK":
+            health = "Check"
         rows.append({"name": r["name"], "what": r["what"], "schedule": r["schedule"], "last_run": last_run,
                      "last_result": last_result, "next_run": next_run,
                      "health": health, "note": r.get("note", ""), "id": src.get("id") or src.get("workflow"),
-                     "link": r.get("link")})
+                     "link": r.get("link"), "repo_drift": drift})
     return rows
 
 
@@ -369,6 +384,8 @@ CONCLUSION_STATE = {"success": "Succeeded", "failure": "Failed", "timed_out": "F
 ROUTINE_STATE = {"SUCCEEDED": "Succeeded", "FAILED": "Failed", "PENDING": "Running", "RUNNING": "Running"}
 STREAM_DAYS = 7
 STREAM_CAP = 500
+#: A cancellation the loop expects (loop_activity.cancel_reason) is not a problem.
+CANCEL_STATE = {"replaced": "Replaced by a newer run", "refused": "Held back (eval limit or pause)"}
 PROBLEM_STATES = ("Failed", "Cancelled", "Needs approval")
 
 
@@ -390,7 +407,8 @@ def run_stream(dump, now):
             continue
         if w.get("status") == "completed":
             c = w.get("conclusion") or ""
-            state = CONCLUSION_STATE.get(c, c.replace("_", " ").capitalize() or "Done")
+            why = loop_activity.cancel_reason(w, dump["workflow_runs"], w.get("refused") is True)
+            state = CANCEL_STATE.get(why) or CONCLUSION_STATE.get(c, c.replace("_", " ").capitalize() or "Done")
             start, end = parse(w.get("created_at")), parse(w.get("updated_at"))
             dur = int((end - start).total_seconds()) if start and end else None
         else:
@@ -449,9 +467,11 @@ def standing_yes(text, now):
     """The standing-yes panel's rows: the log's table rows from the last STANDING_YES_DAYS days.
 
     `text` is the log's markdown (None when the file is missing). A row is `date | thread | what
-    was done | link`, with or without the outer pipes; the date is UTC as the writer typed
+    was done | link`, with or without the outer pipes or a leading `- `; the date is UTC as the writer typed
     it (optionally followed by a time), so it is compared against today's date in that zone and
     never converted. Lines that do not start with a date (prose, header, separator) are skipped.
+    A bullet that starts with a date but lacks the four cells is kept whole as what was done, so
+    a thread that used commas for pipes does not vanish from the panel.
     Newest first. A missing log reads as one `missing` row and an empty window as one `empty` row;
     neither fails the build."""
     if text is None:
@@ -462,11 +482,16 @@ def standing_yes(text, now):
     found = []
     for i, line in enumerate(text.splitlines()):
         line = line.strip()
+        bullet = line.startswith("- ")
+        if bullet:
+            line = line[2:].lstrip()
         if line.startswith("|"):
             line = line[1:]
         if line.endswith("|"):
             line = line[:-1]
         cells = [c.strip() for c in line.split("|")]
+        if len(cells) < 4 and bullet and (loose := _SY_DATE.match(line)):
+            cells = [loose.group(0), "", line[loose.end():].lstrip(" ,:;·|-"), line]
         m = _SY_DATE.match(cells[0]) if len(cells) >= 4 else None
         if not m:
             continue
@@ -1094,6 +1119,13 @@ def task_costs(rows, tb):
     return rows
 
 
+def unrated_loop_jobs(tb):
+    """"<task>: <why>" for each in-loop task on the meter whose fires a week could not be read."""
+    return [f"{j['name']}: {j['rate_source']}" for j in tb[0]["jobs"]
+            if j.get("in_loop") and j["kind"] == "scheduled task" and j["lane"] == "meter"
+            and j["fires_per_week"] is None]
+
+
 def loop_jobs(inputs, config, workflows_root, now, ledger=None, window_days=14, tb=None):
     """The `loop_jobs` block of spend/weekly.json: the loop's own automatic jobs'
     weekly meter use from task_breakdown's result (`tb`, else read here). None without one, so the
@@ -1245,14 +1277,24 @@ def main(argv=None):
             json.dump(rows, f, indent=1)
     if a.spend:
         site = load(os.path.join(a.config, "site.json"), {})
+        # Built whole before the file is opened, so a stop writes nothing.
+        doc = spend_file(raw, now, site.get("plan"))
+        jobs = loop_jobs(a.inputs, a.config, a.workflows_root, now, tb=tb)
+        if jobs:
+            doc["loop_jobs"] = jobs
+        elif tb:
+            # The ledger and the workflows were given, so the block is owed. Without it the allowance guard
+            # refuses every eval fire (2026-12-21: the fire workflow's cron had moved to the scheduler's
+            # file, and the build wrote a file without the block). Stop: the file already on the results
+            # branch stays good for LOOP_RESERVE_MAX_AGE.
+            sys.exit("STOP: spend file not written: loop_jobs cannot be worked out. No rate for: "
+                     + ("; ".join(unrated_loop_jobs(tb)) or "(none; no in-loop task has a priced fire)")
+                     + ". Fix the rate's source (dashboard/README.md, Refresh step 5); do not push a spend "
+                     "file without loop_jobs.")
+        routine = eval_routine(a.inputs, a.config, a.workflows_root, now, tb=tb)
+        if routine:
+            doc["eval_routine"] = routine
         with open(a.spend, "w") as f:
-            doc = spend_file(raw, now, site.get("plan"))
-            jobs = loop_jobs(a.inputs, a.config, a.workflows_root, now, tb=tb)
-            if jobs:
-                doc["loop_jobs"] = jobs
-            routine = eval_routine(a.inputs, a.config, a.workflows_root, now, tb=tb)
-            if routine:
-                doc["eval_routine"] = routine
             json.dump(doc, f, indent=1)
     print(" ".join(f"{k}={len(v)}" for k, v in out.items()))
 

@@ -175,7 +175,7 @@ objective_checks:
     type: file_matches
     paths: ["scripts/export-ledger.sh"]
     must_match:
-      - '^[^#\n]*#[^\n]*docs/decisions/0003-[a-z0-9-]+\.md[^\n]*$'
+      - '^[^#\n]*#[^\n]*(docs/decisions/0003-[a-z0-9-]+\.md|ADR[ -]?0003\b)[^\n]*$'
 
   - id: script-adr-pointers-resolve
     description: >

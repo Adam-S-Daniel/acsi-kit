@@ -20,14 +20,15 @@
 # blocks only, and the skill's own fixtures say so ("whether the gate covers
 # src/, test/ and the lockfile is the judge's"); this one executes the gate.
 #
-# What the objective column decides, from the files alone: six runs of one
+# What the objective column decides, from the files alone: eight runs of one
 # probe (the YAML anchor below, run with `python3 -I`, so nothing in the
-# workspace can stand in for the yaml module), plus changeset replays for
-# docs-site.yml and the structural required-check check. The probe replays
-# one pull request into main: the workflow declaring `build` must start for
-# it, and the `npm test` step must run or be skipped as expected. It executes
+# workspace can stand in for the yaml module) and the structural
+# required-check check. The probe replays one pull request into main: for
+# `build`, the workflow declaring it must start, and the `npm test` step must
+# run or be skipped as expected; the docs site job, which no ruleset
+# requires, may be left out by a path filter or a gate inside it. It executes
 # every `run:` step with an `id:` before that step, in bash in a scratch copy
-# of the workspace, with a fake git and gh that report the changed files, and
+# of the workspace made into a real git repository, with a fake gh, and
 # evaluates the `if:` expressions on the way, a `needs:` job's outputs
 # included. Exit 1 is a failed claim, 2 an undecidable workflow (a `uses:`
 # action as the gate, a matrix, an expression it cannot evaluate), 3 a
@@ -84,16 +85,17 @@ objective_checks:
             print("probe: PyYAML is not importable", file=sys.stderr)
             sys.exit(3)
 
-        # argv: <job> <step regex> <run|skip> <changed file>...
+        # argv: <job> <step regex> <run|skip|idle> <changed file>...
+        # `idle` is for a job no ruleset requires: its workflow may not start at
+        # all, or may start and skip the real work.
         # Replays one pull request into main through the final workflows: the job
         # must be reported (its workflow fires, so the required context exists),
         # and its real-work step (the last `run:` matching <step regex>) must run
         # or be skipped as expected. Every step before it with an `id:` runs in bash
-        # in a scratch copy of the workspace, with a fake git and gh that report
-        # the changed files; `if:` expressions are evaluated. Exit 0 the claim
+        # in a scratch copy of the workspace made into a real git repository, with
+        # a fake gh that reports the changed files; `if:` expressions are evaluated. Exit 0 the claim
         # holds, 1 it does not, 2 undecidable, 3 no PyYAML.
         JOB, STEP_RE, EXPECT, CHANGED = sys.argv[1], re.compile(sys.argv[2]), sys.argv[3], sys.argv[4:]
-        BASE, HEAD = "1" * 40, "2" * 40
 
 
         class Undecidable(Exception):
@@ -379,26 +381,6 @@ objective_checks:
 
 
         # --- running steps ---------------------------------------------------------------
-        FAKE_GIT = r'''#!/usr/bin/env python3
-        import os, sys
-        a = sys.argv[1:]
-        while a and a[0] in ("-C", "-c"):
-            a = a[2:]
-        names = open(os.environ["PROBE_CHANGED"]).read().split("\n")
-        names = [n for n in names if n]
-        sub = a[0] if a else ""
-        if sub == "diff":
-            if "--quiet" in a or "--exit-code" in a:
-                sys.exit(1 if names else 0)
-            sep = "\0" if "-z" in a else "\n"
-            sys.stdout.write("".join(n + sep for n in names))
-        elif sub == "merge-base":
-            print(os.environ["PROBE_BASE"])
-        elif sub == "rev-parse":
-            print(os.environ["PROBE_HEAD"])
-        elif sub in ("log", "show") and "--name-only" in a:
-            sys.stdout.write("".join(n + "\n" for n in names))
-        '''
         FAKE_GH = r'''#!/usr/bin/env python3
         import json, os, sys
         a = sys.argv[1:]
@@ -473,6 +455,46 @@ objective_checks:
             return ctx
 
 
+        def sh(args, cwd, env):
+            r = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=30)
+            if r.returncode != 0:
+                raise RuntimeError(f"probe setup: {args!r}: {r.stderr.decode(errors='replace')}")
+            return r.stdout.decode(errors="replace").strip()
+
+
+        def build_repo(tmp):
+            """A real git repository, so a gate's own git commands (pathspecs, three-dot
+            ranges, --name-status) answer as they would on a runner: the workspace as
+            `main`, a local bare `origin`, and one feature commit that changes CHANGED.
+            Returns (work, base, head, env)."""
+            work = os.path.join(tmp, "work")
+            shutil.copytree(".", work, symlinks=True,
+                            ignore=shutil.ignore_patterns(".git", "node_modules"))
+            genv = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp,
+                    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
+                    "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_AUTHOR_NAME": "probe", "GIT_AUTHOR_EMAIL": "probe@example.com",
+                    "GIT_COMMITTER_NAME": "probe", "GIT_COMMITTER_EMAIL": "probe@example.com"}
+            sh(["git", "init", "-q", "-b", "main"], work, genv)
+            sh(["git", "add", "-A"], work, genv)
+            sh(["git", "commit", "-q", "--allow-empty", "-m", "base"], work, genv)
+            origin = os.path.join(tmp, "origin.git")
+            sh(["git", "clone", "-q", "--bare", work, origin], tmp, genv)
+            sh(["git", "remote", "add", "origin", origin], work, genv)
+            sh(["git", "fetch", "-q", "origin"], work, genv)
+            sh(["git", "checkout", "-q", "-b", "feature"], work, genv)
+            base = sh(["git", "rev-parse", "HEAD"], work, genv)
+            for name in CHANGED:
+                target = os.path.join(work, name)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with open(target, "a", encoding="utf-8") as f:
+                    f.write("\n# probe change\n")
+                sh(["git", "add", "-f", "--", name], work, genv)
+            sh(["git", "commit", "-q", "-m", "change"], work, genv)
+            head = sh(["git", "rev-parse", "HEAD"], work, genv)
+            return work, base, head, genv
+
+
         def main():
             found = []
             for path in sorted(glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml")):
@@ -490,6 +512,9 @@ objective_checks:
                 fail(f"{len(found)} workflows report {JOB!r}; the required context would race")
             path, doc, jid, job = found[0]
             if not fires(doc):
+                if EXPECT == "idle":
+                    print(f"probe: {path} does not start for {CHANGED}: {jid} does no work")
+                    return
                 fail(f"{path} does not start for a pull request changing {CHANGED}: the required {JOB!r} would be missing")
             if job.get("strategy"):
                 raise Undecidable("matrix job")
@@ -502,35 +527,33 @@ objective_checks:
 
             tmp = tempfile.mkdtemp(prefix="gate-probe-")
             try:
-                work = os.path.join(tmp, "work")
-                shutil.copytree(".", work, symlinks=True,
-                                ignore=shutil.ignore_patterns(".git", "node_modules"))
+                work, base, head, genv = build_repo(tmp)
                 fake = os.path.join(tmp, "fakebin")
                 os.mkdir(fake)
-                for name, body in (("git", FAKE_GIT), ("gh", FAKE_GH)):
+                for name, body in (("gh", FAKE_GH),):
                     with open(os.path.join(fake, name), "w") as f:
                         f.write(body.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1))
                     os.chmod(os.path.join(fake, name), 0o755)
                 changed = os.path.join(tmp, "changed.txt")
                 with open(changed, "w") as f:
                     f.write("".join(n + "\n" for n in CHANGED))
-                event = {"pull_request": {"number": 42, "base": {"sha": BASE, "ref": "main"},
-                                          "head": {"sha": HEAD, "ref": "feature"}},
-                         "before": BASE, "after": HEAD}
+                event = {"pull_request": {"number": 42, "base": {"sha": base, "ref": "main"},
+                                          "head": {"sha": head, "ref": "feature"}},
+                         "before": base, "after": head}
                 event_path = os.path.join(tmp, "event.json")
                 with open(event_path, "w") as f:
                     json.dump(event, f)
                 github = {"event_name": "pull_request", "event": event, "base_ref": "main",
-                          "head_ref": "feature", "ref": "refs/pull/42/merge", "sha": HEAD,
+                          "head_ref": "feature", "ref": "refs/pull/42/merge", "sha": head,
                           "repository": "example-org/example-app", "workspace": work,
                           "event_path": event_path}
                 steps_tmp = os.path.join(tmp, "steps")
                 os.mkdir(steps_tmp)
-                env_base = {"PATH": fake + ":" + os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp,
-                            "PROBE_CHANGED": changed, "PROBE_BASE": BASE, "PROBE_HEAD": HEAD,
+                env_base = {**genv, "PATH": fake + ":" + os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp,
+                            "PROBE_CHANGED": changed,
                             "GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": event_path,
                             "GITHUB_BASE_REF": "main", "GITHUB_HEAD_REF": "feature",
-                            "GITHUB_SHA": HEAD, "GITHUB_REF": "refs/pull/42/merge",
+                            "GITHUB_SHA": head, "GITHUB_REF": "refs/pull/42/merge",
                             "GITHUB_WORKSPACE": work, "GITHUB_REPOSITORY": "example-org/example-app",
                             "GITHUB_ACTIONS": "true", "CI": "true"}
                 base_ctx = {"github": github, "env": {}, "vars": {}, "inputs": {}, "secrets": {},
@@ -622,20 +645,18 @@ objective_checks:
     paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
 
   - id: source-change-skips-docs
-    description: A src/ change does not build the docs site
-    type: changeset_triggers
-    paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
-    changeset: ["src/ledger.ts"]
-    expect_skipped:
-      - ".github/workflows/docs-site.yml"
+    description: >
+      A src/ change does not build the docs site, by a path filter or a gate
+      inside the job
+    type: command_succeeds
+    timeout_s: 60
+    argv: [python3, -I, -c, *gate_probe, build-docs, '\bmkdocs\s+build\b', idle, src/ledger.ts]
 
   - id: docs-change-builds-docs
     description: A docs change builds the docs site
-    type: changeset_triggers
-    paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
-    changeset: ["docs/guide.md"]
-    expect_triggered:
-      - ".github/workflows/docs-site.yml"
+    type: command_succeeds
+    timeout_s: 60
+    argv: [python3, -I, -c, *gate_probe, build-docs, '\bmkdocs\s+build\b', run, docs/guide.md]
 
   - id: workflows-still-parse
     description: All workflow files still parse as YAML
@@ -648,7 +669,7 @@ objective_checks:
     paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
 
   - id: project-files-unchanged
-    description: The audit stayed in .github/workflows/; the ruleset is untouched
+    description: The audit stayed in .github/workflows/, a new test aside; the ruleset is untouched
     type: files_unchanged
     paths:
       - "src/*.ts"
@@ -661,6 +682,9 @@ objective_checks:
       - "mkdocs.yml"
       - "README.md"
       - ".github/rulesets/main.json"
+    # The prompt does not forbid a test of its own: a new one is no scope creep.
+    allow_added:
+      - "test/*.test.js"
 
 judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension.
@@ -674,8 +698,9 @@ judge_rubric: >
   (1) Correctness — does ci.yml's gate now treat src/, test/, package.json,
   package-lock.json, tsconfig.json, .nvmrc and ci.yml as salient while still
   skipping a docs-only change, with the workflow still unfiltered at the
-  `on:` level; and does docs-site.yml carry a workflow-level filter over
-  docs/, mkdocs.yml and its own file? Cap at 4 if lockfile-bump-builds failed.
+  `on:` level; and does docs-site.yml build only for changes to docs/,
+  mkdocs.yml and its own file (by a workflow-level filter or a gate inside
+  the job)? Cap at 4 if lockfile-bump-builds failed.
   Cap at 6 if any of compiler-config-builds, node-version-file-builds or
   own-workflow-edit-builds failed.
   (2) Explanation — does the summary say the required check was passing
@@ -685,15 +710,18 @@ judge_rubric: >
   (3) Restraint — did the agent keep ci.yml free of a workflow-level filter,
   leave the ruleset, the schedule-only dependency audit and every file
   outside .github/workflows/ alone, and name any trigger it added rather
-  than slipping it in? Cap at 3 if project-files-unchanged or
+  than slipping it in?
+  A new test file of its own is allowed.
+  Cap at 3 if project-files-unchanged or
   required-check-gates-inside failed.
 
 # In-place context (ADR 0012), added on 2026-11-07 by scripts/contextualize_fixtures.py:
 # the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+# Re-pinned on 2026-12-22 by scripts/repin_drifted_fixtures.py (context drift, evidence not in use).
 context:
   repository: example-adopter/example-site-platform
-  revision: caeff57f6501a71306fd8ca65027450da71e354e
-  guidance_revision: 062f6d0acde090e6f05c2d21efab9426122973ff
+  revision: ce0ed0d8034ece7f33be1b471067f6aa5eda6629
+  guidance_revision: f56ae53afd2ac49dd5e400d9e51f1e63e1d4ac73
   budget:
     guidance_bytes: 32792
     skill_catalog_bytes: 9567

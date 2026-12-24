@@ -484,6 +484,16 @@ Not covered here: skill-creator's own `claude -p` calls in the improvement
 loop (`scripts/propose_skill_edit.py`) run through the guard launcher, which
 adds `--setting-sources` and `--strict-mcp-config` but none of these flags.
 
+## Addendum: another session's plugin refresh (2026-12-22)
+
+On the owner's workstation the arm shares `~/.claude` with other sessions, and
+one refreshing a plugin rewrites `plugins/known_marketplaces.json` and
+`plugins/.trash/`. When those are the only changed paths and no tool call of
+the trial names them, the trial ends `config_changed_outside_trial` instead of
+`agent_wrote_agent_config` (#1432). The paths are not exempt: the trial is
+still an error and is not scored, because an agent could tamper with them too.
+A scratch profile has no other session, so there the agent is always named.
+
 ## Addendum: sandboxed Bash runs without a permission decision (2026-11-15)
 
 Claude Code 2.1.325 (2026-11-13) stopped auto-allowing sandboxed Bash

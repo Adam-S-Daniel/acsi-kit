@@ -11,7 +11,7 @@ Two lists, two rules:
   `keep` literal, found with the same rules export.py uses), in this folder's
   manifests (export/manifests/*.yml: they are the substitution rules and the
   exact source text their edits match), or as a hit ALLOWED names below, by
-  file and count. A new hit fails, and so does an allowance that no longer
+  file and count. An entry marked `everywhere` has none of these exceptions. A new hit fails, and so does an allowance that no longer
   matches, so the list stays exact.
 * Private details (the owner's personal denylist): never in the kit, so the
   list cannot be either. It is read at run time from PRIVACY_DENYLIST
@@ -53,6 +53,8 @@ _spec.loader.exec_module(export)
 _COMMON = export.load_common()
 # (name, pattern). Each is searched on its own, so one span can hit several.
 TOKENS = [(t["name"], re.compile(t["regex"])) for t in _COMMON["leak_scan"]]
+# Names allowed nowhere: no protected span and no manifest may hold one.
+EVERYWHERE = {t["name"] for t in _COMMON["leak_scan"] if t.get("everywhere")}
 
 # Hits outside a protected span that are allowed, by KIT-relative file and
 # token, with the reason. Keep each entry exact: the test fails when a count
@@ -64,6 +66,11 @@ ALLOWED: dict[str, dict[str, int]] = {
     # email.
     "starter/skills-evals/test/issues/test_issue_real_work_scaffold.py": {"email": 1},
     "starter/skills-evals/test/issues/test_issue_repo_tests.py": {"email": 1},
+    # _agent-guidance: the claude-md-pointer test writes a CLAUDE.md body of
+    # `# Old heading`, a newline escape and the import line `@AGENTS.md`; the
+    # escape's letter and the import read as an address. A file import, not an
+    # email.
+    "starter/agent-guidance/test/groups/agent_checks.sh": {"email": 1},
     # skills-evals: the Claude Code CLI's built-in plugin store file for the
     # agents-md plugin (the harness, its cross-check notes and the arm-hardening
     # tests name it). Its `@` and `disk.txt` suffix read as an address; it is a
@@ -154,13 +161,14 @@ def scan_text(text: str, protector) -> Counter:
 
     for name, rx in TOKENS:
         for m in rx.finditer(text):
-            if protected(m.start(), m.end()):
+            if name not in EVERYWHERE and protected(m.start(), m.end()):
                 continue
             hits[name] += 1
     for start, end, decoded in decoded_runs(text):
-        if protected(start, end):
-            continue
+        covered = protected(start, end)
         for name, rx in TOKENS:
+            if covered and name not in EVERYWHERE:
+                continue
             n = sum(1 for _ in rx.finditer(decoded))
             if n:
                 hits[f"{name} (encoded)"] += n
@@ -183,9 +191,9 @@ def scan_kit(root: Path = KIT) -> dict[str, dict[str, int]]:
     protector = _protector()
     found: dict[str, dict[str, int]] = {}
     for rel, text in kit_files(root):
-        if rel.startswith(MANIFESTS_DIR):
-            continue
         names = scan_text(rel, protector) + scan_text(text, protector)  # a file name can leak too
+        if rel.startswith(MANIFESTS_DIR):
+            names = {n: c for n, c in names.items() if n.removesuffix(" (encoded)") in EVERYWHERE}
         if names:
             found[rel] = dict(sorted(names.items()))
     return found
@@ -230,6 +238,19 @@ def test_scanner_allows_the_same_literal_inside_a_citation():
     text = (f"see https://github.com/{_owner()}/{_platform()}/issues/437 and "
             f"{_platform()}#424\n")
     assert scan_text(text, protector) == Counter()
+
+
+def test_a_private_repo_name_is_flagged_even_in_a_citation_or_a_manifest(tmp_path):
+    names = {r["name"]: r["regex"].removeprefix("(?i:").removesuffix(")").replace("[-]", "-")
+             for r in _COMMON["substitutions"] if r["name"] in EVERYWHERE}
+    assert len(names) == len(EVERYWHERE) == 2
+    manifests = tmp_path / MANIFESTS_DIR
+    manifests.mkdir(parents=True)
+    for token, repo in names.items():
+        cited = f"https://github.com/{_owner()}/{repo}/issues/3\n"
+        assert scan_text(cited, _protector()) == Counter({token: 1})
+        (manifests / "x.yml").write_text(cited, encoding="utf-8")
+        assert scan_kit(tmp_path) == {MANIFESTS_DIR + "x.yml": {token: 1}}
 
 
 def test_scanner_allows_the_kept_published_action():

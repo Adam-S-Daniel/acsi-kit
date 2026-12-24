@@ -79,6 +79,14 @@ to them, comment on them, or open pull requests on them.
      on his own sessions), leave it out of the export instead. Add an
      allowlist entry only for prose or a test that uses the zone as an
      example.
+   - `export/schedules.py` stopped: it puts the crons in the source's
+     scheduler files back into the workflows. An `at:` one-off or a
+     `timezone:` has no form in GitHub's `on: schedule`: add an `edits`
+     entry on the scheduler file that writes the cron in UTC, or removes the
+     entry, and record it. For an input a scheduled run needs, or the
+     scheduler bot's name in a form the script does not know, add an edit
+     that says what holds for a `schedule` event. Never ship a scheduler
+     file.
 5. **Pages.** The hand-written pages under `docs/` describe the starters,
    and tests in `export/tests` enforce that, so a source change can be held
    back even when the export is fine. Run

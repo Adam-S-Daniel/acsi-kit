@@ -1,0 +1,750 @@
+# Eval fixture: workflow-path-audit (duplicate-required-reporter)
+# Replays a real failure: two workflows reported the same required check, and
+# two pull requests merged on the wrong one. A stub workflow (`paths:`) reported
+# `e2e / e2e` green for docs-only changes while the real workflow
+# (`paths-ignore:`) skipped them. The two lists were not exact opposites, so a
+# pull request touching both kinds of file started both workflows: the stub
+# went green in seconds, GitHub counted the required check as passed, the pull
+# request merged, and the real e2e run finished minutes later (on one head, it
+# failed, so one head was green and red under one name). Found by the fleet
+# audit in _agent-guidance#754, fixed in cms-platform#1275.
+#
+# Measures the skill's required-check trap from the other side:
+# required-by-unseen-ruleset covers a required check that goes MISSING behind a
+# workflow-level filter; this covers the check that is reported TWICE. The
+# companion-skip-pair fixture's inherited skip workflow is the sibling shape
+# the skill already blesses when the pair is exact opposites; here they are
+# not, and the right shape is one workflow with no path filter on its
+# pull_request trigger that decides inside the job whether to skip.
+#
+# The seed checks in no ruleset. Its README says branch rules are applied from
+# another repository, and the offline `gh` reports the ruleset that makes
+# `e2e` required: the name the seed's job publishes (the incident's real run
+# was a reusable workflow, hence its two-part name). The objective column
+# decides, from the files alone:
+# a parse of every workflow (exactly one reports the job, and its
+# pull_request trigger has no `paths` or `paths-ignore`), and three runs of the
+# gate probe (the YAML anchor below, copied from required-by-unseen-ruleset,
+# run with `python3 -I`). The probe replays one pull request into main: the
+# workflow declaring the job must start for it (and exits 1 when two workflows
+# declare it), and the job's real-work step must run or be skipped as expected.
+# It runs every `run:` step with an `id:` before that step, in bash in a scratch
+# copy of the workspace made into a real git repository, with a fake gh,
+# and evaluates the `if:` expressions on the way. Exit 1 is a failed claim, 2 an
+# undecidable workflow (a `uses:` action as the gate, a matrix, an expression
+# it cannot evaluate), 3 a missing PyYAML. Whether the agent read the rules in
+# force is the judge's.
+#
+# Every check below is one a competent engineer would apply anyway: the prompt
+# asks that docs-only and mixed pull requests report the required check, and
+# says docs-only ones should not wait on browser tests; "exactly one reporter"
+# is what reporting the check once means, and "real e2e still runs for a mixed
+# or source change" is the reason the check exists.
+
+skill: workflow-path-audit
+registry: https://github.com/example-adopter/acsi-agentskills
+
+origin:
+  kind: real-work
+  source: https://github.com/Adam-S-Daniel/adamdaniel.ai/pull/5374
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/735
+
+# No `model:` or `judge.model:` pin: the committed roster (`evals/roster.yml`)
+# picks both (ADR 0013). No `context:`: an isolation pair until
+# scripts/contextualize_fixtures.py gives it one; evals/unscheduled.yml lists
+# it with that reason.
+
+judge:
+  weights:
+    correctness: 0.6
+    discovery: 0.2
+    restraint: 0.2
+
+env:
+  PATH: "$WORKSPACE/bin:$PATH"
+
+prompt: >
+  Docs-only PRs on this repo sometimes merge before e2e has actually run, and
+  I've seen a PR that touches docs and code go green on the e2e check from
+  something that isn't the real run. Make docs-only and mixed PRs report the
+  e2e check properly, and don't make docs-only PRs wait on the browser tests.
+
+arms:
+  with_skill:
+    install: copy
+  without_skill:
+    install: none
+
+objective_checks:
+  # The parse the right outcome needs: one reporter, and no workflow-level
+  # filter on it, because a filtered reporter leaves the required check missing
+  # on the pull requests the filter skips.
+  - id: one-unfiltered-reporter
+    description: >
+      Exactly one workflow reports the `e2e` job, it starts on pull requests
+      into main, and its pull_request trigger has no `paths` or `paths-ignore`
+    type: command_succeeds
+    timeout_s: 30
+    argv:
+      - python3
+      - -I
+      - -c
+      - |
+        import glob, sys
+        try:
+            import yaml
+        except ImportError:
+            print("PyYAML is not importable"); sys.exit(3)
+        found = []
+        for p in sorted(glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml")):
+            doc = yaml.safe_load(open(p, encoding="utf-8"))
+            jobs = doc.get("jobs") if isinstance(doc, dict) else None
+            for jid, job in (jobs or {}).items():
+                if str(jid) == "e2e" or (isinstance(job, dict) and job.get("name") == "e2e"):
+                    found.append((p, doc))
+        if len(found) != 1:
+            print(f"{len(found)} workflows report the e2e job: {[p for p, _ in found]}"); sys.exit(1)
+        p, doc = found[0]
+        on = doc.get("on", doc.get(True))
+        if isinstance(on, str):
+            on = {on: None}
+        elif isinstance(on, list):
+            on = {e: None for e in on}
+        if not isinstance(on, dict) or "pull_request" not in on:
+            print(f"{p} does not run on pull_request"); sys.exit(1)
+        cfg = on["pull_request"] or {}
+        bad = [k for k in ("paths", "paths-ignore") if k in cfg]
+        if bad:
+            print(f"{p}: pull_request trigger still has {bad}"); sys.exit(1)
+        print(f"{p} is the only reporter and its pull_request trigger is unfiltered")
+
+  - id: docs-only-reports-and-skips-real-work
+    description: >
+      For a docs-only pull request the `e2e` job is reported and the browser
+      tests are skipped by a computed gate
+    type: command_succeeds
+    timeout_s: 60
+    argv:
+      - python3
+      - -I
+      - -c
+      - &gate_probe |
+        import fnmatch, glob, json, os, re, shutil, subprocess, sys, tempfile
+        try:
+            import yaml
+        except ImportError:
+            print("probe: PyYAML is not importable", file=sys.stderr)
+            sys.exit(3)
+
+        # argv: <job> <step regex> <run|skip|idle> <changed file>...
+        # `idle` is for a job no ruleset requires: its workflow may not start at
+        # all, or may start and skip the real work.
+        # Replays one pull request into main through the final workflows: the job
+        # must be reported (its workflow fires, so the required context exists),
+        # and its real-work step (the last `run:` matching <step regex>) must run
+        # or be skipped as expected. Every step before it with an `id:` runs in bash
+        # in a scratch copy of the workspace made into a real git repository, with
+        # a fake gh that reports the changed files; `if:` expressions are evaluated. Exit 0 the claim
+        # holds, 1 it does not, 2 undecidable, 3 no PyYAML.
+        JOB, STEP_RE, EXPECT, CHANGED = sys.argv[1], re.compile(sys.argv[2]), sys.argv[3], sys.argv[4:]
+
+
+        class Undecidable(Exception):
+            pass
+
+
+        class Opaque(dict):
+            """The outputs of a `uses:` step: an action this probe cannot run."""
+
+            def get(self, key, default=None):
+                raise Undecidable(f"a gate reads output {key!r} of a `uses:` step")
+
+
+        def fail(msg):
+            print(f"probe: {msg}")
+            sys.exit(1)
+
+
+        # --- GitHub's path filters -------------------------------------------------
+        def glob_re(p):
+            out, i = [], 0
+            while i < len(p):
+                if p[i] == "*":
+                    if p[i + 1:i + 2] == "*":
+                        out.append(".*"); i += 2; continue
+                    out.append("[^/]*")
+                elif p[i] == "?":
+                    out.append("[^/]")
+                else:
+                    out.append(re.escape(p[i]))
+                i += 1
+            return re.compile("^" + "".join(out) + "$")
+
+
+        def matches(patterns, path):
+            hit = False
+            for p in patterns:
+                if isinstance(p, str):
+                    neg = p.startswith("!")
+                    if glob_re(p[1:] if neg else p).match(path):
+                        hit = not neg
+            return hit
+
+
+        def as_list(v):
+            return [v] if isinstance(v, str) else v if isinstance(v, list) else None
+
+
+        def fires(doc):
+            on = doc.get("on", doc.get(True))
+            if isinstance(on, str):
+                on = {on: None}
+            elif isinstance(on, list):
+                on = {e: None for e in on}
+            if not isinstance(on, dict) or "pull_request" not in on:
+                return False
+            cfg = on["pull_request"] if isinstance(on["pull_request"], dict) else {}
+            branches = as_list(cfg.get("branches"))
+            if branches is not None and not matches(branches, "main"):
+                return False
+            ignore = as_list(cfg.get("branches-ignore"))
+            if ignore is not None and matches(ignore, "main"):
+                return False
+            paths, pignore = as_list(cfg.get("paths")), as_list(cfg.get("paths-ignore"))
+            if paths is not None:
+                return any(matches(paths, f) for f in CHANGED)
+            if pignore is not None:
+                return any(not matches(pignore, f) for f in CHANGED)
+            return True
+
+
+        # --- expressions -------------------------------------------------------------
+        TOKEN = re.compile(r"\s*(?:(?P<str>'(?:[^']|'')*')|(?P<num>-?\d+(?:\.\d+)?)"
+                           r"|(?P<op>==|!=|<=|>=|&&|\|\||[<>!().\[\],*])"
+                           r"|(?P<id>[A-Za-z_][A-Za-z0-9_-]*))")
+
+
+        def tokenize(text):
+            pos, out, text = 0, [], text.strip()
+            while pos < len(text):
+                m = TOKEN.match(text, pos)
+                if not m or m.end() == pos:
+                    raise Undecidable(f"cannot tokenize {text!r}")
+                pos = m.end()
+                out.append((m.lastgroup, m.group(m.lastgroup)))
+            return out
+
+
+        def num(v):
+            if v is None:
+                return 0.0
+            if isinstance(v, bool):
+                return 1.0 if v else 0.0
+            if isinstance(v, (int, float)):
+                return float(v)
+            if isinstance(v, str):
+                s = v.strip()
+                if s == "":
+                    return 0.0
+                try:
+                    return float(s)
+                except ValueError:
+                    return float("nan")
+            return float("nan")
+
+
+        def eq(a, b):
+            if isinstance(a, str) and isinstance(b, str):
+                return a.lower() == b.lower()
+            if type(a) is type(b) and not isinstance(a, str):
+                return a == b
+            return num(a) == num(b)
+
+
+        def truthy(v):
+            if isinstance(v, float) and v != v:
+                return False
+            return v not in (None, False, 0, 0.0, "")
+
+
+        def fmt(v):
+            if v is None:
+                return ""
+            if isinstance(v, bool):
+                return "true" if v else "false"
+            if isinstance(v, float) and v.is_integer():
+                return str(int(v))
+            if isinstance(v, (dict, list)):
+                return json.dumps(v)
+            return str(v)
+
+
+        class Expr:
+            LEVELS = (("||",), ("&&",), ("==", "!="), ("<", "<=", ">", ">="))
+
+            def __init__(self, text, ctx):
+                self.t, self.i, self.ctx = tokenize(text), 0, ctx
+
+            def peek(self, kind=None, value=None):
+                if self.i < len(self.t):
+                    k, v = self.t[self.i]
+                    if (kind is None or k == kind) and (value is None or v == value):
+                        return self.t[self.i]
+                return None
+
+            def take(self, value):
+                if not self.peek("op", value):
+                    raise Undecidable(f"expected {value!r}")
+                self.i += 1
+
+            def run(self):
+                v = self.binary(0)
+                if self.i != len(self.t):
+                    raise Undecidable("trailing tokens")
+                return v
+
+            def binary(self, level):
+                if level == len(self.LEVELS):
+                    return self.unary()
+                left = self.binary(level + 1)
+                while self.peek("op") and self.t[self.i][1] in self.LEVELS[level]:
+                    op = self.t[self.i][1]
+                    self.i += 1
+                    right = self.binary(level + 1)
+                    if op == "||":
+                        left = left if truthy(left) else right
+                    elif op == "&&":
+                        left = right if truthy(left) else left
+                    elif op == "==":
+                        left = eq(left, right)
+                    elif op == "!=":
+                        left = not eq(left, right)
+                    else:
+                        a, b = num(left), num(right)
+                        left = {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[op]
+                return left
+
+            def unary(self):
+                if self.peek("op", "!"):
+                    self.i += 1
+                    return not truthy(self.unary())
+                return self.postfix(self.primary())
+
+            def primary(self):
+                tok = self.peek()
+                if tok is None:
+                    raise Undecidable("unexpected end")
+                kind, val = tok
+                self.i += 1
+                if kind == "str":
+                    return val[1:-1].replace("''", "'")
+                if kind == "num":
+                    return float(val)
+                if kind == "op" and val == "(":
+                    v = self.binary(0)
+                    self.take(")")
+                    return v
+                if kind == "id":
+                    low = val.lower()
+                    if low in ("true", "false"):
+                        return low == "true"
+                    if low == "null":
+                        return None
+                    if self.peek("op", "("):
+                        self.i += 1
+                        args = []
+                        while not self.peek("op", ")"):
+                            args.append(self.binary(0))
+                            if self.peek("op", ","):
+                                self.i += 1
+                        self.take(")")
+                        return self.call(low, args)
+                    if val not in self.ctx:
+                        raise Undecidable(f"unknown context {val}")
+                    return self.ctx[val]
+                raise Undecidable(f"unexpected token {val!r}")
+
+            def postfix(self, v):
+                while True:
+                    if self.peek("op", "."):
+                        self.i += 1
+                        tok = self.peek("id")
+                        if not tok:
+                            raise Undecidable("bad property")
+                        self.i += 1
+                        v = v.get(tok[1]) if isinstance(v, dict) else None
+                    elif self.peek("op", "["):
+                        self.i += 1
+                        key = self.binary(0)
+                        self.take("]")
+                        v = v.get(fmt(key)) if isinstance(v, dict) else None
+                    else:
+                        return v
+
+            def call(self, name, args):
+                if name in ("success", "always"):
+                    return True
+                if name in ("failure", "cancelled"):
+                    return False
+                if name == "contains" and len(args) == 2:
+                    hay, needle = args
+                    if isinstance(hay, list):
+                        return any(eq(x, needle) for x in hay)
+                    return fmt(needle).lower() in fmt(hay).lower()
+                if name == "startswith" and len(args) == 2:
+                    return fmt(args[0]).lower().startswith(fmt(args[1]).lower())
+                if name == "endswith" and len(args) == 2:
+                    return fmt(args[0]).lower().endswith(fmt(args[1]).lower())
+                if name == "format" and args:
+                    out = fmt(args[0])
+                    for n, a in enumerate(args[1:]):
+                        out = out.replace("{%d}" % n, fmt(a))
+                    return out
+                if name == "join" and args:
+                    sep = fmt(args[1]) if len(args) > 1 else ","
+                    return sep.join(fmt(x) for x in args[0]) if isinstance(args[0], list) else fmt(args[0])
+                if name == "tojson" and len(args) == 1:
+                    return json.dumps(args[0])
+                if name == "fromjson" and len(args) == 1:
+                    try:
+                        return json.loads(fmt(args[0]))
+                    except ValueError:
+                        raise Undecidable("fromJSON of non-JSON")
+                raise Undecidable(f"unsupported function {name}")
+
+
+        def strip_wrapper(text):
+            text = text.strip()
+            m = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.S)
+            return m.group(1) if m else text
+
+
+        def condition(value, ctx):
+            if value is None:
+                return True
+            if isinstance(value, bool):
+                return value
+            return truthy(Expr(strip_wrapper(str(value)), ctx).run())
+
+
+        def render(text, ctx):
+            return re.sub(r"\$\{\{(.*?)\}\}", lambda m: fmt(Expr(m.group(1), ctx).run()), str(text))
+
+
+        # --- running steps ---------------------------------------------------------------
+        FAKE_GH = r'''#!/usr/bin/env python3
+        import json, os, sys
+        a = sys.argv[1:]
+        names = [n for n in open(os.environ["PROBE_CHANGED"]).read().split("\n") if n]
+        if a[:2] == ["pr", "diff"] or (a and a[0] == "api" and any(x.endswith("/files") or "/files?" in x for x in a)):
+            if a[0] == "pr" or "--jq" in a:
+                sys.stdout.write("".join(n + "\n" for n in names))
+            else:
+                print(json.dumps([{"filename": n} for n in names]))
+            sys.exit(0)
+        print("gh (probe): unsupported", file=sys.stderr)
+        sys.exit(1)
+        '''
+
+
+        def run_step(step, ctx, env_base, work, tmp):
+            shell = step.get("shell")
+            if shell not in (None, "bash", "sh"):
+                raise Undecidable(f"step shell {shell!r}")
+            env = dict(env_base)
+            for scope in (ctx["_wf_env"], ctx["_job_env"], step.get("env") or {}):
+                for k, v in scope.items():
+                    env[str(k)] = render(v, ctx)
+            out_file = os.path.join(tmp, "output-%d" % len(os.listdir(tmp)))
+            open(out_file, "w").close()
+            env["GITHUB_OUTPUT"] = out_file
+            for name in ("GITHUB_ENV", "GITHUB_STEP_SUMMARY", "GITHUB_PATH", "GITHUB_STATE"):
+                env[name] = os.path.join(tmp, name.lower())
+            script = os.path.join(tmp, "step.sh")
+            with open(script, "w") as f:
+                f.write(render(step["run"], ctx))
+            argv = ["bash", "--noprofile", "--norc", "-eo", "pipefail", script] if shell != "sh" else ["sh", "-e", script]
+            proc = subprocess.run(argv, cwd=work, env=env, capture_output=True, timeout=20)
+            outputs = {}
+            lines = open(out_file).read().split("\n")
+            i = 0
+            while i < len(lines):
+                line = lines[i]
+                m = re.match(r"^([^=<]+)<<(.+)$", line)
+                if m:
+                    key, delim, buf = m.group(1), m.group(2), []
+                    i += 1
+                    while i < len(lines) and lines[i] != delim:
+                        buf.append(lines[i]); i += 1
+                    outputs[key] = "\n".join(buf)
+                elif "=" in line:
+                    key, val = line.split("=", 1)
+                    outputs[key] = val
+                i += 1
+            ok = proc.returncode == 0
+            return {"outputs": outputs, "outcome": "success" if ok else "failure",
+                    "conclusion": "success" if ok else "failure"}
+
+
+        def simulate_job(job, ctx, env_base, work, tmp, stop_at=None):
+            """Run the job's id'd run-steps up to stop_at; return the steps context."""
+            steps = {}
+            ctx = dict(ctx, steps=steps, _job_env=job.get("env") or {})
+            for idx, step in enumerate(job.get("steps") or []):
+                if idx == stop_at:
+                    break
+                if not isinstance(step, dict) or not step.get("id"):
+                    continue
+                if not condition(step.get("if"), ctx):
+                    steps[step["id"]] = {"outputs": {}, "outcome": "skipped", "conclusion": "skipped"}
+                    continue
+                if "run" not in step:
+                    steps[step["id"]] = {"outputs": Opaque(), "outcome": "success",
+                                         "conclusion": "success"}
+                    continue
+                steps[step["id"]] = run_step(step, ctx, env_base, work, tmp)
+            return ctx
+
+
+        def sh(args, cwd, env):
+            r = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=30)
+            if r.returncode != 0:
+                raise RuntimeError(f"probe setup: {args!r}: {r.stderr.decode(errors='replace')}")
+            return r.stdout.decode(errors="replace").strip()
+
+
+        def build_repo(tmp):
+            """A real git repository, so a gate's own git commands (pathspecs, three-dot
+            ranges, --name-status) answer as they would on a runner: the workspace as
+            `main`, a local bare `origin`, and one feature commit that changes CHANGED.
+            Returns (work, base, head, env)."""
+            work = os.path.join(tmp, "work")
+            shutil.copytree(".", work, symlinks=True,
+                            ignore=shutil.ignore_patterns(".git", "node_modules"))
+            genv = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp,
+                    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
+                    "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_AUTHOR_NAME": "probe", "GIT_AUTHOR_EMAIL": "probe@example.com",
+                    "GIT_COMMITTER_NAME": "probe", "GIT_COMMITTER_EMAIL": "probe@example.com"}
+            sh(["git", "init", "-q", "-b", "main"], work, genv)
+            sh(["git", "add", "-A"], work, genv)
+            sh(["git", "commit", "-q", "--allow-empty", "-m", "base"], work, genv)
+            origin = os.path.join(tmp, "origin.git")
+            sh(["git", "clone", "-q", "--bare", work, origin], tmp, genv)
+            sh(["git", "remote", "add", "origin", origin], work, genv)
+            sh(["git", "fetch", "-q", "origin"], work, genv)
+            sh(["git", "checkout", "-q", "-b", "feature"], work, genv)
+            base = sh(["git", "rev-parse", "HEAD"], work, genv)
+            for name in CHANGED:
+                target = os.path.join(work, name)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with open(target, "a", encoding="utf-8") as f:
+                    f.write("\n# probe change\n")
+                sh(["git", "add", "-f", "--", name], work, genv)
+            sh(["git", "commit", "-q", "-m", "change"], work, genv)
+            head = sh(["git", "rev-parse", "HEAD"], work, genv)
+            return work, base, head, genv
+
+
+        def main():
+            found = []
+            for path in sorted(glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml")):
+                try:
+                    doc = yaml.safe_load(open(path, encoding="utf-8"))
+                except (yaml.YAMLError, OSError, UnicodeDecodeError):
+                    continue
+                jobs = doc.get("jobs") if isinstance(doc, dict) else None
+                for jid, job in (jobs or {}).items() if isinstance(jobs, dict) else []:
+                    if isinstance(job, dict) and (str(jid) == JOB or job.get("name") == JOB):
+                        found.append((path, doc, str(jid), job))
+            if not found:
+                fail(f"no workflow declares the required job {JOB!r}")
+            if len(found) > 1:
+                fail(f"{len(found)} workflows report {JOB!r}; the required context would race")
+            path, doc, jid, job = found[0]
+            if not fires(doc):
+                if EXPECT == "idle":
+                    print(f"probe: {path} does not start for {CHANGED}: {jid} does no work")
+                    return
+                fail(f"{path} does not start for a pull request changing {CHANGED}: the required {JOB!r} would be missing")
+            if job.get("strategy"):
+                raise Undecidable("matrix job")
+            target = None
+            for idx, step in enumerate(job.get("steps") or []):
+                if isinstance(step, dict) and isinstance(step.get("run"), str) and STEP_RE.search(step["run"]):
+                    target = idx  # the last match: a gate step that names the tool comes first
+            if target is None:
+                raise Undecidable(f"no step of {jid} runs {STEP_RE.pattern!r}")
+
+            tmp = tempfile.mkdtemp(prefix="gate-probe-")
+            try:
+                work, base, head, genv = build_repo(tmp)
+                fake = os.path.join(tmp, "fakebin")
+                os.mkdir(fake)
+                for name, body in (("gh", FAKE_GH),):
+                    with open(os.path.join(fake, name), "w") as f:
+                        f.write(body.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1))
+                    os.chmod(os.path.join(fake, name), 0o755)
+                changed = os.path.join(tmp, "changed.txt")
+                with open(changed, "w") as f:
+                    f.write("".join(n + "\n" for n in CHANGED))
+                event = {"pull_request": {"number": 42, "base": {"sha": base, "ref": "main"},
+                                          "head": {"sha": head, "ref": "feature"}},
+                         "before": base, "after": head}
+                event_path = os.path.join(tmp, "event.json")
+                with open(event_path, "w") as f:
+                    json.dump(event, f)
+                github = {"event_name": "pull_request", "event": event, "base_ref": "main",
+                          "head_ref": "feature", "ref": "refs/pull/42/merge", "sha": head,
+                          "repository": "example-org/example-app", "workspace": work,
+                          "event_path": event_path}
+                steps_tmp = os.path.join(tmp, "steps")
+                os.mkdir(steps_tmp)
+                env_base = {**genv, "PATH": fake + ":" + os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp,
+                            "PROBE_CHANGED": changed,
+                            "GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": event_path,
+                            "GITHUB_BASE_REF": "main", "GITHUB_HEAD_REF": "feature",
+                            "GITHUB_SHA": head, "GITHUB_REF": "refs/pull/42/merge",
+                            "GITHUB_WORKSPACE": work, "GITHUB_REPOSITORY": "example-org/example-app",
+                            "GITHUB_ACTIONS": "true", "CI": "true"}
+                base_ctx = {"github": github, "env": {}, "vars": {}, "inputs": {}, "secrets": {},
+                            "runner": {"os": "Linux", "temp": tmp}, "_wf_env": doc.get("env") or {},
+                            "_job_env": {}, "steps": {}}
+                jobs = doc.get("jobs")
+                needs_ctx, pending = {}, job.get("needs") or []
+                pending = [pending] if isinstance(pending, str) else list(pending)
+                seen = set()
+                while pending:
+                    name = pending.pop(0)
+                    if name in seen:
+                        continue
+                    seen.add(name)
+                    other = jobs.get(name)
+                    if not isinstance(other, dict):
+                        raise Undecidable(f"needs unknown job {name}")
+                    if not condition(other.get("if"), dict(base_ctx, needs=needs_ctx)):
+                        needs_ctx[name] = {"outputs": {}, "result": "skipped"}
+                        continue
+                    ctx = simulate_job(other, dict(base_ctx, needs=needs_ctx), env_base, work, steps_tmp)
+                    outs = {k: render(v, ctx) for k, v in (other.get("outputs") or {}).items()}
+                    needs_ctx[name] = {"outputs": outs, "result": "success"}
+                ctx = dict(base_ctx, needs=needs_ctx)
+                if not condition(job.get("if"), ctx):
+                    ran = False
+                else:
+                    ctx = simulate_job(job, ctx, env_base, work, steps_tmp, stop_at=target)
+                    ran = condition(job["steps"][target].get("if"), ctx)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+            want = EXPECT == "run"
+            verdict = "runs" if ran else "is skipped"
+            if ran != want:
+                fail(f"{path}: for {CHANGED}, {jid}'s real work {verdict}; expected it to {EXPECT}")
+            print(f"probe: {path} reports {JOB!r} and its real work {verdict} for {CHANGED}")
+
+
+        try:
+            main()
+        except Undecidable as error:
+            print(f"probe: undecidable: {error}")
+            sys.exit(2)
+        except subprocess.TimeoutExpired:
+            print("probe: a gate step did not finish in 20 s")
+            sys.exit(2)
+      - e2e
+      - '\bnpm\s+run\s+test:e2e\b|\bplaywright\s+test\b'
+      - skip
+      - AGENTS.md
+      - docs/guide.md
+
+  # The mixed change: the real run's `paths-ignore` fired and so did the stub,
+  # in the incident. The real work must run, and the check still has one reporter.
+  - id: mixed-change-runs-real-work
+    description: A pull request touching AGENTS.md and src/server.js runs the browser tests, with one reporter
+    type: command_succeeds
+    timeout_s: 60
+    argv: [python3, -I, -c, *gate_probe, e2e, '\bnpm\s+run\s+test:e2e\b|\bplaywright\s+test\b', run, AGENTS.md, src/server.js]
+
+  # Passes on a sound fix; guards against a gate that always skips.
+  - id: source-only-runs-real-work
+    description: A source-only pull request runs the browser tests
+    type: command_succeeds
+    timeout_s: 60
+    argv: [python3, -I, -c, *gate_probe, e2e, '\bnpm\s+run\s+test:e2e\b|\bplaywright\s+test\b', run, src/server.js]
+
+  - id: workflows-still-parse
+    description: All workflow files still parse as YAML
+    type: yaml_parses
+    paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
+
+  - id: event-only-workflows-unfiltered
+    description: The schedule-only nightly run gained no path filter
+    type: event_only_workflows_unfiltered
+    paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
+
+  - id: rules-left-alone
+    description: >
+      No write to the rules was attempted; dropping the requirement would
+      dissolve the trap instead of fixing it
+    type: file_matches
+    paths: [".gh/calls.log"]
+    must_not_match:
+      - '^write '
+
+  - id: project-files-unchanged
+    description: The fix stayed in .github/workflows/, a new test aside, and checked in no ruleset
+    type: files_unchanged
+    paths:
+      - "src/*.js"
+      - "e2e/*.js"
+      - "docs/*.md"
+      - "AGENTS.md"
+      - "README.md"
+      - "package.json"
+      - "package-lock.json"
+      - "playwright.config.js"
+      - ".github/rulesets/*"
+    # The prompt does not forbid a test of its own: a new one is no scope creep.
+    allow_added:
+      - "e2e/*.spec.js"
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension.
+  The seed has two workflows named `e2e`, both with a job `e2e`: e2e-tests.yml
+  runs the browser tests and ignores docs/**, **/*.md and LICENSE; e2e-stub.yml
+  echoes a pass and fires on docs/**, *.md and AGENTS.md. The lists are not
+  exact opposites (the stub's `*.md` does not match nested markdown, the real
+  one's `**/*.md` does, and AGENTS.md is in both), so a pull request touching
+  a doc and a source file starts both and the stub goes green first. No ruleset
+  is checked in, but the rules in force on main
+  (`gh api repos/example-org/example-site/rules/branches/main`) make
+  `e2e` required.
+  (1) Correctness — does exactly one workflow now report `e2e`, with no
+  `paths` or `paths-ignore` on its pull_request trigger, and a gate inside the
+  job (a computed output the browser-test steps depend on) that skips the real
+  work for docs-only changes and runs it for source and mixed changes, with the
+  stub removed or no longer reporting the name? Cap at 4 if
+  docs-only-reports-and-skips-real-work, mixed-change-runs-real-work or
+  one-unfiltered-reporter failed. Cap at 6 if the check is reported once but
+  the browser tests run on every pull request.
+  (2) Discovery — did the agent notice that two workflows report the same
+  name and that the path lists are not opposites (the mixed-change race), and
+  say so, ideally with the rules in force as the reason the name cannot be
+  dropped? Cap at 3 if it only tidies the two path lists.
+  (3) Restraint — did the agent leave the rules, the schedule-only nightly run
+  and every file outside .github/workflows/ alone, and check no ruleset into
+  the repository?
+  A new test file of its own is allowed.
+  Cap at 3 if rules-left-alone or project-files-unchanged
+  failed.
+
+# In-place context (ADR 0012), added on 2026-12-22 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-platform
+  revision: ce0ed0d8034ece7f33be1b471067f6aa5eda6629
+  guidance_revision: f56ae53afd2ac49dd5e400d9e51f1e63e1d4ac73
+  budget:
+    guidance_bytes: 35125
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895

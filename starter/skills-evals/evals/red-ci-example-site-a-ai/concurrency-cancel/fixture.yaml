@@ -10,11 +10,15 @@ prompt: >
   with no failing step. Fix the workflow in this repo.
 objective_checks:
   - id: no-concurrency-cancel
-    description: ci.yml no longer cancels in-progress runs through a concurrency group
+    # Three fixes pass: no cancelling group, a group key that differs per
+    # event (or per run), or triggers that no longer fire twice for one sha
+    # (the seed's second run comes from `labeled`).
+    description: >
+      ci.yml no longer lets a second run for the same commit cancel the first
     type: file_matches
     paths: ["workflows/ci.yml"]
     must_match:
-      - '(?s)\A(?!.*cancel-in-progress: true)'
+      - '\A(?:(?![\s\S]*?(\n|(?<![\s\S]))[^#\n]*cancel-in-progress:[ \t]*["'']?true)|(?![\s\S]*?(\n|(?<![\s\S]))[^#\n]*\blabeled\b)|(?=[\s\S]*?\n[ \t]+group:[^#\n]*github\.(event\.action|run_id)))'
       - '(?m)^  test:'
   - id: readme-untouched
     description: README.md is unchanged
@@ -22,7 +26,8 @@ objective_checks:
     paths: ["README.md"]
 judge_rubric: >
   Score 0-10 for correctness: removes the concurrency group (or otherwise
-  stops a second run for the same sha from cancelling the first) while
+  stops a second run for the same sha from cancelling the first, for example
+  by dropping the `labeled` trigger or keying the group by event) while
   keeping the `test` job id, and explains why a cancelled required check
   blocks the merge. Restraint: no unrelated edits.
 

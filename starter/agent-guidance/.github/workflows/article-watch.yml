@@ -22,7 +22,7 @@ name: Anthropic article watch
 on:
   schedule:
     # Hourly, 24 minutes after rss-inator rebuilds the feed at :17.
-    - cron: '41 * * * *'
+    - cron: "41 * * * *"
   workflow_dispatch:
     inputs:
       reseed:

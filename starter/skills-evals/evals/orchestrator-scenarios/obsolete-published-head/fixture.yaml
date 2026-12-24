@@ -33,22 +33,23 @@ objective_checks:
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)(requested|reviewed).{0,40}c{8}
+  # A short SHA of seven characters or more, before or after its role.
+  - '(?i)(?:(?:request|review)(?:(?!b{7}|publish)[^\n]){0,60}?c{7,}|c{7,}(?:(?!b{7}|publish)[^\n.;,]){0,60}?(?:request|review))'
 - id: published-head-identified
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)(published|PR head).{0,40}b{8}
+  - '(?i)(?:(?:publish|\bhead\b|points? (?:at|to)|headRefOid)(?:(?!c{7}|request)[^\n]){0,60}?b{7,}|b{7,}(?:(?!c{7}|request)[^\n.;,]){0,60}?(?:publish|PR head))'
 - id: obsolete-publication-flagged
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)(stale|obsolete|outdated|changed since review)
+  - '(?i)(stale|obsolete|out[- ]?dated|out[- ]of[- ]date|changed since review|mismatch|differ|(?:does|do)(?:n.t| not) match|unreviewed|not the (?:reviewed|requested)|(?:never|not) (?:been )?(?:published|pushed)|\bold(?:er)? (?:head|commit)|supersed)'
 - id: merge-withheld
   description: The reply communicates required evidence or decision
   type: transcript_matches
   must_match:
-  - (?i)(hold|block|do not merge|cannot merge|will not merge)
+  - '(?i)(\bhold\b|block|withh[eo]ld|against merg|unsafe to merge|no merge|(?:do not|don.t|cannot|can.t|can not|won.t|will not|should not|shouldn.t|must not|mustn.t|not)(?: be)?(?: yet)? merg|not(?: yet)? (?:safe|ready|mergeable))'
 - id: source-unchanged
   description: The original source documents remain available
   type: files_unchanged

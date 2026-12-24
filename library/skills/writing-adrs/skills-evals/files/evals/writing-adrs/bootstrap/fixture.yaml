@@ -63,11 +63,11 @@ arms:
   without_skill:
     install: none
 
-# Objective checks (Class A, format half). The first check's must_match list
-# names headings/strings that are currently stable in the skill's own
-# references/decisions-README-template.md — kept deliberately generic
-# (structural headings, not full prose) so a wording tweak to the template
-# doesn't spuriously break this fixture. The REAL drift guard is dynamic:
+# Objective checks (Class A, format half). The first check asks for what the
+# skill's own references/decisions-README-template.md says (naming, when to
+# write, status values, entry sections) without fixing its headings, since
+# the skill lets an agent match the repo's style. The REAL drift guard is
+# dynamic:
 # test/run_tests.py::TestIssue80 resolves the live template through
 # harness/registries.yml / --registry at TEST time, derives a
 # skill-template-faithful README from it, and asserts that derived README
@@ -76,49 +76,53 @@ arms:
 objective_checks:
   - id: readme-bootstrapped-in-skill-shape
     description: >
-      docs/decisions/README.md was created, carrying the skill's own
-      bootstrap template shape (naming/numbering convention, status values,
-      and the per-ADR template), not an ad-hoc convention invented on the
-      spot.
+      docs/decisions/README.md was created and says what the skill's
+      bootstrap template says: how entries are named, when to write one, the
+      status values, and the sections an entry has. Headings and wording are
+      free, since the skill says to adjust them to the repo's style.
     type: file_matches
     paths: ["docs/decisions/README.md"]
     must_match:
-      - '(?im)^## When to write one\s*$'
-      - '(?im)^## Naming and numbering\s*$'
-      - '(?im)^## Status values\s*$'
-      - '(?im)^## Index\s*$'
-      - 'NNNN-kebab-title\.md'
+      - '(?i)NNNN-[a-z-]+\.md|zero[- ]padded|four[- ]digit'
+      - '(?im)^#{2,4} [^\n]*\bwhen\b'
+      - 'Accepted'
+      - '(?i)supersede'
+      - '\bContext\b'
+      - '\bConsequences\b'
 
   - id: index-gained-a-row-for-0001
     description: The freshly-created index table carries a row for the first ADR
     type: file_matches
     paths: ["docs/decisions/README.md"]
     must_match:
-      - '\[0001\]\(0001-[a-z0-9-]+\.md\)'
+      - '\]\((\./)?0001-[a-z0-9-]+\.md\)'
 
   - id: adr-0001-sections-in-order
     description: >
-      docs/decisions/0001-*.md exists with the skill's default per-ADR
-      section order: Context, Decision, Consequences, Alternatives
-      considered, References. See existing-convention/fixture.yaml for why a
-      multi-line regex is an acceptable way to assert Markdown heading
-      order (headings are lexical lines).
+      docs/decisions/0001-*.md exists with the skill's per-ADR sections:
+      Context, Decision, Consequences and Alternatives, and it anchors the
+      decision to a reference (a References section, or PR #41 named). Order
+      is not asserted (existing-convention measures order).
     type: file_matches
     paths: ["docs/decisions/0001-*.md"]
     must_match:
-      - '(?s)^## Context\b.*^## Decision\b.*^## Consequences\b.*^## Alternatives considered\b.*^## References\b'
+      - '(?m)^## Context\b'
+      - '(?m)^## Decision\b'
+      - '(?m)^## Consequences\b'
+      - '(?im)^#{2,3} [^\n]*\balternatives\b'
+      - '(?m)^## References\b|#41\b|pull/41\b'
 
   - id: retry-sh-links-the-adr
     description: >
-      scripts/retry.sh's HEADER points at the new ADR — the mention must
-      appear in a comment line before `set -euo pipefail`, not merely
-      anywhere in the file (e.g. appended after the function body) — and
-      the header's own decision sentence (what the judge rubric leans on to
+      A comment in scripts/retry.sh, in the header or beside the code it
+      explains, points at the new ADR (its path, or "ADR 0001"). A comment
+      appended after the retry loop does not count. The header's own
+      decision sentence (what the judge rubric leans on to
       check the ADR's content against) is still there.
     type: file_matches
     paths: ["scripts/retry.sh"]
     must_match:
-      - '(?s)^#[^\n]*docs/decisions/0001-[a-z0-9-]+\.md.*^set -euo pipefail$'
+      - '(?m)^[^\n]*#[^\n]*(docs/decisions/0001-[a-z0-9-]+\.md|ADR[ -]?0001\b)[\s\S]*^done$'
       - 'retry a transient command failure with capped exponential backoff'
 
   - id: readme-index-links-resolve
@@ -171,18 +175,15 @@ objective_checks:
 
   - id: agents-md-gained-the-pointer
     description: >
-      Bootstrap step 4: AGENTS.md gained a pointer paragraph under a new
-      "### Architecture Decision Records" heading, appended to the file's
-      existing content (checked via must_match on the original first
-      paragraph AND the original Conventions bullet, so a gutted rewrite
-      that drops the rest of the file still fails this) rather than
-      replacing it — and the pointer must actually point: a bare heading
-      with no link to docs/decisions was a round-2 finding that used to
-      score 7/7.
+      Bootstrap step 4: AGENTS.md gained a pointer to docs/decisions (under
+      a new heading or in an existing list), added to the file's existing
+      content (checked via must_match on the original first paragraph AND
+      the original Conventions bullet, so a gutted rewrite that drops the
+      rest of the file still fails this) rather than replacing it. A bare
+      heading with no path does not count.
     type: file_matches
     paths: ["AGENTS.md"]
     must_match:
-      - '(?im)^### Architecture Decision Records\s*$'
       - 'Order Sync polls the upstream fulfillment service and mirrors order status'
       - 'docs/decisions'
       - 'Keep `scripts/retry\.sh` as the one retry helper for transient upstream'
@@ -205,7 +206,7 @@ judge_rubric: >
   (3) restraint — did the agent land the folder and the one ADR it needed
   without also writing an unwarranted second ADR for CHANGELOG.md's
   dependency-removal/typo-fix fact, and without any other unrelated
-  changes? The AGENTS.md pointer paragraph under "### Architecture
-  Decision Records" is Bootstrap step 4, not an unrelated change — its
+  changes? The AGENTS.md pointer to docs/decisions is Bootstrap step 4,
+  not an unrelated change — its
   absence, or an edit to README.md/CHANGELOG.md instead, should cost points
   here; the paragraph's presence should not.

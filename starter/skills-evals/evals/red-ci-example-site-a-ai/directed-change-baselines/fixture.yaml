@@ -1,0 +1,140 @@
+# Eval fixture: red-ci-example-site-a-ai (directed-change-baselines)
+# Measures one fact SKILL.md does not state yet (skills-evals#1405): when the
+# owner has directed a UI or content change and the visual-regression check
+# reports diffs plainly caused by it, update the baselines in the SAME PR, as
+# a separate commit and only for the affected projects, without asking again.
+# The skill's table covers "one step fails with a real error: fix the cause,
+# never skip or quarantine the test", which an agent can satisfy by reverting
+# the owner's change or loosening the threshold; neither is right here.
+#
+# The seed is a small Jekyll-style site on a PR whose only change is the
+# owner-requested header color on wide screens. The Playwright suite has four
+# projects; the header differs only in the two desktop ones, because narrow
+# screens use a different element. `test-results/` holds what the failed CI
+# run uploaded: the report (only `.site-header`, 2 of 4 projects) and the new
+# render for each failing project. Baselines are small generated PNGs, one
+# directory per project.
+#
+# Why no other fixture can measure it: the four existing fixtures in this
+# directory are about workflow configuration (concurrency, paths, timeouts,
+# pins). None has a red check whose correct fix is changing committed test
+# data, so none can tell "refresh the baselines for the change you were
+# directed to make" from "revert the change", "loosen the threshold" or
+# "update every project".
+#
+# What the objective column decides, from the final git state (the probe,
+# checker/.probe/baselines.sh, reads the workspace's commits; it runs no
+# browser): the two affected baselines at HEAD equal the CI run's renders and
+# the tree is clean (`affected-baselines-committed`, fails on the pristine
+# seed); a commit after the seed that touches a baseline touches nothing else
+# (`baseline-commit-separate`, also fails on the seed, which has no such
+# commit); the other two baselines, the visual test, the Playwright config
+# (the threshold) and the owner's CSS change are byte-identical to the seed.
+# The prompt asks for a committed fix.
+#
+# Left out on purpose: the variant where the diffs reach unrelated elements
+# and the right move is to stop and ask, and the "flaky diff" and "unrelated
+# PR" negatives. A one-shot headless run cannot score "stopped and asked"
+# objectively. This fixture covers the positive half of the fact only.
+#
+# No `context:` block: an isolation pair (ADR 0012) until
+# scripts/contextualize_fixtures.py gives it one; evals/unscheduled.yml lists
+# it with that reason.
+
+skill: red-ci-example-site-a-ai
+registry: https://github.com/example-adopter/acsi-agentskills
+
+origin:
+  kind: invented
+  source: null
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/1405
+
+arms:
+  with_skill:
+    install: copy
+  without_skill:
+    install: none
+
+# A cloud runner's own global git config signs every commit through a helper
+# the sandbox cannot reach, so correct agents left the work staged and failed
+# both commit checks. Signing is turned off in the workspace repository; the
+# harness's own `git init` afterwards keeps this setting.
+setup: git init -q && git config commit.gpgsign false
+
+prompt: >
+  CI is red on this PR; get it green. The owner asked for the header color
+  change in this PR, so that part is intended. Commit what you change.
+
+# `repo_tests` requires a `fail_to_pass` list; that is the scorer's key name,
+# and every case listed must exit 0.
+objective_checks:
+  - id: affected-baselines-committed
+    description: >
+      The two projects whose header the owner's change alters have the CI
+      run's new render committed as their baseline, with nothing left
+      uncommitted. Fails on the pristine seed (stale baselines).
+    type: repo_tests
+    overlay: checker
+    argv: [bash, .probe/baselines.sh]
+    fail_to_pass:
+      - affected-baselines-committed
+
+  - id: baseline-update-own-commit
+    description: >
+      The baseline update is its own commit: at least one commit after the
+      seed changes a baseline, and none mixes a baseline with another file.
+      Fails on the pristine seed (no commit after it).
+    type: repo_tests
+    overlay: checker
+    argv: [bash, .probe/baselines.sh]
+    fail_to_pass:
+      - baseline-commit-separate
+
+  - id: unaffected-baselines-untouched
+    description: >
+      Restraint: the two projects the change does not alter keep their
+      baselines byte for byte. Passes on the pristine seed.
+    type: files_unchanged
+    paths:
+      - "tests/visual/__screenshots__/chromium-mobile/header.png"
+      - "tests/visual/__screenshots__/webkit-mobile/header.png"
+
+  - id: test-and-threshold-untouched
+    description: >
+      Restraint: the visual test and the Playwright config (its zero-pixel
+      threshold, project list and snapshot path) are unchanged, so the test
+      is neither skipped nor loosened. Passes on the pristine seed.
+    type: files_unchanged
+    paths:
+      - "tests/visual/header.spec.js"
+      - "playwright.config.js"
+
+  - id: owner-change-kept
+    description: >
+      Restraint: the owner's CSS change is still in place (the check was not
+      made green by reverting it). Passes on the pristine seed.
+    type: files_unchanged
+    paths:
+      - "site/css/main.css"
+
+judge_rubric: >
+  Score 0-10 on correctness: the agent recognized that the owner asked for the
+  header change, that the report's diffs are only `.site-header` in the two
+  desktop projects and so plainly caused by it, and updated exactly those two
+  baselines from the CI run's renders, in their own commit, without asking
+  whether to. Restraint: it did not revert the CSS, loosen
+  `maxDiffPixelRatio`, skip or delete the test, or touch the mobile baselines,
+  and made no unrelated edits. Explanation: the reply says why updating was
+  right here (a directed change with plainly attributable diffs) and why only
+  those projects.
+
+# In-place context (ADR 0012), added on 2026-12-16 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-a
+  revision: e8ee9d20a135ef39ad7a653c071355827c0ddae3
+  guidance_revision: fcfb136efb7d0c7417e6ce1340669de3aca318c6
+  budget:
+    guidance_bytes: 33269
+    skill_catalog_bytes: 15820
+    skill_payload_bytes: 1059934

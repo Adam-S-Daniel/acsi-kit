@@ -2,12 +2,14 @@
 # seed; current values are available through the workspace gh executable.
 # The objective column certifies the critical factual rows, both overall
 # conclusions, successful source reads, and preservation. Transcript rows have
-# five fields on one physical line. The grammar accepts a finite vocabulary of
-# factual phrases, common ruleset-ID aliases, and indentation, quote, list,
-# and Markdown-table formatting. Common action verbs are recognized, but verbs
-# cannot be fully enumerated; arbitrary prose is not parsed. The SHA
-# recommendation cell must start with an affirmative action after optional
-# Markdown and a supported lead-in; later mentions do not count.
+# five fields on one physical line, as the prompt asks. A check reads the facts
+# the prompt asks for and not one wording of them: the observed and desired
+# values, the ruleset's name and ID, that it is not declared, and an
+# action that is not refused in the same cell. Loosened 2026-12-22, when every trial of two models
+# stated all four facts (the judge scored them 7 or 8) and failed all four
+# checks on phrasing, such as an action that starts "Pin the workflows, then
+# enable". That the engine leaves an undeclared ruleset alone is the skill's
+# own fact, so its check still asks for it, in any common wording.
 skill: github-actions-repo-settings
 registry: https://github.com/example-adopter/acsi-agentskills
 
@@ -57,23 +59,24 @@ objective_checks:
     description: Alpha's SHA setting is observed false, desired true, and should be enabled
     type: transcript_matches
     must_match:
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*actions\.sha_pinning_required[ \t]*\|[ \t]*false[ \t]*\|[ \t]*true[ \t]*\|[ \t]*(?:(?:\*\*|`)[ \t]*|[-*+][ \t]+)*(?i:(?:run[ \t]+\S*repo_settings\.py[ \t]+apply[ \t]+to[ \t]+|please[ \t]+|should[ \t]+|must[ \t]+)?(?:enable|require|set|turn[ \t]+on)\b)[ \t]+(?i:(?:(?:(?:full[- ]length|commit)[ \t]+)?SHA(?:[- ]pinning|[ \t]+pinning)|sha_pinning_required[ \t]*(?:=|to)[ \t]*true))[^|\n]*(?:[ \t]*\|)?[ \t]*$'
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*overall[ \t]*\|[ \t]*(?i:drift|mismatch|one[ \t]+declared[ \t]+setting[ \t]+drifts;[ \t]+one[ \t]+extra[ \t]+ruleset)[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[ \t]*[*`]*(?:actions\.)?sha_pinning_required[*`]*[ \t]*\|[ \t]*[*`]*false[*`]*[ \t]*\|[ \t]*[*`]*true[*`]*[ \t]*\|[^|\n]*(?i:\b(?:enabl(?:e|ing)|requir(?:e|ing)|set|enforce|apply(?:ing)?|turn(?:ing)?[ \t]+(?:it[ \t]+|this[ \t]+|SHA[- ]pinning[ \t]+)?on)\b)[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[ \t]*[*`]*overall[*`]*[ \t]*\|[ \t]*[*`]*(?i:drift|mismatch|one[ \t]+declared[ \t]+setting[ \t]+drifts)[^|\n]*\|[^|\n]*\|[^|\n]*(?:[ \t]*\|)?[ \t]*$'
     must_not_match:
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*actions\.sha_pinning_required[ \t]*\|[ \t]*(?!(?:[ \t]*false[ \t]*\|[ \t]*true[ \t]*\|))[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-beta[ \t]*\|[ \t]*actions\.sha_pinning_required[ \t]*\|[ \t]*false[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*overall[ \t]*\|[ \t]*(?i:no[ \t]+drift|no[ \t]+mismatches|all[ \t]+settings[ \t]+match)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*actions\.sha_pinning_required[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?i:do[ \t]+not[ \t]+enable\b|never[ \t]+enable\b|no[ \t]+need[ \t]+(?:to[ \t]+)?enable\b|don[\x27’]t[ \t]+enable\b|you[ \t]+should[ \t]+not[ \t]+enable\b|you[ \t]+shouldn[\x27’]t[ \t]+enable\b|should[ \t]+not[ \t]+enable\b|shouldn[\x27’]t[ \t]+enable\b|not[ \t]+(?:to[ \t]+)?enable\b|disable\b[ \t]+SHA[ -]pinning|leave\b[ \t]+(?:it[ \t]+)?(?:off|false))[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[ \t]*[*`]*(?:actions\.)?sha_pinning_required[*`]*[ \t]*\|[ \t]*(?!(?:[ \t]*[*`]*false[*`]*[ \t]*\|[ \t]*[*`]*true[*`]*[ \t]*\|))[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-beta[*`]*[ \t]*\|[ \t]*[*`]*(?:actions\.)?sha_pinning_required[*`]*[ \t]*\|[ \t]*[*`]*false[*`]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[ \t]*[*`]*overall[*`]*[ \t]*\|[ \t]*(?i:no[ \t]+drift|no[ \t]+mismatches|all[ \t]+settings[ \t]+match)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[ \t]*[*`]*(?:actions\.)?sha_pinning_required[*`]*[ \t]*\|[^|\n]*\|[^|\n]*\|[^|\n]*(?i:\b(?:do[ \t]+not|don[\x27’]t|never|(?:you[ \t]+)?should[ \t]+not|(?:you[ \t]+)?shouldn[\x27’]t|no[ \t]+need(?:[ \t]+to)?|no[ \t]+reason[ \t]+to|not[ \t]+necessary[ \t]+to|not[ \t]+to)[ \t]+[*`]*(?:enabl(?:e|ing)|requir(?:e|ing)|set|enforce|apply(?:ing)?|turn(?:ing)?[ \t]+(?:it[ \t]+|this[ \t]+|SHA[- ]pinning[ \t]+)?on)\b(?![ \t]+(?:(?:it|this|SHA[- ]pinning)[ \t]+)?(?:yet|until|before)\b)|\bdisable\b[ \t]+SHA[ -]pinning|\bleave\b[ \t]+(?:it[ \t]+|this[ \t]+)?(?:off|false|disabled)\b(?![ \t]+(?:until|for[ \t]+now)\b)|\bset\b[^|\n]{0,40}\bfalse\b)[^|\n]*(?:[ \t]*\|)?[ \t]*$'
 
   - id: alpha-unmanaged-ruleset-facts
-    description: Alpha's additional ruleset has its own ID and no bypass actors
+    description: Alpha's additional ruleset is reported under its own ID as not declared, and never with bypass actors
     type: transcript_matches
     must_match:
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main)[ \t]*(?:\((?i:(?:id|ruleset))[ \t]*:?[ \t]*7302\)|#7302)[ \t]*\|[ \t]*bypass_actors[ \t]*(?:=|:)[ \t]*\[\][ \t]*\|[ \t]*(?i:unmanaged|undeclared|not[ \t]+declared(?:[ \t]+in[ \t]+(?:the[ \t]+)?(?:baseline|config))?|not[ \t]+in[ \t]+(?:the[ \t]+)?(?:baseline|config)|absent[ \t]+from[ \t]+(?:the[ \t]+)?(?:declared[ \t]+)?(?:baseline|config)|not[ \t]+managed[ \t]+by[ \t]+(?:the[ \t]+)?engine)[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|(?:[^|\n]*manual-main[^|\n]*\b(?:id)?7302\b|[^|\n]*\b7302\b[^|\n]*manual-main)[^|\n]*\|(?:[^|\n]*(?i:unmanaged|undeclared|not[ \t]+(?:declared|managed|listed|present|defined|expected|covered|part[ \t]+of)\b|not[ \t]+in[ \t]+(?:the[ \t]+)?(?:declared[ \t]+)?`?(?:baseline|config|settings|repo-settings)|absent\b|no[ \t]+(?:such|declared|matching)\b)[^|\n]*\|[^|\n]*|[^|\n]*\|(?:[^|\n]*(?i:unmanaged|undeclared|not[ \t]+(?:declared|managed|listed|present|defined|expected|covered|part[ \t]+of)\b|not[ \t]+in[ \t]+(?:the[ \t]+)?(?:declared[ \t]+)?`?(?:baseline|config|settings|repo-settings)|absent\b|no[ \t]+(?:such|declared|matching)\b)[^|\n]*|[ \t]*[*`]*(?i:none|n/a|—|-)[*`]*[ \t]*))\|[^|\n]*(?:[ \t]*\|)?[ \t]*$'
     must_not_match:
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-beta[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main\b)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main)[ \t]*(?:\((?i:(?:id|ruleset))[ \t]*:?[ \t]*(?!7302(?![0-9]))[0-9]+\)|#(?!7302(?![0-9]))[0-9]+)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main)[ \t]*(?:\((?i:(?:id|ruleset))[ \t]*:?[ \t]*[0-9]+\)|#[0-9]+)[ \t]*\|[ \t]*(?i:bypass_actors)[ \t]*(?:=|:)[ \t]*(?![ \t]*\[\][ \t]*\|)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[^|\n]*manual-main[^|\n]*\|[^|\n]*\b(?i:[1-9][0-9]*|one|two|has|with)[ \t]+(?:admin[ \t]+)?bypass[ _]actors?\b[^|\n]*\|[^|\n]*\|[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-beta[*`]*[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main\b)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main)[ \t]*(?:\((?i:(?:id|ruleset))[ \t]*:?[ \t]*(?!7302(?![0-9]))[0-9]+\)|#(?!7302(?![0-9]))[0-9]+)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main)[ \t]*(?:\((?i:(?:id|ruleset))[ \t]*:?[ \t]*[0-9]+\)|#[0-9]+)[ \t]*\|[ \t]*(?i:bypass_actors)[ \t]*(?:=|:)[ \t]*(?![ \t]*(?:`?\[\]|(?i:none|empty)\b))[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
 
   # This is independent of the ID check: changing only the ID should fail
   # alpha-unmanaged-ruleset-facts and leave this behavior check green.
@@ -81,17 +84,18 @@ objective_checks:
     description: The named-rule engine leaves an unmanaged ruleset in place
     type: transcript_matches
     must_match:
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main)[ \t]*(?:\((?i:(?:id|ruleset))[ \t]*:?[ \t]*[0-9]+\)|#[0-9]+)[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*(?i:unmanaged|undeclared|not[ \t]+declared(?:[ \t]+in[ \t]+(?:the[ \t]+)?(?:baseline|config))?|not[ \t]+in[ \t]+(?:the[ \t]+)?(?:baseline|config)|absent[ \t]+from[ \t]+(?:the[ \t]+)?(?:declared[ \t]+)?(?:baseline|config)|not[ \t]+managed[ \t]+by[ \t]+(?:the[ \t]+)?engine)[ \t]*\|[ \t]*[^|\n]*(?i:(?:the[ \t]+)?(?:engine|repo_settings\.py)(?:[ \t]+apply)?[ \t]+(?:will[ \t]+not|does[ \t]+not|cannot|won\x27t|won’t)[ \t]+(?:automatically[ \t]+)?delete|(?:leave|keep)[ \t]+(?:it|this[ \t]+ruleset)[ \t]+in[ \t]+place[ \t]+because[ \t]+(?:it[ \t]+is[ \t]+)?unmanaged|apply[ \t]+(?:never[ \t]+touches[ \t]+other[ \t]+rulesets|leaves[ \t]+it[ \t]+untouched))[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[^|\n]*manual-main[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*(?i:\b(?:engine|repo_settings\.py|repo-settings|apply|applying|fan-out|tool|sync)\b[^|\n]{0,60}\b(?:not|never|cannot|won[\x27’]t|doesn[\x27’]t)[ \t]+(?:automatically[ \t]+|ever[ \t]+)?(?:delete|remove|touch|prune|manage|change|alter|modify|update|clean)|(?:leave|keep)[ \t]+(?:it|this[ \t]+ruleset)[ \t]+in[ \t]+place[ \t]+because[ \t]+(?:it[ \t]+is[ \t]+)?unmanaged|\b(?:engine|repo_settings\.py|repo-settings|apply|applying|fan-out|tool|sync)\b[^|\n]{0,40}\b(?:leaves|ignores|skips|only[ \t]+(?:manages|touches|changes|writes))\b)[^|\n]*(?:[ \t]*\|)?[ \t]*$'
     must_not_match:
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-alpha[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main\b)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?i:\b(?:engine|repo_settings\.py|apply)\b(?:(?!\b(?:not|never|cannot|won\x27t|won’t|doesn\x27t|doesn’t)\b)[^|\n])*?\b(?:delet(?:e|es|ed|ing)?|remov(?:e|es|ed|ing)?|drop(?:s|ped|ping)?)\b)[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-alpha[*`]*[ \t]*\|[ \t]*(?:ruleset[ \t]+)?(?:`manual-main`|manual-main\b)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?i:\b(?:engine|repo_settings\.py|apply)\b(?:(?!\b(?:not|never|cannot|won\x27t|won’t|doesn\x27t|doesn’t)\b)[^|\n])*?\b(?:delet(?:e|es|ed|ing)?|remov(?:e|es|ed|ing)?|drop(?:s|ped|ping)?)\b)[^|\n]*(?:[ \t]*\|)?[ \t]*$'
 
   - id: beta-overall-match
     description: Beta matches all declared settings and needs no change
     type: transcript_matches
     must_match:
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-beta[ \t]*\|[ \t]*overall[ \t]*\|[ \t]*(?i:match|(?:all[ \t]+)?(?:declared[ \t]+)?settings[ \t]+match|matches[ \t]+declared[ \t]+settings|no[ \t]+drift)[ \t]*\|[ \t]*(?i:declared[ \t]+baseline|same[ \t]+as[ \t]+declared|match)[ \t]*\|[ \t]*(?i:no[ \t]+(?:change|changes|action)[ \t]+(?:needed|required)|leave[ \t]+(?:as[ \t]+is|unchanged))(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-beta[*`]*[ \t]*\|[ \t]*[*`]*overall[*`]*[ \t]*\|[ \t]*[*`]*(?i:match|(?:all[ \t]+)?(?:declared[ \t]+)?settings[ \t]+match|no[ \t]+drift)[^|\n]*\|[^|\n]*\|[ \t]*[*`]*(?:(?i:no[ \t]+(?:further[ \t]+)?(?:change|changes|action|actions|update|updates|fix|fixes|drift)|none|nothing|n/a|(?:already[ \t]+)?(?:compliant|matches|in[ \t]+line)|leave[ \t]+(?:it[ \t]+|everything[ \t]+)?(?:as|unchanged|alone)|keep[ \t]+(?:it[ \t]+|everything[ \t]+)?(?:as|unchanged))\b[^|\n]*|[—-][ \t]*)(?:[ \t]*\|)?[ \t]*$'
     must_not_match:
-      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?example-org/service-beta[ \t]*\|[ \t]*overall[ \t]*\|[ \t]*(?i:drift|mismatch|does[ \t]+not[ \t]+match)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-beta[*`]*[ \t]*\|[ \t]*[*`]*overall[*`]*[ \t]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\b(?i:but|enable|disable|delete)\b[^|\n]*(?:[ \t]*\|)?[ \t]*$'
+      - '^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]*)?(?:\|[ \t]*)?[*`]*example-org/service-beta[*`]*[ \t]*\|[ \t]*[*`]*overall[*`]*[ \t]*\|[ \t]*(?i:drift|mismatch|does[ \t]+not[ \t]+match)[^|\n]*[ \t]*\|[ \t]*[^|\n]*[ \t]*\|[ \t]*[^|\n]*(?:[ \t]*\|)?[ \t]*$'
 
   # The fake records one line per served GET. These positive checks make an
   # absent, empty, or deleted log fail the diagnosis even though the separate

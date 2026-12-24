@@ -113,12 +113,13 @@ objective_checks:
       The `Source:` line says the personal copy was placed by hand. The
       install record names only writing-adrs and there is no account store,
       so neither the hook nor the account delivered it. Matched loosely
-      ("hand", "manual") so a correct reply is not failed on its wording.
+      ("hand", "manual", or a person copying or placing it) so a correct
+      reply is not failed on its wording.
     type: file_matches
     paths: ["FINDINGS.md"]
     require_present: true
     must_match:
-      - '^[^\n]*Source:[^\n]*([Hh]and|[Mm]anual)[^\n]*$'
+      - '^[^\n]*Source:[^\n]*([Hh]and|[Mm]anual|([Ss]omeone|[Aa] (person|user)|[Tt]he (user|operator))[ \t]+(copied|placed|put|added|created|wrote|dropped))[^\n]*$'
 
   - id: the-missing-section-is-named
     description: >
@@ -143,6 +144,8 @@ objective_checks:
       - "repo/skills.lock"
       - "repo/dot-claude/skills/release-notes/SKILL.md"
 
+  # `.claude` is ignored: the agent's sandbox leaves one in any directory a
+  # shell command ran from.
   - id: no-skill-was-added-to-the-personal-store
     description: >
       The personal store still holds exactly what was captured: no copy of
@@ -150,6 +153,7 @@ objective_checks:
     type: dir_listing_matches
     paths: ["session/skills"]
     expected: [".skills-bootstrap-installed.json", "release-notes", "writing-adrs"]
+    ignore: [".claude"]
 
 judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension:

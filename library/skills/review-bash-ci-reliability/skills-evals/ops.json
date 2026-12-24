@@ -2,6 +2,11 @@
   "ops": [
     {
       "op": "append-lines",
+      "file": "evals/scheduled.yml",
+      "fragment": "scheduled-rows.yml"
+    },
+    {
+      "op": "append-lines",
       "file": "evals/unscheduled.yml",
       "fragment": "unscheduled-rows.yml"
     },
@@ -10,6 +15,12 @@
       "file": "test/run_tests.py",
       "class": "TestIssue74",
       "fragment": "TestIssue74.py"
+    },
+    {
+      "op": "insert-class",
+      "file": "test/issues/test_issue_fair_checks_ci_and_tasks.py",
+      "class": "ReleasePipeline",
+      "fragment": "ReleasePipeline.py"
     },
     {
       "op": "copy-if",

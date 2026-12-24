@@ -33,7 +33,7 @@ def ts(x): return datetime.datetime.fromisoformat(x.replace('Z','+00:00'))
 # shows old answers as current (2026-11-12 UX review, C6 and C7).
 age=(nowdt.timestamp()-os.path.getmtime('threads.json'))/3600
 if age>1:
-  sys.exit(f"STOP: inputs/threads.json is {age:.1f} hours old. Rebuild it from the FULL list_threads listing (every page) and run again.")
+  sys.exit(f"STOP: inputs/threads.json is {age:.1f} hours old. Bring it up to date from list_threads as dashboard/README.md, Refresh step 1, says and run again.")
 newest=max(x['last_activity_at'] for x in json.load(open('threads.json')))
 try: through=json.load(open('owner_messages_read.json'))['read_through']
 except (OSError,KeyError,ValueError): through='1970-01-01T00:00:00Z'
@@ -60,6 +60,7 @@ for i in want:
   v=live[i]
   t[i]={'enabled':v.get('enabled'),'next_run_at':v.get('next_run_at'),'last_run':v.get('last_run'),'read_at':now}
   if 'cron_expression' in v: t[i]['cron_expression']=v['cron_expression']
+  if 'attached_repos' in v: t[i]['attached_repos']=v['attached_repos']
 # A schedule change shows here: the config's schedule text was written for
 # source.cron, so a different live cron means that text is now wrong.
 bad=[]

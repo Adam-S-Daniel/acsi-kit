@@ -154,7 +154,7 @@ jobs:
           set -euo pipefail
           as_of="$(git -C eval-results-branch log -1 --format=%cI)"
           args=()
-          for repo in _agent-guidance acsi-agentskills wsl-automation; do
+          for repo in _agent-guidance acsi-agentskills wsl-automation repo-settings; do
             args+=(--context-repo "example-adopter/${repo}=ctx/${repo}")
           done
           python3 scripts/contextualize_fixtures.py "${args[@]}" \

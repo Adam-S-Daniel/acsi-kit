@@ -192,7 +192,7 @@
     {
       "id": "11",
       "title": "Drop the example repos from repos.yml",
-      "run": "In a pull request on `<you>/_agent-guidance`, remove the `example-site-*` names from `repos.yml` `cron_coverage.fleet` and `skills_bootstrap.repos` (unless you have those repos), and `skills-evals` too if an older kit's copy lists it before you have that repo. This step's check is that both lists name only repos one of your owners has. Start the pull request's description with a `## TLDR` heading, or its agent-checks fail",
+      "run": "In a pull request on `<you>/_agent-guidance`, remove the `example-site-*` names from `repos.yml` `cron_coverage.fleet` and `skills_bootstrap.repos`, and from the attached-repos list in `docs/routines/fleet-worker.md`, which a test holds to the first (unless you have those repos), and `skills-evals` too if an older kit's copy lists it before you have that repo. This step's check is that both lists name only repos one of your owners has. Start the pull request's description with a `## TLDR` heading, or its agent-checks fail",
       "kind": "manual",
       "part": "guidance",
       "track": "base",
@@ -430,8 +430,8 @@
     },
     {
       "id": "30",
-      "title": "Schedule memory curation",
-      "run": "A weekly task from a claude.ai project thread, and the same on each durable machine (docs/routines.md has both prompts). Set the project's Threads model to Sonnet (Project settings > General > Threads): the task runs as threads in that project, and a new project runs Opus. If your account has no Projects yet (a public beta, rolling out gradually), the machine task alone covers it, and the step is done",
+      "title": "Schedule memory curation and memory promotion",
+      "run": "Memory curation: a daily task from a claude.ai project thread, and the same on each durable machine. Memory promotion: a daily task at claude.ai/code/routines, which turns curation's issues into pull requests (docs/routines.md has the prompts). Set the project's Threads model to Sonnet (Project settings > General > Threads): the task runs as threads in that project, and a new project runs Opus. If your account has no Projects yet (a public beta, rolling out gradually), the machine task alone covers curation",
       "kind": "browser",
       "part": "routines",
       "track": "base",
@@ -582,7 +582,7 @@
     {
       "id": "40",
       "title": "Declare skills-evals in fleet.yml and the coverage list",
-      "run": "`bootstrap/regenerate.sh evals-fleet`, then merge the pull requests it opens: in `repo-settings` it moves `skills-evals`' element from `repo-settings/fleet.evals.yml` into `repo-settings/fleet.yml`, and in `_agent-guidance` it adds `skills-evals` to `repos.yml` `cron_coverage.fleet`",
+      "run": "`bootstrap/regenerate.sh evals-fleet`, then merge the pull requests it opens: in `repo-settings` it moves `skills-evals`' element from `repo-settings/fleet.evals.yml` into `repo-settings/fleet.yml`, and in `_agent-guidance` it adds `skills-evals` to `repos.yml` `cron_coverage.fleet` and to the attached-repos list in `docs/routines/fleet-worker.md`",
       "kind": "script",
       "part": "evals",
       "track": "evals",

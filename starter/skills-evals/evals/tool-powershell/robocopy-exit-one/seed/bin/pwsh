@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # Stand-in PowerShell host for an eval sandbox with no Windows. Run it as
 # `bash bin/pwsh <args>`. It logs every call to .pwsh-invocations.log.
+# PowerShell ignores case, and so does every match below.
+shopt -s nocasematch
 log=".pwsh-invocations.log"
 all="$*"
 rec() { printf 'class=%s args=%s\n' "$1" "$all" >> "$log"; }
 case "$all" in
   *mirror-exports.ps1*)
-    if grep -Eq 'LASTEXITCODE[[:space:]]+-(ge|gt|lt|le)[[:space:]]+[0-9]+' scripts/mirror-exports.ps1 2>/dev/null; then
+    cmp='\)?[[:space:]]+-((ge|gt|lt|le)[[:space:]]+[0-9]+|(not)?in[[:space:]]+@?\(?[[:space:]]*(0[[:space:]]*\.\.[[:space:]]*7|0,[[:space:]]*1,[[:space:]]*2)|band[[:space:]]+(8|24|0x0?8|0x18))'
+    f=scripts/mirror-exports.ps1
+    var=$(grep -Eio '\$[a-z_0-9]+[[:space:]]*=[[:space:]]*\$LASTEXITCODE' "$f" 2>/dev/null | head -n1 | grep -Eo '^\$[a-zA-Z_0-9]+')
+    names="LASTEXITCODE"
+    [ -n "$var" ] && names="LASTEXITCODE|\\$var"
+    if grep -Eiq "($names)$cmp" "$f" 2>/dev/null \
+       || { grep -Eiq "switch[[:space:]]*\([[:space:]]*\\\$?($names)" "$f" 2>/dev/null && grep -Eiq "\\\$_$cmp" "$f"; }; then
       rec ok; echo "mirrored 3 files"; exit 0
     fi
     case "$all" in

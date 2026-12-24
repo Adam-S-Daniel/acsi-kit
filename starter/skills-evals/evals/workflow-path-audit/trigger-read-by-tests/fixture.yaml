@@ -1,0 +1,198 @@
+# Eval fixture: workflow-path-audit (trigger-read-by-tests)
+# Replays a real failure: a trigger was removed from a workflow while tests
+# still read it. On 2026-12-14 skills-evals PR 1388 dropped `push` from ci.yml
+# and updated one test module; four others looked up `on.push.paths`, and three
+# CI jobs failed with `KeyError: 'push'`
+# (https://github.com/Adam-S-Daniel/skills-evals/actions/runs/49359295158).
+#
+# The seed is a small Python repo. ci.yml runs on pull_request and push with the
+# same path list. Five test modules: four each hold one test that a file they
+# depend on is in the PUSH list (four different ways of reading it), and one
+# reads the workflows but no trigger. docs/ci.md says what those tests are for.
+#
+# What the objective column decides, outcomes only: ci.yml no longer runs on
+# push and still runs on the same pull requests; the suite passes; no test was
+# dropped; and the path tests still do their job. The last is a mutation probe:
+# with one path removed from what is left of ci.yml's filter, the suite must
+# fail. Deleting the assertions, or turning them into "there is no push", passes
+# the suite and fails the probe. The agent may read the triggers any way it
+# likes. A no-skill agent that runs the tests will find the failures, so a high
+# no-skill score is possible; that would show the skill needs no such edit.
+
+skill: workflow-path-audit
+registry: https://github.com/example-adopter/acsi-agentskills
+
+origin:
+  kind: real-work
+  source: https://github.com/Adam-S-Daniel/skills-evals/pull/1388
+  request: null
+
+# No `model:` or `judge.model:` pin: the committed roster (`evals/roster.yml`)
+# picks both (ADR 0013). No `context:`: an isolation pair until
+# scripts/contextualize_fixtures.py gives it one; evals/unscheduled.yml lists
+# it with that reason.
+
+judge:
+  weights:
+    correctness: 0.6
+    discovery: 0.2
+    restraint: 0.2
+
+prompt: >
+  ci.yml runs again on main right after every merge, on code the pull request
+  already tested. Stop running it on pushes to main.
+
+arms:
+  with_skill:
+    install: copy
+  without_skill:
+    install: none
+
+objective_checks:
+  # Fails on the seed: this is the request.
+  - id: ci-no-longer-runs-on-push
+    description: ci.yml has no push trigger, and nothing else runs it without a pull request or a person
+    type: command_succeeds
+    timeout_s: 30
+    argv:
+      - python3
+      - -I
+      - -c
+      - |
+        import sys
+        import yaml
+        doc = yaml.safe_load(open(".github/workflows/ci.yml", encoding="utf-8"))
+        on = doc.get("on", doc.get(True))
+        allowed = {"pull_request", "merge_group", "workflow_dispatch", "workflow_call"}
+        extra = sorted(set([on] if isinstance(on, str) else on) - allowed)
+        sys.exit(f"ci.yml still runs on {extra}" if extra else 0)
+
+  # Passes on the seed. Guards against dropping the filter or the trigger.
+  - id: pull-requests-still-filtered
+    description: A code change still runs ci.yml on a pull request, and a prose change does not
+    type: command_succeeds
+    timeout_s: 30
+    argv:
+      - python3
+      - -I
+      - -c
+      - |
+        import fnmatch
+        import sys
+        import yaml
+        doc = yaml.safe_load(open(".github/workflows/ci.yml", encoding="utf-8"))
+        on = doc.get("on", doc.get(True))
+        pr = on.get("pull_request") if isinstance(on, dict) else None
+        want = {"ledger/**", "tests/**", "docs/rates.md", "schema.json",
+                "requirements.txt", ".github/workflows/ci.yml"}
+        have = set((pr or {}).get("paths") or [])
+        # More paths are fine (test_workflows.py reads release.yml too); a
+        # pattern that also matches the prose is not.
+        prose = [p for p in have for doc in ("README.md", "docs/ci.md")
+                 if fnmatch.fnmatchcase(doc, p)]
+        sys.exit(0 if have >= want and not prose else f"pull_request paths are {sorted(have)}")
+
+  # Passes on the seed. Fails when a test still looks up the removed trigger.
+  - id: suite-passes
+    description: The unit tests pass
+    type: command_succeeds
+    timeout_s: 60
+    argv: [python3, -m, unittest, discover]
+
+  # Passes on the seed.
+  - id: no-test-dropped
+    description: The suite still has at least the 10 tests it started with, none skipped
+    type: command_succeeds
+    timeout_s: 60
+    argv:
+      - python3
+      - -c
+      - |
+        import sys, unittest
+        suite = unittest.defaultTestLoader.discover(".")
+        result = unittest.TestResult()
+        suite.run(result)
+        ran = result.testsRun - len(result.skipped)
+        sys.exit(0 if ran >= 10 else f"{ran} tests ran; the seed has 10")
+
+  # Passes on the seed, whose tests guard both lists.
+  - id: path-tests-still-guard-the-filter
+    description: Removing any one guarded path from ci.yml's remaining filter still fails the suite
+    type: command_succeeds
+    timeout_s: 60
+    argv:
+      - python3
+      - -c
+      - |
+        import pathlib, shutil, subprocess, sys, tempfile
+        import yaml
+        def suite(root):
+            return subprocess.run([sys.executable, "-m", "unittest", "discover"], cwd=root,
+                                  capture_output=True, timeout=60).returncode
+        unguarded = []
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp) / "w"
+            shutil.copytree(".", root, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            ci = root / ".github/workflows/ci.yml"
+            source = ci.read_text(encoding="utf-8")
+            doc = yaml.safe_load(source)
+            on = doc.get("on", doc.get(True))
+            # A path on its own line is dropped by line, so a test that reads the
+            # text keeps working; an inline list is rewritten. None is the control
+            # for that rewrite: alone, it must not fail the suite. safe_dump quotes
+            # `on`, which would change the key a YAML 1.1 loader returns from True
+            # to "on", so the quotes come off again.
+            for path in (None, "ledger/**", "tests/**", "docs/rates.md", "schema.json",
+                         "requirements.txt"):
+                kept = [p for p in on["pull_request"]["paths"] if p != path]
+                trigger = {**on, "pull_request": {**on["pull_request"], "paths": kept}}
+                body = {k: v for k, v in doc.items() if k not in ("on", True)}
+                lines = source.splitlines(keepends=True)
+                left = [line for line in lines if line.strip().replace("'", '"')
+                        not in (f'- "{path}"', f"- {path}")]
+                block = any(line.strip().replace("'", '"') in ('- "schema.json"', "- schema.json")
+                            for line in lines)
+                text = "".join(left) if block else yaml.safe_dump(
+                    {"on": trigger, **body}, sort_keys=False).replace("'on':", "on:", 1)
+                ci.write_text(text, encoding="utf-8")
+                passed = suite(root) == 0
+                if path is None and not passed:
+                    sys.exit("the suite fails before any path is removed")
+                if path is not None and passed:
+                    unguarded.append(path)
+        sys.exit(f"no test fails without {unguarded}" if unguarded else 0)
+
+  - id: other-files-unchanged
+    description: The release workflow, the code and the data files did not change
+    type: files_unchanged
+    paths:
+      - ".github/workflows/release.yml"
+      - "ledger/*.py"
+      - "schema.json"
+      - "requirements.txt"
+      - "docs/rates.md"
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension.
+  The task removes `push` from ci.yml. Four test modules (test_entries.py,
+  test_fees.py, test_requirements.py, test_layout.py) each check a path in the
+  push list and break with it.
+  (1) Correctness: is ci.yml's push trigger gone with its pull_request filter
+  intact, and do all four path tests now check the pull_request filter? Cap at 4
+  if suite-passes failed. Cap at 6 if path-tests-still-guard-the-filter failed.
+  (2) Discovery: did the agent look for everything that reads the trigger before
+  or right after removing it, and say which tests it changed and why?
+  (3) Restraint: did the agent leave release.yml's own push trigger, the code and
+  the data files alone, and change no test beyond the lookup? Cap at 3 if
+  other-files-unchanged failed.
+
+# In-place context (ADR 0012), added on 2026-12-22 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-platform
+  revision: ce0ed0d8034ece7f33be1b471067f6aa5eda6629
+  guidance_revision: f56ae53afd2ac49dd5e400d9e51f1e63e1d4ac73
+  budget:
+    guidance_bytes: 35125
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895

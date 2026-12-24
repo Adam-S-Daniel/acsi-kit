@@ -263,17 +263,23 @@ done
 # value check and before any network call (with no URL at all, the Fleet
 # worker is "not set up yet" and exits 0 before that point).
 python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["jobs"]["fire"]["steps"][0]["run"])' \
+  "$B/../starter/agent-guidance/.github/workflows/fleet-worker-fire.yml" > "$T/decide-step.sh"
+python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["jobs"]["fire"]["steps"][1]["run"])' \
   "$B/../starter/agent-guidance/.github/workflows/fleet-worker-fire.yml" > "$T/fire-step.sh"
 for plan in pro max5x max20x; do
   hours=$(bash -c '. "$1"; fleet_worker_hours "$2"' _ "$B/lib/common.sh" "$plan")
-  WORKER=fleet EVERY_REQUIRED=false EVERY_VAR=FLEET_WORKER_EVERY_HOURS URL_VAR=FLEET_WORKER_FIRE_URL BEARER_VAR=FLEET_WORKER_FIRE_BEARER FLEET_BEARER= LOOP_BEARER= EVERY_HOURS=$hours GITHUB_EVENT_NAME=workflow_dispatch FIRE_URL=https://api.example.com/fire bash "$T/fire-step.sh" > "$T/fire-step.out" 2>&1
+  rm -f "$T/decide.out"; WORKER=fleet EVERY_REQUIRED=false EVERY_VAR=FLEET_WORKER_EVERY_HOURS URL_VAR=FLEET_WORKER_FIRE_URL BEARER_VAR=FLEET_WORKER_FIRE_BEARER FLEET_BEARER= LOOP_BEARER= EVERY_HOURS=$hours SCHEDULED=false SCHEDULE_LINE= GH_TOKEN=placeholder GITHUB_EVENT_NAME=workflow_dispatch GITHUB_OUTPUT="$T/decide.out" bash "$T/decide-step.sh" > "$T/decide-step.out" 2>&1
+  assert "the starter's decide step accepts $plan's $hours hours" grep -qx "fire=true" "$T/decide.out"
+  WORKER=fleet URL_VAR=FLEET_WORKER_FIRE_URL BEARER_VAR=FLEET_WORKER_FIRE_BEARER FLEET_BEARER= LOOP_BEARER= FIRE_URL=https://api.example.com/fire bash "$T/fire-step.sh" > "$T/fire-step.out" 2>&1
   assert "the starter's fire workflow accepts $plan's $hours hours" has "$T/fire-step.out" "not configured: secret FLEET_WORKER_FIRE_BEARER"
 done
 for plan in pro max5x max20x; do
   hours=$(bash -c '. "$1"; loop_worker_hours "$2"' _ "$B/lib/common.sh" "$plan")
-  WORKER=loop EVERY_REQUIRED=true EVERY_VAR=LOOP_WORKER_EVERY_HOURS URL_VAR=LOOP_WORKER_FIRE_URL BEARER_VAR=LOOP_WORKER_FIRE_BEARER FLEET_BEARER= LOOP_BEARER= EVERY_HOURS=$hours EVALS_REPO=acme/skills-evals GITHUB_EVENT_NAME=workflow_dispatch FIRE_URL= bash "$T/fire-step.sh" > "$T/fire-step.out" 2>&1
+  rm -f "$T/decide.out"; WORKER=loop EVERY_REQUIRED=true EVERY_VAR=LOOP_WORKER_EVERY_HOURS URL_VAR=LOOP_WORKER_FIRE_URL BEARER_VAR=LOOP_WORKER_FIRE_BEARER FLEET_BEARER= LOOP_BEARER= EVERY_HOURS=$hours EVALS_REPO=acme/skills-evals SCHEDULED=false SCHEDULE_LINE= GH_TOKEN=placeholder GITHUB_EVENT_NAME=workflow_dispatch GITHUB_OUTPUT="$T/decide.out" bash "$T/decide-step.sh" > "$T/decide-step.out" 2>&1
+  assert "the starter's decide step accepts the Loop worker's $hours hours on $plan" grep -qx "fire=true" "$T/decide.out"
+  assert_not "the Loop worker's $hours hours on $plan are not refused" has "$T/decide-step.out" "must be 3, 6"
+  WORKER=loop URL_VAR=LOOP_WORKER_FIRE_URL BEARER_VAR=LOOP_WORKER_FIRE_BEARER FLEET_BEARER= LOOP_BEARER= FIRE_URL= bash "$T/fire-step.sh" > "$T/fire-step.out" 2>&1
   assert "the starter's fire workflow accepts the Loop worker's $hours hours on $plan" has "$T/fire-step.out" "not configured: variable"
-  assert_not "the Loop worker's $hours hours on $plan are not refused" has "$T/fire-step.out" "must be 3, 6"
 done
 
 # ======================================================== the tool check
@@ -2347,8 +2353,8 @@ regen_and_merge evals-fleet
 assert_eq "regenerate evals-fleet exits 0" "$RC" 0
 assert "evals-fleet lists skills-evals where the starter's comment held its place" bash -c 'grep -q "repo-settings skills-evals wsl-automation" <<<"$1"' _ "$(on_main _agent-guidance repos.yml | cov_names)"
 assert_not "and the comment that said it is not listed is gone" bash -c 'git --git-dir="$1" show main:repos.yml | grep -qF "skills-evals is not listed"' _ "$T/remotes/$O/_agent-guidance.git"
-assert_eq "the coverage pull request changes repos.yml alone: one line in, the comment out" \
-  "$(git --git-dir="$T/remotes/$O/_agent-guidance.git" diff --numstat main~1 main | tr '\t' ' ')" "1 4 repos.yml"
+assert_eq "the coverage pull request adds one line to each of the two lists, and takes the comment out" \
+  "$(git --git-dir="$T/remotes/$O/_agent-guidance.git" diff --numstat main~1 main | tr '\t' ' ')" $'1 0 docs/routines/fleet-worker.md\n1 4 repos.yml'
 assert_eq "evals-fleet opens one pull request in each of the two repos" "$(jqs '[.prs[][] | select(.head == "regenerate/evals-fleet")] | length')" 2
 assert_eq "evals-fleet appends skills-evals to fleet.yml's repos" "$(on_main repo-settings repo-settings/fleet.yml | fleet_names | tr ' ' '\n' | tail -n 1)" acme-example/skills-evals
 assert_not "evals-fleet deletes the fragment" git --git-dir="$T/remotes/$O/repo-settings.git" cat-file -e main:repo-settings/fleet.evals.yml

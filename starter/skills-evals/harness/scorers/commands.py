@@ -38,8 +38,8 @@ def _fixed_interpreter(name: str) -> str | None:
     """The candidate's resolved path, only when it stays inside the system mounts."""
     roots = [Path(root).resolve() for root in SYSTEM_MOUNTS if Path(root).exists()]
     for path in INTERPRETERS[name]:
-        # A symlink such as /usr/bin/python3 -> /etc/alternatives/python3 dangles
-        # in the sandbox, which binds neither /etc/alternatives nor its target.
+        # A symlink such as /usr/bin/python3 -> /etc/alternatives/python3 may
+        # leave the system mounts, and then dangles in the sandbox.
         resolved = Path(os.path.realpath(path))
         if (resolved.is_file() and os.access(resolved, os.X_OK)
                 and any(resolved.is_relative_to(root) for root in roots)):
@@ -188,6 +188,34 @@ SYSTEM_MOUNTS = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32")
 # The dynamic loader cache is the only host /etc state needed by these checks.
 # No account database, resolver, machine identity, or configuration directory.
 ETC_MOUNTS = ("/etc/ld.so.cache",)
+# Debian's `awk`, `which` and others are links that pass through this directory.
+# Without them `/usr/bin/awk` dangles in the sandbox, and a correct script that
+# calls it exits 127.
+ALTERNATIVES = Path("/etc/alternatives")
+
+
+def _alternative_links(denied) -> list[str]:
+    """Recreate each alternatives link whose program the sandbox already has.
+
+    The directory itself is not bound: a link is made only when its final
+    target is an executable file under a system mount and outside every denied
+    root, so no host file becomes readable that was not already."""
+    roots = [Path(root).resolve() for root in SYSTEM_MOUNTS if Path(root).exists()]
+    try:
+        links = sorted(ALTERNATIVES.iterdir())
+    except OSError:
+        return []
+    out = []
+    for link in links:
+        try:
+            target = link.resolve(strict=True)
+            usable = target.is_file() and os.access(target, os.X_OK)
+        except (OSError, RuntimeError):
+            continue
+        if (usable and any(target.is_relative_to(root) for root in roots)
+                and not any(target.is_relative_to(root) for root in denied)):
+            out += ["--symlink", str(target), str(link)]
+    return out
 
 
 def _ruby_prefix(binary: Path, workspace: Path, denied) -> Path | None:
@@ -291,6 +319,7 @@ def _sandbox_mounts(workspace: Path, env_root: Path, denied) -> list[str]:
             mounts += ["--tmpfs", str(path), "--remount-ro", str(path)]
         else:
             mounts += ["--ro-bind", "/dev/null", str(path)]
+    mounts += _alternative_links(denied)
     for path in writable:
         mounts += ["--bind", str(path), str(path)]
     return mounts
