@@ -54,7 +54,8 @@ off", is the one list, with the reasons.
   credits at https://claude.ai/settings/usage: off, or a monthly cap they
   accept.
 - **Step 29** (the changelog watcher): weekly, `3 1 * * 1`, not daily.
-- **Step 30** (memory curation): set the project's **Threads** model to
+- **Step 30** (memory curation and promotion): pick Sonnet on the Memory
+  promotion task too. For memory curation, set the project's **Threads** model to
   Sonnet in **Project settings > General**. A scheduled task made in a
   project runs as threads in that project, a new project runs Opus, and
   that setting is the one that sets the model for new threads; have the
@@ -206,12 +207,16 @@ off", is the one list, with the reasons.
   waits for a later step skips with a "not set up yet" notice; any other
   failure email is real: read the run with the user, and name the step
   that ends a listed one.
-- **Step 30** (memory curation) has two tasks. The project task needs
+- **Step 30** (memory curation and promotion) has three tasks. Every account
+  creates Memory promotion, a daily routine at claude.ai/code/routines with
+  its settings and prompt in `docs/routines.md`, "Memory promotion". It turns
+  the issues memory curation files into pull requests. Memory curation is a
+  project task and a machine task. The project task needs
   claude.ai Projects, a public beta that is rolling out gradually, so ask
   whether the user's account has Projects. If it does not, there is no
-  project memory to curate: create the machine task only, and the step is
-  done (it is an `ask` step, so run `bash bootstrap/status.sh --track base --mark 30`
-  once the machine task exists). For the machine task, ask which system
+  project memory to curate: create the machine task and Memory promotion,
+  and the step is done (it is an `ask` step, so run `bash bootstrap/status.sh --track base --mark 30`
+  once both exist). For the machine task, ask which system
   holds that machine's Claude Code sessions. On macOS, or on Windows with
   Claude Code running natively, offer a Claude desktop app scheduled task
   as the easier way and walk the user through creating it with the

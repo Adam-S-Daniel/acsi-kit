@@ -37,7 +37,7 @@ draw on your plan's allowance, like any session.
 - **Hands-on setup:** the [quick start](quick-start.md)'s 42 steps (27 base,
   15 evals) come to roughly one to two days. Two of the evals steps are
   optional. Most of the time goes to the browser steps (creating and
-  installing six GitHub Apps, saving six routines) and to reviewing six
+  installing six GitHub Apps, saving seven routines) and to reviewing six
   starter pull requests. On GitHub Free it is five Apps, because
   `create-apps.sh` skips `settings-admin`: its key would live in an
   environment of the private `repo-settings`, and Free has none there.
@@ -225,7 +225,8 @@ this page" means every routine and scheduled task in [routines](routines.md).
   (**Project settings > General**): a scheduled task made in a project runs
   as threads in that project, a new project runs Opus, and that setting is
   the one that sets the model for new threads
-  ([memory curation](routines.md#memory-curation)). Leave the optional dashboard
+  ([memory curation](routines.md#memory-curation)). Pick Sonnet on the memory
+  promotion task too. Leave the optional dashboard
   refresh off. [Article lift](routines.md#article-lift) is off by default:
   `create-environments.sh` sets `ARTICLE_WATCH_FEED_URL` to `none`, so each
   hourly run is skipped with a notice. Leave it that way.
