@@ -159,6 +159,11 @@ that already ran them:
   the privacy list in `skills-evals`. If you created it before, run
   `bash bootstrap/set-secrets.sh --only privacy --denylist ~/.config/privacy-denylist.txt`
   again; it stores only the copy that is missing.
+- Step 30 (memory curation): both of its tasks are now daily, and it also has
+  you create a third, [Memory promotion](docs/routines.md#memory-promotion).
+  Steps 11 and 40 now also change the attached-repos list in
+  `_agent-guidance`'s `docs/routines/fleet-worker.md`; bring that list in
+  step with `repos.yml` `cron_coverage.fleet` when you take the newer spec.
 - Step 22 (the machine jobs): `~/.config/wsl-automation/settings.env` now
   needs `WSL_AUTOMATION_AGENT_OWNER_ROOTS`, the folder that holds your clones
   (on Windows, a user environment variable of that name instead;

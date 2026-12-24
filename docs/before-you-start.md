@@ -133,10 +133,12 @@ Why each setting differs:
 
 The dollar figures are the owner's, on Max 20x, measured on 2026-11-13 from
 one fire of each routine: fleet worker $1.85, changelog watcher $2.68,
-memory curation $4.54 (weekly), prompt-audit sweep $2.03 for its own session
+memory curation $4.54 (its full run, on Mondays), prompt-audit sweep $2.03 for its own session
 (counted as one fire a week), and $0.87 for an eval fire (the mean of 304
 fires since 2026-11-09, plus the routine session that runs it). One fire is
 a thin sample, and a fleet worker fire that finds nothing to do costs less.
+Memory curation's shorter runs on the other days and the daily memory
+promotion task have no measured cost, so the table leaves them out.
 
 Two things are unknown, and each share's range covers both:
 

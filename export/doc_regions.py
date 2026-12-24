@@ -49,6 +49,7 @@ ANCHOR = "Prompt, exactly"
 REGIONS = {
     "fleet-worker-prompt": ("docs/routines.md", GUIDANCE + "docs/routines/fleet-worker.md"),
     "loop-worker-prompt": ("docs/routines.md", GUIDANCE + "docs/routines/fleet-worker.md"),
+    "memory-promotion-prompt": ("docs/routines.md", GUIDANCE + "docs/routines/fleet-worker.md"),
     "prompt-audit-sweep-prompt": ("docs/routines.md", GUIDANCE + "docs/routines/prompt-audit-sweep.md"),
     "changelog-watcher-prompt": ("docs/routines.md", GUIDANCE + "docs/reference/agent-changelog-routine.md"),
     "memory-curation-prompt": ("docs/routines.md", GUIDANCE + "docs/routines/memory-curation.md"),
@@ -59,6 +60,7 @@ REGIONS = {
 ANCHORS = {
     "fleet-worker-prompt": "Fleet worker prompt (maintenance role), exactly",
     "loop-worker-prompt": "Loop worker prompt (loop role), exactly",
+    "memory-promotion-prompt": "Memory promotion prompt (memory role), exactly",
 }
 
 CATALOG = "bootstrap/content-catalog.json"
