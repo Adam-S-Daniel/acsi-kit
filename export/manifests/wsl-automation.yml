@@ -565,6 +565,14 @@ regenerate:
     why: The sync delivers the agent-checks runner from _agent-guidance's templates; X9 ships it with no checks.
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/dated-phrasing-allowlist.txt, to: .githooks/dated-phrasing-allowlist.txt}
     why: The sync delivers the dated-phrasing allowlist from _agent-guidance's templates; it carries that repo's C11 trim.
+  - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/workflow-rules.js, to: .githooks/workflow-rules.js}
+    why: >-
+      The sync delivers the workflow rules from _agent-guidance's templates;
+      the kit's copy has no rule against a cron on GitHub (round 41).
+  - copy_from_kit: {repo: _agent-guidance, from: templates/dependabot-auto-merge/dependabot-auto-merge.yml, to: .github/workflows/dependabot-auto-merge.yml}
+    why: >-
+      The sync delivers the sweep from _agent-guidance's templates; the kit's
+      copy carries its own cron (round 41).
   - run: >-
       printf '%s\n%s\n' "$("$EXPORT_TREE_AGENT_GUIDANCE/scripts/build-agents-md.sh")"
       "$(sed -n '/^## Repo-specific additions/,$p' AGENTS.md)" > AGENTS.md.new

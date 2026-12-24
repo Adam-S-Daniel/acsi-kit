@@ -3724,3 +3724,18 @@ This round builds on the partial round 38 and re-applies round 39, which is not 
 | wsl-automation | `208a679cbc08` | `208a679cbc08` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Round 41 (2026-12-24): the starters' schedules, and green starter suites
+
+This round keeps round 40's pins and settles the item rounds 35 to 40 left open. It replaces the pull requests of rounds 34 and 40.
+
+- **The crons are back in the starters.** `export/schedules.py` runs on every tree, after the patches. It writes each entry of the source's `.github/scheduler.yml` and `scheduler.d/` into its workflow as `on: schedule`, keeps `workflow_dispatch` with its inputs, makes each condition that named the scheduler's bot test for a `schedule` event, and leaves the scheduler files out. Every source entry is a plain UTC cron, so none had to be converted or dropped for its form. `health-reusable-parity.yml`'s entry is dropped with its workflow. The health callers' crons still wait for the pin (`bootstrap/regenerate.sh run-health-sha`).
+- What a `schedule` event cannot carry (an `at:` one-off, a time zone, an input that is not empty) stops the export with the entry's name, so a new one is a decision and not a silent loss.
+- `_agent-guidance`: `github_cron.py` takes out the `workflow-rules` check that refused a cron, and the sync's delivery of a scheduler file. The five other rules stay, and `check-cron-coverage.js` still reads a scheduler file if an adopter has one. The other starters copy both delivered files from this tree.
+- `skills-evals`: `retire_skill.py` accepts only a `schedule` event as a scheduled pass, and the test helper `scheduler_schedules.py` reads each workflow's own cron.
+- **The starter suites pass in the three owner forms.** The private starter gains `workflow-rules.js`, which the runner it copies calls. `ci-scope.sh` loses the row of a spec the kit leaves out. Two test floors follow the kit's shorter lists. `trace_triggers.py`'s tests count in UTC, as round 36 set. The module `test_issue_fixtures_credit_correct_work.py` moves to the library, one copy per skill it tests, because the runner refuses a module with no test. Two edits come from round 34's pull request (the merge-window test and the `none` fire URL test).
+- `one_owner_tests.py`: three `_agent-guidance` tests needed two distinct owners. They now hold for one owner too.
+- `fleet-worker.md` lists the repos its tasks attach, and a test holds that list to `cron_coverage.fleet`. So step 11 names it, `regenerate.sh evals-fleet` adds `skills-evals` to it, and `owner_forms.py` drops the example repos from it.
+- The docs follow the sources: memory curation is daily, and step 30 also creates the Memory promotion task.
+
+Reverse: revert this round's commits and re-run the export.

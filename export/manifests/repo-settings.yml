@@ -606,6 +606,76 @@ edits:
       drift, drift the base brings too, drift the pull request brings, a base
       with no fleet.yml or engine, an unfetchable base, and a plan that could
       not ask.
+  # ---- Round 41: the workflows run on GitHub's own cron
+  - path: tests/test_repo_settings_workflow_token.py
+    stage: output
+    old: |2
+              for event in ("push", "workflow_dispatch", "pull_request"):
+                  self.assertIn(event, self.on)
+              # The weekly run comes from the fleet's workflow scheduler, which
+              # dispatches it on the cron in .github/scheduler.yml; a cron here too
+              # would start a second run.
+              self.assertNotIn("schedule", self.on)
+              schedules = load_workflow(WORKFLOW.parents[1] / "scheduler.yml")
+              self.assertTrue(schedules[WORKFLOW.name]["schedules"])
+    new: |2
+              for event in ("push", "schedule", "workflow_dispatch", "pull_request"):
+                  self.assertIn(event, self.on)
+    why: >-
+      The kit puts each cron back in its workflow (export/schedules.py), so the
+      test reads it there.
+  - path: tests/test_repo_settings_workflow_token.py
+    stage: output
+    old: |
+      # The fleet's workflow scheduler starts the weekly run as a workflow_dispatch
+      # by its App's bot, with every input at its default.
+      SCHEDULER_BOT = "asd-fleet-workflow-scheduler[bot]"
+      SCHEDULER = "scheduler"
+
+
+      def apply_scenarios():
+          """Every combination of the inputs the apply job's `if:` may read.
+          `scheduler` is a workflow_dispatch by the scheduler's bot."""
+          for event in ("push", "schedule", SCHEDULER, "workflow_dispatch", "pull_request"):
+    new: |
+      def apply_scenarios():
+          """Every combination of the inputs the apply job's `if:` may read."""
+          for event in ("push", "schedule", "workflow_dispatch", "pull_request"):
+    why: >-
+      The kit puts each cron back in its workflow (export/schedules.py), so no
+      run is a dispatch by a scheduler's bot; the `schedule` scenario stays.
+  - path: tests/test_repo_settings_workflow_token.py
+    stage: output
+    old: |2
+          if sc["event"] in ("schedule", SCHEDULER):
+    new: |2
+          if sc["event"] == "schedule":
+    why: >-
+      As above.
+  - path: tests/test_repo_settings_workflow_token.py
+    stage: output
+    old: |2
+          scheduler = sc["event"] == SCHEDULER
+          context = {
+              "vars.REPO_SETTINGS_APP_CLIENT_ID": sc["client_id"],
+              "github.event_name": "workflow_dispatch" if scheduler else sc["event"],
+              "github.actor": SCHEDULER_BOT if scheduler else "octocat",
+    new: |2
+          context = {
+              "vars.REPO_SETTINGS_APP_CLIENT_ID": sc["client_id"],
+              "github.event_name": sc["event"],
+    why: >-
+      As above.
+  - path: tests/test_repo_settings_workflow_token.py
+    stage: output
+    old: |2
+              "inputs.dry_run": False if scheduler else sc["dry_run"],
+              "inputs.force_apply": False if scheduler else sc["force_apply"],
+    new: |2
+              "inputs.dry_run": sc["dry_run"],
+              "inputs.force_apply": sc["force_apply"],
+    why: >-
+      As above.
 
 patches:
   - file: kit_config.py
@@ -638,6 +708,14 @@ regenerate:
     why: The sync delivers the agent-checks runner from _agent-guidance's templates; X9 ships it with no checks.
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/dated-phrasing-allowlist.txt, to: .githooks/dated-phrasing-allowlist.txt}
     why: The sync delivers the dated-phrasing allowlist from _agent-guidance's templates; it carries that repo's C11 trim.
+  - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/workflow-rules.js, to: .githooks/workflow-rules.js}
+    why: >-
+      The sync delivers the workflow rules from _agent-guidance's templates;
+      the kit's copy has no rule against a cron on GitHub (round 41).
+  - copy_from_kit: {repo: _agent-guidance, from: templates/dependabot-auto-merge/dependabot-auto-merge.yml, to: .github/workflows/dependabot-auto-merge.yml}
+    why: >-
+      The sync delivers the sweep from _agent-guidance's templates; the kit's
+      copy carries its own cron (round 41).
   - run: >-
       printf '%s\n%s\n' "$("$EXPORT_TREE_AGENT_GUIDANCE/scripts/build-agents-md.sh")"
       "$(sed -n '/^## Repo-specific additions/,$p' AGENTS.md)" > AGENTS.md.new

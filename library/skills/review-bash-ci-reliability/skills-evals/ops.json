@@ -23,12 +23,6 @@
       "fragment": "ReleasePipeline.py"
     },
     {
-      "op": "insert-class",
-      "file": "test/issues/test_issue_fixtures_credit_correct_work.py",
-      "class": "ChainedCaptureTests",
-      "fragment": "ChainedCaptureTests.py"
-    },
-    {
       "op": "copy-if",
       "requires": [
         "review-bash-ci-reliability",

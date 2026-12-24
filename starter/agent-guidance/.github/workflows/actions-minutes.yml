@@ -7,9 +7,10 @@ name: Fleet Actions minutes
 # email per over-cap month, is the alert, so an over-cap month leaves the run
 # green; red means the check itself is broken. Not a required check.
 
-# Its daily schedule is in .github/scheduler.yml, for the fleet's workflow
-# scheduler (aws-estate docs/scheduler.md), so it carries no on: schedule.
 on:
+  schedule:
+    # An off-hour, off-minute slot; nothing depends on when a run starts.
+    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:

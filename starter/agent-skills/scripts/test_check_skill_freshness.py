@@ -324,12 +324,7 @@ def load_workflow():
 
 def test_the_workflow_runs_on_a_schedule_and_by_hand_only():
     doc, on = load_workflow()
-    # The fleet's workflow scheduler dispatches it on the schedule in
-    # .github/scheduler.yml, so GitHub's own cron never starts a second run.
-    assert set(on) == {"workflow_dispatch"}
-    schedules = yaml.safe_load(
-        (WORKFLOW.parents[1] / "scheduler.yml").read_text(encoding="utf-8"))
-    assert schedules[WORKFLOW.name]["schedules"]
+    assert set(on) == {"schedule", "workflow_dispatch"}
     assert "concurrency" not in doc
     assert doc["permissions"] == {"contents": "read"}
     job = doc["jobs"]["freshness"]

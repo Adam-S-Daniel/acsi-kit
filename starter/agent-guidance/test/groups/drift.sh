@@ -978,19 +978,13 @@ test_check_cron_coverage() {
     local script="$REPO_ROOT/scripts/check-cron-coverage.js"
     local real_caller="$REPO_ROOT/.github/workflows/scheduled-run-health.yml"
     local root="$TEST_DIR/cron"
-    # The real caller carries no on.schedule: the fleet's workflow scheduler
-    # dispatches it from .github/scheduler.yml. Most cases below test a
-    # GitHub-cron caller, so they use a copy with the cron put back right
-    # under `on:` (where case 5's sed expects it); the 8s cases test the
-    # scheduler.yml path with the real file.
-    local caller="$TEST_DIR/cron-caller.yml"
+    # Most cases below use the real caller, which GitHub's cron starts; the 8s
+    # cases use a copy with no schedule of its own.
+    local caller="$TEST_DIR/cron-caller.yml" unscheduled_caller="$TEST_DIR/cron-caller-unscheduled.yml"
     mkdir -p "$TEST_DIR"
-    if grep -q '^  schedule:$' "$real_caller"; then
-        cp "$real_caller" "$caller"
-    else
-        awk '{print} /^on:$/ {print "  schedule:"; print "    - cron: '"'"'47 8 * * *'"'"'"}' \
-            "$real_caller" > "$caller"
-    fi
+    cp "$real_caller" "$caller"
+    awk '/^  schedule:$/ {skip = 1; next} skip && /^    / {next} {skip = 0; print}' \
+        "$real_caller" > "$unscheduled_caller"
 
     # No silent skip when the parser is missing. A gate that quietly does not
     # run is precisely the failure this suite exists to catch, so say what is
@@ -1372,7 +1366,7 @@ EOF
     assert_cron brokenfirst 1 "aaa-broken.yml job 'audit' lacks permissions" \
         "cron coverage: a scheduled 403ing caller fails the repo, sorting FIRST"
 
-    # ── 8s. Schedules the fleet's workflow scheduler dispatches ───────────
+    # ── 8s. Schedules a workflow scheduler of your own dispatches ─────────
     #
     # A workflow listed under .github/scheduler.yml is dispatched on time and
     # carries no on.schedule: of its own, so it counts as scheduled (if it has
@@ -1382,7 +1376,7 @@ EOF
         mkdir -p "$root/$1/.github/workflows"
         printf 'name: Nightly\non:\n  workflow_dispatch:\njobs:\n  run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' \
             > "$root/$1/.github/workflows/nightly.yml"
-        cp "$real_caller" "$root/$1/.github/workflows/scheduled-run-health.yml"
+        cp "$unscheduled_caller" "$root/$1/.github/workflows/scheduled-run-health.yml"
     }
 
     cron_sched_repo schedok

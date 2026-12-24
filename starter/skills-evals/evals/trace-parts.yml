@@ -5,9 +5,9 @@
 # Read in one place, `load_config`; a missing key is an error, never a default.
 #
 # Settings
-#   start_date             no issue is filed before this day (US Eastern)
+#   start_date             no issue is filed before this day (UTC)
 #   max_per_week           at most this many new trace issues per ISO week
-#                          (Monday 00:00 US Eastern), counted over issues of any state
+#                          (Monday 00:00 UTC), counted over issues of any state
 #   merged_prs_threshold   a part triggers once this many pull requests that
 #                          touch its paths merged since its last trace issue
 #                          closed (or since start_date)

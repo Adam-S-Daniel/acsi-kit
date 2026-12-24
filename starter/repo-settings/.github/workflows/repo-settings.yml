@@ -79,6 +79,8 @@
 name: repo-settings
 
 on:
+  schedule:
+    - cron: "0 7 * * 1"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -447,7 +449,7 @@ jobs:
       ${{ !cancelled()
       && vars.REPO_SETTINGS_APP_CLIENT_ID != ''
       && github.event_name != 'pull_request'
-      && (((github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]')
+      && ((github.event_name == 'schedule'
       && (needs.plan.result != 'success' || needs.plan.outputs.needs_apply == 'true'))
       || (needs.plan.result == 'success'
       && ((github.event_name == 'push' && needs.plan.outputs.needs_apply == 'true')
@@ -738,7 +740,7 @@ jobs:
       && github.event_name != 'pull_request'
       && (needs.apply-auto.outputs.review_EXAMPLE_ADOPTER != 'false'
       || needs.apply-auto.outputs.review_EXAMPLE_ADOPTER_TWO != 'false')
-      && (((github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]')
+      && ((github.event_name == 'schedule'
       && (needs.plan.result != 'success' || needs.plan.outputs.needs_apply == 'true'))
       || (needs.plan.result == 'success'
       && ((github.event_name == 'push' && needs.plan.outputs.needs_apply == 'true')

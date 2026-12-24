@@ -20,14 +20,19 @@ name: Dependabot sweep fire
 # below down-scope each token to contents: write and pull-requests: read, so
 # this workflow never holds the App's other permissions.
 #
-# Its daily schedule is in .github/scheduler.yml, for the fleet's workflow
-# scheduler. A failed run is reported by this repo's scheduled-run-health.
+# A failed run is reported by this repo's scheduled-run-health.
 run-name: >-
-  ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]'
+  ${{ github.event_name == 'schedule'
         && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:
+  schedule:
+    # Daily, in the slot each repo's own sweep had, so a Dependabot PR waits no
+    # longer than before. It starts a repo's sweep only when that repo has a
+    # Dependabot PR open; each repo's own weekly run follows half an hour later
+    # on Tuesdays (templates/dependabot-auto-merge/).
+    - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

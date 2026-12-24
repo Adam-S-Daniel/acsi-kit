@@ -69,6 +69,8 @@ name: Fixture supply
 #   filter and no required check. No `concurrency` group.
 
 on:
+  schedule:
+    - cron: "17 13 * * *"
   workflow_dispatch:
 
 permissions: {}

@@ -5515,14 +5515,10 @@ setup_am_repos() {
             # Workflow already current, lockfile without its entry: lockfile-only fix.
             am-lk-only)
                 cp "$REPO_ROOT/templates/dependabot-auto-merge/dependabot-auto-merge.yml" "$work/$name/.github/workflows/"
-                mkdir -p "$work/$name/.github/scheduler.d"
-                cp "$REPO_ROOT/templates/dependabot-auto-merge/scheduler.d/dependabot-auto-merge.yml" "$work/$name/.github/scheduler.d/"
                 lk_lock missing > "$work/$name/.github/workflows/actions.lock" ;;
             # Everything already consistent: no change, no commit.
             am-lk-ok)
                 cp "$REPO_ROOT/templates/dependabot-auto-merge/dependabot-auto-merge.yml" "$work/$name/.github/workflows/"
-                mkdir -p "$work/$name/.github/scheduler.d"
-                cp "$REPO_ROOT/templates/dependabot-auto-merge/scheduler.d/dependabot-auto-merge.yml" "$work/$name/.github/scheduler.d/"
                 lk_lock consistent > "$work/$name/.github/workflows/actions.lock" ;;
             # A recognized, fixable lockfile whose `apply` the test stub makes
             # fail (the marker comment is what the stub keys on).
@@ -5550,7 +5546,7 @@ setup_am_repos() {
 # once that pull request merges.
 am_show() {
     local ref=main
-    [[ "$2" == .github/workflows/* || "$2" == .github/scheduler.d/* ]] \
+    [[ "$2" == .github/workflows/* ]] \
         && gattr_git -C "$TEST_DIR/am-bare/amorg_$1" rev-parse -q --verify refs/heads/agents-md-sync/workflows >/dev/null \
         && ref=agents-md-sync/workflows
     gattr_git -C "$TEST_DIR/am-bare/amorg_$1" show "$ref:$2" 2>/dev/null
@@ -5673,7 +5669,7 @@ dated_lines() {   # <stderr file> — the "path:line" of each warning, sorted
     sed -n 's/^agent-checks (warning): \([^:]*:[0-9]*\): dated phrasing: .*/\1/p' "$1" | sort | tr '\n' ' '
 }
 
-# workflow-rules (issue 754, decision 7): six rules on the workflow files a
+# workflow-rules (issue 754, decision 7): five rules on the workflow files a
 # pull request adds or edits. Hermetic: required checks come from a fixture
 # (AGENT_CHECKS_WORKFLOW_RULES_API) or a committed ruleset, yaml from this
 # repo's node_modules.

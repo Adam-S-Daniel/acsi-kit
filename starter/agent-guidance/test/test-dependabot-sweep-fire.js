@@ -20,10 +20,8 @@ const {
 } = fire;
 
 const TEMPLATE = path.join(ROOT, "templates", "dependabot-auto-merge", "dependabot-auto-merge.yml");
-const TEMPLATE_SCHED = path.join(ROOT, "templates", "dependabot-auto-merge", "scheduler.d", "dependabot-auto-merge.yml");
 const OWN_COPY = path.join(ROOT, ".github", "workflows", "dependabot-auto-merge.yml");
 const FIRE_WORKFLOW = path.join(ROOT, ".github", "workflows", "dependabot-sweep-fire.yml");
-const SCHEDULER = path.join(ROOT, ".github", "scheduler.yml");
 
 const read = (p) => fs.readFileSync(p, "utf8");
 const triggers = (doc) => (Object.prototype.hasOwnProperty.call(doc, "on") ? doc.on : doc.true);
@@ -218,16 +216,16 @@ test("assessRepo: a repo with no default branch is left alone without a call", (
 // ── 4. runFire ─────────────────────────────────────────────────────────────
 
 const FLEET = () => ({
-  "example-adopter/public-busy": { pulls: [DEPENDABOT], workflow: LISTENING },
-  "example-adopter/public-quiet": { pulls: [HUMAN], workflow: LISTENING },
-  "example-adopter/hidden-busy": { private: true, pulls: [DEPENDABOT], workflow: LISTENING },
-  "example-adopter/hidden-quiet": { private: true, pulls: [], workflow: LISTENING },
-  "example-adopter-two/own-path": { pulls: [DEPENDABOT], workflow: NOT_LISTENING },
+  "octo-one/public-busy": { pulls: [DEPENDABOT], workflow: LISTENING },
+  "octo-one/public-quiet": { pulls: [HUMAN], workflow: LISTENING },
+  "octo-one/hidden-busy": { private: true, pulls: [DEPENDABOT], workflow: LISTENING },
+  "octo-one/hidden-quiet": { private: true, pulls: [], workflow: LISTENING },
+  "octo-two/own-path": { pulls: [DEPENDABOT], workflow: NOT_LISTENING },
 });
 const run = (api, extra = {}) => {
   const lines = [];
   const result = runFire({
-    owners: ["example-adopter", "example-adopter-two"], api, dryRun: false, revealPrivate: false,
+    owners: ["octo-one", "octo-two"], api, dryRun: false, revealPrivate: false,
     requireOwnerTokens: false, env: {}, out: (l) => lines.push(l), ...extra,
   });
   return { result, lines, text: lines.join("\n") };
@@ -237,7 +235,7 @@ test("runFire: only repos with an open Dependabot pull request and a listening s
   const api = fakeApi(FLEET());
   const { result, text } = run(api);
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(dispatched(api).sort(), ["example-adopter/hidden-busy", "example-adopter/public-busy"]);
+  assert.deepEqual(dispatched(api).sort(), ["octo-one/hidden-busy", "octo-one/public-busy"]);
   assert.match(text, /Summary: 5 repo\(s\) read \(2 private\); sweep started 2 \(1 private\)/);
   assert.match(text, /no open Dependabot pull request 2 \(1 private\)/);
   assert.match(text, /not listening 1 \(0 private\)/);
@@ -254,7 +252,7 @@ test("NEGATIVE CONTROL: with no Dependabot pull request anywhere, nothing is sen
 
 test("runFire: a private repo is counted and never named, even when it fails", () => {
   const repos = FLEET();
-  repos["example-adopter/hidden-busy"].dispatchError = new ApiError("hidden-busy says no", 403);
+  repos["octo-one/hidden-busy"].dispatchError = new ApiError("hidden-busy says no", 403);
   const api = fakeApi(repos);
   const { result, text } = run(api);
   assert.equal(result.exitCode, 1);
@@ -264,30 +262,30 @@ test("runFire: a private repo is counted and never named, even when it fails", (
   assert.match(text, /::error::1 private repo\(s\) had a problem: sending the repository_dispatch event failed \(HTTP 403\)/);
   assert.match(text, /failed 1 \(1 private\)/);
   // The public repo beside it was still handled.
-  assert.deepEqual(dispatched(api).sort(), ["example-adopter/hidden-busy", "example-adopter/public-busy"]);
+  assert.deepEqual(dispatched(api).sort(), ["octo-one/hidden-busy", "octo-one/public-busy"]);
   // --reveal-private is the terminal's switch, not the workflow's.
-  assert.ok(run(fakeApi(repos), { revealPrivate: true }).text.includes("example-adopter/hidden-busy"));
+  assert.ok(run(fakeApi(repos), { revealPrivate: true }).text.includes("octo-one/hidden-busy"));
 });
 
 test("runFire: a missing owner token or a failed listing is red, and the other owner is still handled", () => {
-  const missing = run(fakeApi(FLEET()), { requireOwnerTokens: true, env: { [ownerTokenEnvName("example-adopter")]: "t" } });
+  const missing = run(fakeApi(FLEET()), { requireOwnerTokens: true, env: { [ownerTokenEnvName("octo-one")]: "t" } });
   assert.equal(missing.result.exitCode, 1);
-  assert.match(missing.text, /::error::example-adopter-two: no installation token \(env GH_TOKEN_EXAMPLE_ADOPTER_TWO is empty\)/);
+  assert.match(missing.text, /::error::octo-two: no installation token \(env GH_TOKEN_OCTO_TWO is empty\)/);
   assert.equal(missing.result.results.length, 4);
 
-  const api = fakeApi(FLEET(), { listError: { "example-adopter": new ApiError("nope", 401) } });
+  const api = fakeApi(FLEET(), { listError: { "octo-one": new ApiError("nope", 401) } });
   const failed = run(api);
   assert.equal(failed.result.exitCode, 1);
-  assert.match(failed.text, /::error::example-adopter: listing its repositories failed \(HTTP 401\)/);
+  assert.match(failed.text, /::error::octo-one: listing its repositories failed \(HTTP 401\)/);
   assert.equal(failed.result.results.length, 1);
 });
 
 test("runFire: a problem on a public repo is an ::error:: line naming it, with no API message", () => {
   const repos = FLEET();
-  repos["example-adopter/public-busy"].contentError = new ApiError("body text", 500);
+  repos["octo-one/public-busy"].contentError = new ApiError("body text", 500);
   const { result, text } = run(fakeApi(repos));
   assert.equal(result.exitCode, 1);
-  assert.match(text, /::error::example-adopter\/public-busy: FAILED — open Dependabot pull requests: 1 — problems: reading the sweep workflow failed \(HTTP 500\)/);
+  assert.match(text, /::error::octo-one\/public-busy: FAILED — open Dependabot pull requests: 1 — problems: reading the sweep workflow failed \(HTTP 500\)/);
   assert.ok(!text.includes("body text"));
 });
 
@@ -309,10 +307,10 @@ test("parseArgs: flags, owners from the environment, and an unknown flag", () =>
 
 // ── 5. The contract with the delivered sweep ───────────────────────────────
 
-test("template: the sweep's triggers are workflow_dispatch and this one repository_dispatch type", () => {
+test("template: the sweep's triggers are its cron, workflow_dispatch and this one repository_dispatch type", () => {
   for (const file of [TEMPLATE, OWN_COPY]) {
     const on = triggers(YAML.parse(read(file)));
-    assert.deepEqual(Object.keys(on).sort(), ["repository_dispatch", "workflow_dispatch"], file);
+    assert.deepEqual(Object.keys(on).sort(), ["repository_dispatch", "schedule", "workflow_dispatch"], file);
     assert.deepEqual(on.repository_dispatch, { types: [EVENT_TYPE] }, file);
   }
 });
@@ -323,28 +321,26 @@ test("template: the sweep never reads the event's payload", () => {
 });
 
 test("schedules: the fire is daily, each repo's own run is weekly, and they never share a slot", () => {
-  const fireSched = YAML.parse(read(SCHEDULER))["dependabot-sweep-fire.yml"].schedules;
+  const fireSched = triggers(YAML.parse(read(FIRE_WORKFLOW))).schedule;
   assert.equal(fireSched.length, 1);
   const [fMin, fHour, fDom, fMon, fDow] = fireSched[0].cron.split(" ");
   assert.deepEqual([fDom, fMon, fDow], ["*", "*", "*"], "the fire runs every day");
 
-  const own = YAML.parse(read(TEMPLATE_SCHED))["dependabot-auto-merge.yml"].schedules;
+  const own = triggers(YAML.parse(read(TEMPLATE))).schedule;
   assert.equal(own.length, 1);
   const [oMin, oHour, oDom, oMon, oDow] = own[0].cron.split(" ");
   assert.deepEqual([oDom, oMon], ["*", "*"]);
   assert.match(oDow, /^[0-6]$/, "the repo's own run is on one weekday");
   assert.notEqual(`${fHour}:${fMin}`, `${oHour}:${oMin}`, "two sweeps started in the same minute would race for one pull request");
-  // The fleet's workflow scheduler ticks at minutes ending in 2 and 7.
-  for (const m of [fMin, oMin]) assert.match(m, /^[0-5]?[27]$/);
 });
 
 // ── 6. Workflow shape ──────────────────────────────────────────────────────
 
 const fireDoc = () => YAML.parse(read(FIRE_WORKFLOW));
 
-test("workflow shape: dispatch only, scheduled from .github/scheduler.yml", () => {
+test("workflow shape: its cron and a run by hand are the only triggers", () => {
   const on = triggers(fireDoc());
-  assert.deepEqual(Object.keys(on), ["workflow_dispatch"]);
+  assert.deepEqual(Object.keys(on), ["schedule", "workflow_dispatch"]);
 });
 
 test("workflow shape: top-level permissions is exactly {contents: read}, and the job has a time limit", () => {

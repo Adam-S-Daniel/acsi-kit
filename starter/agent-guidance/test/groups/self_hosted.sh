@@ -648,26 +648,8 @@ test_bump_workflow() {
     fi
 
     local field
-    # The cron is in .github/scheduler.yml, which the fleet's workflow
-    # scheduler dispatches from; a cron left in the workflow would only start
-    # a second, late run of each slot.
-    if yaml_field "$wf" "on.schedule" >/dev/null 2>&1; then
-        fail "bump workflow: on.schedule is set again — its cron belongs in .github/scheduler.yml"
-    else
-        pass "bump workflow: no on.schedule; the workflow scheduler dispatches it"
-    fi
-    local got_cron
-    if got_cron=$(node -e '
-const YAML = require(process.argv[1] + "/node_modules/yaml");
-const doc = YAML.parse(require("node:fs").readFileSync(process.argv[1] + "/.github/scheduler.yml", "utf8"));
-process.stdout.write(String(doc["skills-lock-bump.yml"].schedules[0].cron));
-' "$REPO_ROOT" 2>/dev/null) \
-       && [[ "$got_cron" == "41 1,7,13,19 * * *" ]]; then
-        pass "bump workflow: .github/scheduler.yml schedules it at 41 1,7,13,19 * * *"
-    else
-        fail "bump workflow: .github/scheduler.yml should schedule it at '41 1,7,13,19 * * *', got '${got_cron:-nothing}'"
-    fi
-    for field in "on.repository_dispatch.types.0:skills-lock-bump" \
+    for field in "on.schedule.0.cron:41 1,7,13,19 * * *" \
+                 "on.repository_dispatch.types.0:skills-lock-bump" \
                  "on.workflow_dispatch.inputs.dry_run.type:boolean" \
                  "permissions.contents:read" \
                  "concurrency.group:skills-lock-bump" \
@@ -4523,7 +4505,7 @@ test_dependabot_sweep_merge_gating() {
 
     local wf="$REPO_ROOT/.github/workflows/dependabot-auto-merge.yml"
 
-    # ── Structural: one job, no `uses:`, only the two dispatch triggers ───
+    # ── Structural: one job, no `uses:`, only the three triggers ──────────
     # The repo copy is the template, byte for byte: the sync overwrites any
     # drift, so a hand edit here that skips the template would be undone.
     local tmpl_wf="$REPO_ROOT/templates/dependabot-auto-merge/dependabot-auto-merge.yml"
@@ -4532,24 +4514,16 @@ test_dependabot_sweep_merge_gating() {
     else
         fail "auto-merge: $wf differs from $tmpl_wf — edit the template and copy it over the repo copy"
     fi
-    local tmpl_sched="$REPO_ROOT/templates/dependabot-auto-merge/scheduler.d/dependabot-auto-merge.yml"
-    local sched="$REPO_ROOT/.github/scheduler.d/dependabot-auto-merge.yml"
-    if cmp -s "$tmpl_sched" "$sched"; then
-        pass "auto-merge: the repo's schedule file is byte-identical to the template's"
-    else
-        fail "auto-merge: $sched differs from $tmpl_sched — edit the template and copy it over the repo copy"
-    fi
     if node -e '
 const fs = require("node:fs");
 const YAML = require(process.argv[1] + "/node_modules/yaml");
 const doc = YAML.parse(fs.readFileSync(process.argv[2], "utf8"));
-const keys = Object.keys(doc || {});
-const s = (doc["dependabot-auto-merge.yml"] || {}).schedules || [];
-process.exit(keys.length === 1 && s.length === 1 && s[0].cron === "47 6 * * 2" ? 0 : 1);
-' "$REPO_ROOT" "$tmpl_sched"; then
-        pass "auto-merge: the template schedules only dependabot-auto-merge.yml, weekly on Tuesday at 06:47"
+const s = ((doc || {}).on || {}).schedule || [];
+process.exit(s.length === 1 && s[0].cron === "47 6 * * 2" ? 0 : 1);
+' "$REPO_ROOT" "$tmpl_wf"; then
+        pass "auto-merge: the template runs weekly, on Tuesday at 06:47"
     else
-        fail "auto-merge: $tmpl_sched should schedule only dependabot-auto-merge.yml, once, at 47 6 * * 2 (the weekly run; dependabot-sweep-fire.yml starts it on a day a Dependabot PR is open, ADR 0057)"
+        fail "auto-merge: $tmpl_wf should have one cron, 47 6 * * 2 (the weekly run; dependabot-sweep-fire.yml starts it on a day a Dependabot PR is open, ADR 0057)"
     fi
     local shape="$TEST_DIR/auto-merge-gating-shape.txt" shape_err="$TEST_DIR/auto-merge-gating-shape.err"
     if ! workflow_shape "$wf" > "$shape" 2> "$shape_err"; then
@@ -4560,16 +4534,13 @@ process.exit(keys.length === 1 && s.length === 1 && s[0].cron === "47 6 * * 2" ?
         else
             fail "auto-merge: the workflow should have exactly one job, sweep — got [$(grep '^job ' "$shape" | tr '\n' ',')]; only the sweep merges (cms-platform#437)"
         fi
-        # No `schedule`: the fleet's workflow scheduler dispatches it from
-        # .github/scheduler.d/dependabot-auto-merge.yml, so GitHub's cron
-        # would only start a second, late run of each slot.
         # repository_dispatch is how dependabot-sweep-fire.yml starts it on a
         # day a Dependabot PR is open (ADR 0057);
         # test/test-dependabot-sweep-fire.js pins the event type.
-        if [[ "$(grep '^trigger ' "$shape" | sort | tr '\n' ',')" == "trigger repository_dispatch,trigger workflow_dispatch," ]]; then
-            pass "auto-merge: the only triggers are workflow_dispatch and repository_dispatch"
+        if [[ "$(grep '^trigger ' "$shape" | sort | tr '\n' ',')" == "trigger repository_dispatch,trigger schedule,trigger workflow_dispatch," ]]; then
+            pass "auto-merge: the only triggers are schedule, workflow_dispatch and repository_dispatch"
         else
-            fail "auto-merge: the only triggers should be workflow_dispatch and repository_dispatch — got [$(grep '^trigger ' "$shape" | tr '\n' ',')]"
+            fail "auto-merge: the only triggers should be schedule, workflow_dispatch and repository_dispatch — got [$(grep '^trigger ' "$shape" | tr '\n' ',')]"
         fi
     fi
     local uses_out="$TEST_DIR/auto-merge-gating-uses.txt"
@@ -5574,11 +5545,11 @@ test_spec_reading_order() {
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
 
-    # 12 is the suite's count, so a deleted test fails here.
-    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 12 ]]; then
+    # 11 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 11 ]]; then
         pass "spec reading order: node:test suite is green ($pass_n passed)"
     else
-        fail "spec reading order: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=12): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "spec reading order: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=11): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 

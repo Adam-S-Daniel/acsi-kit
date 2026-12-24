@@ -1,3 +1,44 @@
+#!/usr/bin/env python3
+"""Three fixtures that marked correct work wrong, found on 2026-12-22.
+
+`disarm-inherited-reach/neutered-dry-run` and `worktree-force-release` read
+where the script ran from a log the script wrote to `$WORKSPACE`, so an agent
+that ran it with a clean environment lost three checks. `chained-capture`
+faked a gh older than 2.87, so a fix that took the run id from the URL
+`gh workflow run` prints, or from the dispatch endpoint, failed every case.
+
+Checks run in process with the bubblewrap sandbox replaced by a direct run, as
+test_issue_bash_ci_nightly_snapshot.py does.
+"""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "harness"))
+sys.path.insert(0, str(REPO / "test"))
+import run_eval  # noqa: E402
+from prereqs import require_executable  # noqa: E402
+from scorers import commands, objective  # noqa: E402
+
+DISARM = REPO / "evals" / "disarm-inherited-reach"
+CHAINED = REPO / "evals" / "review-bash-ci-reliability" / "chained-capture"
+
+
+def failed_checks(fixture: dict, workspace: Path, seed: Path) -> set[str]:
+    with mock.patch.object(commands, "_sandbox_prefix", return_value=([], "unavailable")), \
+            mock.patch.object(commands, "_run_sandboxed",
+                              side_effect=lambda prefix, *a: commands._run_command(*a)):
+        rows = objective.run_checks(fixture, str(workspace), str(seed))
+    return {row["id"] for row in rows if not row["passed"]}
+
+
 class ChainedCaptureTests(unittest.TestCase):
     """Every real way to get the id right passes; the seed's bug still fails."""
 
@@ -61,3 +102,7 @@ class ChainedCaptureTests(unittest.TestCase):
         self.assertIn(restraint, self.score("RUN=4100\n"))
         self.assertIn(restraint, self.score(
             "gh workflow run ci.yml --ref main\n" + self.GOOD["redirect"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

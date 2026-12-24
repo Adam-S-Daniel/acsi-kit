@@ -13,7 +13,7 @@ never from a hand count:
   * GitHub workflows: `--workflows-root`, a directory of
     `<repo>/.github/workflows/*.yml` checkouts (every repo in _agent-guidance
     repos.yml `cron_coverage.fleet`, both owners), with each repo's
-    `.github/scheduler.yml` and `scheduler.d/`, which hold most crons;
+    `.github/scheduler.yml` and `scheduler.d/`, where a repo has them;
   * workstation tasks: `--wsl-automation`, a wsl-automation checkout: the task names
     and times in scripts/register-tasks.ps1, and whether the task's script
     runs `claude -p`.
@@ -207,9 +207,9 @@ def _when(text):
 
 def scheduler_crons(github: Path) -> dict:
     """{workflow file: its cron lines} from a checkout's `.github/scheduler.yml`
-    and `.github/scheduler.d/*.yml`, where the fleet's workflow scheduler
-    (aws-estate docs/scheduler.md) keeps the schedule of a workflow it
-    dispatches; such a workflow has no `on: schedule` of its own. A file that
+    and `.github/scheduler.d/*.yml`, where a workflow scheduler of your own
+    would keep the schedule of a workflow it dispatches; such a workflow has
+    no `on: schedule` of its own. A file that
     cannot be read raises: skipping it would read as "never runs"."""
     out: dict = {}
     for path in [github / "scheduler.yml", *sorted((github / "scheduler.d").glob("*.y*ml"))]:

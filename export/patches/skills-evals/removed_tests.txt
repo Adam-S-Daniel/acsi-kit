@@ -718,7 +718,6 @@ test/issues/test_issue_account_checks.py::SharingTests::test_the_loop_side_price
 # library's skills are copied there first (library_fixtures.py).
 test/issues/test_issue_fair_checks_ci_and_tasks.py::ReleasePipeline
 test/issues/test_issue_fair_checks_drafts_and_launches.py::Adrs
-test/issues/test_issue_fixtures_credit_correct_work.py::ChainedCaptureTests
 test/issues/test_issue_fair_checks_platform_and_paths.py::PlatformRelease
 test/issues/test_issue_fair_checks_platform_and_paths.py::PostFailureComment
 test/issues/test_issue_fair_checks_platform_and_paths.py::FastSuiteConfig

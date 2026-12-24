@@ -895,7 +895,6 @@ JSON
 
     wr_case "a required check with a time limit" refuse:required-check "$(wr_wf limited)"
     wr_case "a required check with no timeout" pass "$(wr_wf no-timeout)"
-    wr_case "a workflow that adds a GitHub cron" refuse:schedule "$(wr_wf cron)"
     if [[ "$wr_got" != *"job test has no timeout-minutes"* ]]; then
         pass "workflow-rules: a required check with no timeout is not reported (required checks keep none)"
     else
@@ -941,30 +940,16 @@ JSON
     fi
     echo '{}' > "$TEST_DIR/wr-api.json"
 
-    # The schedule rule refuses only a cron the change adds, and never in a
-    # repo that keeps GitHub's cron (KEEPS_GITHUB_CRON).
+    # A fleet's crons are GitHub's own, so a pull request may add one.
     git -C "$repo" checkout -q -B case "$WR_BASE"
     wr_wf cron > "$repo/.github/workflows/w.yml"
-    ra_commit "$repo" "a cron already on the base"
-    local wr_cron_base; wr_cron_base=$(git -C "$repo" rev-parse HEAD)
-    printf '# an edit that keeps the cron\n' >> "$repo/.github/workflows/w.yml"
-    ra_commit "$repo" "keep the cron"
+    ra_commit "$repo" "add a cron"
     head=$(git -C "$repo" rev-parse HEAD)
-    wr_run "$repo" "$wr_cron_base" "$head"
-    if [[ $wr_rc -eq 0 && "$wr_got" != *"(workflow-rules: schedule)"* ]]; then
-        pass "workflow-rules: an edit that keeps an existing cron passes"
+    wr_run "$repo" "$WR_BASE" "$head"
+    if [[ $wr_rc -eq 0 && "$wr_got" != *"(workflow-rules: "* ]]; then
+        pass "workflow-rules: a workflow may add a cron"
     else
-        fail "workflow-rules: an edit that keeps an existing cron passes — exit $wr_rc: $(head -2 <<< "$wr_got")"
-    fi
-    git -C "$repo" checkout -q -B case "$WR_BASE"
-    wr_wf cron > "$repo/.github/workflows/w.yml"
-    ra_commit "$repo" "a cron in the adoption kit"
-    head=$(git -C "$repo" rev-parse HEAD)
-    wr_run "$repo" "$WR_BASE" "$head" "" GITHUB_REPOSITORY=example-org/acsi-kit
-    if [[ $wr_rc -eq 0 && "$wr_got" != *"(workflow-rules: schedule)"* ]]; then
-        pass "workflow-rules: a repo that keeps GitHub's cron may add one"
-    else
-        fail "workflow-rules: a repo that keeps GitHub's cron may add one — exit $wr_rc: $(head -2 <<< "$wr_got")"
+        fail "workflow-rules: a workflow may add a cron — exit $wr_rc: $(head -2 <<< "$wr_got")"
     fi
 
     # A push event (the default branch after a merge) does not run it.
@@ -981,9 +966,9 @@ JSON
     # The repo's own workflows pass it, read in full.
     wr_run "$REPO_ROOT" "" HEAD
     if [[ "$wr_got" != *"(workflow-rules: "* ]]; then
-        pass "workflow-rules: every workflow in this repo keeps the six rules"
+        pass "workflow-rules: every workflow in this repo keeps the five rules"
     else
-        fail "workflow-rules: every workflow in this repo keeps the six rules — $(grep -F '(workflow-rules: ' <<< "$wr_got" | head -3)"
+        fail "workflow-rules: every workflow in this repo keeps the five rules — $(grep -F '(workflow-rules: ' <<< "$wr_got" | head -3)"
     fi
     cmp -s "$REPO_ROOT/templates/agent-checks/workflow-rules.js" "$REPO_ROOT/.githooks/workflow-rules.js" \
         && pass "workflow-rules: .githooks/ carries the template's script" \

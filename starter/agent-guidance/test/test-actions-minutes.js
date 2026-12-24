@@ -86,10 +86,10 @@ test("checkConfig refuses missing, extra and out-of-range keys", () => {
 });
 
 test("tokenFor prefers the owner's token and flags the fallback", () => {
-  const env = { GH_TOKEN_EXAMPLE_ADOPTER: "a", GH_TOKEN: "base" };
-  assert.deepEqual(m.tokenFor("example-adopter", env), { token: "a", scoped: true });
-  assert.deepEqual(m.tokenFor("example-adopter-two", env), { token: "base", scoped: false });
-  assert.deepEqual(m.tokenFor("example-adopter-two", { GH_TOKEN_EXAMPLE_ADOPTER_TWO: "" }), { token: "", scoped: false });
+  const env = { GH_TOKEN_OCTO_ONE: "a", GH_TOKEN: "base" };
+  assert.deepEqual(m.tokenFor("octo-one", env), { token: "a", scoped: true });
+  assert.deepEqual(m.tokenFor("octo-two", env), { token: "base", scoped: false });
+  assert.deepEqual(m.tokenFor("octo-two", { GH_TOKEN_OCTO_TWO: "" }), { token: "", scoped: false });
 });
 
 // A fake API over a table: {repos: [...]} per owner token, runs and jobs per repo.
@@ -136,19 +136,16 @@ const job = (mins, labels = ["ubuntu-latest"], secs = 0) => ({
 const runs = (...ids) => ids.map((id) => ({ id }));
 
 test("measure: private billed with multipliers, public run counts sorted, forks/archived skipped", async () => {
+  const all = { repos: [
+    { full_name: "example-adopter/priv-a", private: true, owner: { login: "example-adopter" } },
+    { full_name: "example-adopter/pub-a", private: false, owner: { login: "example-adopter" } },
+    { full_name: "example-adopter/forked", private: true, fork: true, owner: { login: "example-adopter" } },
+    { full_name: "example-adopter/old", private: true, archived: true, owner: { login: "example-adopter" } },
+    { full_name: "example-adopter-two/priv-j", private: true, owner: { login: "example-adopter-two" } },
+    { full_name: "example-adopter-two/pub-j", private: false, owner: { login: "example-adopter-two" } },
+  ] };
   const world = {
-    tokens: {
-      ta: { repos: [
-        { full_name: "example-adopter/priv-a", private: true, owner: { login: "example-adopter" } },
-        { full_name: "example-adopter/pub-a", private: false, owner: { login: "example-adopter" } },
-        { full_name: "example-adopter/forked", private: true, fork: true, owner: { login: "example-adopter" } },
-        { full_name: "example-adopter/old", private: true, archived: true, owner: { login: "example-adopter" } },
-      ] },
-      tj: { repos: [
-        { full_name: "example-adopter-two/priv-j", private: true, owner: { login: "example-adopter-two" } },
-        { full_name: "example-adopter-two/pub-j", private: false, owner: { login: "example-adopter-two" } },
-      ] },
-    },
+    tokens: { ta: all, tj: all },
     repos: {
       "example-adopter/priv-a": { runs: runs(1, 2) },
       "example-adopter/pub-a": { runs: runs(3) },
@@ -284,12 +281,8 @@ test("the workflow tests its script's exit codes the way the docs say", () => {
   assert.equal(wf.permissions.contents, "read");
   assert.equal(wf.jobs.measure.permissions.contents, "read");
   assert.equal(wf.jobs.report.permissions.issues, "write");
-  // The fleet's workflow scheduler runs it: no on: schedule in the file, and
-  // a schedule under its name in .github/scheduler.yml.
-  assert.equal(wf.on.schedule, undefined);
   assert.ok("workflow_dispatch" in wf.on);
-  const sched = YAML.parse(fs.readFileSync(path.join(ROOT, ".github", "scheduler.yml"), "utf8"));
-  assert.ok(sched["actions-minutes.yml"].schedules[0].cron.split(" ")[0] !== "0");
+  assert.ok(wf.on.schedule[0].cron.split(" ")[0] !== "0");
   assert.ok(!/\$\{\{\s*(inputs|github\.event)\./.test(fs.readFileSync(path.join(ROOT, ".github", "workflows", "actions-minutes.yml"), "utf8")));
 });
 

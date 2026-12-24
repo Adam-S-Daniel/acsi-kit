@@ -946,14 +946,11 @@ test("NEGATIVE CONTROL: a broken fixture yields a finding (the detector is not a
 const WORKFLOW_PATH = path.join(__dirname, "..", ".github", "workflows", "dependabot-config-health.yml");
 const workflowDoc = () => YAML.parse(fs.readFileSync(WORKFLOW_PATH, "utf8"));
 
-test("workflow shape: the only trigger is workflow_dispatch, scheduled from .github/scheduler.yml", () => {
-  // The fleet's workflow scheduler dispatches it on time; a cron left in the
-  // workflow would only start a second, late run of each slot.
+test("workflow shape: the only triggers are its one cron and workflow_dispatch", () => {
   const doc = workflowDoc();
   const on = Object.prototype.hasOwnProperty.call(doc, "on") ? doc.on : doc.true;
-  assert.deepEqual(Object.keys(on).sort(), ["workflow_dispatch"]);
-  const sched = YAML.parse(fs.readFileSync(path.join(__dirname, "..", ".github", "scheduler.yml"), "utf8"));
-  assert.equal(sched["dependabot-config-health.yml"].schedules.length, 1);
+  assert.deepEqual(Object.keys(on).sort(), ["schedule", "workflow_dispatch"]);
+  assert.equal(on.schedule.length, 1);
 });
 
 test("workflow shape: top-level permissions is exactly {contents: read}", () => {

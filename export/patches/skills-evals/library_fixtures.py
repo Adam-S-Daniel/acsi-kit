@@ -20,7 +20,8 @@ library/<kind>/<id>/skills-evals/:
   insert them again at the class or module they came from.
 
 A test module that tests two optional skills' fixtures is copied only when
-both are installed (`copy-if`). The core items' fixtures and tests stay in
+both are installed (`copy-if`). One whose classes each test a different
+optional skill is split into a module per skill (`SPLIT`). The core items' fixtures and tests stay in
 the tree.
 """
 
@@ -44,9 +45,7 @@ ITEMS = {
                                     "test/issues/test_issue_bash_ci_nightly_snapshot.py",
                                     "test/issues/test_issue_bash_ci_test_runner_assertions.py"],
                                    ["TestIssue74"], [],
-                                   [("test/issues/test_issue_fair_checks_ci_and_tasks.py", "ReleasePipeline"),
-                                    ("test/issues/test_issue_fixtures_credit_correct_work.py",
-                                     "ChainedCaptureTests")]),
+                                   [("test/issues/test_issue_fair_checks_ci_and_tasks.py", "ReleasePipeline")]),
     "disarm-inherited-reach": ("skill", ["evals/disarm-inherited-reach"], [], ["TestIssue77"], [], []),
     "writing-adrs": ("skill", ["evals/writing-adrs"], ["test/issues/test_issue_80_why.py"], ["TestIssue80"], [],
                      [("test/issues/test_issue_80_supersede.py", "TestIssue80Supersede"),
@@ -87,6 +86,13 @@ RUN_TESTS = "test/run_tests.py"
 
 # A module that tests the fixtures of two optional skills: copied when both are installed.
 JOINT = {"test/issues/test_issue_71_trigger_set.py": ["writing-adrs", "review-bash-ci-reliability"]}
+
+# A module whose every class tests one optional skill's fixtures. Each skill
+# gets its own copy, named for the skill, with only its class; the tree keeps
+# no module, because the source's runner refuses one that holds no test.
+SPLIT = {"test/issues/test_issue_fixtures_credit_correct_work.py": {
+    "ChainedCaptureTests": "review-bash-ci-reliability",
+    "DisarmRunRecordTests": "disarm-inherited-reach"}}
 
 # run_tests.py points these two names at invented test fixtures for the
 # machinery tests that stay (retargets.txt). The writing-adrs tests read the
@@ -210,3 +216,20 @@ def apply(root: Path, ctx) -> None:
             kind = ITEMS[item][0]
             lib.write_fragment(kind, item, TREE, frag, data)
             lib.add_ops(kind, item, TREE, [{"op": "copy-if", "requires": sorted(needs), "fragment": frag, "to": module}])
+
+    for module, owners in sorted(SPLIT.items()):
+        path = root / module
+        text = path.read_text(encoding="utf-8")
+        path.unlink()
+        classes = _classes(text)
+        if set(classes) != set(owners):
+            raise SystemExit(f"library_fixtures: {module} has classes {sorted(classes)}, not {sorted(owners)}")
+        for name, item in sorted(owners.items()):
+            part = text
+            for other in sorted(set(owners) - {name}):
+                part = part.replace(_extent(text, classes[other]).rstrip("\n") + "\n\n\n", "")
+            if set(_classes(part)) != {name}:
+                raise SystemExit(f"library_fixtures: could not split {name} out of {module}")
+            rel = f"{module[:-3]}_{item.replace('-', '_')}.py"
+            (root / rel).write_text(part, encoding="utf-8")
+            lib.move_tree(ITEMS[item][0], item, TREE, root, rel)

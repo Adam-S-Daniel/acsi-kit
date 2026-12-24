@@ -173,9 +173,9 @@ test_ci_scope() {
     done < <(sed -n 's/^    "\(docs\/[^"]*\)"$/\1/p' "$REPO_ROOT/scripts/ci-scope.sh")
     local nrows
     nrows=$(sed -n 's/^    "\(docs\/[^"]*\)"$/\1/p' "$REPO_ROOT/scripts/ci-scope.sh" | wc -l)
-    [[ -z "$bad_rows" && "$nrows" -ge 16 ]] \
+    [[ -z "$bad_rows" && "$nrows" -ge 15 ]] \
         && pass "ci-scope: all $nrows DATA_FILES rows name a real doc, only listed readers and real groups" \
-        || fail "ci-scope: DATA_FILES rows ($nrows, need >= 16) —$bad_rows"
+        || fail "ci-scope: DATA_FILES rows ($nrows, need >= 15) —$bad_rows"
 
     # And ci.yml gates every suite step after the scope step on it. `checks`
     # stays unconditional: its gates are cheap and other tests pin them as always-on.

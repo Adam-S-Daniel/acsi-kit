@@ -158,8 +158,7 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
      persistent/usage-events ...`) and export `ROUTINE_FIRES_LEDGER=<clone>/spend/routine-fires.jsonl`.
      Also sparse-clone `.github/workflows` of `example-adopter/_agent-guidance` to
      `<root>/_agent-guidance/.github/workflows` (`git clone --depth 1 --filter=blob:none --sparse`,
-     then `git sparse-checkout set .github/workflows .github/scheduler.d`, which also brings
-     `.github/scheduler.yml`: the crons live in those scheduler files) and export `WORKFLOWS_ROOT=<root>`: the fleet
+     then `git sparse-checkout set .github/workflows`) and export `WORKFLOWS_ROOT=<root>`: the fleet
      worker's runs a week come from the workflow that fires it. `refresh.sh` stops when either is
      missing, since scheduled-task cost would read as no value.
      For each of the rows above whose `last_run.session_id` is not yet in the ledger and whose

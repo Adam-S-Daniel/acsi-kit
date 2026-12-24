@@ -120,6 +120,8 @@ name: Publish explorer data
 #   `since`); a real change elsewhere in the fleet still commits the document.
 
 on:
+  schedule:
+    - cron: "41 9 * * *"
   workflow_run:
     workflows: [Ingest routine eval results]
     types: [completed]

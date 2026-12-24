@@ -12,7 +12,7 @@ name: Routine eval watchdog
 #   newer timer cancels it (cancel-in-progress), so only the newest sweep's
 #   timer is live. Not workflow_run: GitHub stops a workflow_run chain at
 #   three levels, and push, ingest, sweep is already three.
-# * Check mode (the scheduler's dispatch, or a schedule): a backstop if a timer was lost. It never sleeps,
+# * Check mode (the schedule): a backstop if a timer was lost. It never sleeps,
 #   stands down while a wait-mode run is in progress or a sweep is queued
 #   or running, and otherwise dispatches when the newest finished sweep's
 #   end is past the same due time. GitHub never started this repository's
@@ -23,12 +23,13 @@ name: Routine eval watchdog
 #   no required check. Logic and tests: scripts/plan_week.py `watchdog`,
 #   test/issues/test_issue_closed_loop_planner.py WatchdogTests.
 on:
+  schedule:
+    - cron: "11,41 * * * *"
   workflow_dispatch:
 
-# Keyed on the mode, not the event: the workflow scheduler's check-mode
-# runs are workflow_dispatch runs too, and must not cancel a wait-mode timer.
+# Keyed on the mode: a check-mode run must not cancel a wait-mode timer.
 concurrency:
-  group: routine-eval-watchdog-${{ (github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && 'check' || 'wait' }}
+  group: routine-eval-watchdog-${{ github.event_name == 'schedule' && 'check' || 'wait' }}
   cancel-in-progress: true
 
 permissions: {}
@@ -57,7 +58,7 @@ jobs:
         id: watch
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ (github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && 'check' || 'wait' }}
+          MODE: ${{ github.event_name == 'schedule' && 'check' || 'wait' }}
         run: python3 scripts/plan_week.py watchdog --mode "$MODE"
       - name: Re-plan the sweep
         if: steps.watch.outputs.dispatch == 'true'

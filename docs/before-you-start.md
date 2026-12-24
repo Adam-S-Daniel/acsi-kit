@@ -324,11 +324,12 @@ applies this from `PLAN`:
 
 GitHub Actions minutes are the other difference. These are estimates from the
 shipped schedules, counting each job as at least one minute (estimated
-2026-11-25, not measured). On Free, only private repos count against the 2,000
-included minutes a month. Those are `repo-settings` (two daily workflows and
-one weekly, about 65 minutes a month from schedules, and 120 to 200 with pull
+2026-12-24, not measured). On Free, only private repos count against the 2,000
+included minutes a month. Those are `repo-settings` (one daily workflow and
+two weekly, about 40 minutes a month from schedules, and 100 to 175 with pull
 requests) and `acsi-agentskills-private` (the Dependabot sweep that
-`_agent-guidance`'s sync delivers to every repo, at most about 30 minutes a month), so
+`_agent-guidance`'s sync delivers to every repo: weekly, and on a day a
+Dependabot pull request is open, at most about 30 minutes a month), so
 Free has ample room. Standard-runner minutes in public repos are free. On a paid plan,
 think before you make a repo private. `skills-evals`' schedules alone come to
 roughly 4,500 to 4,700 minutes a month (two workflows run every 30 minutes and

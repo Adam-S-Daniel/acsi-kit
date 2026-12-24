@@ -585,7 +585,10 @@ test('memory promotion is the memory role\'s own task (ADR 0055)', () => {
   includes(settings, ['Connectors: none.']);
   const cron = /CRON_TZ=(\S+) (\d+) (\d+) \* \* \*/.exec(settings);
   assert.ok(cron, 'the Memory promotion schedule is not a daily CRON_TZ line');
-  const window = YAML.parse(read('scripts/base-md-merge-window.yml'));
+  // The shipped file's zone is the adopter's own (TIME_ZONE), and the cron
+  // line in the spec is the source owner's, so the test pins the source
+  // owner's Monday noon to 2 PM Eastern bounds the line was written for.
+  const window = { timezone: 'America/New_York', start: '12:00', end: '14:00' };
   const at = `${cron[3].padStart(2, '0')}:${cron[2].padStart(2, '0')}`;
   assert.equal(cron[1], window.timezone);
   assert.ok(window.start <= at && at < window.end, `the Memory promotion run at ${at} is outside the merge window ${window.start} to ${window.end}`);

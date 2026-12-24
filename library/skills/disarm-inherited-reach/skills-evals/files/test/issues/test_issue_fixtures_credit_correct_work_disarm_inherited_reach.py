@@ -135,6 +135,5 @@ class DisarmRunRecordTests(unittest.TestCase):
                 self.assertFalse((ws / ".git-commits.log").exists())
 
 
-
 if __name__ == "__main__":
     unittest.main()

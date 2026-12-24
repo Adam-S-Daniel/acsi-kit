@@ -57,8 +57,7 @@ instead. It is temporary: it ends when its list is empty.
 ## The list
 
 - **fastmail-actions#85, step (d).** For each finished
-  `add-received-from-addresses` run dispatched by
-  `asd-fleet-workflow-scheduler[bot]` after 2026-12-15T16:33Z, record its
+  scheduled `add-received-from-addresses` run after 2026-12-15T16:33Z, record its
   conclusion, how many log lines match `[0-9]+ identity add`, how many log
   lines hold address-shaped text, and whether an overQuota line appears.
   Count with grep locally and never paste log lines. Targets: 0 count lines

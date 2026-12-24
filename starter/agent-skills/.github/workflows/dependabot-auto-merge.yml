@@ -75,9 +75,8 @@
 #     public repo, which is free, looks for an open Dependabot PR in each
 #     fleet repo and sends the `dependabot-auto-merge-sweep`
 #     repository_dispatch event only to a repo that has one;
-#   - once a week the fleet's workflow scheduler starts it whatever is open
-#     (.github/scheduler.d/dependabot-auto-merge.yml), so a PR still lands if
-#     that daily look is broken.
+#   - once a week it starts on its own cron, whatever is open, so a PR
+#     still lands if that daily look is broken.
 #
 # The cost is latency: a Dependabot PR lands at the next sweep, a day away at
 # most while the daily look works. Version updates already wait out a 7-day
@@ -98,7 +97,14 @@ run-name: >-
   }}
 
 on:
-  # The weekly run (the fleet's workflow scheduler) and a run by hand.
+  schedule:
+    # Weekly, whatever is open. Day to day the sweep runs only when
+    # _agent-guidance's dependabot-sweep-fire.yml finds a Dependabot PR open
+    # here (a run that finds none still bills a minute in a private repo); this
+    # slot lands a PR even if that daily look is broken. It runs half an hour
+    # after the daily look (17 6 * * *), so the two never start together.
+    - cron: "47 6 * * 2"
+  # A run by hand.
   workflow_dispatch:
   # The daily look found a Dependabot PR open here (see WHEN IT RUNS above).
   # Nothing in the event's payload is read.

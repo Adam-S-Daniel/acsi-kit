@@ -10,6 +10,8 @@ name: Rules consistency
 # required check: it has no pull_request or push trigger.
 
 on:
+  schedule:
+    - cron: "23 9 * * *"
   workflow_dispatch:
 
 permissions:

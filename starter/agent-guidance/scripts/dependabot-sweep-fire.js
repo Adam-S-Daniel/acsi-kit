@@ -35,9 +35,8 @@
  * never starts strands a pull request. So when the pull request list cannot
  * be read (or is too long to finish reading) and the repo's sweep listens,
  * the event is sent anyway, and the run still ends red so the gap is seen.
- * The weekly run the fleet's workflow scheduler starts in every repo
- * (.github/scheduler.d/dependabot-auto-merge.yml there) covers a day this
- * script does not run at all.
+ * The weekly cron of every repo's own sweep covers a day this script does
+ * not run at all.
  *
  * WHAT IT PRINTS. This runs in a public repo, so its log is public. A private
  * repo is counted and never named, and no API response body is printed for

@@ -155,6 +155,12 @@ scheduler: a clone has nothing to dispatch its runs. #201 moved the crons
 there and was reverted. The scheduler, its migration script and
 `_agent-guidance`'s `repos.yml` record the same exclusion.
 
+The starters follow the same rule. The source repos do keep their crons in
+those scheduler files, so `export/schedules.py` writes each one back into its
+starter workflow as `on: schedule`, rewrites the conditions that name the
+scheduler's bot, and leaves the scheduler files out. The restored crons exist
+only under `starter/`, where no workflow runs in this repo.
+
 ## Outside pull requests
 
 Outside pull requests never get that secret, so `test` always fails on them.

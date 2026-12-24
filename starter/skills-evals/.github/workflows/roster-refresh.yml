@@ -10,6 +10,8 @@ name: Refresh the model roster
 # the day before routine-eval-weekly.yml's Tuesday sweep, so the sweep reads
 # a fresh roster.
 on:
+  schedule:
+    - cron: "0 7 * * 1"
   workflow_dispatch:
 
 permissions: {}

@@ -49,6 +49,8 @@ name: Follow drafted-skill fixtures
 #   one, and every run is idempotent (a second arming is a no-op).
 
 on:
+  schedule:
+    - cron: "7,37 * * * *"
   # After every ingest too: this repository's cron is unreliable (the
   # schedule never fired in the first half hour after this file landed, and
   # skills-evals#618 waited on a hand dispatch), while ingests keep coming

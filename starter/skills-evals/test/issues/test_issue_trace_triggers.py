@@ -36,7 +36,7 @@ import trace_triggers as trc  # noqa: E402
 SE = "example-adopter/skills-evals"
 AG = "example-adopter/_agent-guidance"
 BOT = retire_skill.ISSUE_AUTHOR
-# Wednesday 2026-12-30 15:00 UTC = 10:00 Eastern; the week began Mon 2026-12-28.
+# Wednesday 2026-12-30 15:00 UTC; the week began Mon 2026-12-28.
 NOW = dt.datetime(2026, 12, 30, 15, 0, 0, tzinfo=dt.timezone.utc)
 PARTS = {
     "pa": {"name": "Part A", "cross_checks": ["check-a1", "check-a2"],
@@ -45,7 +45,7 @@ PARTS = {
 }
 CONFIG = {"start_date": dt.date(2026, 12, 29), "max_per_week": 2, "merged_prs_threshold": 3,
           "cross_check_repeat": 2, "min_days_between_traces": 28, "parts": PARTS}
-AFTER = "2026-12-29T10:00:00Z"  # after the start date (Dec 29 00:00 Eastern = 05:00Z)
+AFTER = "2026-12-29T10:00:00Z"  # after the start date
 
 
 def pr(number, merged=AFTER, login="someone", kind="User", updated=None):
@@ -159,11 +159,11 @@ class MergedPrs(unittest.TestCase):
         self.assertEqual(run(gh), [])
 
     def test_a_merge_before_the_start_date_does_not_count(self):
-        before = "2026-12-29T04:59:59Z"  # Dec 28, 23:59 Eastern
+        before = "2026-12-28T23:59:59Z"
         gh = FakeGh(prs={SE: [pr(1), pr(2), pr(3, merged=before)]},
                     files=touching("scripts/a1.py", 1, 2, 3))
         self.assertEqual(run(gh), [])
-        on = "2026-12-29T05:00:00Z"
+        on = "2026-12-29T00:00:00Z"
         gh = FakeGh(prs={SE: [pr(1), pr(2), pr(3, merged=on)]},
                     files=touching("scripts/a1.py", 1, 2, 3))
         self.assertEqual(creates(run(gh)), ["skills-evals/trace-pa"])
@@ -255,12 +255,12 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(creates(run(gh)), ["skills-evals/trace-pa"])
 
     def test_before_the_start_date_nothing_is_filed_or_read(self):
-        early = dt.datetime(2026, 12, 29, 4, 0, tzinfo=dt.timezone.utc)  # Dec 28, 23:00 ET
+        early = dt.datetime(2026, 12, 28, 23, 0, tzinfo=dt.timezone.utc)
         gh = self.fired()
         actions = run(gh, now=early)
         self.assertEqual(creates(actions), [])
         self.assertEqual(gh.listings(), [])
-        on = dt.datetime(2026, 12, 29, 5, 0, tzinfo=dt.timezone.utc)
+        on = dt.datetime(2026, 12, 29, 0, 0, tzinfo=dt.timezone.utc)
         self.assertEqual(creates(run(self.fired(), now=on)), ["skills-evals/trace-pa"])
 
     def test_weekly_cap_counts_trace_issues_of_any_state_this_week(self):
@@ -270,7 +270,7 @@ class Lifecycle(unittest.TestCase):
         filed = [issue(1, "trace", "other", "closed", created="2026-12-29T12:00:00Z",
                        closed="2026-12-29T13:00:00Z")]
         self.assertEqual(len(creates(run(FakeGh(filed, prs={SE: prs}, files=files)))), 1)
-        last_week = [{**filed[0], "created_at": "2026-12-28T04:59:59Z"}]
+        last_week = [{**filed[0], "created_at": "2026-12-27T23:59:59Z"}]
         self.assertEqual(len(creates(run(FakeGh(last_week, prs={SE: prs}, files=files)))), 2)
         full = filed + [{**filed[0], "number": 2}]
         gh = FakeGh(full, prs={SE: prs}, files=files)

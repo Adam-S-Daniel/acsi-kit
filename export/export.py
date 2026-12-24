@@ -22,7 +22,9 @@ into KIT/starter/<kit_name>/ by these steps, in order:
   6. copy files from overlay/<repo>/ verbatim;
   7. run `patches` (patches/<repo>/<file>.py, each defining apply(root, ctx);
      ctx holds repo, manifest, staged, kit and common, the parsed _common.yml);
-  8. run `regenerate` steps (P3: mirrors, digests, generated files), in the
+  8. put the crons of the source's workflow scheduler files back into the
+     workflows as `on: schedule` (schedules.py);
+  9. run `regenerate` steps (P3: mirrors, digests, generated files), in the
      staged tree.
 
 The optional content (DECISIONS, Content tiers): a patch may move an item
@@ -62,6 +64,8 @@ from pathlib import Path
 import yaml
 
 EXPORT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(EXPORT_DIR))
+import schedules  # noqa: E402
 KIT = EXPORT_DIR.parent
 MANIFESTS = EXPORT_DIR / "manifests"
 OVERLAY = EXPORT_DIR / "overlay"
@@ -761,6 +765,10 @@ def export_repo(name: str, manifest, common, sources: Path, staging: Path, stage
         if not str(spec.get("why", "")).strip():
             raise ExportError(f"{name}: patch {spec.get('file')} has no `why`")
         _run_patch(name, spec, root, ctx)
+    try:
+        schedules.restore(root)
+    except schedules.ScheduleError as exc:
+        raise ExportError(f"{name}: {exc}") from None
     _regenerate(name, manifest.get("regenerate"), root, staged, manifest.get("regenerate_env") or {}, sources)
     if report is not None:
         report[name] = counts

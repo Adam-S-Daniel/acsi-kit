@@ -25,6 +25,8 @@ name: Count target arrivals
 #   the event is interpolated into a `run:` block.
 
 on:
+  schedule:
+    - cron: "23 10 * * *"
   workflow_dispatch:
 
 permissions: {}

@@ -441,6 +441,23 @@ edits:
       hostname edit in _agent-guidance.yml: with no denylist, a machine named
       like its image (ubuntu) blocked every pull request body that named the
       ubuntu-latest runner.
+  # ---- Round 41: the workflows run on GitHub's own cron
+  - path: scripts/test_check_skill_freshness.py
+    stage: output
+    old: |2
+          doc, on = load_workflow()
+          # The fleet's workflow scheduler dispatches it on the schedule in
+          # .github/scheduler.yml, so GitHub's own cron never starts a second run.
+          assert set(on) == {"workflow_dispatch"}
+          schedules = yaml.safe_load(
+              (WORKFLOW.parents[1] / "scheduler.yml").read_text(encoding="utf-8"))
+          assert schedules[WORKFLOW.name]["schedules"]
+    new: |2
+          doc, on = load_workflow()
+          assert set(on) == {"schedule", "workflow_dispatch"}
+    why: >-
+      The kit puts each cron back in its workflow (export/schedules.py), so the
+      test reads it there.
 
 patches:
   - file: strip_trimmed_experiment.py
@@ -502,6 +519,14 @@ regenerate:
     why: The sync delivers the agent-checks runner from _agent-guidance's templates; X9 ships it with no checks.
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/dated-phrasing-allowlist.txt, to: .githooks/dated-phrasing-allowlist.txt}
     why: The sync delivers the dated-phrasing allowlist from _agent-guidance's templates; it carries that repo's C11 trim.
+  - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/workflow-rules.js, to: .githooks/workflow-rules.js}
+    why: >-
+      The sync delivers the workflow rules from _agent-guidance's templates;
+      the kit's copy has no rule against a cron on GitHub (round 41).
+  - copy_from_kit: {repo: _agent-guidance, from: templates/dependabot-auto-merge/dependabot-auto-merge.yml, to: .github/workflows/dependabot-auto-merge.yml}
+    why: >-
+      The sync delivers the sweep from _agent-guidance's templates; the kit's
+      copy carries its own cron (round 41).
   - copy_from_kit: {repo: _agent-guidance, from: templates/agent-checks/agent-checks-guard.sh, to: .claude/hooks/agent-checks-guard.sh}
     why: The sync delivers the guard from _agent-guidance's templates (byte-identical in the sources).
   - copy_from_kit: {repo: _agent-guidance, from: agents-md/base.md, to: plugins/acsi-anything-anywhere/hooks/fleet-guidance/fleet-guidance.md}

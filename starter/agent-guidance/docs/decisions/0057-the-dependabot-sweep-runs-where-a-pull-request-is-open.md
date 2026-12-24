@@ -43,9 +43,8 @@ with `workflow_dispatch` needs Actions write, which it lacks. Sending a
   repo still on an older copy keeps its own daily schedule, and example-site-platform,
   its callers and the adoption kit keep their own merge paths. The event
   carries no payload and the sweep reads none.
-- **Each repo keeps one run a week.** The template's
-  `scheduler.d/dependabot-auto-merge.yml` asks the workflow scheduler for
-  Tuesday 06:47 UTC, whatever is open, so a Dependabot pull request still
+- **Each repo keeps one run a week.** The template's own cron starts it on
+  Tuesday at 06:47 UTC, whatever is open, so a Dependabot pull request still
   lands if the daily job is broken. It is half an hour after the daily job,
   so two sweeps never start in the same minute and race for one merge.
 - **In doubt, it fires.** If a repo's pull request list cannot be read and its

@@ -28,7 +28,7 @@ An issue is titled `Trace <part-id>: <trigger>`, labeled `agent-ready` and
 HTML marker. One issue per part while one is open (an `on-hold` one included,
 which is never touched); a new one only once the last closed at least
 `min_days_between_traces` days ago. At most `max_per_week` new issues per ISO
-week (Monday 00:00 US Eastern), none before `start_date`, the part whose
+week (Monday 00:00 UTC), none before `start_date`, the part whose
 trigger came first first. A repository the token cannot read counts as no
 merged pull requests (named on stderr), so a gap can only delay a trace.
 

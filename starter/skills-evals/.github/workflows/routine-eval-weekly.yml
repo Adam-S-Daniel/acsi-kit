@@ -83,6 +83,8 @@ name: Weekly routine evals
 #   check. Inputs are never interpolated into `run:`; matrix values reach
 #   the shell through `env` and are revalidated before the dispatch.
 on:
+  schedule:
+    - cron: "0 7 * * 2"
   workflow_run:
     workflows: ["Ingest routine eval results", "Scheduled-run health audit"]
     types: [completed]

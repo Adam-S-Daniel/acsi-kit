@@ -1,6 +1,8 @@
 name: Nightly drift report
 
 on:
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch:           # manual trigger
 
 permissions:

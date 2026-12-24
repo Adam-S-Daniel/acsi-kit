@@ -64,7 +64,7 @@ FOLLOW = WORKFLOWS / "draft-fixtures-follow.yml"
 OURS = (CALLER, SIGNAL, GATE, FOLLOW)
 sys.path.insert(0, str(TEST_DIR))
 from lockfile_pins import lock_problem  # noqa: E402
-from scheduler_schedules import schedule, scheduled_on  # noqa: E402
+from scheduler_schedules import scheduled_on  # noqa: E402
 
 PROPOSAL = "proposals/2026-10-26/example-skill__new-skill.json"
 ISSUE_PROPOSAL = "issue-proposals/2026-10-26/example-skill__new-skill.json"
@@ -751,13 +751,11 @@ class FollowTests(unittest.TestCase):
         """Every structural rule the workflow must keep; empty when it does."""
         found = []
         on = triggers(doc)
-        # The fleet's workflow scheduler fires it on the cron in
-        # .github/scheduler.yml; a cron in the file too would fire it twice.
-        if set(on) != {"workflow_run", "workflow_dispatch"} \
+        if set(on) != {"workflow_run", "schedule", "workflow_dispatch"} \
                 or on["workflow_run"] != {"workflows": ["Ingest routine eval results"],
                                           "types": ["completed"]}:
             found.append("triggers")
-        if "schedule" in on or schedule("draft-fixtures-follow.yml") != [{"cron": "7,37 * * * *"}]:
+        if on.get("schedule") != [{"cron": "7,37 * * * *"}]:
             found.append("schedule")
         if doc.get("permissions") != {}:
             found.append("workflow permissions")

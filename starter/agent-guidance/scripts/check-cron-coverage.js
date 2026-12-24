@@ -17,10 +17,8 @@
  *   1. some job `uses:` the scheduled-run-health reusable;
  *   2. the caller workflow itself is scheduled — an `on.schedule:` trigger,
  *      or schedules under its name in `.github/scheduler.yml` (or a file
- *      under `.github/scheduler.d/`), which the
- *      fleet's workflow scheduler dispatches (aws-estate docs/scheduler.md;
- *      such a workflow carries no `on.schedule:`, so GitHub never starts a
- *      second, late run) — a caller that can never fire watches nothing;
+ *      under `.github/scheduler.d/`), for a workflow scheduler of your own
+ *      that dispatches it — a caller that can never fire watches nothing;
  *   3. its effective permissions grant `actions: read` + `issues: write`. Per
  *      the reusable's own header, a caller's grant CAPS a reusable's, so
  *      without those the audit 403s and fails loud EVERY night — a brand new
@@ -128,8 +126,9 @@ function hasSchedule(on) {
 }
 
 // Workflow file names that `.github/scheduler.yml` and the files under
-// `.github/scheduler.d/` schedule: the fleet's workflow scheduler dispatches
-// each on time, through its workflow_dispatch trigger. A top-level
+// `.github/scheduler.d/` schedule. The starters have neither; a fleet that
+// runs a workflow scheduler of its own may, and that scheduler dispatches
+// each workflow through its workflow_dispatch trigger. A top-level
 // `scheduler: off` in scheduler.yml, or a per-workflow one (YAML 1.1 reads a
 // bare off as false), turns entries off. A file that does not parse is an
 // ERROR, like an unparseable workflow, never a silent "no schedules".

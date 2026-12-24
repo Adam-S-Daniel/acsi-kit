@@ -2800,8 +2800,7 @@ class WatchdogTests(unittest.TestCase):
         # workflow_run would be a fourth level after push, ingest and sweep.
         self.assertEqual(sorted(triggers), ["schedule", "workflow_dispatch"])
         self.assertEqual(doc["concurrency"], {
-            "group": "routine-eval-watchdog-${{ (github.event_name == 'schedule' || "
-                     "github.actor == 'asd-fleet-workflow-scheduler[bot]') && 'check' || 'wait' }}",
+            "group": "routine-eval-watchdog-${{ github.event_name == 'schedule' && 'check' || 'wait' }}",
             "cancel-in-progress": True})
         self.assertEqual(doc["permissions"], {})
         job = doc["jobs"]["watch"]
@@ -2809,7 +2808,7 @@ class WatchdogTests(unittest.TestCase):
         self.assertGreater(job["timeout-minutes"] * 60, plan_week.WATCHDOG_MAX_WAIT)
         steps = {s.get("id"): s for s in job["steps"]}
         self.assertEqual(steps["watch"]["env"]["MODE"],
-                         "${{ (github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]') && 'check' || 'wait' }}")
+                         "${{ github.event_name == 'schedule' && 'check' || 'wait' }}")
         self.assertIn('plan_week.py watchdog --mode "$MODE"', steps["watch"]["run"])
         replan = job["steps"][-1]
         self.assertEqual(replan["if"], "steps.watch.outputs.dispatch == 'true'")

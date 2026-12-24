@@ -22,6 +22,8 @@ name: Monthly API-credit lane
 # * The step summary carries the decision and dollar figures only.
 
 on:
+  schedule:
+    - cron: "41 */3 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
