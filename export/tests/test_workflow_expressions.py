@@ -21,8 +21,9 @@ KNOWN = {
     "contains", "startswith", "endswith", "format", "join", "tojson", "fromjson", "hashfiles", "case",
     "success", "always", "cancelled", "failure",
 }
-STRING = re.compile(r"'(?:[^']|'')*'")
-EXPRESSION = re.compile(r"\$\{\{((?:'(?:[^']|'')*'|[^'])*?)\}\}")
+# An escaped quote ('') reads as the end of one string and the start of the next.
+STRING = re.compile(r"'[^']*'")
+EXPRESSION = re.compile(r"\$\{\{((?:'[^']*'|[^'])*?)\}\}")
 CALL = re.compile(r"(?<![\w.-])([A-Za-z_][\w-]*)\s*\(")
 
 
