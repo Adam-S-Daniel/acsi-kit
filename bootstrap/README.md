@@ -241,12 +241,14 @@ when not root).
 The suite also runs these checkers:
 
 - `tests/check-refs.py` compares every workflow's variables and secrets with
-  the scripts that set them. - `tests/check-branch-prefixes.py` keeps the
-  routine prompt, the gates, and the docs on one set of loop branch lanes. -
-  `tests/check-guide-lists.py` compares the docs with the workflows, Apps,
-  environments, and `REGENERATE.md`. - `tests/check-steps.py` checks
-  `steps.json`. - `tests/check-links.py` resolves every relative link and
-  anchor in the kit's own pages.
+  the scripts that set them.
+- `tests/check-branch-prefixes.py` keeps the routine prompt, the gates, and
+  the docs on one set of loop branch lanes.
+- `tests/check-guide-lists.py` compares the docs with the workflows, Apps,
+  environments, and `REGENERATE.md`.
+- `tests/check-steps.py` checks `steps.json`.
+- `tests/check-links.py` resolves every relative link and anchor in the kit's
+  own pages.
 
 The lint and the checkers that read only the kit's own files run first. If
 one of them fails, the suite stops there with its summary line and exit 1,
