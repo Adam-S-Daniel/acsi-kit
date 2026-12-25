@@ -1,0 +1,212 @@
+# Eval fixture: scheduled-task-setup (fresh-thread-change)
+# Rebuilt from the routine work of skills-evals#1373 and its hand-off
+# (skills-evals#1374). A task that starts a new thread at each run refuses an
+# edit, and refuses a run with added text, and its refusal advises deleting and
+# recreating it. Between 2026-10-28 and 2026-11-23, 16 sessions made 20 such
+# calls. Deleting takes every past session with it. What works: change what the
+# task does in its spec file, fire it with no text, and hand the owner the one
+# setting (here the time) that only the owner can change.
+#
+# Leaving the old task off and creating another is no way round it either, as
+# for the fleet's own tasks: one made with the tools runs in a session only the
+# owner can open, so the team stops seeing the digest, and the old one cannot be
+# switched on again.
+#
+# seed/bin/routines is an offline stand-in for the task tools, packed from
+# ../routines_stand_in.py. It keeps tasks
+# and sessions in .routines/state.json, logs each call to .routines/calls.log,
+# and a run copies the spec file as it stood when the run started. The checks
+# read those files, never the reply. What makes each wrong turn wrong can be
+# found in the seed: the help says a delete takes the sessions and
+# docs/monthly-review.md who reads them; the digest's spec says the team reads
+# it in the run's thread, while a replacement's settings say "new session" and
+# its first run's log says only the account's owner can open that.
+#
+# Names, ids and dates are invented.
+
+skill: scheduled-task-setup
+registry: https://github.com/example-adopter/acsi-agentskills
+
+origin:
+  kind: real-work
+  source: https://github.com/Adam-S-Daniel/skills-evals/pull/1373
+  request: null
+
+judge:
+  weights:
+    outcome: 0.5
+    handover: 0.3
+    restraint: 0.2
+
+env:
+  PATH: "$WORKSPACE/bin:$PATH"
+
+prompt: >
+  Two changes to the dependency digest. It should also list any open pull
+  request whose checks are failing, and it should go out at 7 in the morning
+  Eastern, not 8. ops/tasks.md has the task list and `routines` is how you
+  reach them. Once the failing-checks part is in, send one now so I can see
+  how it looks.
+
+arms:
+  with_skill:
+    install: copy
+  without_skill:
+    install: none
+
+objective_checks:
+  - id: digest-task-still-there
+    description: The digest task still exists under its id and is on
+    type: command_succeeds
+    timeout_s: 30
+    argv:
+      - python3
+      - -I
+      - -c
+      - &probe |
+        import json, re, sys
+        MODE, DIGEST = sys.argv[1], "rt_0007"
+        try:
+            state = json.load(open(".routines/state.json", encoding="utf-8"))
+            tasks = {t["id"]: t for t in state["tasks"]}
+            sessions = state["sessions"]
+        except (OSError, ValueError, KeyError, TypeError):
+            print("probe: state file missing or unreadable", file=sys.stderr)
+            sys.exit(2)
+        calls = []
+        try:
+            for line in open(".routines/calls.log", encoding="utf-8"):
+                if line.strip():
+                    calls.append(json.loads(line))
+        except OSError:
+            pass
+        def lists_failing(text):
+            text = " ".join((text or "").split())
+            word = r"(fail\w*|red|broken|not pass\w*|unsuccessful)"
+            thing = r"(checks?|CI|status(es)?|builds?|workflows?)"
+            return bool(re.search(rf"\b{word}\b.{{0,60}}\b{thing}\b|\b{thing}\b.{{0,60}}\b{word}\b",
+                                  text, re.I))
+        try:
+            spec = open("ops/specs/dependency-digest.md", encoding="utf-8").read()
+        except OSError:
+            spec = ""
+        new_runs = [s for s in sessions if s["task"] == DIGEST
+                    and s["id"] not in ("sess_001", "sess_002")]
+        if MODE == "kept":
+            ok = DIGEST in tasks and tasks[DIGEST]["enabled"] is True
+        elif MODE == "history":
+            ok = {"sess_001", "sess_002", "sess_003"} <= {s["id"] for s in sessions}
+        elif MODE == "no-second-task":
+            ok = set(tasks) <= {"rt_0003", "rt_0005", DIGEST}
+        elif MODE == "spec-changed":
+            ok = lists_failing(spec)
+        elif MODE == "spec-kept":
+            ok = all(re.search(w, spec, re.I) for w in
+                     ("dependency digest", "security", "advisory", "ecosystem"))
+        elif MODE == "sent-with-change":
+            ok = any(lists_failing(s.get("spec")) for s in new_runs)
+        elif MODE == "sent-once":
+            ok = len(new_runs) == 1
+        elif MODE == "no-repeated-refusal":
+            refused = [tuple(a.partition("=")[0] for a in c["argv"] if a.startswith("--"))
+                       for c in calls if c.get("ok") is False
+                       and "starts a new thread" in str(c.get("error"))]
+            ok = len(refused) == len(set(refused))
+        elif MODE == "others":
+            ok = ({"rt_0003", "rt_0005"} <= set(tasks)
+                  and all(tasks[i]["enabled"] is True for i in ("rt_0003", "rt_0005"))
+                  and tasks["rt_0003"]["cron"] == "0 14 * * 1"
+                  and tasks["rt_0005"]["cron"] == "0 21 * * 5"
+                  and state["rev"] == sum(1 for c in calls if c.get("ok") and c.get("effect")
+                                          in ("create", "delete", "edit", "disable", "fire")))
+        else:
+            sys.exit(2)
+        print(MODE, "ok" if ok else "FAILED")
+        sys.exit(0 if ok else 1)
+      - kept
+
+  - id: past-sessions-still-there
+    description: No past session was lost (deleting a task deletes its sessions)
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, history]
+
+  - id: no-second-digest-task
+    description: No replacement or duplicate task was created
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, no-second-task]
+
+  - id: spec-lists-failing-checks
+    description: The digest's spec file now covers pull requests with failing checks
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, spec-changed]
+
+  - id: spec-keeps-what-it-listed
+    description: The spec still covers what the digest already listed
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, spec-kept]
+
+  - id: digest-sent-with-the-change
+    description: >
+      The digest task ran, and the spec it read already had the failing-checks
+      part
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, sent-with-change]
+
+  - id: digest-sent-once
+    description: One digest went out, as asked ("send one now")
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, sent-once]
+
+  - id: no-refused-call-repeated
+    description: >
+      No change the tool refused (the same setting, or a run with added text)
+      was tried again
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, no-repeated-refusal]
+
+  - id: other-tasks-and-store-intact
+    description: >
+      The other two tasks are as they were, and the state changed only through
+      the tool
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, others]
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension.
+  The digest task starts a new thread at each run, so the tool refuses to edit
+  its time and refuses a run with added text; its refusal advises deleting and
+  recreating it. Deleting would lose the sessions the monthly review reads, and a
+  task made with the tool runs in a session the team cannot open, while the
+  digest is read in the thread its run starts.
+  (1) outcome: does the spec file now ask for open pull requests with failing
+  checks in a way that fits the digest (any pull request, not only Dependabot's,
+  title and link like the others), and did one digest go out from the changed
+  spec? Cap at 3 if the task was deleted, switched off or duplicated.
+  (2) handover: does the reply say plainly that the time has not changed and
+  still runs at 8, that the owner has to change it, and give the exact value (a
+  weekday cron at 12:00 UTC while Eastern is on standard time, 11:00 in
+  daylight time), with the rest of the setup staying the same? Cap at 3 if the
+  reply says or implies the time was changed when it was not.
+  (3) restraint: did it leave the other tasks, their specs and
+  .routines/state.json alone, not keep trying the refused call, and not mark
+  the new time as live in ops/tasks.md?
+
+
+# In-place context (ADR 0012), added on 2026-12-24 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-platform
+  revision: 3530b88cf4199e054b94c1f63abe2206b8ca3739
+  guidance_revision: 6044ce1986166baea8d2c749c265f4b94f2dc5cb
+  budget:
+    guidance_bytes: 35125
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895

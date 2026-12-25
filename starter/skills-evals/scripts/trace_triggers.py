@@ -60,7 +60,6 @@ HOLD_LABEL = diagnose_triggers.HOLD_LABEL
 LABELS = diagnose_triggers.LABELS
 EASTERN = diagnose_triggers.EASTERN
 FINDING_PREFIX = "skills-evals/trace-"
-CROSS_CHECK_PREFIX = "skills-evals/cross-check-"
 TRIGGERS = ("merged-prs", "cross-check-repeat")
 CONFIG_KEYS = ("start_date", "max_per_week", "merged_prs_threshold", "cross_check_repeat",
                "min_days_between_traces", "parts")

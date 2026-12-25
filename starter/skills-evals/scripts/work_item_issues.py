@@ -342,7 +342,7 @@ def trigger_need_body(key: str, item: dict | None = None) -> tuple:
     item = item or {}
     path = f"evals/{key}/trigger-eval-set.json"
     lines = [*header({"kind": TRIGGER_NEED, **item}, key), "",
-             f"The skill `{key}` is almost never used (at most one call in four weeks "
+             f"The skill `{key}` is almost never used (by at most one session in four weeks "
              "of the usage census), so its description is the likeliest reason. The "
              "trigger lane can improve that description with a trigger-only improve "
              "fire, which runs skill-creator's description loop, but only on a "

@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: d885b575720f30763cabf70d7918d0cbbe691931
+source_sha: bc72e86b1710589bb1968ee5518a820966e24c5a
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -350,9 +350,13 @@ edits:
       not exist yet, so this is a placeholder sha the adopter replaces with
       the command in REGENERATE.md.
   - path: .github/workflows/scheduled-run-health.yml
-    old: "The platform owns\n# the audit logic; this thin caller schedules it."
-    new: "_agent-guidance's\n# scheduled-run-health-reusable.yml owns the audit logic; this thin caller\n# schedules it."
+    old: "The platform owns the audit logic; this\n# thin caller runs it."
+    new: "_agent-guidance's\n# scheduled-run-health-reusable.yml owns the audit logic; this thin caller\n# runs it."
     why: C4. The audit logic lives in _agent-guidance.
+  - path: .github/workflows/scheduled-run-health.yml
+    old: "`push`, `workflow_dispatch`\n# (the workflow scheduler's included), `workflow_run`,"
+    new: "`push`, `workflow_dispatch`,\n# `workflow_run`,"
+    why: The kit has no workflow scheduler.
   - path: .github/workflows/scheduled-run-health.yml
     old: "    # The audit scripts still come from cms-platform, at the release named\n    # in _agent-guidance's .github/health-audit-platform-ref.\n"
     new: "    # The audit script is copied into _agent-guidance too (the adoption\n    # kit's DECISIONS C4).\n"
@@ -826,7 +830,7 @@ edits:
   - path: .github/workflows/routine-eval-watchdog.yml
     stage: output
     old: |
-      # * Check mode (the scheduler's dispatch, or a schedule): a backstop if a timer was lost. It never sleeps,
+      # * Check mode (the scheduler's dispatch): a backstop if a timer was lost. It never sleeps,
     new: |
       # * Check mode (the schedule): a backstop if a timer was lost. It never sleeps,
     why: >-
@@ -1035,8 +1039,58 @@ edits:
           no `on: schedule` of its own. A file that
     why: >-
       The kit has no such scheduler (export/schedules.py).
+  # ---- Re-pin round 42: the bump's runs are GitHub's own schedule events
+  - path: scripts/explorer_data.py
+    stage: output
+    old: |
+      #: The bump runs that re-pin for real, beside a `workflow_dispatch` by the
+      #: workflow scheduler's bot; any other manual dispatch may be a dry run.
+    new: |
+      #: The bump runs that re-pin for real; a manual dispatch may be a dry run.
+    why: The kit has no workflow scheduler (export/schedules.py).
+  - path: scripts/explorer_data.py
+    stage: output
+    old: |2
+              event, actor = run.get("event"), run.get("actor")
+              if (event == "workflow_dispatch" and isinstance(actor, dict)
+                      and actor.get("login") == retire_skill.SCHEDULER_ACTOR):
+                  event = "schedule"
+              if event not in BUMP_EVENTS:
+    new: |2
+              if run.get("event") not in BUMP_EVENTS:
+    why: As above.
+  - path: test/issues/test_issue_562_loaded_copies.py
+    stage: output
+    old: |2
+          def test_the_workflow_schedulers_dispatch_counts_and_other_dispatches_do_not(self):
+              now = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+              for login, expected in ((retire_skill.SCHEDULER_ACTOR, True),
+                                      ("example-adopter", False), (None, False)):
+    new: |2
+          def test_a_scheduled_run_counts_and_a_manual_dispatch_does_not(self):
+              now = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+              for event, login, expected in (("schedule", None, True),
+                                             ("workflow_dispatch", "example-adopter", False),
+                                             ("workflow_dispatch", None, False)):
+    why: As above.
+  - path: test/issues/test_issue_562_loaded_copies.py
+    stage: output
+    old: |2
+                  with self.subTest(login=login):
+                      runs = self.bump(("2026-10-31T07:41:00Z", "success",
+                                        "workflow_dispatch", "completed"))
+    new: |2
+                  with self.subTest(event=event, login=login):
+                      runs = self.bump(("2026-10-31T07:41:00Z", "success",
+                                        event, "completed"))
+    why: As above.
 
 patches:
+  - file: github_schedule.py
+    why: >-
+      Re-pin round 42. The source's docs and comments say its private workflow
+      scheduler starts each run; the kit's workflows run on GitHub's own cron
+      (export/schedules.py).
   - file: owner_constants.py
     why: >-
       C2 and C10. The miner test's two owner constants are named after the

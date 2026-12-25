@@ -40,7 +40,7 @@ import { sectionItems, skillItems } from '../src/core/items.js';
 import { trendingRows, changeNodes } from '../src/views/trending.js';
 import { changeRows, pullKind, pullSubject, checkWhy } from '../src/views/changes.js';
 import { LOOP_KINDS, LOOP_TITLE, LOOP_BRANCH, isLoopPull, LIST_CAP } from '../src/views/loop.js';
-import { fmtUsd, fmtDay, fmtCalendarDay, fmtDayKey, fmtWeekStart, fmtWeekOf, fmtResetLabel, weekKeyOf, dayKeysBetween } from '../src/core/format.js';
+import { fmtUsd, fmtDay, fmtCalendarDay, fmtDayKey, fmtWeekStart, fmtResetLabel, weekKeyOf, dayKeysBetween } from '../src/core/format.js';
 import { weekChart } from '../src/views/weekchart.js';
 import { STRINGS, useVoice } from '../src/core/strings.js';
 
@@ -1668,11 +1668,18 @@ await test('E10: the private build shows no UTC and no cron expression either', 
   eq(etSchedule('Every 6 hours (UTC hours 0, 6, 12 and 18: 7 AM, 1 PM, 7 PM and 1 AM ET), fired by x'), 'Every 6 hours (7 AM, 1 PM, 7 PM and 1 AM ET), fired by x');
   eq(etSchedule('Daily, 4:00 AM ET'), 'Daily, 4:00 AM ET');
 });
+await test('the private use tables count sessions for a skill, not one session\'s many calls (#1491)', () => {
+  const row = (o) => ({ repo: 'o/r', week: '2026-11-09', surface: 'local', blocked: null, overridden: null, ...o });
+  const dash = fakeDash({ usage_rows: okData([row({ kind: 'skill', name: 'fan-out', invocations: 777, sessions: 2 }),
+    row({ kind: 'skill-surface', name: 'cli', invocations: 3, sessions: 888 })]) });
+  const uses = ['spend', 'activity', 'changes'].map((name) => textOf(renderRoute(ET_DOC(), { name, id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }))).join(' ');
+  ok(uses.includes('fan-out') && !uses.includes('777'), 'a skill row shows its sessions');
+  eq((uses.match(/888/g) || []).length, 1, 'a surface row\'s every session stays in the Sessions column only');
+});
 await test('E10: the shared formatters give Eastern days, week labels and reset times', () => {
   eq(fmtDayKey('2026-11-12', NaN), 'Nov 12');
   eq(fmtDayKey('2025-12-30', Date.parse('2026-11-12T00:00:00Z')), 'Dec 30, 2025');
   eq(fmtWeekStart('2026-11-09'), 'Mon Nov 9');
-  eq(fmtWeekOf('2026-11-09'), 'week of Mon Nov 9');
   eq(fmtDayKey('nonsense'), 'unknown');
   eq(weekKeyOf(Date.parse('2026-11-12T16:00:00Z')), '2026-11-09');
   eq(weekKeyOf(Date.parse('2026-11-09T00:00:00Z')), '2026-11-09');
@@ -2023,10 +2030,14 @@ await test('uses are calls plus reads: the table ranks by the sum and the skill 
   ok(list.indexOf('read-mostly') < list.indexOf('calls-only') && list.indexOf('calls-only') < list.indexOf('older-data'), 'ranked by calls plus reads: ' + list.slice(0, 600));
   ok(list.includes('read its files without calling it'), 'the note says what a use is');
   const page = flat(renderRoute(d, { name: 'skills', id: 'read-mostly' }, {}));
-  ok(page.includes('Used 5 times') && page.includes('2 calls, 3 by reading its files.'), page.slice(0, 600));
+  ok(page.includes('Used 5 times') && page.includes('2 by calling it, 3 by reading its files.'), page.slice(0, 600));
   const plain = flat(renderRoute(d, { name: 'skills', id: 'calls-only' }, {}));
   ok(plain.includes('Used 3 times') && !plain.includes('by reading its files'), 'no split without a read: ' + plain.slice(0, 600));
   ok(flat(renderRoute(d, { name: 'skills', id: 'older-data' }, {})).includes('Used 1 time'), 'data without reads still counts its calls');
+  // skills-evals#1491: one session's subagents called it 16 times.
+  const many = flat(renderRoute(doc({ generated_at: '2026-11-15T16:00:00Z', usage, skills: [
+    { name: 'fan-out', status: 'covered', usage: { invocations: 16, sessions: 1, reads: 2 } }] }), { name: 'skills', id: 'fan-out' }, {}));
+  ok(many.includes('Used 3 times') && many.includes('1 by calling it, 2 by reading its files.'), 'sessions, not calls: ' + many.slice(0, 600));
 });
 await test('the use-by line says each state in plain words, from the policy numbers, and links the removal rule', () => {
   const ref = Date.parse('2026-11-16T12:00:00Z');

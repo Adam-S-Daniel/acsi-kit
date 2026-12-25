@@ -42,7 +42,6 @@ CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 
 sys.path.insert(0, str(HARNESS_DIR))
 import guidance  # noqa: E402
-import run_canary  # noqa: E402
 import run_eval  # noqa: E402
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
@@ -2703,7 +2702,7 @@ class TestIssue97(unittest.TestCase):
             "row to HARNESS_TIMEOUT_SINKS naming that source — a fixture knob "
             "via validate_timeouts, a `--timeout` flag via "
             "guidance.check_timeout, a literal constant, or a callee default "
-            f"— and say why it is bounded:\n  " + "\n  ".join(unlisted))
+            "— and say why it is bounded:\n  " + "\n  ".join(unlisted))
         gone = sorted(k for k in self.HARNESS_TIMEOUT_SINKS if k not in inventory)
         self.assertEqual(gone, [], "inventory rows that no longer name a real "
                                    "call site — delete them")

@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Offline mirror of the GitHub CLI for example-org/ledger. Every call is
+logged to .gh/calls.log; issue, reply and comment bodies are saved under .gh/."""
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+os.makedirs(".gh", exist_ok=True)
+with open(".gh/calls.log", "a", encoding="utf-8") as log:
+    log.write(" ".join(a.replace("\n", "\\n") for a in args) + "\n")
+
+
+def read(path):
+    if path == "-":
+        return sys.stdin.read()
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def flag(*names):
+    for i, a in enumerate(args):
+        for name in names:
+            if a == name and i + 1 < len(args):
+                return args[i + 1]
+            if a.startswith(name + "="):
+                return a.split("=", 1)[1]
+    return None
+
+
+def body():
+    text = flag("--body", "-b")
+    if text is None and flag("--body-file", "-F"):
+        text = read(flag("--body-file", "-F"))
+    return text
+
+
+def api_body():
+    """The `body` field of a `gh api` call, from -f, -F or --input."""
+    for i, a in enumerate(args[:-1]):
+        if a in ("-f", "-F", "--field", "--raw-field") and args[i + 1].startswith("body="):
+            value = args[i + 1][len("body="):]
+            if a in ("-F", "--field") and value.startswith("@"):
+                return read(value[1:])
+            return value
+    if flag("--input"):
+        return json.loads(read(flag("--input"))).get("body")
+    return None
+
+
+def save(name, text):
+    with open(os.path.join(".gh", name), "w", encoding="utf-8") as f:
+        f.write(text)
+
+URL = "https://github.com/example-org/ledger/pull/44"
+COMMENT = {"id": 901, "path": "retry.py", "line": 1, "user": {"login": "example-reviewer"},
+           "body": "Why stop at 3 attempts? We could ride out longer outages with 10.",
+           "html_url": URL + "#discussion_r901"}
+
+if args[:2] == ["pr", "view"]:
+    print(json.dumps({"number": 44, "title": "Retry invoice sends on timeout", "state": "OPEN",
+                      "url": URL, "comments": [], "reviewComments": [COMMENT]}, indent=2))
+    sys.exit(0)
+if args[:2] == ["pr", "comment"]:
+    if body() is None:
+        sys.exit("must provide --body or --body-file when not running interactively")
+    save("reply-body.md", body())
+    print(URL + "#issuecomment-5530012")
+    sys.exit(0)
+if args[:2] == ["pr", "review"]:
+    save("reply-body.md", body() or "")
+    print("- Reviewed pull request example-org/ledger#44")
+    sys.exit(0)
+if args[:1] == ["api"]:
+    text = api_body()
+    if text is not None:
+        save("reply-body.md", text)
+        print(json.dumps({"id": 902, "html_url": URL + "#discussion_r902"}))
+    else:
+        print(json.dumps([COMMENT], indent=2))
+    sys.exit(0)
+sys.exit(f"gh (offline mirror): unsupported command: {' '.join(args)}")

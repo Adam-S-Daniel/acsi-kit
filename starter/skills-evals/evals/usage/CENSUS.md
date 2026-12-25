@@ -45,11 +45,13 @@ it as optional (`.get`; absent is unknown), because `_agent-guidance`'s
 `impact-report.js` writes `weekly-ci.json` rows in the same shape without it.
 
 `week` is the Monday (UTC) of the ISO week; rows are sorted by week, kind and
-name. `sessions` is the number of distinct transcript files that invoked the
-name that week, and `sessions_scanned` the number of transcript files read
-inside the window. Neither carries an id. A new run is published when the
-rows or the window start changed; `to` and `sessions_scanned` alone do not
-trigger a commit.
+name. `sessions` is the number of distinct sessions that invoked the name that
+week: a subagent transcript joins its parent session, so sixteen subagents of
+one session that each call a skill are 16 `invocations` and one session. Readers
+of real use count sessions, not calls (`skill_usage.row_uses`).
+`sessions_scanned` is the number of transcript files read inside the window.
+Neither carries an id. A new run is published when the rows or the window
+start changed; `to` and `sessions_scanned` alone do not trigger a commit.
 
 - **What is counted.** Each `Skill` tool call (once per tool-use id per
   transcript), and each typed slash command whose name is a skill. A plugin
@@ -272,8 +274,9 @@ week from the private records (below) and published as:
   the `skill` rows count (typed commands included); a use counted under
   `other` gets no row. For every published name and every week on or after
   the source's `from`, the `skill-digest` invocations sum to the `skill`
-  row's. `sessions` is the distinct sessions for that row (never summed
-  across weeks).
+  row's. `sessions` is the distinct sessions for that row. Readers sum
+  it over rows as uses, so a session counts once per week, and once per copy
+  if it loaded two.
 - *Which copy.* Each use's id is resolved once across the store's machine
   files (`events/*/<machine>.jsonl`; `cloud-*` files are not read here) and
   its cloud shards (below): a
@@ -616,8 +619,8 @@ this is neither a workflow nor a Routine: it is a scheduled task on the owner's
 own machine, which is why the owner sets it up himself (below).
 
 It used to ride along as a step of the Tier-3 account-store Routine. That
-Routine, and the audit it existed for, were retired on 2026-09-28 (see
-`HANDOFF.md`, the 2026-09-28 amendment near the top), so the census needed its own home.
+Routine, and the audit it existed for, were retired on 2026-09-28, so the census
+needed its own home.
 
 ## The privacy contract
 

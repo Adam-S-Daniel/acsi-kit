@@ -6,8 +6,6 @@ The caller must use the PID namespace and sentinel required by AGENTS.md.
 """
 import ast
 import importlib.util
-import contextlib
-import io
 import json
 import os
 import re
@@ -17,7 +15,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 import yaml
 
@@ -159,7 +156,6 @@ def module(name, path):
 
 planner = module("scheduled_plan", ROOT / "scripts/plan_scheduled_evals.py")
 sys.path.insert(0, str(ROOT / "scripts"))
-import allowance_guard  # noqa: E402
 badge = module("scheduled_badge", ROOT / "scripts/make_badge.py")
 
 
@@ -721,7 +717,7 @@ class WeeklyRoutineCallerTests(unittest.TestCase):
                  names.index("Dispatch the validated fire"),
                  names.index("Space the next fire")]
         self.assertEqual(order, sorted(order))
-        self.assertEqual(steps[order[3]]["run"], "sleep 200")
+        self.assertEqual(steps[order[3]]["run"], "sleep 120")
         fire = steps[order[2]]
         wait = steps[order[1]]
         # A full cap skips the fire and its spacing; the sweep's legs share

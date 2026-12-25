@@ -26,7 +26,6 @@ import guidance_improve_gate as gate  # noqa: E402
 import guidance_merge_window as gmw  # noqa: E402
 import plan_week  # noqa: E402
 import retire_skill as rs  # noqa: E402
-from ingest_routine_results import Rejected  # noqa: E402
 from scheduler_schedules import scheduled_on  # noqa: E402
 
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "guidance-merge-window.yml"

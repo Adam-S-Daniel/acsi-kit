@@ -4,7 +4,7 @@
 repo: agentskills
 kit_name: agent-skills
 source: adam-agentskills
-source_sha: a72c86f7e0373d5c09db556653711a49a8f3c973
+source_sha: 9768e529d9d0df75ceb8c2c3c645d6a11403b061
 after: [_agent-guidance]
 
 exclude:
@@ -122,9 +122,13 @@ edits:
       not exist yet, so this is a placeholder sha the adopter replaces with
       the command in REGENERATE.md.
   - path: .github/workflows/scheduled-run-health.yml
-    old: "The platform owns\n# the audit logic; this thin caller schedules it."
-    new: "_agent-guidance's\n# scheduled-run-health-reusable.yml owns the audit logic; this thin caller\n# schedules it."
-    why: C4. The audit logic lives in _agent-guidance.
+    old: "The platform owns the\n# audit logic. .github/scheduler.yml schedules this thin caller."
+    new: "_agent-guidance's\n# scheduled-run-health-reusable.yml owns the audit logic, and this thin caller\n# runs it."
+    why: C4. The audit logic lives in _agent-guidance, and the kit ships no scheduler file.
+  - path: .github/workflows/scheduled-run-health.yml
+    old: "last 48h of scheduled (cron or workflow scheduler)\n# runs for failure"
+    new: "last 48h of scheduled\n# runs for failure"
+    why: An adopter's scheduled runs are GitHub's cron runs; the kit has no workflow scheduler.
   - path: .github/workflows/scheduled-run-health.yml
     old: "    # The audit scripts still come from cms-platform, at the release named\n    # in _agent-guidance's .github/health-audit-platform-ref.\n"
     new: "    # The audit script is copied into _agent-guidance too (the adoption\n    # kit's DECISIONS C4).\n"
@@ -196,8 +200,8 @@ edits:
     why: X9. The same command as ci.yml and AGENTS.md.
   - path: README.md
     stage: output
-    old: "| `acsi-anything-anywhere` | enabled | general thinking and writing skills, plus a startup hook that installs the fleet guidance and a hook that blocks unmarked GitHub writes | claude.ai web, iOS, Chrome, Desktop, and Claude Code |\n| `acsi-coding-anywhere` | enabled | CI, GitHub and skill-delivery skills | Claude Code terminals and cloud sessions |\n| `acsi-coding-local` | opt-in | machine-bound coding skills (WSL/Windows homes): settings sync, session and memory management, elevation from WSL | Claude Code on the owner's machines |\n"
-    new: "| `acsi-anything-anywhere` | enabled | general thinking and writing skills, plus a startup hook that installs the fleet guidance and a hook that blocks unmarked GitHub writes | claude.ai web, iOS, Chrome, Desktop, and Claude Code |\n| `acsi-coding-anywhere` | enabled | coding skills (CI, GitHub, skill delivery) | Claude Code terminals and cloud sessions |\n| `acsi-coding-local` | opt-in | machine-bound coding skills (WSL/Windows homes), plus the clone-sync and API-credit-lane hooks | Claude Code on the owner's machines |\n"
+    old: "| `acsi-anything-anywhere` | enabled | general thinking and writing skills, plus a startup hook that installs the fleet guidance and hooks that block unmarked GitHub writes, disabling a scheduled task and secrets in cloud environment variables | claude.ai web, iOS, Chrome, Desktop, and Claude Code |\n| `acsi-coding-anywhere` | enabled | CI, GitHub and skill-delivery skills | Claude Code terminals and cloud sessions |\n| `acsi-coding-local` | opt-in | machine-bound coding skills (WSL/Windows homes): settings sync, session and memory management, elevation from WSL | Claude Code on the owner's machines |\n"
+    new: "| `acsi-anything-anywhere` | enabled | general thinking and writing skills, plus a startup hook that installs the fleet guidance and hooks that block unmarked GitHub writes, disabling a scheduled task and secrets in cloud environment variables | claude.ai web, iOS, Chrome, Desktop, and Claude Code |\n| `acsi-coding-anywhere` | enabled | coding skills (CI, GitHub, skill delivery) | Claude Code terminals and cloud sessions |\n| `acsi-coding-local` | opt-in | machine-bound coding skills (WSL/Windows homes), plus the clone-sync and API-credit-lane hooks | Claude Code on the owner's machines |\n"
     why: X9. Says what each plugin is for, not which skills the source registry happened to ship.
   - path: README.md
     stage: output
@@ -458,6 +462,46 @@ edits:
     why: >-
       The kit puts each cron back in its workflow (export/schedules.py), so the
       test reads it there.
+  # ---- Re-pin round 42: GitHub's cron starts the daily conformance run
+  - path: .github/workflows/ci.yml
+    old: "  # The scheduler dispatches this workflow daily (.github/scheduler.yml), and\n  # only skills-conformance does work on those runs. A hand dispatch runs every\n"
+    new: "  # On the daily schedule only skills-conformance does work. A hand dispatch runs every\n"
+    why: The kit's workflow runs on GitHub's own cron (export/schedules.py).
+  - path: scripts/test_setup_owner_machine.py
+    stage: output
+    old: |2
+          target = REPO / "plugins" / "acsi-coding-local" / "skills"
+          cc.symlink_to(target)
+    new: |2
+          target = REPO / "plugins" / "acsi-coding-local" / "hooks"
+          cc.symlink_to(target)
+    why: >-
+      Re-pin round 42. The kit's acsi-coding-local plugin ships no skills
+      folder; the test needs a directory that exists inside the checkout.
+  - path: scripts/test_setup_owner_machine.py
+    stage: output
+    old: |2
+          skills = REPO / "plugins" / "acsi-anything-anywhere" / "skills"
+          (cc / "finding-unknowns").symlink_to(skills / "finding-unknowns")
+          # The user's own link, under the same name as a skill this repo ships.
+          (cc / "writing-adrs").symlink_to(users_dir)
+          proc = run_on(platform, tmp_path)
+          assert proc.returncode == 0, proc.stdout + proc.stderr
+          assert not os.path.lexists(cc / "finding-unknowns")
+          assert (cc / "writing-adrs").is_symlink()
+    new: |2
+          skills = REPO / "plugins" / "acsi-coding-anywhere" / "skills"
+          (cc / "skills-doctor").symlink_to(skills / "skills-doctor")
+          # The user's own link, under the same name as a skill this repo ships.
+          (cc / "workflow-path-audit").symlink_to(users_dir)
+          proc = run_on(platform, tmp_path)
+          assert proc.returncode == 0, proc.stdout + proc.stderr
+          assert not os.path.lexists(cc / "skills-doctor")
+          assert (cc / "workflow-path-audit").is_symlink()
+    why: >-
+      Re-pin round 42. setup.sh removes links named for the skills in the
+      tree. The source's test names two skills the kit ships only in its
+      library, so it names two the plugins ship.
 
 patches:
   - file: strip_trimmed_experiment.py

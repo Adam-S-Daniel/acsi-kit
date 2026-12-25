@@ -11,7 +11,7 @@ const dayNote = (lead) => lead + utcDayStartWords() + '. Every clock time is ' +
 const ISSUES_URL = 'https://github.com/' + DATA_REPO + '/issues';
 const REMOVAL_RULE_URL = 'https://github.com/' + DATA_REPO + '/blob/main/docs/rules.md#removal';
 /* What one skill use is (the census's skill and skill-read rows). */
-const STRINGS_USE_DEF = 'A use is a call of the skill, or a session that read its files without calling it.';
+const STRINGS_USE_DEF = 'A use is a session that called the skill, or read its files without calling it; a session counts once a week.';
 
 /* `you` is true in the private build (the dashboard speaks to its owner) and
    false in the public one, which says "the owner" and names no person. */
@@ -25,7 +25,6 @@ function buildStrings(you) {
   loading: 'Loading the latest results…',
   hidden: '[hidden]',
   unknown: 'unknown',
-  weekOf: (start) => 'week of ' + start,
   utcNote: dayNote('Days and weeks on this page are counted in UTC, so a day here starts at '),
   utcNoteSpend: dayNote('Check and eval-run days and weeks on this page are counted in UTC, so a day there starts at '),
   spendWeeksNote: (list, doc) => 'Spend weeks start ' + spendWeekStartWords(doc, 'at a time this page does not know') + ': ' + list + '.',
@@ -167,7 +166,7 @@ function buildStrings(you) {
   },
   colUseBy: 'Use by',
   useByCell: { late: 'use this week', due: 'due', notAtPace: 'no date', unknown: 'unknown', localOnly: 'local-only', exempt: 'exempt' },
-  usedSplit: (calls, reads) => calls + (calls === 1 ? ' call' : ' calls') + ', ' + reads + ' by reading its files.',
+  usedSplit: (callers, reads) => callers + ' by calling it, ' + reads + ' by reading its files.',
   copies: (match, older, unknown) => 'Copies loaded in the last 2 weeks: ' + match + ' match main, ' + older + ' older, ' + unknown + ' unknown.',
   copiesNone: 'Copies loaded in the last 2 weeks: no uses in the window.',
   usageNote: (sessions, cloudFrom) => 'Real-work counts come from ' + sessions + ' of ' + W.whose + ' Claude Code sessions on ' + W.own + ' computer' + (cloudFrom ? ', plus every skill use ' + W.whose + ' cloud sessions have recorded since ' + cloudFrom + '.' : '. Sessions in the cloud are not counted yet.') + ' ' + STRINGS_USE_DEF,
@@ -247,9 +246,6 @@ function buildStrings(you) {
   },
   funnelTitle: 'Lessons by where they ended up, as a share of all lessons',
   trendNone: 'No weekly trend yet.',
-  gainUp: (p) => p + ' points better with it',
-  gainDown: (p) => p + ' points worse with it',
-  gainZero: 'no difference',
 
   verdict: {
     retain: 'Official decision: keep it.',

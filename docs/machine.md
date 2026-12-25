@@ -29,7 +29,8 @@ runs each repo's installer:
 2. `acsi-agentskills`' `scripts/install-agent-hooks.sh` installs the
    config-based git hooks (Git 2.54+) that run `.githooks/agent-checks` on
    every commit and push. They apply only in clones of your two owners'
-   repos (one `includeIf` per owner).
+   repos (one `includeIf` per owner). `setup.sh --owner-machine`
+   already runs this script, so this second run changes nothing.
 3. `_agent-guidance`'s `scripts/register-memory-home-hook.sh` registers the
    user-level `memory-home.sh` hook
    ([memory](guidance.md#memory-that-points-at-its-home)).

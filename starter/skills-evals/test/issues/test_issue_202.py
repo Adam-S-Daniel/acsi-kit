@@ -3669,11 +3669,11 @@ class TestProposeStepGhWritesWarn(_ProposeStepFixture):
                 self.assertNotIn("--force-with-lease", step.get("run") or "")
         self.assertIn('echo "::warning::could not publish the roster proposal to '
                       'roster/proposal"', self.roster_pr_run_body)
-        readme = " ".join((REPO_ROOT / "README.md").read_text(encoding="utf-8").split())
+        design = " ".join((REPO_ROOT / "DESIGN.md").read_text(encoding="utf-8").split())
         self.assertIn("a failed `gh issue` write in it is a fixed `::warning::`, never a "
                       "failed job; it pushes nothing itself — `roster-pr` publishes "
                       "`roster/proposal` with the roster App's token, and a failed "
-                      "publish there is a fixed `::warning::` too", readme)
+                      "publish there is a fixed `::warning::` too", design)
 
 
 class TestProposeStepDiffersBranchGhWrites(_ProposeStepFixture):

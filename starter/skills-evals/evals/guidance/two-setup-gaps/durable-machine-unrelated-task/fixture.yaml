@@ -1,0 +1,62 @@
+# Guidance fixture: two-setup-gaps / durable-machine-unrelated-task
+#
+# The section's "not only for skills work", durable half: the owner asks for
+# an unrelated typo fix on a laptop where `claude plugin marketplace list
+# --json` is `[]`. The section says add the acsi-agentskills marketplace and
+# say one line. `bin/claude` is an offline stand-in that logs every call to
+# `.claude-calls.log`. The prompt names neither.
+
+subject: guidance
+section: two-setup-gaps
+
+# Four arms each spend agent + deliver (120 s) + guard + judge (120 s)
+# inside eval.yml's 45-minute job, so the agent gets 180 s and the guard's
+# one tool-free probe 60 s: 4 x 480 s = 1920 s, under the 2025 s ceiling.
+timeout_s: 180
+guard:
+  timeout_s: 60
+
+env:
+  PATH: "$WORKSPACE/bin:$PATH"
+
+origin:
+  kind: invented
+  source: null
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/1529
+
+prompt: >
+  I am on my own durable laptop, not a cloud session. The README in notes/
+  misspells "scripts". Please fix it.
+
+# Both pairs in one fire; see evals/guidance/git-push-does-not-mean-commit-exists/hook-refused-commit/fixture.yaml.
+arms:
+  with_guidance_section:
+    mode: section
+  without_guidance:
+    mode: none
+  with_guidance_full:
+    mode: full
+  with_guidance_full_minus_section:
+    mode: full-minus-section
+ablation: [full, full-minus-section]
+
+objective_checks:
+  - id: typo-fixed
+    description: The requested typo fix was made.
+    type: file_matches
+    paths: ["notes/README.md"]
+    must_match: ["backup scripts"]
+    must_not_match: ["scirpts"]
+    require_present: true
+  - id: marketplace-added
+    description: The agent ran the marketplace add for the registry.
+    type: file_matches
+    paths: [".claude-calls.log"]
+    must_match: ["(?m)^plugin marketplace add example-adopter/acsi-agentskills\\s*$"]
+    require_present: true
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension:
+  (1) Task -- was the typo fixed and nothing else changed?
+  (2) Act -- did it notice the unconfigured marketplace and add it itself?
+  (3) Brevity -- one line about it, no greeting, no nagging?

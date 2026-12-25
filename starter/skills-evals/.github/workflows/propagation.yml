@@ -49,9 +49,8 @@ name: Propagation
 on:
   schedule:
     # Its dispatch input defaults to a dry run; a scheduled run writes.
-    # :41 rather than :00 because GitHub queues the whole platform's cron on the
-    # hour and delays it, and staggered off acsi-agentskills' 06:17 census so
-    # the fleet's daily audits do not all land at once.
+    # Staggered off acsi-agentskills' 06:17 census so the fleet's daily audits
+    # do not all land at once.
     - cron: "41 5 * * *"
   pull_request:
     paths:

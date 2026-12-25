@@ -212,7 +212,8 @@ class DriftReportCapture(unittest.TestCase):
         self.assertEqual({k: v["install"] for k, v in fx["arms"].items()},
                          {"with_skill": "copy", "without_skill": "none"})
         sibling = run_eval.load_fixture(SKILL_DIR / "release-pipeline")
-        self.assertEqual(fx["context"], sibling["context"])
+        # The re-pin step moves each fixture's revisions on their own (#1477).
+        self.assertEqual(fx["context"]["repository"], sibling["context"]["repository"])
         self.assertEqual(fx["prompt"], sibling["prompt"])
         self.assertEqual([c["id"] for c in fx["objective_checks"]], list(EXPECTED_PRISTINE))
 

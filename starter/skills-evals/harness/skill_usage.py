@@ -117,9 +117,10 @@ tool calls and are not counted here. The names are a fixed vocabulary; no cwd,
 prompt or id is published.
 
 `week` is the Monday (UTC) of the ISO week. Rows are sorted by week, kind,
-name, repo. `sessions` is the number of distinct transcript files that invoked the
-name that week; `sessions_scanned` is how many transcript files were read
-inside the window. Neither carries an id.
+name, repo. `sessions` is the number of distinct sessions that invoked the name
+that week (a subagent transcript joins its parent and is not a session);
+`sessions_scanned` is how many transcript files were read inside the window.
+Neither carries an id.
 
 UNKNOWN IS NOT ZERO. `weight()` returns None when there is no census or it is
 stale, and 0 only when a fresh census saw no invocation of the skill. A skill
@@ -529,9 +530,24 @@ def skill_basename(name: str) -> str:
     return name.rsplit(":", 1)[-1]
 
 
+def row_uses(entry: dict) -> int:
+    """The uses one row stands for: its `sessions`, so a session whose
+    subagents each called the skill is one use a week (skills-evals#1491). A
+    cloud session that loaded two copies has a digest row for each, so it
+    counts once per copy: the rows carry no id to join them by.
+    `invocations` when the row has no session count, or a zero one beside
+    calls: a recorded call is never read as no use."""
+    sessions = entry.get("sessions")
+    if _count(sessions) and sessions:
+        return sessions
+    calls = entry.get("invocations")
+    return calls if _count(calls) else 0
+
+
 def weight(doc, skill: str, now: datetime, weeks: int = 4) -> int | None:
-    """Invocations of `skill` over the `weeks` ISO weeks ending with `now`'s,
-    summed across every surface and repo.
+    """Uses of `skill` over the `weeks` ISO weeks ending with `now`'s, summed
+    across every surface and repo. A use is one session that used it in a
+    week (`row_uses`), however many times it or its subagents called it.
 
     Local uses come from the `skill` rows. Cloud uses come from the cloud
     `skill-digest` rows, because no cloud `skill` rows are written. There is no
@@ -586,7 +602,7 @@ def uses_by_week(doc, skill: str) -> dict:
                 and skill_basename(entry["name"]) == wanted
                 and week_key(entry.get("week")) is not None
                 and _count(entry.get("invocations"))):
-            out[entry["week"]] = out.get(entry["week"], 0) + entry["invocations"]
+            out[entry["week"]] = out.get(entry["week"], 0) + row_uses(entry)
     return out
 
 
