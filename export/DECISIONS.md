@@ -3741,3 +3741,28 @@ This round keeps round 40's pins and settles the item rounds 35 to 40 left open.
 - Two private repos of the source owner get neutral names (`private-infra-repo`, `private-platform-repo`) in `_common.yml`. The leak scan allows their real names nowhere, manifests and citations included.
 
 Reverse: revert this round's commits and re-run the export.
+
+## Re-pin round 42 (2026-12-25): following newer heads of all five sources
+
+The daily re-sync held `_agent-guidance`, `agentskills` and `skills-evals` back. This round replaces the closed, unmerged pull request https://github.com/Adam-S-Daniel/acsi-kit/pull/217 and keeps its edits.
+
+- `_agent-guidance`: the source's comments and README now say its workflow scheduler starts each run. `github_cron.py` rewrites them, in `fleet-worker-fire.yml`, `article-watch.yml`, `scheduled-run-health.yml` and `README.md`, to say the workflow's own cron. Run names that test for the scheduler's bot are turned into `schedule` tests by `schedules.py`, unchanged.
+- `agentskills`: the health caller's header changed, so its C4 edit follows, and a second edit drops the scheduler from the scan it describes. A new edit on `ci.yml` drops a comment about the scheduler's dispatch. The plugin table now names the two cloud-safety hooks, which the kit's plugin ships, so the X9 row names them too.
+- `agentskills`: a new `setup.sh` test links to the skills folder of `acsi-coding-local`, which the kit does not ship. It links to that plugin's `hooks` folder instead. Its neighbor named two skills the kit ships only in the library, so it names two that the plugins ship.
+- `skills-evals`: `docs/workflows.md` now marks each scheduled row `scheduler cron` and says no workflow has `on: schedule`. The new `github_schedule.py` patch rewrites the rows and that paragraph, and three comments in workflows.
+- `skills-evals`: the bump check in `explorer_data.py` now also counts a dispatch by the scheduler's bot, which `retire_skill.py` no longer names in the kit. New edits count `schedule` and `repository_dispatch` only, as before, and the test of the bot's dispatch now checks that a `schedule` run counts and a manual one does not.
+- `skills-evals`: `HANDOFF.md` was cut to a short page, so `how-it-works.md` no longer names the closed status board and its edit is dropped. The kit still ships its own blank `HANDOFF.md`.
+- `skills-evals`: a local-eval test now reads the fixture names from the skill's folder, so the retarget that listed them is dropped.
+- `skills-evals`: new test modules play fixtures the starter leaves out. `removed_tests.txt` takes out the two `writing-adrs` classes of the reset-window module, which `library_fixtures.py` copies into the library first, and the one class that scores the Go and TypeScript guidance fixtures.
+- `docs/machine.md`: `setup.sh --owner-machine` now installs the agent-checks git hooks itself, and step 2 of the installer says so.
+- The newer heads since that pull request, `repo-settings` and `wsl-automation` included, needed no further edit or patch.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `7917d516dac4` | `604d64e4d81e` |
+| agentskills | `a72c86f7e037` | `9768e529d9d0` |
+| repo-settings | `29ef6dd4e2b8` | `fcc235330094` |
+| skills-evals | `d885b575720f` | `bc72e86b1710` |
+| wsl-automation | `208a679cbc08` | `57ed49aad8e6` |
+
+Reverse: revert this round's commit and re-run the export.

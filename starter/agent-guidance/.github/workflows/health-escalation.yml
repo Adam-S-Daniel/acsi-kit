@@ -8,8 +8,7 @@ name: Health audit escalation
 
 on:
   schedule:
-    # An odd minute; delivery runs hours late anyway, and nothing here
-    # depends on when a run starts.
+    # An odd minute; nothing here depends on when a run starts.
     - cron: "41 14 * * *"
   workflow_dispatch:
 

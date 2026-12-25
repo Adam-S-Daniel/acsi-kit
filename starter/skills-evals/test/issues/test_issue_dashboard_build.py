@@ -802,6 +802,14 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual(sm["real_work_reach"]["value"], 8)  # the latest complete week is 2026-10-26
         self.assertEqual(sm["decision_yield"]["value"], "2 of 0")
 
+    def test_real_work_reach_counts_sessions_not_a_sessions_repeat_calls(self):
+        # skills-evals#1491: one session's subagents called the skill 16 times.
+        pr = {"repo": "example-owner/r", "number": 1, "url": "u", "head_ref": "eval-improve/writing-adrs",
+              "title": "t", "state": "closed", "merged_at": "2026-10-20T10:00:00Z"}
+        usage = [{"week": "2026-10-26", "kind": "skill", "name": "writing-adrs", "invocations": 16, "sessions": 1}]
+        weeks, _ = self.cb(prs=[pr], usage_rows=usage)
+        self.assertEqual({w["week"]: w["real_work_reach"] for w in weeks}["2026-10-26"], 1)
+
     def test_owner_messages_dedupe_and_fall_in_their_week(self):
         msgs = [{"message_id": "cmsg_m1", "sent_at": "2026-10-26T16:59:00Z"},
                 {"message_id": "cmsg_m1", "sent_at": "2026-10-26T16:59:00Z"},

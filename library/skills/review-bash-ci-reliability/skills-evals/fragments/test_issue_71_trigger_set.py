@@ -50,6 +50,7 @@ def normalized(text: str) -> str:
 class CheckedInSetTests(unittest.TestCase):
 
     skill = SKILL
+    per_class = 13
 
     def setUp(self):
         self.set_path = REPO_ROOT / "evals" / self.skill / "trigger-eval-set.json"
@@ -60,7 +61,7 @@ class CheckedInSetTests(unittest.TestCase):
     def test_set_is_balanced_and_distinct(self):
         positives = [i for i in self.items if i["should_trigger"]]
         negatives = [i for i in self.items if not i["should_trigger"]]
-        self.assertEqual((len(positives), len(negatives)), (10, 10))
+        self.assertEqual((len(positives), len(negatives)), (self.per_class, self.per_class))
         queries = [normalized(i["query"]) for i in self.items]
         self.assertEqual(len(queries), len(set(queries)))
 
@@ -93,6 +94,7 @@ class ReviewBashSetTests(CheckedInSetTests):
     pins hold for its checked-in set."""
 
     skill = "review-bash-ci-reliability"
+    per_class = 10
 
 
 class DryRunWithSetTests(t71.PipelineCase):
@@ -117,7 +119,7 @@ class DryRunWithSetTests(t71.PipelineCase):
                     self.assertEqual(rc, 0, err)
                     planned = json.loads(out)["trigger_eval_set"]
                     self.assertEqual(planned["source"], "file:trigger-eval-set.json")
-                    self.assertEqual(planned["size"], 20)
+                    self.assertEqual(planned["size"], 26)
                     self.assertEqual(planned["problems"], [])
                     self.assertNotIn("warning", err)
         self.assertFalse(self.results.exists())

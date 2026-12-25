@@ -385,13 +385,18 @@ function needsView(dash, ctx, nowMs) {
       healthy.length ? h('details', { class: 'history' }, foldSummary(P.showHealthy(healthy.length)), routineTable(healthy)) : null]) : null);
 }
 
+/* One row's uses. A skill's are sessions, not calls: one session's subagents
+   can call a skill many times (skills-evals#1491). A skill-surface row's
+   `sessions` is every session, used or not, so only these kinds take it. */
+const rowUses = (r) => Number((r.kind === 'skill' || r.kind === 'skill-read') && r.sessions) || Number(r.invocations) || 0;
+
 function usageGroup(rows, keyOf) {
   const by = new Map();
   for (const r of rows) {
     const k = keyOf(r);
     if (!by.has(k)) by.set(k, { key: k, kind: r.kind, name: r.name, repo: r.repo, week: r.week, surface: r.surface, uses: 0, sessions: null, blocked: null, overridden: null, repos: new Set(), last: '' });
     const g = by.get(k);
-    g.uses += Number(r.invocations) || 0;
+    g.uses += rowUses(r);
     for (const f of ['sessions', 'blocked', 'overridden']) if (r[f] !== null && r[f] !== undefined) g[f] = (g[f] || 0) + r[f];
     g.repos.add(r.repo);
     if (r.week > g.last) g.last = r.week;

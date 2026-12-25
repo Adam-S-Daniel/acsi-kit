@@ -4,7 +4,7 @@ import { clean, parseTime, fmtDay, fmtUtcDay, fmtWeekStart, fmtDayKey, dayKeyOf,
 import { spendText } from '../core/points.js';
 import { h, link } from '../core/h.js';
 import { chip } from '../core/charts.js';
-import { purposeOf, nextKey, usesOf } from '../core/items.js';
+import { purposeOf, nextKey, usesOf, callersOf } from '../core/items.js';
 import { gainOf, gainPer100Words, runsOf } from '../core/stats.js';
 import { hashFor } from '../core/route.js';
 import { navLink, table, badge } from './bits.js';
@@ -65,14 +65,14 @@ export function discardedLine(d) {
   return h('p', { class: 'meta' }, STRINGS.discarded(d.total, usd, unknown, rows.join(', ')));
 }
 
-/* Uses are calls plus reads; the split shows only when some use was a read,
+/* Uses are sessions that called the skill plus reads; the split shows only when some use was a read,
    so a skill used only through the Skill tool reads as before. */
 export function usageLine(u, window, refMs) {
   const n = usesOf(u);
   if (n === null || !window) return null;
   const reads = Number.isInteger(u.reads) ? u.reads : 0;
   return h('p', { class: 'meta' }, STRINGS.used(n, fmtUtcDay(parseTime(window.from), refMs), fmtUtcDay(parseTime(window.to), refMs))
-    + (reads > 0 ? ' ' + STRINGS.usedSplit(u.invocations, reads) : ''));
+    + (reads > 0 ? ' ' + STRINGS.usedSplit(callersOf(u), reads) : ''));
 }
 
 /* The use-by line of a skill: the last day a use still keeps it from being
@@ -123,7 +123,7 @@ export function copiesLine(c) {
   for (const e of c.loaded) {
     if (!e || !Number.isInteger(e.invocations)) continue;
     const k = e.vs_main === 'current' || e.vs_main === 'in-window' ? 'match' : e.vs_main === 'older' ? 'older' : 'unknown';
-    n[k] += e.invocations;
+    n[k] += callersOf(e);
   }
   if (n.match + n.older + n.unknown === 0) return h('p', { class: 'meta' }, STRINGS.copiesNone);
   return h('p', { class: 'meta' }, STRINGS.copies(n.match, n.older, n.unknown));

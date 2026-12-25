@@ -271,7 +271,8 @@ class ReaderTests(unittest.TestCase):
         doc = self.doc(su.published_row("2026-08-31", SKILL, 2),
                        skill_usage.read_row("2026-08-31", SKILL, 1),
                        skill_usage.read_row("2026-08-31", SKILL, 3, skill_usage.SURFACE_CLOUD))
-        self.assertEqual(skill_usage.weight(doc, SKILL, NOW), 6)
+        # One session made both calls, plus the 4 reading sessions.
+        self.assertEqual(skill_usage.weight(doc, SKILL, NOW), 5)
 
     def test_a_skill_used_only_by_reading_has_a_recorded_use(self):
         doc = self.doc(skill_usage.read_row("2026-08-31", SKILL, 1))

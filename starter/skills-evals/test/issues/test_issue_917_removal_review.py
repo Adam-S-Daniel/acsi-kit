@@ -15,7 +15,6 @@ Hermetic: local git only, a fake `gh`, and a fake `claude` on PATH.
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import stat
@@ -23,7 +22,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]

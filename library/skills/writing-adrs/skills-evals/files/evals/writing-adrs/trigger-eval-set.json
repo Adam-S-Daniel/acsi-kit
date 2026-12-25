@@ -40,6 +40,18 @@
     "should_trigger": true
   },
   {
+    "query": "in deploy/web.yaml set the readiness probe's initialDelaySeconds to 45 and bump the image to 3.9.2. 45 looks silly for an app that boots in 4 seconds, but the search index warms up on the first request and when we had it at 5 the load balancer sent traffic to pods that timed out. a startup probe didn't help because the warmup only starts on a real request. write the PR description too, someone will ask",
+    "should_trigger": true
+  },
+  {
+    "query": "please turn off gzip for /export in nginx.conf and fix the typo in the server_name line while you're there. yes, the responses get about six times bigger. the bank's download client chokes on Content-Encoding and they told us they won't fix it, and serving them from a separate host would need a new contract",
+    "should_trigger": true
+  },
+  {
+    "query": "change the invoice job in crontab from hourly to once at 04:10 and open the PR. I know finance asked for faster invoices, but the tax service recalculates rates between 3 and 4 and hourly runs were sending invoices we had to void. we tried skipping just that hour and the backlog overran the next run",
+    "should_trigger": true
+  },
+  {
     "query": "write a README section for the new `sync` subcommand in cli/sync.py: what each flag does (--dry-run, --since, --prune) and two usage examples",
     "should_trigger": false
   },
@@ -77,6 +89,18 @@
   },
   {
     "query": "write a commit message for this change: bumped eslint from 8.56.0 to 8.57.0 and fixed the two new no-unused-vars warnings it raised",
+    "should_trigger": false
+  },
+  {
+    "query": "in deploy/web.yaml set replicas to 4 and bump the image to 3.9.2, then write the PR description. traffic is up after the launch, that's all",
+    "should_trigger": false
+  },
+  {
+    "query": "please turn on gzip for /static in nginx.conf and fix the typo in the server_name line while you're there. the css is big and it was just never enabled",
+    "should_trigger": false
+  },
+  {
+    "query": "change the cleanup job in crontab from 02:00 to 02:30 so it doesn't start at the same minute as the backup, and put that in a comment on the line. then open the PR",
     "should_trigger": false
   }
 ]

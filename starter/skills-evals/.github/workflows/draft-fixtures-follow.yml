@@ -51,10 +51,8 @@ name: Follow drafted-skill fixtures
 on:
   schedule:
     - cron: "7,37 * * * *"
-  # After every ingest too: this repository's cron is unreliable (the
-  # schedule never fired in the first half hour after this file landed, and
-  # skills-evals#618 waited on a hand dispatch), while ingests keep coming
-  # as long as the evals run.
+  # After every ingest too, so a follow-up need not wait for the
+  # next scheduled run.
   workflow_run:
     workflows: [Ingest routine eval results]
     types: [completed]

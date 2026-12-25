@@ -14,7 +14,6 @@ the fixture does. No network, no real `claude`.
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess

@@ -16,7 +16,7 @@ name: Dependabot config health
 # AGENTS.md sync — this workflow must never actually hold either.
 run-name: >-
   ${{ github.event_name == 'schedule'
-        && format('scheduled — {0}', github.event.schedule)
+        && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:

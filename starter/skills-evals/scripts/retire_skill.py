@@ -184,7 +184,7 @@ only, never its output. Deterministic: no clock; the skill-impact date is
 `as_of`.
 
 `--usage` is the published `usage/weekly-local.json`; the issue body names
-the skill's invocations over the four weeks ending at the gates file's
+how many sessions used the skill over the four weeks ending at the gates file's
 `as_of` (harness/skill_usage.weight), or says `unknown` when there is no
 fresh census. For a `retire` verdict it informs the human and changes no
 decision; the `unused` reason (below) is decided from it.
@@ -413,7 +413,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import yaml  # noqa: E402
 
 import compute_gates  # noqa: E402
 import gates  # noqa: E402
@@ -1054,13 +1053,13 @@ def manifest_versions(checkout: Path, plugin: str) -> dict:
 
 
 def usage_line(usage: dict | None, skill: str, as_of: str) -> str:
-    """One line on how often `skill` was invoked lately, for the human who
+    """One line on how many sessions used `skill` lately, for the human who
     decides; `unknown` when there is no fresh usage census at `as_of`."""
     now = datetime.strptime(as_of, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
     count = skill_usage.weight(usage, skill, now)
     if count is None:
         return "Recent use: unknown (no fresh usage census)."
-    return (f"Recent use: {count} local invocation(s) in the four weeks to {as_of} "
+    return (f"Recent use: {count} use(s), one per session a week, in the four weeks to {as_of} "
             "(usage/weekly-local.json).")
 
 

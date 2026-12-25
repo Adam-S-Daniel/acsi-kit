@@ -23,9 +23,9 @@ on:
     # inside the shipped window.
     - cron: "19 8 * * *"
     - cron: "19 17 * * 1"
-  # Backstop (#1244, as guidance-merge-window.yml's, #915): GitHub's cron lag
-  # put the last three Monday passes outside the window, so a guidance
-  # removal could never open. Only the `retirement` job answers this event,
+  # Backstop (#1244, as guidance-merge-window.yml's, #915): a guidance
+  # removal can open only on a pass inside the window, so a late or missed
+  # Monday pass needs another. Only the `retirement` job answers this event,
   # and only inside the window (`window` job); it then acts on the guidance
   # verdict alone, never on a skill's.
   workflow_run:

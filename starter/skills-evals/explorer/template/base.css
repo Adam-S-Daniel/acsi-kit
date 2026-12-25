@@ -195,7 +195,6 @@
 .ex svg text { font-family: var(--ex-font-family, var(--ex-sans-stack)); font-variant-numeric: tabular-nums; }
 .ex .chart { max-width: 396px; }
 .ex .chart.weeks { max-width: 640px; }
-.ex .spark { max-width: 320px; margin-top: 10px; }
 .ex .mark:hover, .ex .mark:focus { opacity: 0.75; outline: none; }
 .ex .trend-cap { font-size: 0.86rem; color: var(--muted); margin: 8px 0 0; }
 /* The whole-guidance comparison taken apart: a line per section, then week pairs. */

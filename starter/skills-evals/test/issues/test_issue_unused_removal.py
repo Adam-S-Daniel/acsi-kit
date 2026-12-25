@@ -62,12 +62,12 @@ def census(*, cloud=0, local=0, truncated=0, uses=(), cloud_from=None, generated
            cloud_source=True, recorded=True, keys=(SKILL, KEPT)):
     """A usage document whose 8-week window holds `local` full local listings,
     `truncated` cut ones and `cloud` cloud sessions, plus a `skill` row per
-    (name, count) in `uses`. Both surfaces are counted from long before the
+    (name, count) in `uses`, each use its own session. Both surfaces are counted from long before the
     window unless `cloud_from` says otherwise. `recorded` says the cloud records
     carried the install and listing fields (else cloud exposure is unknown);
     `keys` are the skill names the census tracks."""
     floor = NOW - timedelta(weeks=20)
-    rows = [skill_usage.row(WEEK, "skill", name, count, 1) for name, count in uses]
+    rows = [skill_usage.row(WEEK, "skill", name, count, count) for name, count in uses]
     if local:
         rows.append(skill_usage.listing_row(WEEK, "full", local))
     if truncated:
@@ -732,14 +732,14 @@ class UsageRefactorRegressionTests(unittest.TestCase):
     def test_weight_sums_calls_reads_and_cloud_digests_in_the_window(self):
         doc = census(cloud=5, local=3, uses=[(SKILL, 2), (f"acsi-coding-anywhere:{SKILL}", 3),
                                              (KEPT, 100)])
-        rows = [skill_usage.row("2026-W30", "skill", SKILL, 50, 1),              # before the window
-                skill_usage.row("2026-W42", "skill", SKILL, 4, 1),
+        rows = [skill_usage.row("2026-W30", "skill", SKILL, 90, 50),             # before the window
+                skill_usage.row("2026-W42", "skill", SKILL, 8, 4),
                 skill_usage.read_row("2026-10-12", SKILL, 7),
                 skill_usage.read_row("2026-10-12", KEPT, 700),
-                skill_usage.digest_row("2026-10-19", SKILL, None, "a" * 12, 11, 1, CLOUD),
+                skill_usage.digest_row("2026-10-19", SKILL, None, "a" * 12, 12, 11, CLOUD),
                 skill_usage.digest_row("2026-10-19", SKILL, None, "b" * 12, 13, 1, LOCAL)]  # ignored
         skill_usage.add_rows(doc, rows, skill_usage.digest_source(NOW - timedelta(weeks=20), NOW, 0))
-        # Calls 2 + 3 + 4, the read 7 and the cloud digest 11; never the local digest.
+        # Sessions 2 + 3 + 4 (not W42's 8 calls), the read 7 and the cloud digest 11; never the local digest.
         self.assertEqual(skill_usage.weight(doc, SKILL, NOW), 27)
         self.assertEqual(skill_usage.weight(doc, SKILL, NOW, weeks=1), 16)   # W43: 2 + 3 + 11
         self.assertEqual(skill_usage.weight(doc, SKILL, NOW, weeks=20), 77)  # adds W30's 50
@@ -1068,7 +1068,7 @@ class WithdrawUnusedTests(unittest.TestCase):
         self.assertIn("newer results", got["why"])
 
     def test_a_retire_removal_is_still_judged_by_its_verdict(self):
-        pr = {**tw.pr(), "body": f"Removes `x`: its retirement verdict in y is **retire** "
+        pr = {**tw.pr(), "body": "Removes `x`: its retirement verdict in y is **retire** "
                                  "as of 20261024T000000Z (z)."}
         check = mock.Mock(return_value=("supported", "still unused"))
         gates = tw.doc({SKILL: tw.VERDICTS["keep"]}, as_of=AS_OF)

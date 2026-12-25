@@ -429,7 +429,7 @@ class StatisticsAndReportTests(unittest.TestCase):
                  "judge": dict(SKIPPED),
                  "objective_checks": [{"id": "a", "passed": True}]}])
         row = [l for l in report.splitlines() if l.startswith("| with_guidance |")][0]
-        self.assertIn(f"| section | - | 3 |", row)
+        self.assertIn("| section | - | 3 |", row)
         self.assertIn(f"| 1/1 | {run_eval.SKIPPED_CELL} |", row)
 
     def test_the_guidance_report_names_each_pair_and_why_it_was_skipped(self):

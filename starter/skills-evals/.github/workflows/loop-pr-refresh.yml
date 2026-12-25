@@ -33,8 +33,7 @@ name: Refresh loop pull requests
 #   missing is skipped with a warning.
 # * Nothing from a pull request runs: git merges its files as data and the
 #   resolvers parse text and JSON. The script is the default branch's copy.
-# * Triggers: after every ingest (`workflow_run`, which keeps firing while
-#   the evals run, unlike this repository's cron) and dispatch. No
+# * Triggers: after every ingest (`workflow_run`) and dispatch. No
 #   schedule: nothing that handles an eval-improve branch may run on one
 #   (ThreePrGateTests, ADR 0010 decision 4). Default branch only; no push or
 #   pull_request trigger, so no path filter and no required check.

@@ -195,6 +195,10 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
      record and copy the row's `run_once_at` and `created_kind` into it: the helper leaves a one-off
      with no row alone.
    - every task step 5 read with `get_trigger`.
+   - every enabled, recurring task of the whole account whose prompt names an `example-adopter`
+     repository. `list_triggers` shows only this project's tasks unless you pass
+     `all_in_account: true`, so make that call too (`recurring: true`, `enabled: true`). Leave out
+     the account's other tasks: they are not this system's.
 
    **The file** is `{"checked_at": "<the UTC time you noted at the start of this step>", "tasks": [<records>]}`.
    **A record** has these keys, each value copied from the tool's answer as read, never retyped

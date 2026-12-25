@@ -14,8 +14,9 @@ then does what the EVAL STEPS paragraph used to ask of the session:
 
 1. Checks the payload strictly, and prints REFUSED on anything else: only
    mode (absent or "eval"), fixture (a committed fixture under evals/), arms
-   (both, with, without, bare, in-situ), trials (1 to 3), run_id, and either
-   one "model" or a "models" list of exactly two distinct roster ids. The
+   (both, with, without, bare, in-situ), trials (1 to 3), run_id, either
+   one "model" or a "models" list of exactly two distinct roster ids, and
+   optionally "repeats" (2 or 3; REPEATS below). The
    payload is untrusted: no refusal echoes it.
 2. Installs the harness pins exactly as .github/workflows/eval.yml's `eval`
    job installs them (read from that file with a YAML parser, so the two
@@ -41,7 +42,13 @@ then does what the EVAL STEPS paragraph used to ask of the session:
    run is stopped 40 minutes after its own start (RUN_STOP_S), and the k-th,
    counted from 0, starts only while the fire is younger than 40 minutes
    times k + 1 (`start_limit_s`), so a fire ends within 40 minutes per model
-   plus setup.
+   plus setup. REPEATS: with "repeats" N, each model's command runs up to N
+   times, every model once before any runs again. Each is an ordinary run with
+   its own timestamp directory, so the gates count N paired runs, for one
+   routine start. A repeat never lengthens the fire: it starts only while
+   `repeat_timeout_s` leaves it time inside the same 40 minutes per model, and
+   only for a model whose runs so far all exited 0. One left out for either
+   reason is reported and is no error.
 5. Commits only the summary.json, report.md and transcripts/tool_trace.json
    files under eval-results/<run id>/ (never transcripts/raw.json) to
    claude/eval-<run id>, in skills-evals or, for the private registry, in
@@ -81,7 +88,7 @@ FIXTURE_RE = re.compile(r"[A-Za-z0-9/_.-]{1,256}")
 ARMS = {"both": "both", "with": "with_skill", "without": "without_skill",
         "bare": "without_skill", "in-situ": "in-situ"}
 PAYLOAD_KEYS = frozenset({"mode", "fixture", "arms", "trials", "run_id", "model", "models",
-                          "budget"})
+                          "budget", "repeats"})
 
 #: The one value the optional "budget" key may hold: the owner's one-fire override
 #: of the weekly allowance limits (2026-12-09, skills-evals#1255: "Ignore loop
@@ -99,6 +106,8 @@ REQUIRED_KEYS = ("fixture", "arms", "trials", "run_id")
 MAX_TRIALS = 3
 MAX_PAYLOAD_BYTES = 16 * 1024
 
+#: The most times one fire may run each model's command ("repeats").
+MAX_REPEATS = 3
 #: The instructions' "Limits:" for eval mode, per model.
 MAX_AGENT_RUNS_PER_MODEL = 6
 #: Each run_eval.py command is stopped this long after its own start:
@@ -107,6 +116,9 @@ RUN_STOP_S = 40 * 60
 #: A git command that talks to a remote, in the commit and push step.
 NETWORK_TIMEOUT_S = 120
 LOCAL_TIMEOUT_S = 60
+#: A repeat starts only when this many times the fire's longest run so far is
+#: left before the fire's end.
+REPEAT_MARGIN = 1.5
 
 EVAL_WORKFLOW = Path(".github/workflows/eval.yml")
 EVAL_JOB = "eval"
@@ -169,6 +181,8 @@ class Payload:
     models: tuple
     #: The payload's "budget" was OWNER_OVERRIDE.
     owner_override: bool = False
+    #: How many times each model's command runs (REPEATS).
+    repeats: int = 1
 
 
 @dataclass(frozen=True)
@@ -197,6 +211,12 @@ class Run:
     log: Path | None = None
     #: How old the fire may be when this run starts (`start_limit_s`).
     start_limit_s: int = 0
+    #: Which run of its model this is, from 1; past 1 it is a repeat.
+    repeat: int = 1
+    #: The seconds it was given, less than RUN_STOP_S for a late repeat.
+    timeout_s: float = RUN_STOP_S
+    #: Why a repeat did not start, or None.
+    skipped: str | None = None
 
 
 def start_limit_s(index: int) -> int:
@@ -204,6 +224,17 @@ def start_limit_s(index: int) -> int:
     (counted from 0) starts: one RUN_STOP_S for each run up to and including
     it, so a run that starts never ends past RUN_STOP_S per model."""
     return RUN_STOP_S * (index + 1)
+
+
+def repeat_timeout_s(elapsed: float, longest: float, models: int) -> float | None:
+    """How long a repeat may run when the fire is `elapsed` seconds old, or
+    None when it may not start: the fire still ends within RUN_STOP_S per
+    model, and `longest` (its longest run so far) must fit REPEAT_MARGIN
+    times in what is left."""
+    left = RUN_STOP_S * models - elapsed
+    if left <= 0 or left < longest * REPEAT_MARGIN:
+        return None
+    return min(RUN_STOP_S, left)
 
 
 # ---------------------------------------------------------------------------
@@ -279,7 +310,10 @@ def validate_payload(doc) -> Payload:
         models = (None,)
     if "budget" in doc and doc["budget"] != OWNER_OVERRIDE:
         raise Refused(f'"budget" is not "{OWNER_OVERRIDE}"')
-    return Payload(fixture, arms, trials, run_id, models, "budget" in doc)
+    repeats = doc.get("repeats", 1)
+    if type(repeats) is not int or not 1 <= repeats <= MAX_REPEATS:
+        raise Refused(f'"repeats" is not an integer from 1 to {MAX_REPEATS}')
+    return Payload(fixture, arms, trials, run_id, models, "budget" in doc, repeats)
 
 
 def _model(value, where: str) -> str:
@@ -372,7 +406,7 @@ def load_fixture(checkout: Path, payload: Payload) -> Fixture:
                       private=doc.get("registry") == PRIVATE_REGISTRY_URL,
                       arm_count=arm_count,
                       context_repository=repository, context_revision=revision)
-    runs = fixture.arm_count * payload.trials
+    runs = fixture.arm_count * payload.trials * payload.repeats
     if runs > MAX_AGENT_RUNS_PER_MODEL:
         raise Refused(f"the fire would start {runs} agent runs per model, over the "
                       f"limit of {MAX_AGENT_RUNS_PER_MODEL}")
@@ -860,7 +894,8 @@ def fire(args, runner, clock, wall, sleep, python, err) -> tuple[list[str], str]
     logs = Path(tempfile.mkdtemp(prefix="skills-evals-routine-"))
     steps = Steps(runner, checkout, siblings, logs, clock, start)
     results = checkout / RESULTS_ROOT / payload.run_id
-    runs = [Run(model=m, argv=[], start_limit_s=start_limit_s(index))
+    runs = [Run(model=m, argv=[], start_limit_s=start_limit_s(index), repeat=repeat)
+            for repeat in range(1, payload.repeats + 1)
             for index, m in enumerate(payload.models)]
     errors: list[str] = []
     pushed = "none"
@@ -891,7 +926,18 @@ def fire(args, runner, clock, wall, sleep, python, err) -> tuple[list[str], str]
         for index, run in enumerate(runs):
             run.argv = run_eval_argv(python, payload, fixture, run.model, guidance,
                                      registries, budget)
-            if clock() - start >= run.start_limit_s:
+            timeout: float | None = RUN_STOP_S
+            if run.repeat > 1:
+                if any(r.model == run.model and r.code != 0 for r in runs[:index]
+                       if r.skipped is None):
+                    run.skipped = "an earlier run of this model did not finish cleanly"
+                    continue
+                timeout = repeat_timeout_s(clock() - start, max(r.wall_s for r in runs[:index]),
+                                           len(payload.models))
+                if timeout is None:
+                    run.skipped = "no time left for it in this fire"
+                    continue
+            elif clock() - start >= run.start_limit_s:
                 continue
             if ended is not None:
                 _wait_for_a_new_second(ended, wall, sleep)
@@ -900,8 +946,9 @@ def fire(args, runner, clock, wall, sleep, python, err) -> tuple[list[str], str]
             before = summary_paths(results)
             run.log = logs / f"run-eval-{index + 1}.log"
             run.started = True
+            run.timeout_s = timeout
             began = clock()
-            run.code = runner.run_eval(run.argv, cwd=checkout, timeout=RUN_STOP_S,
+            run.code = runner.run_eval(run.argv, cwd=checkout, timeout=timeout,
                                        log=run.log)
             run.wall_s = clock() - began
             ended = wall()
@@ -933,17 +980,21 @@ def fire(args, runner, clock, wall, sleep, python, err) -> tuple[list[str], str]
     lines.append(f"branch pushed: {pushed}")
     lines += [f"error: {line}" if not line.startswith("  ") else line for line in errors]
     lines.append(f"wall time: {clock() - start:.0f}s")
-    ok = (not errors and all(run.started and run.code == 0 for run in runs))
+    ok = (not errors and all(run.skipped or (run.started and run.code == 0) for run in runs))
     return lines, "ok" if ok else "error"
 
 
 def run_lines(run: Run, fixture: Fixture) -> list[str]:
     label = f"run {run.model or 'roster default'}"
+    if run.repeat > 1:
+        label += f" (repeat {run.repeat})"
+    if run.skipped:
+        return [f"{label}: skipped, {run.skipped}"]
     if not run.started:
         if run.argv:
             return [f"{label}: not started (past the {run.start_limit_s // 60}-minute limit)"]
         return [f"{label}: not started"]
-    exit_text = (f"stopped at the {RUN_STOP_S // 60}-minute hard stop"
+    exit_text = (f"stopped at the {run.timeout_s // 60:.0f}-minute hard stop"
                  if run.code is None else f"exit {run.code}")
     docs = arm_docs(run.summaries)
     arms = ", ".join(arm_result(doc) for doc in docs) or "no arm summary"
