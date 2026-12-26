@@ -15,9 +15,8 @@ name: Routine eval watchdog
 # * Check mode (the schedule): a backstop if a timer was lost. It never sleeps,
 #   stands down while a wait-mode run is in progress or a sweep is queued
 #   or running, and otherwise dispatches when the newest finished sweep's
-#   end is past the same due time. GitHub never started this repository's
-#   three-hourly sweep cron (2026-10-31), so the timer chain, not this, is
-#   the mechanism.
+#   end is past the same due time. The timer chain, not this, is the
+#   mechanism.
 # * The sweep's own concurrency group (routine-eval-weekly) keeps two sweeps
 #   from overlapping. Not a pull_request or push workflow: no path filter,
 #   no required check. Logic and tests: scripts/plan_week.py `watchdog`,

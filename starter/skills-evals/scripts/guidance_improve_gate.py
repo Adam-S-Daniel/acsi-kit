@@ -145,7 +145,6 @@ NO_TOKEN = ("no write credential for _agent-guidance reached this run (the "
             "eval-improve App secrets are unset, or the mint failed)")
 
 BASE_MD = "agents-md/base.md"
-SECTIONS_DIR = "agents-md/sections/"
 MANIFEST = "agents-md/eval-coverage.yml"
 IMPACT = "docs/guidance-impact.md"
 AGENTS = "AGENTS.md"

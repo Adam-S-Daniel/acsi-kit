@@ -638,6 +638,29 @@ def pace_hold_room(curves: list, other: float, stop_points: float, cap: float) -
 
 
 
+def at_usual_rate(readings: list) -> list:
+    """The meter readings as they would read had the plan's limits always counted
+    use at the usual rate: each rise divided by the share they counted it at
+    (`account_week.mean_rate_share` between the two readings). A fall, and the
+    first reading after a reset, starts again from the reading itself, over the
+    mean share since the reset (a fall with no reset between is a misread: it
+    comes off as it is, over the same share). Everything the forecast reads the
+    meter for looks forward to weeks at the usual rate and is set against points
+    at that rate, so it takes these. With no rate period, the readings as given."""
+    out, prev = [], None
+    for t, p in sorted(readings):
+        if prev is None:
+            level = p / account_week.mean_rate_share(account_week.week_start(t), t)
+        else:
+            (t0, p0) = prev
+            resets = account_week.resets_between(t0, t)
+            level = p / account_week.mean_rate_share(max(resets), t) if resets else \
+                max(0.0, out[-1][1] + (p - p0) / account_week.mean_rate_share(t0, t))
+        out.append((t, level))
+        prev = (t, p)
+    return out
+
+
 def run_start(run_dir: Path) -> datetime | None:
     """A routine run's start, from its id (YYYYMMDDTHHMMSSZ-...)."""
     try:
@@ -1306,9 +1329,10 @@ def main(argv: list | None = None) -> int:
     runs = eval_run_points(args.results_tree, budget["legacy_usd_per_point"],
                            budget.get("allowance_scale", 1), routine_points, current)
     if args.meter_history:
-        readings = [(_iso(r["ts_utc"]), float(r["percent"]))
-                    for r in csv.DictReader(args.meter_history.open(encoding="utf-8"))
-                    if r.get("meter_name") == "seven_day"]
+        readings = at_usual_rate(
+            [(_iso(r["ts_utc"]), float(r["percent"]))
+             for r in csv.DictReader(args.meter_history.open(encoding="utf-8"))
+             if r.get("meter_name") == "seven_day"])
         measured = meter_non_eval_points(readings, runs, now, basis["days"], fade)
         if measured is None:
             p.error(f"--meter-history: fewer than two seven_day readings in the "

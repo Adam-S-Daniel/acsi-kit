@@ -690,13 +690,20 @@ def lock_columns(locked, starts, columns):
     return out
 
 
+def week_share(start, now):
+    """The share of the usual rate at which the plan's limits counted use over the week from `start`, so far
+    (harness/account_week.py `mean_rate_share`): 1 but in a `rate_periods` row of evals/account-week.yml."""
+    return account_week.mean_rate_share(start, max(start, min(now, start + WEEK)))
+
+
 def current_run_points(er, plan, starts, now, legacy_rate, scale, run_pts):
     """The eval runs' summed points with every week at the current table (skills-evals#1274 section 4.2): a
     figure that compares weeks, as allowance per verdict does, uses one table. A week the current table priced
     keeps its figure in `run_pts` (as charged, a locked week's row included), so with one table in the index
-    this is the sum of `run_pts`; only a week of an older table is priced again from its runs' token counts."""
+    this is the sum of `run_pts`; only a week of an older table, or one in which the plan's limits counted use
+    at a share of the usual rate (`week_share`), is priced again from its runs' token counts."""
     current = allowance_points.charged_table(starts[-1]) if starts else None
-    older = {i for i, s in enumerate(starts) if week_table(s, now) != current}
+    older = {i for i, s in enumerate(starts) if week_table(s, now) != current or week_share(s, now) != 1}
     again = eval_run_points(er, plan, starts, legacy_rate, scale, current)[0] if older else {}
     return sum(again.get(i, 0) for i in older) + sum(v for i, v in run_pts.items() if i not in older)
 
@@ -710,6 +717,8 @@ def thread_usd_per_point(rows, build_usd, starts, now, eval_points, other_points
     used. Thread dollars over those points, summed over the weeks. None, with the reason, when no week has a
     reading or the readings leave no points for the threads."""
     points = usd = weeks = 0
+    # Each week's residual is brought to the usual rate (`week_share`), so a week the limits counted at half
+    # does not read as cheaper threads.
     for i, s in enumerate(starts):
         if s + WEEK > now:
             continue
@@ -717,7 +726,7 @@ def thread_usd_per_point(rows, build_usd, starts, now, eval_points, other_points
         seen = [r["account_week_after"] for r in mine if r.get("account_week_after") is not None]
         if not seen:
             continue
-        points += max(seen) - (eval_points.get(i) or 0) - ((other_points or {}).get(i) or 0)
+        points += (max(seen) - (eval_points.get(i) or 0) - ((other_points or {}).get(i) or 0)) / week_share(s, now)
         usd += build_usd.get(i, 0)
         weeks += 1
     if not weeks:
@@ -757,11 +766,12 @@ def removed_with_runs(explorer):
 
 
 def week_uses(change, label, usage_rows):
-    """Uses in one cost week of a change's subject: a skill's invocations, or the sessions that loaded guidance."""
+    """Uses in one cost week of a change's subject: the sessions that used a skill (its invocations, in a row with no
+    session count: one session's subagents can call a skill many times, skills-evals#1491), or that loaded guidance."""
     if change["kind"].startswith("guidance"):
         return sum(r.get("sessions") or 0 for r in usage_rows
                    if r["kind"] == "guidance" and r["name"] == "full" and r["week"] == label)
-    return sum(r.get("invocations") or 0 for r in usage_rows
+    return sum(r.get("sessions") or r.get("invocations") or 0 for r in usage_rows
                if r["kind"] == "skill" and r["name"] == change["subject"] and r["week"] == label)
 
 
@@ -779,14 +789,15 @@ def approx(value, unit):
 def scheduled_week_usd(sched, starts, now, key="usd_per_week"):
     """{week index: amount} of scheduled-task runs: `sched[key]` (`usd_per_week` or `points_per_week`) a week
     from the week holding `since` (the fire ledger's first recorded run; earlier weeks have no measurement), the
-    current week only for its elapsed part. An estimate: each task's runs a week times its median run cost."""
+    current week only for its elapsed part. An estimate: each task's runs a week times its median run cost.
+    Points are as the plan's limits counted them that week (`week_share`); dollars are dollars."""
     if not sched or sched.get(key) is None or sched.get("since") is None:
         return {}
     out = {}
     for i, s in enumerate(starts):
         if s + WEEK <= sched["since"]:
             continue
-        out[i] = sched[key] * min(1.0, (now - s) / WEEK)
+        out[i] = sched[key] * min(1.0, (now - s) / WEEK) * (week_share(s, now) if key == "points_per_week" else 1)
     return out
 
 
@@ -844,7 +855,7 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
                   if sched and sched.get("points_per_week") and sched.get("usd_per_week") else None)
     thread_rate, basis, _ = thread_usd_per_point(plan, dev_usd, starts, now, run_pts, sched_pts)
     # No thread dollars is no development points at any rate; any other amount needs the derived rate.
-    to_dev_points = lambda usd: 0.0 if not usd else None if thread_rate is None else usd / thread_rate
+    to_dev_points = lambda usd, share=1: 0.0 if not usd else None if thread_rate is None else usd / thread_rate * share
     changes = [c for c in loop_changes(prs) if week_of(c["merged_at"], starts) is not None]
     verdicts = decided_count(explorer)
     msgs = {m["message_id"]: m for m in owner_msgs if m.get("message_id") and parse(m.get("sent_at"))}
@@ -861,7 +872,7 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
             "week": label, "run_count": run_count.get(i, 0), "run_points_est": run_points_est, "run_meter_points": run_meter_points,
             "sched_points": sched_points,
             "total_points": None if sched_points is None else run_points_est + sched_points,
-            "api_usd": api.get(i, 0), "dev_usd": dev_usd.get(i, 0), "dev_points": to_dev_points(dev_usd.get(i, 0)),
+            "api_usd": api.get(i, 0), "dev_usd": dev_usd.get(i, 0), "dev_points": to_dev_points(dev_usd.get(i, 0), week_share(s, now)),
             "dev_estimated": i in dev_est,
             "changes": sum(1 for c in changes if week_of(c["merged_at"], starts) == i),
             "real_work_reach": sum(week_uses(c, label, usage_rows) for c in changes if c["merged_at"] < end),
@@ -870,12 +881,15 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
     complete = [w for w, s in zip(weeks, starts) if s + WEEK <= now]
     last = complete[-1] if complete else None
     thread_usd, api_usd, sched_total = sum(dev_usd.values()), sum(api.values()), sum(sched_usd.values())
-    run_points, dev_points = sum(run_pts.values()), to_dev_points(thread_usd)
+    run_points, dev_points = sum(run_pts.values()), [w["dev_points"] for w in weeks]
+    dev_points = None if None in dev_points else sum(dev_points)
     cur_run_points = current_run_points(er, plan, starts, now, legacy_rate, scale, run_pts)
     sched_points = sum(sched_pts.values()) if sched_pts else None
     points = None if sched_points is None else run_points + sched_points
-    # Allowance per verdict compares every week, so it is priced at one table, the current one.
-    cur_points = None if sched_points is None else cur_run_points + sched_points
+    # Allowance per verdict compares every week, so it is priced at one table, the current one, and at
+    # the usual rate, so a week the limits counted at half does not make a verdict look cheaper.
+    cur_sched_points = None if sched_points is None else sum(v / week_share(starts[i], now) for i, v in sched_pts.items())
+    cur_points = None if sched_points is None else cur_run_points + cur_sched_points
     reached = 0
     for c in changes:
         if any(week_uses(c, s.date().isoformat(), usage_rows) for s in starts if c["merged_at"] < s + WEEK):
@@ -894,7 +908,7 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
          "status": None,
          "note": f"Approximate. What the system used of the weekly Max allowance since {since}: "
                  f"{approx(cur_points, 'points')} (eval runs {approx(cur_run_points, 'points')}, scheduled tasks "
-                 + (f"{approx(sched_points, 'points')} from {sched_since}" if sched_pts else "no value")
+                 + (f"{approx(cur_sched_points, 'points')} from {sched_since}" if sched_pts else "no value")
                  + f") over {verdicts} decided verdicts. Development is not included"},
         {"key": "api_usd_per_verdict", "label": "API credit per decided verdict",
          "value": api_usd / verdicts if verdicts else None, "target": None, "status": None,

@@ -35,7 +35,8 @@ name: Fixture supply
 #   by the roster App to `fixture-promotion/<run id>` and opened as a pull
 #   request with auto-merge on (merge commit, `--match-head-commit`), as
 #   ADR 0003 round 6 and 7 do for the roster. One promotion pull request at
-#   a time: an open one holds the slot. No App token: nothing is pushed, and
+#   a time: an open one holds the slot, unless it is the roster App's own and
+#   conflicts with main, when it is closed and made again (#1503). No App token: nothing is pushed, and
 #   the next run tries again.
 # * The same job then runs `scripts/contextualize_fixtures.py`: a drafted
 #   skill's fixture (an isolation pair the draft loop listed in
@@ -269,17 +270,23 @@ jobs:
             exit 1
           fi
           COUNT=$((PROMOTED + CONTEXTUALIZED + REPINNED))
-          open="$(gh api "repos/${REPO}/pulls?state=open&base=${BASE}&per_page=100" \
-            --jq '[.[] | select(.head.ref | startswith("fixture-promotion/"))] | length')" || open=""
-          case "$open" in
-            0) ;;
-            [1-9]*)
+          # The App token reaches only `gh` and the one push (ADR 0003), never Python.
+          slot="$(env -u APP_TOKEN python3 scripts/pr_slot.py --repo "$REPO" --base "$BASE" --prefix fixture-promotion/)" || slot=""
+          stale=""
+          case "$slot" in
+            free) ;;
+            hold)
               echo "a promotion pull request is already open; it holds the slot"
               exit 0 ;;
+            "stale "*) stale="${slot#stale }" ;;
             *)
               echo "::error::could not tell whether a promotion pull request is open"
               exit 1 ;;
           esac
+          if ! [[ "$stale" =~ ^[0-9\ ]*$ ]]; then
+            echo "::error::the slot check's output has an unexpected shape"
+            exit 1
+          fi
           # Only the files promote writes.
           git add -A -- evals
           while IFS= read -r changed; do
@@ -341,6 +348,11 @@ jobs:
             fi
             echo "Opened by routine-fixture-supply.yml; it merges automatically once \`test\` passes (ADR 0003's 2026-10-26 addendum)."
           } > "$body"
+          # A conflicting one never merges; this run's change replaces it.
+          for number in $stale; do
+            app_gh pr close "$number" --repo "$REPO" \
+              --comment "Closed: this promotion pull request conflicts with ${BASE}, so it could not merge, and run ${RUN_ID} makes it again from ${BASE} (skills-evals#1503). 🤖 Written by skills-evals on behalf of @example-adopter"
+          done
           url="$(app_gh pr create --repo "$REPO" --base "$BASE" --head "$branch" \
             --title "Schedule ${COUNT} fixture(s) for the weekly run" --body-file "$body")"
           number="${url##*/}"

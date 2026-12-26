@@ -185,6 +185,13 @@ class AgentMadeTests(unittest.TestCase):
         self.assertEqual(s["skill"]["agent_verdicts"], {"keep": 1})
         self.assertEqual(s["section"]["by_origin"]["agent"], 1)
 
+    def test_summary_counts_sessions_not_calls(self):
+        # skills-evals#1491: one session's subagents called it 16 times.
+        d = doc()
+        d["skills"][0]["usage"] = {"invocations": 16, "sessions": 1, "reads": 2}
+        out = agent_made.build(d, self.guidance.path, {"reg": self.registry.path}, self.manifest, traced={})
+        self.assertEqual(out["summary"]["skill"]["agent_invocations"], 3)
+
     def test_trailer_words_parse_and_old_trailers_still_do(self):
         found = {k: v for k, v in agent_made.captures(self.cause_repo.path).items()}
         self.assertEqual((found[("check", "plain")]["trigger"], found[("check", "plain")]["memory"]),

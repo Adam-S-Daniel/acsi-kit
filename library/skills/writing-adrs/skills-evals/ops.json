@@ -29,6 +29,18 @@
       "fragment": "Adrs.py"
     },
     {
+      "op": "insert-class",
+      "file": "test/issues/test_issue_reset_window_fixtures.py",
+      "class": "PartialSupersede",
+      "fragment": "PartialSupersede.py"
+    },
+    {
+      "op": "insert-class",
+      "file": "test/issues/test_issue_reset_window_fixtures.py",
+      "class": "ReasonsKeptInRepo",
+      "fragment": "ReasonsKeptInRepo.py"
+    },
+    {
       "op": "copy-if",
       "requires": [
         "review-bash-ci-reliability",

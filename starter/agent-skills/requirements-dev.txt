@@ -35,11 +35,11 @@
 # generate_readme_table.py parses SKILL.md frontmatter with it; check_skills.py
 # reads scripts/skills_registries.yml and scripts/skills_waivers.yml with it;
 # the workflow tests parse .github/workflows/*.yml with it rather than grepping.
-pyyaml==6.0.4
+pyyaml==6.0.5
 
 # check_skills.py parses SKILL.md bodies with a real CommonMark parser rather
 # than a regex.
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
 
 # check_skills.py distinguishes command/interpreter script positions from other
 # code-block arguments with a shell AST. Published 2023-01-18, past cooling-off.
@@ -52,11 +52,6 @@ jsonschema==4.26.0
 # The runner for every suite in the repo. AGENTS.md is emphatic that
 # `python3 scripts/test_<x>.py` asserts nothing, so pytest is not optional
 # tooling here — it is the only thing that runs the tests at all.
-#
-# Previously the one unpinned name in CI, left to resolve to whatever was
-# newest at job time. 9.1.1 was published 2026-06-19, which clears the
-# cooling-off, and was still the newest release when it was pinned, so pinning
-# it changed no version CI was already resolving to.
 pytest==9.2.0
 
 # ci.yml's `pytest` and `pytest-windows` jobs both pass `-n auto`, so the
@@ -76,4 +71,4 @@ pytest==9.2.0
 # memory guard and collection cross-check; see merged
 # [skills-evals PR 183](https://github.com/Adam-S-Daniel/skills-evals/pull/183)
 # and [current runner](https://github.com/example-adopter/skills-evals/blob/main/test/run_tests.py).
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0

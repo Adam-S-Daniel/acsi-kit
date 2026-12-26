@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Compact every journal that is over the limit in config/compactor.yaml.
+set -euo pipefail
+
+setting() { sed -n "s/^$1: *//p" config/compactor.yaml; }
+
+limit_mb=$(setting compact_above_mb)
+find journals -name '*.journal' -size "+${limit_mb}M" -print0 |
+  xargs -0 -r -n 1 -P "$(setting workers)" \
+    tidewater compact --until-below "${limit_mb}" --give-up-after "$(setting give_up_after)"

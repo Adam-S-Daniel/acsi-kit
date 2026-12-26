@@ -120,8 +120,6 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import allowance_guard  # noqa: E402
-import budget as budget_file  # noqa: E402
 import compute_gates  # noqa: E402
 import explorer_data  # noqa: E402
 import fixture_pr_gate  # noqa: E402

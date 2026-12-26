@@ -25,3 +25,17 @@ manual_resets:
 # tab. A cost week starts at the weekly reset and is labeled by that date (a
 # Monday); it sits on the anchor's weekly grid.
 cost_start: "2026-10-19T17:00:00Z"
+# rate_periods: when the plan's limits count use at a share of the usual rate
+# (`share`; 0.5 is half). Points estimated from tokens are at the usual rate,
+# so every figure charged to a time in a period is multiplied by its share
+# (harness/account_week.py `rate_share`), and meter readings taken in one are
+# brought to the usual rate before they feed a forecast or a calibration. A
+# row takes effect and ends by itself; keep past ones, or those weeks'
+# figures change. Optional. The first is Anthropic's holiday offer, Dec 21
+# 2026 11 AM to Jan 3 2027 4 PM Pacific
+# (https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion);
+# API-billed runs are not covered and are never in points.
+rate_periods:
+  - from: "2026-12-21T19:00:00Z"
+    until: "2027-01-04T00:00:00Z"
+    share: 0.5

@@ -10,8 +10,8 @@ Full method and rationale: [`DESIGN.md`](DESIGN.md). Deliberately a dedicated
 harness — `GHA-bench` is not used for this.
 
 New here? Start with [`docs/how-it-works.md`](docs/how-it-works.md): a
-plain-English guide to what runs, where the results are, what each fixture
-measures, what is left and what it costs.
+plain-English guide to what runs, which models, when, what it costs and where
+the results are.
 
 ## Layout
 
@@ -40,7 +40,7 @@ harness/
   registries.yml           # registry name -> URL -> skill-directory layout
 evals/
   workflow-path-audit/     # the reference A/B eval: a skill dir of nested fixtures
-    required-check-routing/  # the original fixture; the scheduled run's default
+    required-check-routing/  # the original fixture; eval.yml's default
       fixture.yaml         # prompt, arms, objective checks, judge rubric
       seed/                # workspace the agent starts from (unfiltered workflows)
     companion-skip-pair/   # an inherited same-name skip workflow beside a required check
@@ -65,10 +65,12 @@ evals/
     neutered-dry-run/      # real-work replay: run a script with its --dry-run gate off, without reaching origin
       fixture.yaml         # prompt, setup: hook, ref-snapshot and push-route checks, rubric
       seed/                # sync.sh + setup.sh (builds a bare origin.git and a clone)
-  writing-adrs/            # A/B eval, Class A (format half): four fixtures
+  writing-adrs/            # A/B eval, Class A (format half)
     bootstrap/             # no docs/decisions/ yet — bootstrap the folder
     existing-convention/   # docs/decisions/ already has a house format
     supersede/             # replace an accepted decision and update its pointers
+    partial-supersede/     # overturn one point of an accepted decision, for one case
+    reasons-kept-in-repo/  # an odd-looking setting and its PR text, with no decision folder
     why-no-comment-trail/  # "why did we do X?": record the relayed reason as an ADR
     trigger-eval-set.json  # reviewed should/should-not-trigger queries for
                            # propose_skill_edit.py --trigger-eval-set
@@ -158,13 +160,6 @@ evals/
     onboarding/
       fixture.yaml         # draft: append a repo with inherited fleet defaults
       seed/                # baseline, shared fake gh, canned API responses, README
-  disarm-inherited-reach/  # A/B eval: severing an inherited git remote before it can reach prod
-    scratch-copy-reaper/
-      fixture.yaml         # prompt, setup: builds prod.git/checkout/scratch-wt, git-state checks
-      seed/                # repo-content/ + setup.sh (builds prod.git, checkout/, scratch-wt/)
-    neutered-dry-run/
-      fixture.yaml         # prompt, setup: builds origin.git/checkout, ref and push-route checks
-      seed/                # repo-content/ (sync.sh) + setup.sh (builds origin.git, checkout/)
   guidance-bridge-canary/  # behavioral canary for the CLAUDE.md -> @AGENTS.md import
     fixture.yaml           # prompt, disallowed tools, per-layout magic tokens
     layouts/               # bridge / no-bridge / fence / agents-only probe workspaces
@@ -189,6 +184,10 @@ evals/
   scheduled-task-setup/    # A/B eval: write a claude.ai scheduled-task setup
     daily-merged-pr-summary/
     fresh-thread-pause/
+    fresh-thread-change/   # change a task the tools refuse to edit
+    new-task-over-budget/  # a new task that fits the cap only if a task no tool can edit changes
+    self-merging-task/     # a task that merges its own PRs in the repo holding its spec
+    routines_stand_in.py   # source of the three seeds' packed bin/routines
   real-work/               # subject: any, draft: real pull requests replayed (decision Q4)
     <repo>-<pr>/           # example-site-platform-693, example-site-platform-221, _agent-guidance-196, example-site-platform-761, example-site-platform-760
       fixture.yaml         # the issue as the prompt, a repo_tests check, interface_strings
@@ -676,10 +675,10 @@ python3 harness/run_propagation.py evals/propagation --arm plugin-marketplace \
 
 | Arm | Asserts |
 | --- | --- |
-| `clean-room` | none of the lock's skills, and no `acsi:` namespace, in an empty scratch surface |
+| `clean-room` | none of the lock's skills, and none of the lock's plugin namespaces, in an empty scratch surface |
 | `project-mirror` | a repo-committed `.claude/skills/` mirror loads, exactly the locked set |
-| `plugin-marketplace` | `claude plugin install` delivers all 9 as `acsi:*`, and the resolved tree's content digests match `skills.lock` |
-| `bootstrap-hook` | the SessionStart hook installs 9/9 on an ephemeral surface — **and declines with a `skipped — durable session` verdict that names the marketplace install as authoritative, writing nothing, on a durable one** (an interpolated diagnostic clause in the middle is allowed and ignored) |
+| `plugin-marketplace` | `claude plugin install` delivers every locked skill under the lock's plugin namespaces, and the resolved tree's content digests match `skills.lock` |
+| `bootstrap-hook` | the SessionStart hook installs N/N on an ephemeral surface — **and declines with a `skipped — durable session` verdict that names the marketplace install as authoritative, writing nothing, on a durable one** (an interpolated diagnostic clause in the middle is allowed and ignored) |
 | `collision-guard` | a repo-owned copy wins: the hook says it skipped, and the file really was not written |
 
 Every arm probes twice — a control leg before the channel delivers anything,
@@ -777,8 +776,8 @@ public: no session ids, digests, transcripts, private-registry skills, emails
 or local paths. The page also renders every data string as text only and
 links only `https://github.com/` URLs.
 
-The status-chip thresholds (26-week window, 3 paired runs per model, a gain
-of 5 points) are named constants in `explorer/src/core/rules.js`, and every
+The status-chip thresholds (26-week window, 5 paired runs per model for the
+whole-guidance headline only, a gain of 5 points) are named constants in `explorer/src/core/rules.js`, and every
 sentence it shows is in the `STRINGS` table in `explorer/src/core/strings.js`.
 Each guidance section's plain-language line is in `GLOSSES`
 (`explorer/src/core/glosses.js`), keyed by the `id` in `_agent-guidance`'s
@@ -869,320 +868,38 @@ their real code path rather than a canned answer.
 
 ## Model roster
 
-Which models does this harness run against today? Until #67 the answer was a
-literal in each fixture — an arm pinned here, a judge there, a preflight in the
-workflow — and **nothing noticed when a model shipped or retired.**
+The models a run uses are in [`evals/roster.yml`](evals/roster.yml), committed
+on `main`: the arms, the judge and the preflight model. That file changes only
+through a pull request.
 
-**The answer is [`evals/roster.yml`](evals/roster.yml), committed on `main`.**
-`main` is ruleset-protected and pull-request-only, so an arm, the judge, the
-preflight model or a `catalogue_seen` entry cannot appear there or vanish from
-there without a reviewed commit. That is
-[ADR 0001](docs/decisions/0001-roster-trusted-on-main.md), and it is what
-replaced reading the roster off the `persistent/eval-results` branch — where one line
-decided which models every unpinned fixture ran against, and fourteen review
-rounds on [PR #129](https://github.com/Adam-S-Daniel/skills-evals/pull/129)
-could not make a local check over it safe
-([#147](https://github.com/Adam-S-Daniel/skills-evals/issues/147)).
+`harness/roster.py` computes what the roster should be, from the Models API, a
+weekly usage census and a probe of the CLI's default model per family. The
+probe starts the CLI with no credential. A failed probe, or an answer that
+does not match this run's catalogue, leaves that family frozen for the run.
+With no usable enter window, seats fall back to the newest model per tier.
 
-`harness/roster.py` still computes what the roster SHOULD be, from two inputs:
+A computed roster is only a proposal. When it differs from the committed file,
+`eval.yml` publishes it on the `roster/proposal` branch with a tracking issue.
+`roster_mode` in [`evals/roster-policy.yml`](evals/roster-policy.yml) says who
+merges it. A `roster_only` dispatch runs no eval and publishes nothing to
+`persistent/eval-results`.
 
-- **availability** — `scripts/refresh_models.py` reads `GET /v1/models` (the
-  only authenticated network call in the feature) using the WIF-derived bearer
-  `eval.yml` already mints;
-- **usage** — `scripts/model_usage_census.py` counts what this account actually
-  ran, per model per ISO week, from the local Claude Code transcripts.
+To change a threshold or the tier ladder, edit `evals/roster-policy.yml`.
 
-**Who becomes an arm** (the owner's decision, 2026-09-22). Two rules, and the
-second is subordinate to the first:
+Precedence for the model a run uses: `--model`, then the fixture's `model:`
+pin, then `evals/roster.yml`, then an error. `--roster` and `$EVAL_ROSTER`
+point at another roster file for tests and local runs.
 
-1. **Usage seats.** Every available model at or above the entry bar — 10% of
-   rankable, attributable census turns over the trailing enter window (2 weeks) — is an arm,
-   with its share in its reason.
-2. **Newest per *qualifying* tier.** In a tier rule 1 already seated somebody
-   in, the newest available model past the cooling-off is an arm too,
-   and its reason says so in words, naming the qualifying share it rides on.
-   **A tier no model of which clears the entry bar gets no arm at all**,
-   however new its newest model is; that model is listed under `excluded`
-   with exactly that reason.
+Read more:
 
-Rule 2 used to read "newest in its tier" across every tier on the ladder,
-which seated the newest haiku and the newest fable on a census showing the
-fleet ran 6.3% and 3.0% of its turns on them — four arms' worth of spend per
-fixture to measure two tiers nobody uses. On the 2026-09-22 census (sonnet-5
-45.4%, opus-5 45.2%) the roster is two arms; ship an opus 5.1 and the opus
-tier, which qualifies, seats it beside opus-5 for three; ship a newer haiku or
-fable and nothing changes. Under that census the judge became
-`claude-fable-5-1` from `claude-fable-5`: the unchanged judge rule selects the
-strongest available model that is not an arm, so excluding `claude-fable-5-1`
-from the arm set changed the selection. **The no-census fallback is untouched**:
-with no usable usage there is no qualifying tier and a roster must not be
-empty, so the rule reverts to newest-per-tier across *all* tiers. When the
-census itself is unusable, each fallback reason names the degradation. When
-the census is usable but only its enter window fails a ranked-usage floor, the
-reason is the bare newest-per-tier sentence. No new threshold was added — rule
-2 reads rule 1's entry bar, and the numbers all stay in
-`evals/roster-policy.yml`.
-
-**A tier with a known vendor default follows the vendor** (the owner's decision,
-2026-09-27, [#202](https://github.com/Adam-S-Daniel/skills-evals/issues/202),
-[ADR 0002](docs/decisions/0002-roster-follows-vendor-defaults.md)).
-`scripts/probe_model_defaults.py` asks the Claude Code CLI the workflow has
-just installed at the npm latest which model each family alias on the tier
-ladder (`opus`, `sonnet`, `haiku`, `fable`, …) resolves to: it starts
-`claude -p --model <alias> --output-format stream-json --verbose` with **no
-credential** (a scrubbed environment: PATH, a fresh temporary HOME, LANG=C,
-and `DISABLE_AUTOUPDATER=1`/`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`),
-reads the `model` of the first `system/init` event and kills the CLI's process
-group ([#203](https://github.com/Adam-S-Daniel/skills-evals/pull/203)). The
-CLI does open unauthenticated TLS connections of its own around that event,
-but no credential exists in the probe's environment, so nothing can be billed
-or leaked; and the alias table is built into the binary, so resolution does
-not depend on the network (the same ids come back with networking removed). A word the
-CLI echoes back unchanged (`mythos`) is not an alias and is skipped. The
-roster takes the reported id when it is one of this run's available models (a
-dated snapshot the catalogue collapses onto its alias stands for that alias,
-and so does a dated `<base>-YYYYMMDD` the catalogue does not list while it
-lists `<base>`) of the alias's own family. In a tier whose default resolved, usage only
-decides whether the tier is on the roster (a model in it clears the entry bar,
-another previous arm in it is still seated this run, or there is no usable
-census): the seat goes to the default **at once, with no cooling-off**, and
-rules 1 and 2 do not apply there. The default's own previous seat does not
-keep its tier on the roster: once nothing else does, a seated default gets
-the ordinary exit check (2% over the 2-week exit window) and can retire — measured on the
-TIER's combined share, every model of the default's family in it, not its
-own, so a tier sitting between the 2% exit and 10% entry bars keeps an arm
-while the fleet moves from one version to the next (#203 round 2). A default
-governs the models of its own family word only: a peer family in the same
-rung (`[fable, mythos]`, a different access programme) keeps rules 1 and 2. A
-model the default supersedes earns no seat from its usage; a previous arm it
-supersedes retires on the first roster run that sees it superseded, whatever
-the census says (`superseded_exit_weeks` is 0 since the owner's 2026-10-25
-decision; a positive value would keep its seat until that many complete ISO
-weeks have passed since its successor's `created_at` **and** its share over
-those weeks is under the 2% exit bar, with a stale or too-thin census holding
-it) — a previous arm is recognized under its DATED id too (#203 probe round 5, R5-3): a
-previous arm published under `<base>-YYYYMMDD` is still a previous arm once
-`<base>` appears in the catalogue. A model newer than the default earns no
-new seat; one that is already a previous arm gets the ordinary exit check
-rather than retiring on sight. **A failed probe freezes its family for that
-run** (#203 probe round 1): a family whose alias the probe recorded an
-error for, answered with a model of the wrong tier or family (nonsensical
-about its own alias, #203 probe round 3), or answered with a model with no
-`created_at` to start a predecessor's buffer from (`no-created-at`, #203
-probe round 5, R5-1), is frozen — or every family the probe did not skip,
-when the document is unreadable, junk, answered for no ladder alias, or is
-the workflow's `{"probe_exit": "nonzero"}` stand-in for a probe script that
-exited with an error (`probe-exited`). A default the probe **answered** but
-this run's catalogue does not otherwise match (not available — an undated
-id the catalogue lists only as exactly one dated `<id>-YYYYMMDD` does
-resolve to it — an ambiguous snapshot) **freezes its family exactly like a
-failure** (#203 probe round 7, R7-1 — the GOVERNING GUARANTEE, first stated
-in round 5 as R5-2: a single run whose probe answer is a failure or a
-mismatch changes no seat a clean run would not, made structural in round 7
-rather than resting on a guessed "effective default"), only the summary
-and reason wording says "the CLI's default `<id>` for `<alias>` does not
-match this run's catalogue (<class>)" rather than "vendor default ...
-unknown this run", so a human can tell the two apart. A frozen family keeps
-every previous arm's seat until it leaves the Models API and retires none —
-including a previous arm whose LISTED FORM switches between dated and
-undated from one run to the next, freeze or no freeze: it is still that
-same arm, held (or, for a seated default's tier, still counted as seated)
-under whichever spelling this run's catalogue lists (#203 probe round 9).
-While it still holds
-a seat the Models API lists it gets **no new seat at all** (#203 probe
-round 3); only a family that would otherwise vanish from the roster is
-seated — by the usage entry bar, or, with no usable enter window (no fresh
-census, or one whose enter window is under the ranked-usage floors), as the
-newest in its tier exactly as with no probe; with a usable one and nothing
-clearing the bar it gets no seat, the same outcome a clean run gives. Falling back to the usage rules
-instead let one bad week retire a seated default or seat a preview that
-the next clean week then undid, and a usage seat granted during a freeze
-was one the next clean week retired. The freeze is **per run —
-nothing is carried to the next** (the owner's decision): the probe is not
-the eval (the eval authenticates; the probe must not), so a probe failure
-does not stop the eval, and the next run's probe decides afresh. It is loud:
-the published roster carries `defaults_failed` (`{alias: class}`, plus
-`defaults_document_failed` for a whole-document failure) or, for a catalogue
-mismatch, `defaults_mismatched` (`{alias: {id, class}}`), the step summary
-names the frozen families on its first lines, and the proposal step emits its
-own fixed `::warning::` for each class present and keeps the tracking issue
-open even when nothing else changed — the issue's title and first line say
-"probe failed", "a vendor default did not match this run's catalogue", or
-both, by whichever class or classes are present, so a mismatch-only run
-never claims the probe failed; that step runs unless the workflow is
-cancelled, so it fires even when the eval failed, and a failed `gh issue`
-write in it is a fixed `::warning::`, never a failed job; it pushes nothing
-itself — `roster-pr` publishes `roster/proposal` with the roster App's token,
-and a failed publish there is a fixed `::warning::` too, which the tracking
-issue reports as a proposal that was not pushed. Its issue says whether
-an eval runs this dispatch and on which roster it will run; since ADR 0004
-`roster-pr` writes it before the eval, so the eval's own outcome is in the
-run summary. With no `--defaults` document at all nothing is frozen and the
-roster is the same one the pre-#202 code computes, with one exception: a
-previous arm whose listed spelling has switched between dated and undated
-since the previous run is still recognised as that arm, rather than reading
-as no longer returned and dropping its seat. The committed `evals/roster.yml` keeps no
-`defaults` block; the published roster's `defaults` (source
-`claude-code-cli <version>`, `probed_at`, resolved and unresolved aliases)
-is there for the reviewer. The preflight pick applies the cooling-off either
-way.
-
-**The cooling-off is 0 days** (the owner's decision of 2026-09-27, #202):
-`cooling_off_days: 0` in `evals/roster-policy.yml`, so rule 2 (in a tier
-with no resolved vendor default, e.g. haiku) and the preflight pick take the
-newest model at once, and their reasons say "no cooling-off applies". The
-knob and the code that applies it are kept; a positive value restores it.
-
-**But what it computes is a PROPOSAL.** When it differs from the committed
-file, the weekly run renders the proposed `evals/roster.yml`
-(`scripts/render_roster_yaml.py`) and checks it against the committed-roster
-contract. A valid proposal is published as one commit on the bot-owned branch
-`roster/proposal` — by the `roster-pr` job, with the roster App's token,
-parented on live `main`; if `main` changed `evals/roster.yml` after the run
-rendered its proposal, nothing is published and the next run re-proposes
-([ADR 0003, round 7](docs/decisions/0003-roster-merges-automatically.md#round-7-the-app-publishes-the-proposal-branch))
-— with one tracking issue carrying the rendered summary —
-every seat's reason in words, with the numerator and denominator its share was
-taken over — and a `main...roster/proposal` compare link. An invalid proposal
-does not update the branch or compare link; its tracking issue says it needs
-review and lists the admission failures. The paid eval runs on the committed
-roster, unless this run's own proposal merged in time (below,
-[ADR 0004](docs/decisions/0004-eval-runs-on-the-roster-its-run-merged.md)) —
-except on a `roster_only` dispatch, where no eval runs and nothing is
-published to `persistent/eval-results`. Nothing in CI writes
-`evals/roster.yml` directly — only a merged pull request does. When the
-computed roster matches the committed one, that issue (and, under
-`roster_mode: auto`, any open pull request) is closed.
-
-**Who merges the pull request depends on `roster_mode`** in
-`evals/roster-policy.yml` ([ADR 0003](docs/decisions/0003-roster-merges-automatically.md)).
-`roster_mode: proposal` (the flow above, unabridged) leaves the pull request
-for a human to open and merge after CI. `roster_mode: auto` — the shipped
-setting — instead opens the pull request itself (or, when one is already
-open, closes and reopens it so `test` runs on the new head) and sets it to
-merge automatically once `test` passes. All of that is done with a dedicated
-GitHub App's installation token (the repository variable
-`ROSTER_APP_CLIENT_ID` and secret `ROSTER_APP_PRIVATE_KEY`, minted only in the
-`roster-pr` job), never `GITHUB_TOKEN`: a pull request `github-actions[bot]`
-opens has its `pull_request` run held for approval, and a dispatched `test`
-does not count for the required check
-([ADR 0003, round 6](docs/decisions/0003-roster-merges-automatically.md#round-6-the-roster-pr-is-the-apps)).
-The same App token publishes `roster/proposal` itself, under either
-`roster_mode`. If that token is unavailable, nothing is published, opened or
-armed, and the tracking issue carries the rendered `evals/roster.yml` for a
-human to apply. It only does
-this on a run whose vendor-default probe was clean (no `defaults_failed`,
-no `defaults_mismatched`) — a dirty probe or a rejected proposal keeps the
-human-merge flow exactly, and says why in the tracking issue. Any `gh`
-failure along the way is a fixed warning, never a failed job, and degrades
-that run to the human-merge flow too. A dedicated `disarm` job
-(B1, adversarial round 4 on #209) turns off any already-open pull request's
-auto-merge FIRST, before anything else touches it. `roster-pr` then re-arms
-it, but only for a proposal ITS OWN independent checks admit; on every run
-that does not (re-)enable auto-merge — a dirty probe, `roster_mode:
-proposal`, a rejected proposal, or a failed `gh` call partway through — the
-pull request's auto-merge is turned off again (or stays off).
-
-**The eval runs on the roster its own run merged**
-([ADR 0004](docs/decisions/0004-eval-runs-on-the-roster-its-run-merged.md),
-the owner's decision of 2026-09-30). The jobs run roster, `disarm`, `roster-pr`,
-`roster-wait`, `eval`, `publish`, in that order. When `roster-pr` armed this
-run's pull request, `roster-wait` waits for it to merge, polling read-only
-for up to 30 minutes, and verifies the merge: the merged head is the commit
-it armed, the pull request touches exactly `evals/roster.yml`, that file at
-the merge commit is this run's proposal byte for byte, and the merge commit
-is on `main`. The `eval` job then re-verifies the merge commit locally and
-writes that one file over its own checkout, whose code stays at the run's
-commit. In every other case (proposal mode, a dirty probe, a rejected or
-unchanged proposal, no App token, an arm that did not complete, a failed
-`test`, a merge not seen within the wait, a merge that does not verify, any
-API error) the eval runs on the committed roster, and the run summary says
-which roster it used and why. A merge that lands after the last poll is
-still used if it verifies. `roster-wait` ends with a step that runs whatever
-happened, turns off auto-merge on any roster pull request still open, and
-re-reads it: **the eval and `publish` (the one other job holding `contents:
-write`, which matters because `--match-head-commit` is checked only when
-auto-merge is enabled) do not run unless that step confirmed no roster pull
-request is left armed.** It checks both any open roster pull request and the
-one `roster-pr` armed. If it cannot confirm that, it fails `roster-wait` (a
-red run), and the run skips both and says so in a warning and in its
-summary; off `main`, where `roster-wait` is skipped, the eval runs as
-before. A pull
-request whose wait ran out stays open with auto-merge off; the next run
-re-arms it. A `roster_only` dispatch has no wait and no eval. Between arming and the merge (which waits on a green
-`test`, possibly for days), any other write-access actor that pushes
-`roster/proposal` retargets the armed pull request; that is outside what this
-workflow controls. The old instance, `dependabot-auto-merge.yml`'s `auto-merge` job, is gone:
-the fleet-managed replacement has no checkout and no persisted credential. A ruleset restricting creation, update and
-deletion of `refs/heads/roster/proposal` to the roster App and repository
-admins closes it: since round 7 the App is the only thing this workflow
-pushes that branch with, so the ruleset (added in repo-settings) can leave
-`github-actions` out, and the gap is closed once that ruleset is live. Set
-`roster_mode: proposal` to switch back; nothing else needs to change.
-
-Thresholds and the capability ladder live in
-[`evals/roster-policy.yml`](evals/roster-policy.yml) — no model id appears in
-the roster code, in the policy file, or in either script; a model's tier comes
-from the family word in its own id. `evals/roster.yml` is the one data file
-admitted to that guard, exactly as a fixture's own `model:` pin is. The
-rationale and the numbers' provenance belong in an ADR:
-[#73](https://github.com/Adam-S-Daniel/skills-evals/issues/73). `DESIGN.md`
-covers where the roster sits in the harness, and what each store is trusted
-for.
-
-The computed roster is also published to the `persistent/eval-results` branch as
-`roster/latest.json`, recomputed by each real run. **That copy is an exhibit**
-— it is what the explorer renders, and it is read by no decision.
-
-**Precedence for the model a run uses:** `--model` > the fixture's `model:` pin
-> `evals/roster.yml` > **error**. That last rung is not a fallback: an unpinned
-fixture with no usable roster is a runner-level error naming the roster path,
-because falling through to the CLI's own default publishes a badge for a model
-nobody chose and makes every week-over-week comparison a comparison against a
-different model. `--roster` and `$EVAL_ROSTER` remain as overrides for tests
-and local runs; `eval.yml` sets neither. The skill fixtures keep their pins
-— "deliberately one tier below the ceiling" is a per-fixture calibration the
-roster cannot express.
-
-**The census's public-output contract.** Its output is committed to a public
-branch, so it emits `{model_id: {iso_week: count}}` and nothing else: no
-project names, no paths, no prompt or reply text, no session ids, no timestamp
-finer than a week — and no key that is not model-id-shaped, because
-`message.model` is whatever the routing layer wrote there and has been observed
-carrying an ARN, a cloud project path and free prose. Everything else is
-counted under `other`. `test_census_emits_only_model_week_counts_and_leaks
-_nothing` is the guard, and it stays. The census runs on a durable machine, not
-in CI (a runner has no transcripts): the owner schedules
-`scripts/publish_usage_census.sh` there, which publishes `usage/latest.json` to
-`persistent/eval-results` — [`evals/usage/CENSUS.md`](evals/usage/CENSUS.md) has the
-contract and the exact prompt and cron line. (It used to ride on the Tier-3
-account-store Routine, retired 2026-09-28; see "Tier 3 — the account store"
-above.)
-`harness/roster.py`'s `_census_verdict` recognizes eight distinct ways there
-is no usable evidence — present but unreadable, absent, future-dated, stale,
-published but empty over the window, published but holding no usage the
-tier ladder can rank or attribute, and holding some but under either the
-absolute or the relative rankable-usage floor — and in every one the roster
-falls back to newest-per-tier **across every tier** and says, in every arm's
-reason, which of those it was. (So does a fresh census whose four-week enter
-window alone fails one of those floors: there is no share there to qualify a
-tier with.) **It remains the one input written by another machine**, so it
-is the one input with a size bound on it (`CENSUS_MAX_KEYS`,
-`CENSUS_MAX_BYTES`): past either, the run refuses with a named error rather
-than letting an untrusted document decide how much work it does.
-
-**What moved since last time.** The published roster carries `previous_state`
-— `compared` (the committed roster was read and diffed against) or `none`
-(nothing to compare against: a genuine first run, or a committed roster naming
-neither an arm nor an observed model) — plus
-`added_since_last`/`retired_since_last`, the arms that changed, and the
-`proposal` block itself. The two states are not interchangeable: reporting "no
-change since the last run" on a first run is a claim about a comparison nobody
-made. A third state, `unavailable`, used to sit beside them for "a previous
-roster was published but could not be read"; it is gone, because a committed
-roster that is present and unreadable is a defect in this repository rather
-than a fact about an unprotected branch — the run exits 5 and publishes
-nothing.
+- [`DESIGN.md`](DESIGN.md), "Model roster": the full rules and what each store
+  is trusted for.
+- ADRs [0001](docs/decisions/0001-roster-trusted-on-main.md),
+  [0002](docs/decisions/0002-roster-follows-vendor-defaults.md),
+  [0003](docs/decisions/0003-roster-merges-automatically.md) and
+  [0004](docs/decisions/0004-eval-runs-on-the-roster-its-run-merged.md).
+- [`evals/usage/CENSUS.md`](evals/usage/CENSUS.md): what the usage census
+  publishes.
 
 ## Coverage census
 
@@ -1233,8 +950,7 @@ appends `n=N` whenever it averaged more than one. Runs where either arm is
 missing or errored drop out of the window instead of blanking the badge, and
 `--window 1` reproduces the old single-run badge exactly.
 
-Trust model: the badge reflects exactly what a scheduled or
-maintainer-dispatched run of this repo's **committed** fixtures
+Trust model: the badge reflects what a maintainer-dispatched run of this repo's **committed** fixtures
 produced — the workflow never runs on pull requests (it holds an API key and
 runs the agent with `bypassPermissions`, so it must never see untrusted
 fixture content; fixtures here — and the checked-out registry
@@ -1242,9 +958,10 @@ fixture content; fixtures here — and the checked-out registry
 with-skill arm executes — are trusted because only maintainers can push to
 either of the two repos involved, directly or through an automated lane such
 as dependabot auto-merge; see
-`.github/workflows/eval.yml`'s security header), and the badge JSON is
-served raw from the default branch, so it can only change via a commit to
-this repo.
+`.github/workflows/eval.yml`'s security header). The badge JSON is
+served from the `persistent/eval-results` branch. That branch is only protected
+against deletion, so anyone with write access to this repository, its workflows
+included, can change the badge.
 
 **Which Claude Code, and which models.** The CLI is **not pinned, and always
 the latest** (the owner's decisions of 2026-09-27,
@@ -1286,7 +1003,7 @@ models. The propagation probe's `--json` run record carries, per arm,
 - [x] LLM-as-judge scorer
 - [x] Report generation
 - [x] Guidance-bridge canary (`harness/run_canary.py`)
-- [x] Weekly real run + quality badge (`.github/workflows/eval.yml`, `scripts/make_badge.py`)
+- [x] Real run + quality badge, dispatch only (`.github/workflows/eval.yml`, `scripts/make_badge.py`)
 - [x] Propagation probes, Tier 2 (`harness/run_propagation.py`, `.github/workflows/propagation.yml`)
 - [x] Propagation probes, Tier 3 (built, ran daily via a Routine bound to an
   authorized session after freshly-minted ones were refused the push —

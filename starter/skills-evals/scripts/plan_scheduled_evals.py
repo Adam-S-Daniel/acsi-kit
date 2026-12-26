@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan only reviewed scheduled fixtures, or the dispatch fixture list (1 to 20).
+"""Plan the dispatch fixture list (1 to 20).
 
 The routine sweep's banded, allowance-cut plan is scripts/plan_week.py,
 which reads the reviewed list through `scheduled_fixtures` here.
@@ -107,9 +107,7 @@ def scheduled_fixtures(path, committed):
 
 def plan(root, event_name, event):
     committed = committed_fixtures(root)
-    if event_name == "schedule":
-        fixtures = scheduled_fixtures(root / "evals/scheduled.yml", committed)
-    elif event_name == "workflow_dispatch":
+    if event_name == "workflow_dispatch":
         inputs = event.get("inputs")
         if inputs is None:
             inputs = {}

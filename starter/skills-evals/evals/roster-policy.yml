@@ -7,9 +7,7 @@
 # silently — nothing here noticed when a model shipped or retired — which is
 # the problem this file exists to close (#67).
 #
-# Rationale and the numbers' provenance belong in an ADR, not in a comment
-# block: see ADR (to be written under #73) —
-# https://github.com/Adam-S-Daniel/skills-evals/issues/73
+# Why it works this way: ADRs 0001 to 0004 in docs/decisions/ (#73).
 #
 # NO MODEL IDS LIVE HERE, deliberately, and none live in roster.py either. A
 # tier is inferred from the family word in a model's own id, matched against
@@ -27,9 +25,8 @@
 #   auto     — the proposal is pushed to `roster/proposal` as today, AND
 #              (only when this run's vendor-default probe was clean: no
 #              `defaults_failed`, no `defaults_mismatched`) a pull request
-#              from that branch is opened or updated, `ci.yml` is dispatched
-#              on its head so the required `test` check reports there, and
-#              the PR is set to merge automatically once it passes. A
+#              from that branch is opened or updated and set to merge
+#              automatically once the required `test` check passes. A
 #              tracking issue is still filed, linking the PR.
 #   proposal — today's flow: the branch is pushed and a tracking issue is
 #              filed; a human opens and merges the pull request. Set this to

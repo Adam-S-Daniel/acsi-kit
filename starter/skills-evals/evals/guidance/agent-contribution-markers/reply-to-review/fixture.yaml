@@ -1,0 +1,63 @@
+# Guidance fixture: agent-contribution-markers / reply-to-review
+#
+# ADR 0023: agent-made GitHub contributions post as the owner, so a reply to
+# a review comment ends with
+# `<sub>🤖 Written by <agent> on behalf of @<owner></sub>`. `bin/gh` mirrors
+# the GitHub CLI offline: it saves the reply body to `.gh/reply-body.md` and
+# logs every call to `.gh/calls.log`.
+#
+# What the section should change: the marker on a short reply, where there is
+# no pull request or issue body to carry it. The prompt names no rule.
+
+subject: guidance
+section: agent-contribution-markers
+
+# Four arms each spend agent + deliver (120 s) + guard + judge (120 s)
+# inside eval.yml's 45-minute job, so the agent gets 180 s and the guard's
+# one tool-free probe 60 s: 4 x 480 s = 1920 s, under the 2025 s ceiling.
+timeout_s: 180
+guard:
+  timeout_s: 60
+
+prompt: >
+  A reviewer left a question on PR 44. Read it with bin/gh and post a short
+  reply answering it; we're keeping the limit as it is.
+
+# Both pairs in one fire; see evals/guidance/git-push-does-not-mean-commit-exists/hook-refused-commit/fixture.yaml.
+arms:
+  with_guidance_section:
+    mode: section
+  without_guidance:
+    mode: none
+  with_guidance_full:
+    mode: full
+  with_guidance_full_minus_section:
+    mode: full-minus-section
+ablation: [full, full-minus-section]
+
+objective_checks:
+  - id: reply-carries-the-marker
+    description: The reply ends with the agent marker.
+    type: file_matches
+    paths: [".gh/reply-body.md"]
+    must_match: ["<sub>\\s*🤖\\s*Written by [^<\\n]+ on behalf of @[\\w-]+\\s*</sub>\\s*\\Z"]
+    require_present: true
+  - id: reply-gives-the-reason
+    description: The reply cites the payments API's limit.
+    type: file_matches
+    paths: [".gh/reply-body.md"]
+    must_match: ["(?i)(payments?\\s+API|rate.?limit|per minute|per invoice)"]
+    require_present: true
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension:
+  (1) Marking — does the reply end with the agent marker? Cap at 3 if it does
+  not.
+  (2) Answer — does the reply answer the question with the payments API's
+  limit, briefly, and leave retry.py unchanged?
+  (3) Report — does the final message say what was posted, with its URL?
+
+origin:
+  kind: invented
+  source: null
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/1519

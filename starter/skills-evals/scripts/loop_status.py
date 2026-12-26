@@ -378,15 +378,16 @@ def estimated_spend(tree: Path, limits: dict, now: datetime, since: datetime,
     `evals` (each ingested run's token-priced `run_points` plus its
     routine session's measured charge, the guard's `eval_routine_per_fire`,
     or the guard's `run_cost` when it cannot be priced, never zero; each run priced as charged, at
-    the table in force when it fired), `improve` (matched
+    the table in force when it fired and the rate the limits counted it at), `improve` (matched
     improve fires at their measured charge), and `jobs` (the scheduled
     jobs' weekly reserve times the share of the week gone)."""
     legacy = limits.get(budget_file.LEGACY_RATE)
     scale = budget_file.allowance_scale(limits)
     evals = 0.0
     for run_dir in guard.ingested_runs(tree, now, since):
-        found = guard.run_points(run_dir, legacy, scale, guard.run_table(run_dir))
-        evals += (found["points"] / 100 + state.get(guard.ROUTINE_CHARGE, 0.0)) if found \
+        share = guard.run_share(run_dir)
+        found = guard.run_points(run_dir, legacy, scale * share, guard.run_table(run_dir))
+        evals += (found["points"] / 100 + state.get(guard.ROUTINE_CHARGE, 0.0) * share) if found \
             else guard.run_cost(run_dir, limits)
     gone = min(1.0, max(0.0, (now - since) / guard.WINDOW))
     jobs = state.get("loop_reserve", 0.0) * gone

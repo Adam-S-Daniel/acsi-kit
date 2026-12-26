@@ -125,6 +125,25 @@ class CountingTests(unittest.TestCase):
         self.assertEqual(self.tally["sessions"], {"workflow-path-audit": {"2026-W36": 1}})
         self.assertEqual(self.tally["sessions_scanned"], 2)
 
+    def test_a_sessions_subagent_transcripts_are_not_more_sessions(self):
+        folder = self.projects / "-home-example-proj"
+        parent = "11111111-1111-1111-1111-111111111111"
+        write_transcript(folder / f"{parent}.jsonl",
+                         [skill_call("workflow-path-audit", "toolu_p", sessionId=parent)])
+        for index in range(3):
+            write_transcript(
+                folder / parent / "subagents" / f"agent-{index}.jsonl",
+                [skill_call("workflow-path-audit", f"toolu_{index}", sessionId=parent,
+                            isSidechain=True)])
+        # A subagent transcript with no sessionId joins by its folder.
+        write_transcript(folder / parent / "subagents" / "agent-bare.jsonl",
+                         [skill_call("workflow-path-audit", "toolu_bare",
+                                     isSidechain=True)])
+        tally = census.census_all(self.projects, NOW, 8, ALLOW)[1]
+        self.assertEqual(tally["invocations"], {"workflow-path-audit": {"2026-W36": 5}})
+        self.assertEqual(tally["sessions"], {"workflow-path-audit": {"2026-W36": 1}})
+        self.assertEqual(tally["sessions_scanned"], 5)
+
     def test_a_typed_slash_command_for_a_skill_is_counted(self):
         text = ("<command-message>finding-unknowns</command-message>\n"
                 "<command-name>/finding-unknowns</command-name>")
@@ -598,11 +617,24 @@ class SkillUsageReaderTests(unittest.TestCase):
         self.assertFalse(skill_usage.is_fresh(None, made))
 
     def test_weight_sums_the_last_four_weeks(self):
-        # W36..W33 across surfaces and repos (2 + 4 + 3); the hook row and
-        # W32's 100 do not count.
-        self.assertEqual(skill_usage.weight(self.DOC, "workflow-path-audit", NOW), 9)
+        # W36..W33 across surfaces and repos, one session each (of 2 + 4 + 3
+        # calls); the hook row and W32's do not count.
+        self.assertEqual(skill_usage.weight(self.DOC, "workflow-path-audit", NOW), 3)
         self.assertEqual(skill_usage.weight(self.DOC, "workflow-path-audit", NOW,
-                                            weeks=5), 109)
+                                            weeks=5), 4)
+
+    def test_weight_counts_a_sessions_repeat_calls_once(self):
+        # #1491: one session's subagents called the skill 16 times.
+        def doc(**fields):
+            row = {**self.DOC["rows"][0], "week": "2026-08-31", "kind": "skill",
+                   "name": "finding-unknowns", "invocations": 16, **fields}
+            return {**self.DOC, "rows": [row]}
+        self.assertEqual(skill_usage.weight(doc(sessions=1), "finding-unknowns", NOW), 1)
+        # No usable session count: the calls stand in, never "unused".
+        for sessions in (None, 0, "1", True):
+            with self.subTest(sessions=sessions):
+                self.assertEqual(
+                    skill_usage.weight(doc(sessions=sessions), "finding-unknowns", NOW), 16)
 
     def test_weight_is_zero_for_a_skill_absent_from_a_fresh_census(self):
         self.assertEqual(skill_usage.weight(self.DOC, "finding-unknowns", NOW), 0)
@@ -1002,10 +1034,10 @@ class CloudUseTests(unittest.TestCase):
         return skill_usage.digest_row(week, name, None, "unknown:gone", n, 1,
                                       skill_usage.SURFACE_CLOUD)
 
-    def test_weight_adds_cloud_digest_invocations(self):
+    def test_weight_adds_cloud_digest_sessions(self):
         doc = self.doc([skill_usage.row("2026-W36", "skill", "finding-unknowns", 3, 1),
                         self.cloud_row(n=2)])
-        self.assertEqual(skill_usage.weight(doc, "finding-unknowns", NOW), 5)
+        self.assertEqual(skill_usage.weight(doc, "finding-unknowns", NOW), 2)
 
     def test_weight_ignores_local_digest_rows_and_other_windows(self):
         doc = self.doc([skill_usage.row("2026-W36", "skill", "finding-unknowns", 3, 1),
@@ -1013,7 +1045,7 @@ class CloudUseTests(unittest.TestCase):
                                                "unknown:gone", 3, 1),
                         self.cloud_row(n=7, week="2026-08-03"),
                         self.cloud_row(name="workflow-path-audit", n=9)])
-        self.assertEqual(skill_usage.weight(doc, "finding-unknowns", NOW), 3)
+        self.assertEqual(skill_usage.weight(doc, "finding-unknowns", NOW), 1)
 
     def test_counted_from_local(self):
         self.assertEqual(skill_usage.counted_from(self.doc(), skill_usage.SURFACE_LOCAL),

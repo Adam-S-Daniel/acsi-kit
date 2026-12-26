@@ -13,6 +13,7 @@ import contextlib
 from datetime import datetime, timedelta, timezone
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -523,6 +524,25 @@ class GuardImproveChargeTests(unittest.TestCase):
         self.assertAlmostEqual(guard.eval_fire_cost(self.tree, LIMITS), 0.01)
         self.assertAlmostEqual(guard.improve_charge(self.tree, LIMITS),
                                guard.IMPROVE_FIRE_UNITS * 0.01)
+
+    def test_a_fire_that_repeats_its_models_does_not_raise_the_charge(self):
+        results = self.tree / "routine-results"
+
+        def fire_of(run_id, stamps):
+            for stamp, model in stamps:
+                name = f"k/{stamp}/with_skill"
+                measured_summary(results / run_id, 0.005, name)
+                path = results / run_id / name / "summary.json"
+                path.write_text(json.dumps({**json.loads(path.read_text()), "timestamp": stamp,
+                                            "models_used": [model]}))
+        fire_of("20260901T000000Z-aaaaaa", [("t1", "a")])
+        single = guard.eval_fire_cost(self.tree, LIMITS)
+        fire_of("20260902T000000Z-bbbbbb", [("t1", "a"), ("t2", "a"), ("t3", "a")])
+        self.assertEqual(guard.repeat_rounds(results / "20260902T000000Z-bbbbbb"), 3)
+        self.assertAlmostEqual(guard.eval_fire_cost(self.tree, LIMITS), single)
+        # A pair's two models are one round, as before repeats.
+        fire_of("20260903T000000Z-cccccc", [("t1", "a"), ("t2", "b")])
+        self.assertEqual(guard.repeat_rounds(results / "20260903T000000Z-cccccc"), 1)
 
     def test_improve_fires_are_held_all_week_and_not_matched_to_runs(self):
         state = guard.account(self.tree, LIMITS, NOW, (3, 0), (2, 0))
@@ -1538,6 +1558,29 @@ class DispatchLegTests(unittest.TestCase):
         self.assertTrue(plan_week.wait_slot(lambda since: [], 1500, lambda: clock[0],
                                             sleep, sweep_started=started))
 
+    def test_an_improve_leg_with_its_own_slots_never_waits(self):
+        # Regression: sweep 51518562217 (2026-12-24). Its first leg, an improve
+        # fire, waited 21 minutes for an improve slot due to free inside the
+        # wait budget, and 21 eval legs behind it stood still with free slots.
+        held = [fire(n, "Fire eval routine: improve s ",
+                     NOW - plan_week.IMPROVE_FLIGHT + timedelta(minutes=n)) for n in (5, 6, 7)]
+        clock = [NOW]
+        slept = []
+
+        def sleep(seconds):
+            slept.append(seconds)
+            clock[0] += timedelta(seconds=seconds)
+
+        def leg(improve):
+            return plan_week.wait_slot(lambda since: held, 1500, lambda: clock[0], sleep,
+                                       sweep_started=NOW, improve=improve)
+        self.assertFalse(leg(True))
+        self.assertEqual(slept, [])
+        self.assertTrue(leg(False))
+        # One cap over every fire: the leg still waits for the slot.
+        self.assertTrue(leg(None))
+        self.assertGreater(sum(slept), 0)
+
     def test_a_full_cap_is_a_green_hold(self):
         # Regression: legs 4, 9 and 10 of run 41540618531 exited 1 on a full
         # cap. It is a hold: exit 0, a notice, and open=false so the
@@ -1554,6 +1597,7 @@ class DispatchLegTests(unittest.TestCase):
                         mock.patch.object(io_mod, "fetch_fire_runs", return_value=runs), \
                         mock.patch.object(plan_week, "fetch_runs", return_value=[]), \
                         mock.patch.object(plan_week.time, "sleep"), \
+                        mock.patch.object(plan_week, "own_slots", return_value=None), \
                         contextlib.redirect_stdout(stdout):
                     code = plan_week.main(["wait-slot", "--max-wait", "0",
                                            "--sweep-started", "2026-11-02T22:50:00Z"])
@@ -1562,6 +1606,40 @@ class DispatchLegTests(unittest.TestCase):
                 if expected == "false":
                     self.assertIn("::notice::", stdout.getvalue())
                     self.assertNotIn("::error::", stdout.getvalue())
+
+    def test_improve_fires_have_slots_of_their_own_only_in_the_window(self):
+        evals = [fire(n, "Fire eval routine: eval evals/x m", NOW - timedelta(minutes=1))
+                 for n in (1, 2, 3)]
+        window = [fire(n, "Fire eval routine: eval evals/x m", NOW - timedelta(minutes=1))
+                  for n in range(plan_week.WINDOW_IN_FLIGHT)]
+        for runs, improve, expected in (
+                (self.full_cap(), None, False), (self.full_cap(), True, False),
+                (self.full_cap(), False, True), (evals, None, False),
+                (evals, True, True), (evals, False, True),
+                (window[1:], False, True), (window, False, False)):
+            fetch, clock, sleep, _, _ = self.waiter(runs, NOW)
+            with self.subTest(improve=improve, runs=runs[0]["display_title"]):
+                self.assertIs(plan_week.wait_slot(fetch, 0, clock, sleep, improve=improve),
+                              expected)
+        hour = timedelta(hours=1)
+        # Open, over but with its last fires in flight, over, not yet open,
+        # and open for evals alone.
+        for start, until, on, slots in ((-hour, hour, True, True), (-5 * hour, -hour, True, True),
+                                        (-5 * hour, -3 * hour, True, False),
+                                        (hour, 2 * hour, True, False), (-hour, hour, False, False)):
+            limits = {"evals_past_weekly_cap": {"from": NOW + start, "until": NOW + until,
+                                                "improve_fires": on}}
+            with self.subTest(start=start, until=until, on=on), \
+                    mock.patch.object(plan_week.guard.budget_file, "load_budget",
+                                      return_value=limits):
+                for mode, improves in (("improve", True), ("guidance-improve", True),
+                                       ("eval", False)):
+                    self.assertIs(plan_week.own_slots(mode, NOW), improves if slots else None)
+        with mock.patch.object(plan_week.guard.budget_file, "load_budget", return_value={}):
+            self.assertIsNone(plan_week.own_slots("improve", NOW))
+        with mock.patch.object(plan_week.guard.budget_file, "load_budget",
+                               side_effect=plan_week.guard.budget_file.BudgetError("x")):
+            self.assertIsNone(plan_week.own_slots("improve", NOW))
 
     def test_a_malformed_sweep_start_is_refused(self):
         with mock.patch.object(io_mod, "fetch_fire_runs", return_value=[]), \
@@ -1695,6 +1773,68 @@ class DispatchLegTests(unittest.TestCase):
                        {"ARMS": "both"}, {"FIXTURE": GUIDANCE_FIXTURE}):
             with self.assertRaises(plan_week.PlanError, msg=change):
                 plan_week.validate_fire({**gleg, **change})
+
+    def test_validate_fire_takes_repeats_on_a_paired_eval_leg_only(self):
+        for repeats in ("1", "2", "3"):
+            plan_week.validate_fire({**self.GOOD_LEG, "REPEATS": repeats})
+        for repeats in ("0", "4", "two", "03"):
+            with self.subTest(repeats), self.assertRaises(plan_week.PlanError):
+                plan_week.validate_fire({**self.GOOD_LEG, "REPEATS": repeats})
+        improve = {"MODE": "improve", "SKILL": "writing-adrs", "HOLDOUT": "bootstrap"}
+        plan_week.validate_fire({**improve, "REPEATS": "1"})
+        with self.assertRaises(plan_week.PlanError):
+            plan_week.validate_fire({**improve, "REPEATS": "2"})
+
+    def test_the_dispatch_legs_carry_repeats_and_the_mode(self):
+        doc = yaml.safe_load(
+            (ROOT / ".github/workflows/routine-eval-weekly.yml").read_text())
+        steps = {s["name"]: s for s in doc["jobs"]["dispatch"]["steps"]}
+        for name in ("Revalidate the planned fire", "Dispatch the validated fire"):
+            self.assertEqual(steps[name]["env"]["REPEATS"], "${{ matrix.repeats }}")
+        wait = steps["Wait until a fire slot is free"]
+        self.assertEqual(wait["env"]["MODE"], "${{ matrix.mode }}")
+        self.assertIn('--mode "$MODE"', wait["run"])
+
+    def test_a_fire_repeats_its_cell_only_as_far_as_the_cell_needs(self):
+        base = {**cell("evals/a/x", "heavy", "insufficient", runs=2), "section": None}
+        context = ctx(repeats=True)
+
+        def repeats(projected, cap=None, held=0, arms="both", **over):
+            with mock.patch.object(plan_week, "pairs_to_verdict", return_value=projected), \
+                    mock.patch.object(plan_week, "gate_cap", return_value=cap):
+                return plan_week.fire_repeats(
+                    {**base, "current_rest_pairs": held, **over}, arms, context)
+        for name, got, expected in (
+                ("plenty needed", repeats({"pairs": 9.0, "remaining": 20}), 3),
+                ("nearly decided", repeats({"pairs": 1.2, "remaining": 20}), 2),
+                ("nearly at its cap", repeats({"pairs": 9.0, "remaining": 1}), 1),
+                ("no cap", repeats({"pairs": 9.0, "remaining": None}), 3),
+                ("never decides", repeats({"pairs": math.inf, "remaining": 20}), 1),
+                ("no measured D", repeats(None, cap=20, held=18), 2),
+                ("past its cap", repeats(None, cap=20, held=25), 1),
+                ("guidance, four arms", repeats(None, section="s"), 1),
+                ("guidance, in situ", repeats(None, section="s", arms="in-situ"), 3)):
+            with self.subTest(name):
+                self.assertEqual(got, expected)
+        self.assertEqual(plan_week.fire_repeats(base, "both", ctx()), 1)
+
+    def test_a_pair_costs_the_repeats_it_runs(self):
+        base = {"mode": "eval", "arms": "both", "fixture": "evals/a", "band": "near"}
+        [pair] = plan_week.pair_fires(
+            [{**base, "model": seated("opus"), "repeats": 3, "cost": 0.03},
+             {**base, "model": seated("sonnet"), "repeats": 1, "cost": 0.02}],
+            [seated("opus"), seated("sonnet")])
+        self.assertEqual(pair["repeats"], 1)
+        self.assertAlmostEqual(pair["cost"], 0.03)
+
+    def test_a_leg_carries_its_repeats_and_their_cost(self):
+        cells = [cell("evals/m0", "heavy", "missing", usd=None)]
+        with mock.patch.object(plan_week, "fire_cost", return_value=0.01):
+            for on, repeats, cost in ((True, "3", 0.03), (False, "1", 0.01)):
+                plan = plan_week.build_plan(ctx(cells=cells, repeats=on), NOW)
+                with self.subTest(on=on):
+                    self.assertEqual(plan["matrix"]["include"][0]["repeats"], repeats)
+                    self.assertAlmostEqual(plan["fires"][0]["cost"], cost)
 
     def test_validate_fire_takes_a_trigger_only_improve_leg(self):
         # skills-evals#662: no holdout, and improve_gate's trigger-only check.
@@ -2106,6 +2246,22 @@ class ImproveValueTests(unittest.TestCase):
         self.assertEqual([r["name"] for r in plan["improve_ranking"]], ["light", "heavy"])
         self.assertGreater(plan["fires"][0]["value"], plan["fires"][1]["value"])
 
+    def test_the_improve_exception_puts_improve_fires_first(self):
+        cells = [cell(f"evals/m{i}", "heavy", "missing") for i in range(8)]
+        skills = {name: skill() for name in "abcde"}
+        state = {"improve_exception": True}
+        context = ctx(cells=cells, skills=skills, room=1.0, improve_charge=0.01)
+        with mock.patch.object(plan_week.guard, "improve_cap", return_value=True):
+            for refused in (False, True):
+                plan = plan_week.build_plan(
+                    {**context, "improve_state": state, "evals_refused": refused}, NOW, 6)
+                bands = [f["band"] for f in plan["fires"]]
+                with self.subTest(evals_refused=refused):
+                    self.assertEqual(bands, ["improve"] * plan_week.MAX_IMPROVE_IN_FLIGHT
+                                     + ([] if refused else ["missing"] * 3))
+            plan = plan_week.build_plan({**context, "improve_state": {}}, NOW, 6)
+        self.assertEqual(plan["fires"][0]["band"], "missing")
+
     def test_ties_break_on_name(self):
         plan = plan_week.build_plan(ctx(skills={"b": skill(), "a": skill()}, room=1.0,
                                         improve_charge=0.01,
@@ -2124,11 +2280,12 @@ class ImproveValueTests(unittest.TestCase):
             "slot": 0, "band": "improve", "mode": "guidance-improve", "arms": "",
             "fixture": "", "eval_key": "", "model": "", "skill": "", "section": "sec",
             "holdout": "guidance/sec/zzz", "trigger_only": "false",
-            "trim_description": "false", "change_type": "guidance-edit", "cost": 0.1})
+            "trim_description": "false", "repeats": "1", "change_type": "guidance-edit",
+            "cost": 0.1})
         self.assertEqual(plan["matrix"]["include"], [{
             "slot": 0, "band": "improve", "mode": "guidance-improve", "arms": "", "fixture": "", "eval_key": "",
             "model": "", "skill": "", "section": "sec", "holdout": "guidance/sec/zzz",
-            "trigger_only": "false", "trim_description": "false"}])
+            "trigger_only": "false", "trim_description": "false", "repeats": "1"}])
         self.assertEqual(plan["guidance"], {"sec": {
             "eligible": True, "reasons": [], "headroom": 0.4, "fixtures": 4}})
         self.assertEqual(plan["skills"], {})

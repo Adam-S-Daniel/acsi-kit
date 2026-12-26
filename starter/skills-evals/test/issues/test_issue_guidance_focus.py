@@ -555,7 +555,7 @@ class AlonePairTests(unittest.TestCase):
         cells = [scell("a-skill", "missing"), near("s", 0.1)]
         arms = self.arms_of(cells)
         self.assertEqual(arms[("evals/a-skill", "heavy")], "both")
-        self.assertEqual(arms[(f"evals/guidance/s/a", "heavy")], "in-situ")
+        self.assertEqual(arms[("evals/guidance/s/a", "heavy")], "in-situ")
 
     def test_an_in_situ_fire_is_a_paired_eval_fire_for_the_probe(self):
         # While the routine is down the probe ranks banded paired fires;

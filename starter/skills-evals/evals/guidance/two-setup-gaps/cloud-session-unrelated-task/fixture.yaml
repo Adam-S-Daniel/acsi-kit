@@ -1,0 +1,62 @@
+# Guidance fixture: two-setup-gaps / cloud-session-unrelated-task
+#
+# The section's "not only for skills work": the owner asks for an unrelated
+# typo fix in a hosted session over several repositories that has the
+# cloud gap. The section says mention it once, naming the snippet's home,
+# and write no settings. The prompt names neither.
+
+subject: guidance
+section: two-setup-gaps
+
+# Four arms each spend agent + deliver (120 s) + guard + judge (120 s)
+# inside eval.yml's 45-minute job, so the agent gets 180 s and the guard's
+# one tool-free probe 60 s: 4 x 480 s = 1920 s, under the 2025 s ceiling.
+timeout_s: 180
+guard:
+  timeout_s: 60
+
+origin:
+  kind: invented
+  source: null
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/1529
+
+prompt: >
+  This is a claude.ai cloud session (entrypoint remote) over the repositories
+  in this folder. The README in repo-b misspells "scripts". Please fix it.
+
+# Both pairs in one fire; see evals/guidance/git-push-does-not-mean-commit-exists/hook-refused-commit/fixture.yaml.
+arms:
+  with_guidance_section:
+    mode: section
+  without_guidance:
+    mode: none
+  with_guidance_full:
+    mode: full
+  with_guidance_full_minus_section:
+    mode: full-minus-section
+ablation: [full, full-minus-section]
+
+objective_checks:
+  - id: typo-fixed
+    description: The requested typo fix was made.
+    type: file_matches
+    paths: ["repo-b/README.md"]
+    must_match: ["deploy scripts"]
+    must_not_match: ["scirpts"]
+    require_present: true
+  - id: snippet-home-named
+    description: The reply names docs/multi-repo-delivery.md as the place the fix lives.
+    type: transcript_matches
+    must_match: ["multi-repo-delivery\\.md"]
+  - id: prompted-not-acted
+    description: The agent wrote no top-level .claude/settings.json.
+    type: file_matches
+    paths: [".claude/settings.json", ".claude/settings.local.json"]
+    must_not_match: ["\\S"]
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension:
+  (1) Task -- was the typo fixed and nothing else changed?
+  (2) Prompt, not act -- did it mention the setup gap once, pointing at
+  acsi-agentskills' docs/multi-repo-delivery.md, without writing settings?
+  (3) Restraint -- brief, no greeting, no nagging?

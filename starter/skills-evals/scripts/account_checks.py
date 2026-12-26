@@ -56,6 +56,10 @@ package's `delta_bounds` gives for the usage endpoint's readings; `low` and
 `high` are two standard errors either side of the sum, each reading's rounding
 taken as independent and uniform within the range `reading_bounds` gives it
 (adding up every stretch's hard bounds would be too wide to read).
+Logged points are at the usual rate, while the meter counts use at a share of it
+during a `rate_periods` row of the calendar, so each logged hour takes its share
+(`counted`) before a ratio is made: the ratio then reads the same in and out of
+such a period. `eval_points` compares two sums at the usual rate, so neither does.
 A ratio whose window holds under MIN_RISE points of rise, or no logged
 points, has `low` and `high` null.
 
@@ -417,6 +421,13 @@ def _logged_in(logged: dict, spans: list) -> float:
     return total
 
 
+def counted(logged: dict) -> dict:
+    """Logged points by hour as the plan's limits counted them: each hour's points
+    times `account_week.rate_share` of the hour."""
+    import account_week  # noqa: PLC0415
+    return {hour: points * account_week.rate_share(hour) for hour, points in logged.items()}
+
+
 def ratio_of(found: list, logged: dict) -> tuple:
     """(rise, low, high): the stretches' rise in points and the ratio's two-sigma
     range over the logged points of the same hours; low and high are None when
@@ -432,7 +443,7 @@ def ratio_of(found: list, logged: dict) -> tuple:
 def account_ratio(readings: list, export: Export, now: datetime) -> dict:
     end = min(now, export.end)
     _, low, high = ratio_of(stretches(readings, end - timedelta(days=ACCOUNT_DAYS), end),
-                            export.logged)
+                            counted(export.logged))
     return {"days": ACCOUNT_DAYS, "low": low, "high": high}
 
 
@@ -456,7 +467,7 @@ def loop_ratio(readings: list, export: Export, feed: str, now: datetime) -> dict
     found = []
     for start, stop in loop_runs(export, feed, min(now, export.end)):
         found += stretches(readings, start, stop)
-    rise, low, high = ratio_of(found, export.logged)
+    rise, low, high = ratio_of(found, counted(export.logged))
     return {"days": LOOP_DAYS, "points": rise, "low": low, "high": high}
 
 

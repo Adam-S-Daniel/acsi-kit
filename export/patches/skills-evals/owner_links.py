@@ -12,9 +12,9 @@ an issue that tracked the work in the source repos. Two kinds:
   (`improve_gate.py`'s #71, `retire_skill.py`'s #70 and #124), which point
   at whatever issue the adopter happens to have under that number.
 
-The status board the source's AGENTS.md and how-it-works.md point at (an
-issue of the source owner's) becomes "your own status board, linked from
-HANDOFF.md", which ships as a blank template (overlay). Each other link
+The closed status board the source's AGENTS.md points at (an issue of the
+source owner's) is dropped; HANDOFF.md, which ships as a blank template
+(overlay), holds the current state. Each other link
 becomes a link to the decision record in the adopter's own skills-evals
 that holds the same rule (ADR 0005 for the improvement loop, ADR 0014 for
 removals), or is dropped where the issue only said "part of", and the
@@ -40,16 +40,6 @@ EDITS = {
          "  is closed and not updated.\n",
          "  stands, what is parked on the owner and why, and how to resume it. The live\n"
          "  operational state is HANDOFF.md's \"Current state\" section.\n"),
-    ],
-    "docs/how-it-works.md": [
-        ("operating record in [`HANDOFF.md`](../HANDOFF.md); its \"Current state\" section\n"
-         "is the status board now that\n"
-         "[issue #126](https://github.com/Adam-S-Daniel/skills-evals/issues/126) is\n"
-         "closed and no longer updated. Live progress is in the open pull requests and\n"
-         "issues.",
-         "operating record in [`HANDOFF.md`](../HANDOFF.md); its \"Current state\" section\n"
-         "is the status board. Live progress is in the open pull requests and\n"
-         "issues."),
     ],
     "scripts/propose_guidance_edit.py": [
         ('#: The issue the PR body refers to; never with a closing keyword.\n'

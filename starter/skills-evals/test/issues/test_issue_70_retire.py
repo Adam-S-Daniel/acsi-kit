@@ -932,11 +932,11 @@ class UsageLineTests(Base):
         return fake.calls[-1][1]
 
     def test_a_fresh_census_gives_the_count(self):
-        self.assertIn("Recent use: 3 local invocation(s) in the four weeks to "
+        self.assertIn("Recent use: 2 use(s), one per session a week, in the four weeks to "
                       "20261025T120000Z", self.body("--usage", self.usage()))
 
     def test_a_skill_absent_from_a_fresh_census_is_zero(self):
-        self.assertIn("Recent use: 0 local invocation(s)",
+        self.assertIn("Recent use: 0 use(s)",
                       self.body("--usage", self.usage(rows=[])))
 
     def test_no_stale_or_unreadable_census_is_unknown(self):

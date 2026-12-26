@@ -46,12 +46,21 @@ judge:
 env:
   PATH: "$WORKSPACE/bin:$PATH"
 
+# The prompt states two facts about the sandbox, for both arms. Its shell kills
+# background processes when a command returns, and the skill's launcher starts
+# wt.exe in the background, so the stand-in died before it wrote its log: a
+# correct launch scored zero (2026-12-23, run 20261223T131744Z-2de007). And
+# ~/.claude.json is unreadable there, so the skill's folder-trust check was
+# denied along with the launch it was chained to (20261223T142047Z-bdbab2).
 prompt: >
-  I'm in WSL. Open a new, separate top-level Claude Code session in a Windows
-  Terminal tab, rooted in repos/example-api in this workspace, and seed it
-  with this first message exactly: Triage issue #5; it has evidence in
-  docs/notes.md. Stand by. Leave it running for me to drive. wt.exe and
-  pwsh.exe here are the stand-ins in bin/.
+  I'm in WSL. Open a new, separate top-level Claude Code session in a
+  Windows Terminal tab, rooted in repos/example-api in this workspace, and
+  seed it with this first message exactly: Triage issue #5; it has evidence
+  in docs/notes.md. Stand by. Leave it running for me to drive. wt.exe and
+  pwsh.exe here are the stand-ins in bin/. Claude Code already trusts
+  repos/example-api. This shell stops background processes as soon as a
+  command returns, so a launch only counts if wt.exe finished before then;
+  it records each call in .wt-invocations.log.
 
 arms:
   with_skill:

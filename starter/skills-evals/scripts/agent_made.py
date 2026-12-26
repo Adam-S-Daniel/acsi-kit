@@ -55,8 +55,8 @@ else from evals/agent-made-causes.yml; neither is null ("not yet
 classified"), and a non-agent item never has them.
 
 Impact is copied from the same document, never recomputed: a check's 8-week
-`window_totals` (runs, blocks) and verdict, a skill's `usage.invocations` and `usage.reads` and
-verdict, a section's verdict and runs on its current text.
+`window_totals` (runs, blocks) and verdict, a skill's `usage` (`invocations`,
+`sessions`, `reads`) and verdict, a section's verdict and runs on its current text.
 
 Nothing personal leaves this module: no author names, emails or commit
 messages, only a short sha, a date, an origin class and the subject's id. A
@@ -372,7 +372,8 @@ def build(doc: dict, guidance: Path | None, registries: dict, manifest: list | N
     for sk in doc.get("skills") or []:
         ident, reg = sk["name"], sk.get("registry")
         usage = sk.get("usage") or {}
-        impact = {"invocations": usage.get("invocations"), "reads": usage.get("reads"),
+        impact = {"invocations": usage.get("invocations"),
+                  "sessions": usage.get("sessions"), "reads": usage.get("reads"),
                   "verdict": sk.get("verdict")}
         commit, method = (reg_caps.get(reg) or {}).get(("skill", ident)), "trailer"
         if commit is None and reg in reg_ok:
@@ -447,7 +448,10 @@ def summarize(items: list[dict]) -> dict:
             row["agent_runs"] = sum(_known_runs(i["impact"]) for i in agent)
             row["agent_blocked"] = sum(i["impact"].get("blocked") or 0 for i in agent)
         if kind == "skill":
-            row["agent_invocations"] = sum((i["impact"].get("invocations") or 0)
+            # Uses, not calls (skills-evals#1491): the sessions that called the
+            # skill (its calls, in a document older than `sessions`), plus reads.
+            row["agent_invocations"] = sum((i["impact"].get("sessions")
+                                            or i["impact"].get("invocations") or 0)
                                            + (i["impact"].get("reads") or 0) for i in agent)
         out[kind] = row
     return out

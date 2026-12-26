@@ -29,6 +29,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "harness"))
 
 import routine_deadlines  # noqa: E402
 import routine_eval  # noqa: E402
@@ -327,6 +328,15 @@ class PayloadTests(unittest.TestCase):
         for value in ("", "override", "OWNER-OVERRIDE", True, 1, {"stop": 1}):
             with self.subTest(value=value), self.assertRaises(routine_eval.Refused):
                 routine_eval.validate_payload(payload(budget=value))
+
+    def test_repeats_are_one_to_three(self):
+        self.assertEqual(routine_eval.validate_payload(payload()).repeats, 1)
+        for repeats in (1, 2, 3):
+            self.assertEqual(
+                routine_eval.validate_payload(payload(repeats=repeats)).repeats, repeats)
+        for bad in (0, 4, "2", 2.0, True, [2]):
+            with self.subTest(bad), self.assertRaises(routine_eval.Refused):
+                routine_eval.validate_payload(payload(repeats=bad))
 
     def test_every_arm_and_trial_count_the_rule_allows(self):
         for arms in ("both", "with", "without", "bare", "in-situ"):
@@ -807,6 +817,41 @@ class TimeLimitTests(CheckoutCase):
         self.assertEqual(self.runner.evals, [])
         self.assertIn(f"run {MODEL_A}: not started (past the 40-minute limit)", self.report)
 
+    def models_run(self) -> list[str]:
+        return [argv[argv.index("--model") + 1] for argv, _ in self.runner.evals]
+
+    def test_repeats_run_every_model_once_before_any_again(self):
+        self.fire(payload(models=[MODEL_A, MODEL_B], trials=1, repeats=3), writes=False,
+                  seconds={MODEL_A: 180, MODEL_B: 180})
+        self.assertEqual(self.models_run(), [MODEL_A, MODEL_B] * 3)
+        self.assertIn(f"run {MODEL_A} (repeat 3): exit 0", self.report)
+
+    def test_a_repeat_never_lengthens_the_fire(self):
+        limit = routine_eval.RUN_STOP_S
+        # 25 minutes gone of 40: a second 25-minute run does not fit.
+        self.fire(payload(model=MODEL_A, trials=1, repeats=3), writes=False,
+                  seconds={MODEL_A: 25 * 60})
+        self.assertEqual(len(self.runner.evals), 1)
+        self.assertIn(f"run {MODEL_A} (repeat 2): skipped, no time left", self.report)
+        for elapsed, longest, models, expected in (
+                (600, 300, 1, limit - 600), (600, 300, 2, limit), (limit, 1, 1, None),
+                (limit - 300, 200, 1, 300), (limit - 299, 200, 1, None)):
+            with self.subTest(elapsed=elapsed, longest=longest, models=models):
+                self.assertEqual(
+                    routine_eval.repeat_timeout_s(elapsed, longest, models), expected)
+
+    def test_a_model_that_failed_is_not_repeated(self):
+        code = self.fire(payload(models=[MODEL_A, MODEL_B], trials=1, repeats=2), writes=False,
+                         seconds={MODEL_A: 60, MODEL_B: 60}, codes={MODEL_A: 1})
+        self.assertEqual(code, 1)
+        self.assertEqual(self.models_run(), [MODEL_A, MODEL_B, MODEL_B])
+        self.assertIn(f"run {MODEL_A} (repeat 2): skipped, an earlier run", self.report)
+
+    def test_repeats_count_toward_the_agent_run_limit(self):
+        self.fire(payload(model=MODEL_A, trials=2, repeats=2), writes=False)
+        self.assertEqual(self.runner.evals, [])
+        self.assertIn("REFUSED", self.report)
+
     def test_a_run_stopped_at_the_hard_stop_is_reported(self):
         class Stopped(FakeRunner):
             def run_eval(self, argv, *, cwd, timeout, log):
@@ -898,6 +943,18 @@ class PublishTests(CheckoutCase):
                          sorted(self.expected(["20261106T120000Z", "20261106T120101Z"])))
         self.assertEqual(len(self.remote_branches("skills-evals")), 2)
 
+    def test_repeats_share_one_branch_and_one_left_out_is_no_error(self):
+        for seconds, runs in ((180, 3), (25 * 60, 1)):
+            run_id = f"20261014T0000{runs:02}Z-a1b2c3"
+            code = self.fire(payload(model=MODEL_A, trials=1, repeats=3, run_id=run_id),
+                             seconds={MODEL_A: seconds})
+            with self.subTest(seconds=seconds):
+                self.assertEqual(code, 0, self.report)
+                # Each repeat is its own timestamp directory.
+                files = self.remote_files("skills-evals", f"claude/eval-{run_id}")
+                self.assertEqual(len({f.split("/")[3] for f in files
+                                      if f.startswith("eval-results/")}), runs)
+
     def test_a_private_skill_goes_to_the_private_repository_only(self):
         self.assertEqual(self.fire(payload(fixture="evals/priv-skill/one")), 0, self.report)
         branch = f"claude/eval-{RUN_ID}"
@@ -907,7 +964,7 @@ class PublishTests(CheckoutCase):
         stamp = "20261106T120000Z"
         self.assertIn(f"eval-results/{RUN_ID}/priv-skill/{stamp}/with_skill/summary.json", files)
         self.assertFalse([f for f in files if f.endswith("raw.json")])
-        self.assertIn(f"in example-adopter/acsi-agentskills-private at", self.report)
+        self.assertIn("in example-adopter/acsi-agentskills-private at", self.report)
 
     def test_a_private_skill_without_its_clone_runs_and_pushes_nothing(self):
         shutil.rmtree(self.tmp / "acsi-agentskills-private")

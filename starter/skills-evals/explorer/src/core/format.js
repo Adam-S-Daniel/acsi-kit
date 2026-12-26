@@ -102,13 +102,12 @@ export function dayKeysBetween(first, last) {
 export function fmtDayKey(key, refMs) {
   return isDayKey(key) ? fmtUtcDay(dayKeyMs(key), refMs) : STRINGS.unknown;
 }
-/* "Mon Nov 9" for the row of a week, "week of Mon Nov 9" inside a sentence. */
+/* "Mon Nov 9" for the row of a week. */
 export function fmtWeekStart(key, refMs) {
   if (!isDayKey(key)) return STRINGS.unknown;
   const wd = inZone(dayKeyMs(key), { weekday: 'short' }, 'UTC');
   return wd + ' ' + fmtUtcDay(dayKeyMs(key), refMs);
 }
-export const fmtWeekOf = (key, refMs) => STRINGS.weekOf(fmtWeekStart(key, refMs));
 
 /* "Monday noon ET": the weekday and clock time of an instant in the display zone. */
 export function fmtResetLabel(ms) {
@@ -171,13 +170,6 @@ export function fmtCount(x) {
 export function fmtRate(p, t) {
   if (!(t > 0)) return '0%';
   return Math.round((p / t) * 100) + '%';
-}
-
-export function fmtGain(g) {
-  if (g === null || !isFinite(g)) return STRINGS.unknown;
-  const p = Math.round(g * 100);
-  if (p === 0) return STRINGS.gainZero;
-  return p > 0 ? STRINGS.gainUp(p) : STRINGS.gainDown(-p);
 }
 
 export function wordsFor(bytes) {

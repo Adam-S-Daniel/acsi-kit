@@ -103,6 +103,9 @@ PACE_EXCEPTION = "evals_ahead_of_pace_until"
 #: a week and a reset the owner presses ends it.
 CAP_EXCEPTION = "evals_past_weekly_cap"
 CAP_EXCEPTION_KEYS = ("from", "until", "stop_when_account_above")
+#: Optional in that block: true lets the loop's improve fires and its Loop
+#: worker use the window too, at the same stop (`improve_exception`).
+CAP_EXCEPTION_IMPROVE = "improve_fires"
 
 
 def allowance_scale(budget) -> float:
@@ -187,9 +190,14 @@ def _instant(value, key: str) -> datetime:
 def _cap_exception(value, stop: float) -> dict:
     """The validated `evals_past_weekly_cap` block: `from` before `until`, at
     most a week apart, and its own account stop, no lower than the plain one."""
-    if not isinstance(value, dict) or set(value) != set(CAP_EXCEPTION_KEYS):
+    if not isinstance(value, dict) \
+            or set(value) - {CAP_EXCEPTION_IMPROVE} != set(CAP_EXCEPTION_KEYS):
         raise BudgetError(f"budget {CAP_EXCEPTION} takes exactly the keys "
-                          f"{', '.join(CAP_EXCEPTION_KEYS)}")
+                          f"{', '.join(CAP_EXCEPTION_KEYS)} "
+                          f"(and optionally {CAP_EXCEPTION_IMPROVE})")
+    improve = value.get(CAP_EXCEPTION_IMPROVE, False)
+    if not isinstance(improve, bool):
+        raise BudgetError(f"budget {CAP_EXCEPTION}.{CAP_EXCEPTION_IMPROVE} must be true or false")
     start = _instant(value["from"], f"{CAP_EXCEPTION}.from")
     until = _instant(value["until"], f"{CAP_EXCEPTION}.until")
     if not timedelta(0) < until - start <= timedelta(weeks=1):
@@ -200,7 +208,8 @@ def _cap_exception(value, stop: float) -> dict:
             or not math.isfinite(own) or not stop <= own <= 1:
         raise BudgetError(f"budget {CAP_EXCEPTION}.stop_when_account_above must be a number "
                           "at least the budget's stop_when_account_above and at most 1")
-    return {"from": start, "until": until, "stop_when_account_above": float(own)}
+    return {"from": start, "until": until, "stop_when_account_above": float(own),
+            CAP_EXCEPTION_IMPROVE: improve}
 
 
 def _plan(document: dict, budget: dict) -> None:
@@ -325,6 +334,13 @@ def cap_exception(budget: dict, now: datetime | None) -> bool:
     # the harness without the evals folder still imports this module.
     import account_week  # noqa: PLC0415
     return account_week.week_start(now) <= window["from"]
+
+
+def improve_exception(budget: dict, now: datetime | None) -> bool:
+    """Whether the loop's improve fires and its Loop worker may use the cap
+    exception's window at `now` (`improve_fires` in the block)."""
+    return cap_exception(budget, now) and bool(
+        budget[CAP_EXCEPTION].get(CAP_EXCEPTION_IMPROVE))
 
 
 def eval_account_stop(budget: dict, now: datetime | None) -> float:

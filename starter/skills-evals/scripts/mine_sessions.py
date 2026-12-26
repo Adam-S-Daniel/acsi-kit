@@ -101,8 +101,6 @@ MARKER = "<sub>🤖 Written by session-miner (skills-evals scripts/mine_sessions
 
 LESSON_SIGNALS = ("rule", "correction", "redirection", "interrupted",
                   "repeated-tool-failure", "red-ci-after-push", "abandoned")
-USAGE_SIGNALS = ("skill-invoked", "guidance-cited")
-FAILURE_SIGNALS = tuple(s for s in LESSON_SIGNALS if s != "rule")
 KINDS = ("agent-check", "skill-edit", "new-skill", "guidance-edit", "memory-note", "fixture-candidate")
 
 # --------------------------------------------------------- agent-checks ---
@@ -582,7 +580,7 @@ def parse_roots(values: Sequence[str]) -> list[tuple[str, Path]]:
     for value in values:
         label, sep, path = value.partition("=")
         if not sep or not label or not path:
-            raise SystemExit(f"--root takes LABEL=PATH, got a value without '='")
+            raise SystemExit("--root takes LABEL=PATH, got a value without '='")
         roots.append((label, Path(path).expanduser()))
     return roots
 
