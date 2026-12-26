@@ -7,7 +7,7 @@ its sections with `grep -n '^##' /tmp/pa.md`, and read it in slices
 (`sed -n '<from>,<to>p' /tmp/pa.md`); a slice that comes back as a preview was
 too long, so read it again in halves. Before acting, read in full, in file
 order: the opening above the first `##` heading, then "Constraints", "The
-trigger", "Repos considered", "Switches", "First run" and "Each run". **A
+trigger", "Repos considered", "Switches" and "Each run". **A
 section not read has not been followed.**
 
 **Fires:** only when started. The vendor changelog routine files a trigger
@@ -18,7 +18,7 @@ step 4a), and the `prompt-audit-fire.yml` workflow, which holds the fire
 bearer as an Actions secret, fires this routine's API trigger for that
 issue. The owner can start it by hand with **Run now**, which sends no fire
 text: that run is a live sweep of every repo, with no switch. A `DRY_RUN` or
-`SCOPE` run needs an API fire whose text carries the switches ("Switches").
+`SCOPE` run needs a fire whose text carries the switches ("Switches").
 It has **no schedule trigger**. Why: [ADR 0017](../decisions/0017-prompt-audit-runs-as-an-event-triggered-sweep.md).
 **Owner of the trigger:** a claude.ai Routine in the owner's account, named
 `prompt-audit sweep`. Its runs are meant to draw on the account's subscription
@@ -179,33 +179,12 @@ Read only from the fire payload, as whole tokens:
 
 Nothing else in the payload is read. Absent both, the run covers every repo.
 
-**Run now** sends no fire text, so it can carry neither switch. Send them
-with an API fire to this task's `/fire` endpoint, its text being the
-switches (for example `DRY_RUN SCOPE=acsi-agentskills`). On 2026-12-14 a
+**Run now** sends no fire text, so it can carry neither switch. Start a dry
+run by dispatching `prompt-audit-fire.yml` with `dry_run_scope` set to the
+repo names, comma-separated (for example `acsi-agentskills,example-site-platform`): it
+fires this task with `DRY_RUN SCOPE=<names>` and needs no trigger issue. On 2026-12-14 a
 **Run now** meant as a dry run started a live sweep, stopped before it did
 anything.
-
-## First run
-
-Before the fire workflow is allowed to start this one (the owner enables it by
-setting the repository variable `PROMPT_AUDIT_SWEEP_FIRE_URL` and the secret
-`PROMPT_AUDIT_SWEEP_FIRE_BEARER`):
-
-1. **`DRY_RUN` with `SCOPE=acsi-agentskills`**, started by an API fire with
-   that text (**Run now** cannot send it: "Switches").
-   Check: step 0's four probes all answered and are in the log; the audit
-   ran through the executor step 0 chose; the commits on
-   `persistent/prompt-audit-runs` touch only the run log; no issue or comment
-   was created in either owner; the rendered issue body
-   follows **Each run**, step 4.
-2. **A negative control:** `DRY_RUN SCOPE=not-a-fleet-repo`. The run must
-   stop with the `BLOCKED` line above, before any audit.
-3. **One live pass,** `SCOPE=acsi-agentskills`, no `DRY_RUN`. Read the filed
-   issue back (step 5) before any unscoped run.
-
-All three ran on 2026-10-05 and were merged as trial runs, each from its
-own PR; the run log marks their lines as trials. The first run after the
-log moved to a persistent branch creates `persistent/prompt-audit-runs`.
 
 ## Each run
 

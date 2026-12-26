@@ -1,4 +1,4 @@
-# Real (non-hermetic) eval: runs reviewed scheduled fixtures or one dispatch against
+# Real (non-hermetic) eval: runs the fixtures one dispatch names against
 # the live Claude Code CLI + Anthropic API, regenerates the quality badge, and
 # pushes the badge + run summaries to the `persistent/eval-results` branch. The hermetic
 # suite stays in ci.yml — this workflow is the ONLY place real credentials
@@ -58,9 +58,8 @@
 #   persist-credentials: false like every other checkout, and it is NOT a
 #   skill registry: it gets --guidance, never --registry.
 #
-# * Schedule selection comes only from committed evals/scheduled.yml, a reviewed
-#   list with readiness evidence (ADR 0008). A contents: read planning job
-#   emits the matrix; dispatch takes a whitespace-separated `fixture` list (max
+# * Selection comes from the dispatch; a contents: read planning job emits the
+#   matrix (ADR 0008). The dispatch takes a whitespace-separated `fixture` list (max
 #   20, default evals/workflow-path-audit/required-check-routing, each entry
 #   validated against the committed set by the plan job, one matrix leg each,
 #   in-place fixtures refused as above)
@@ -109,9 +108,7 @@
 #   report's cost column counts the SCORED leg only — the guard probes are
 #   real calls and are not in it. The fixture
 #   may pin its models or use the committed roster. The existing estimate is
-#   ~$0.30–0.90 per skill fixture: the four-entry schedule is approximately
-#   $1.20–3.60/run, or $6–18 for five weekly runs. These are estimates rather
-#   than a cap; actual model choice and judging affect cost. Per-fixture spend is
+#   ~$0.30–0.90 per skill fixture. This is an estimate rather than a cap; actual model choice and judging affect cost. Per-fixture spend is
 #   bounded by the harness timeouts
 #   (600s per arm, 120s per judge call); the workspace spend limit, not
 #   this workflow, is the hard ceiling.
@@ -333,7 +330,7 @@ on:
 #
 # Ordering (ADR 0004, 2026-09-30; it replaces round 5's "roster-pr runs
 # last"): roster -> disarm -> roster-pr -> roster-wait -> eval -> publish.
-# The scheduled eval runs on the roster its own run just merged: `roster-pr`
+# The eval runs on the roster its own run just merged: `roster-pr`
 # publishes and arms the proposal BEFORE the eval, `roster-wait` waits
 # (bounded) for the merge and verifies it, and `eval` overlays the one
 # merged file. Auto-merge is armed with `--match-head-commit`, which GitHub
@@ -1080,8 +1077,8 @@ jobs:
           # write credential) — so it cannot read the `eval` job's outcome
           # at all, only whether an eval runs THIS DISPATCH, from the event
           # payload alone (never interpolated into this block: a dispatch
-          # sends the boolean input as a boolean or as the string "true",
-          # and a scheduled run has no inputs at all). This local
+          # sends the boolean input as a boolean or as the string "true").
+          # This local
           # `eval_note` is used only by the "same"/frozen-same bodies THIS
           # step writes directly, below; the `roster-pr` job computes its
           # OWN sentence for the "differs"/"rejected" bodies it writes
@@ -3713,9 +3710,11 @@ jobs:
           done
           confirmed "No roster pull request is left armed: checked #${numbers// /, #}, each read back with auto-merge off (or no longer open)."
 
-  # eval.yml is dispatch-only, so the scheduled-run health audit (which
-  # watches event=schedule runs) never sees it fail, and the lane is billed
-  # to the API. This job keeps ONE tracking issue: it opens or comments on it
+  # The daily scheduled-run health audit also reports a failed dispatch run on
+  # main. This job stays because it reports at once, and the lane is billed to
+  # the API: scripts/credit_lane.py stops dispatching for the rest of the
+  # window after a failure and relies on this issue as the alert. It keeps ONE
+  # tracking issue: it opens or comments on it
   # when a run on main has a failed job, and closes it after a later clean
   # run on main (skills-evals#664). A `gh` error here only warns, so the
   # watch never hides the eval result.

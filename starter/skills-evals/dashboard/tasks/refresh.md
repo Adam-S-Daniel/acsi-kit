@@ -87,6 +87,15 @@ output small: no README reads, no listings, no `add_repo` other than the first.
    Fleet worker's queue stalls nobody reads it; on 2026-12-09 two such alarms
    (skills-evals#1310 and #1311) sat unread until the owner noticed 46 open issues on
    2026-12-11.
+   In the same Bash call as the first of these helpers (or on its own when both counts are 0), run
+   `python3 -I dashboard/refresh/guidance_loaded.py <value>` with the same exports. `<value>` is the
+   8-character value of the `fleet-guidance check value:` line this session was given when it started,
+   or `none` if it was given none. Answer from what you were given and never look the value up: the
+   helper compares it with the installed file, and a value read from there would hide the fault. When it prints
+   `GUIDANCE: 1`, send `$REFRESH_WORK/guidance_loaded.txt` to the coordinator with
+   `message_coordinator` (one call); with 0, do nothing. Why: from 2026-12-23 new project threads
+   ran without the fleet guidance for a day and nothing said so, because the hooks that record a
+   load had stopped with it (_agent-guidance#854). This thread is a new project thread every day.
 7. In one message, update the checklist to done and resolve the thread. Post nothing
    unless step 5 needs the owner.
 

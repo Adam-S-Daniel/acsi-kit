@@ -92,6 +92,14 @@ file you read; only in replies to the user.
   from `explorer/display.json` (`time_zone`, `issue_repos`), never from code;
   the build also writes `dashboard/page/datasets.json` from it.
 
+- **Before merging a change to the eval planner, replay it on the live
+  results** and read what it would fire: `python3 scripts/plan_week.py plan
+  --results-tree <checkout of persistent/eval-results> --as-of <ISO time>
+  --evidence <recorded GitHub evidence JSON> --out <plan.json>`, with the
+  `--registry`, `--guidance`, `--batch-policy` and other inputs
+  `routine-eval-weekly.yml` passes. Unit tests can pass on a fix that misses
+  the live case.
+
 - **A new `evals/<skill>/` directory needs a line in `README.md`'s layout
   block** in the same commit. `test_every_eval_directory_is_named_in_the_readmes_layout`
   (`test/run_tests.py`) fails CI otherwise.

@@ -48,6 +48,11 @@ one week's sanctioned push to the next):
     fire cost below (`eval_fire_cost`, `improve_charge`) prices every run at the
     current table, the newest accepted one whose `effective` has passed. With
     one table in the index the two are the same.
+    While the plan's limits count use at a share of the usual rate
+    (`rate_periods` in evals/account-week.yml), every charge made from tokens
+    takes that share: a run's at its fire time (`run_share`), an improve
+    fire's likewise, the loop reserve's averaged over the week. The points
+    then match the account's own meter, which already counts that way.
   * pending: successful runs of routine-eval-fire.yml in the window that
     have no ingested results yet. One younger than `PENDING_FULL_HOLD` (90
     minutes) is reserved at `per_run_cap + per_run_overrun`; an older one is
@@ -292,7 +297,12 @@ the pace probe goes. It ends at `until`, at any listed reset since `from`
 (`budget.cap_exception`) and at the first reading that shows a pressed reset
 the calendar lacks (`reset_carry`), whichever is first; then the week's cap
 and stop apply again and what the window spent counts against them. Every
-other mode keeps the cap and the plain stop throughout.
+other mode keeps the cap and the plain stop throughout, unless the block says
+`improve_fires: true` (the owner, 2026-12-23: "Get improvements and running evals
+accelerated"): then an improve or guidance-improve fire has the same bound,
+with no pace hold and no improve cap, and `hold` lets the Loop worker fire
+while a reading under the plain account stop is in hand (it counts no fire in
+flight, so it does not use the block's own).
 
 No probe when an old reading already settles it (2026-11-21: a probe fired
 with the account at 83%, above the 80% stop, and spent a full Opus arm and a
@@ -521,17 +531,11 @@ def _own_points_cost(measured: list, limits: dict,
     return estimate["points"] / 100
 
 
-def _invocation_cost(usage, limits: dict, measured: list = (),
-                     table_id: str | None = None) -> float:
-    """One run_eval invocation's charge from its run-level `usage` block and
-    its trial summaries' `usage.measured` blocks."""
-    return _invocation_charge(usage, limits, measured, table_id)[0]
-
-
 def _invocation_charge(usage, limits: dict, measured: list = (),
                        table_id: str | None = None) -> tuple[float, bool]:
-    """(`_invocation_cost`, whether it was priced from the invocation's own
-    calls, so with no `per_run_overrun` in it)."""
+    """(One run_eval invocation's charge from its run-level `usage` block and
+    its trial summaries' `usage.measured` blocks, whether it was priced from
+    the invocation's own calls, so with no `per_run_overrun` in it)."""
     own = _own_points_cost(list(measured), limits, table_id)
     if own is not None:
         return own, True
@@ -577,11 +581,21 @@ def run_table(run_dir: Path) -> str | None:
         _parse_stamp(match.group("stamp")))
 
 
+def run_share(run_dir: Path) -> float:
+    """The share of the usual rate the plan's limits counted a run at, from its
+    fire time (`account_week.rate_share`); 1 for a directory with no run id.
+    A figure priced as charged (`run_table`) is multiplied by it; one that
+    compares runs or looks forward is not."""
+    match = RUN_ID_RE.fullmatch(run_dir.name)
+    return 1.0 if match is None else account_week.rate_share(_parse_stamp(match.group("stamp")))
+
+
 def run_cost(run_dir: Path, limits: dict) -> float:
     """What one ingested routine run is charged: the sum over its run_eval
     invocations (one run-level block each, however many summaries carry it),
     or the full reservation when nothing in it can be read. Priced as
-    charged, at the table in force when the run fired (`run_table`)."""
+    charged, at the table in force when the run fired (`run_table`) and the
+    share of the usual rate the limits counted then (`run_share`)."""
     reserve = budget_file.run_reservation(limits)
     blocks = {}
     for path in _summary_paths(run_dir):
@@ -595,19 +609,23 @@ def run_cost(run_dir: Path, limits: dict) -> float:
         _add_invocation(blocks, usage)
     if not blocks:
         return reserve
-    return _with_routine(blocks, limits, run_table(run_dir))
+    return _with_routine(blocks, limits, run_table(run_dir), run_share(run_dir))
 
 
-def _with_routine(blocks: dict, limits: dict, table_id: str | None = None) -> float:
+def _with_routine(blocks: dict, limits: dict, table_id: str | None = None,
+                  share: float = 1.0, meter_share: float = 1.0) -> float:
     """The invocations' charges summed, plus the eval routine session's
     per-run charge (`ROUTINE_CHARGE`, else `per_run_overrun`) once when every
     invocation was priced from its own calls: otherwise some invocation
-    already carries `per_run_overrun`, which covers the session."""
+    already carries `per_run_overrun`, which covers the session. `share`
+    (`run_share`) multiplies what is priced from tokens; a charge from the
+    meter's own movement already has it. For a figure at the usual rate the
+    other way round: `share` stays 1 and `meter_share` divides the movement."""
     charges = [_invocation_charge(usage, limits, measured, table_id)
                for usage, measured in blocks.values()]
-    total = sum(cost for cost, _ in charges)
+    total = sum(cost * share if own else cost / meter_share for cost, own in charges)
     if all(own for _, own in charges):
-        total += limits.get(ROUTINE_CHARGE, limits["per_run_overrun"])
+        total += limits.get(ROUTINE_CHARGE, limits["per_run_overrun"]) * share
     return total
 
 
@@ -625,7 +643,8 @@ def measured_cost(run_dir: Path, limits: dict, table_id: str | None = None) -> f
     """`run_cost` of one ingested run when every invocation in it carries a
     measured weekly delta, else None: the runs a historical cost is taken
     from. For a figure that looks forward or compares runs, so priced at
-    `table_id`, the current table without it (not the run's own)."""
+    `table_id`, the current table without it (not the run's own), and at the
+    usual rate whenever it ran (`run_share`)."""
     blocks = {}
     for path in _summary_paths(run_dir):
         summary = _load_summary(path)
@@ -635,7 +654,7 @@ def measured_cost(run_dir: Path, limits: dict, table_id: str | None = None) -> f
         _add_invocation(blocks, usage)
     if not blocks:
         return None
-    return _with_routine(blocks, limits, table_id)
+    return _with_routine(blocks, limits, table_id, meter_share=run_share(run_dir))
 
 
 def run_points(run_dir: Path, legacy_usd_per_point, scale=1,
@@ -750,14 +769,30 @@ def all_runs(tree: Path) -> list[Path]:
             and run_dir.is_dir()]
 
 
+def repeat_rounds(run_dir: Path) -> int:
+    """How many times one ingested fire ran its models (`repeats`,
+    scripts/routine_eval.py): the most timestamps any one set of models has
+    in it, at least 1. A pair fire's two models are one round."""
+    stamps: dict = {}
+    for path in _summary_paths(run_dir):
+        summary = _load_summary(path)
+        if isinstance(summary, dict) and isinstance(summary.get("models_used"), list):
+            key = json.dumps(sorted(map(str, summary["models_used"])))
+            stamps.setdefault(key, set()).add(str(summary.get("timestamp")))
+    return max(map(len, stamps.values()), default=1)
+
+
 def eval_fire_cost(tree: Path, limits: dict, table_id: str | None = None) -> float:
     """The mean measured cost of one ingested eval run, any age, at most one
     reservation; the reservation when no run is measured. A forward-looking
     figure: every run is priced at `table_id`, the current table without it,
-    so the mean compares runs of different weeks at one table."""
+    so the mean compares runs of different weeks at one table. A fire that
+    repeated its models counts as its cost per round (`repeat_rounds`):
+    IMPROVE_FIRE_UNITS was measured against fires of one round."""
     reserve = budget_file.run_reservation(limits)
-    costs = [cost for cost in (measured_cost(run_dir, limits, table_id)
-                               for run_dir in all_runs(tree))
+    costs = [cost / repeat_rounds(run_dir)
+             for run_dir, cost in ((run_dir, measured_cost(run_dir, limits, table_id))
+                                   for run_dir in all_runs(tree))
              if cost is not None]
     if not costs:
         return reserve
@@ -833,7 +868,9 @@ def record_charge(record: dict, limits: dict, unit_charge: float) -> float | Non
     `legacy_usd_per_point`; when that is only a floor, the larger of it and
     the top of a clean bracket's meter delta range (an account-wide figure,
     so a ceiling on the run's own use; a sub-point delta alone never sets the
-    charge below it), and with no clean bracket the unit charge."""
+    charge below it), and with no clean bracket the unit charge. At the usual
+    rate, `unit_charge` too: a meter delta is divided by the share the limits
+    counted the run at, and `account` multiplies the result by it."""
     rate = limits.get(budget_file.LEGACY_RATE)
     scale = budget_file.allowance_scale(limits)
     if isinstance(rate, bool) or not isinstance(rate, (int, float)) \
@@ -868,7 +905,7 @@ def record_charge(record: dict, limits: dict, unit_charge: float) -> float | Non
         _, high = allowance_points.delta_range(
             record["first"]["utilization"] * 100, record["last"]["utilization"] * 100,
             allowance_points.CLI)
-        return max(charge, high / 100)
+        return max(charge, high / 100 / account_week.rate_share(_parse_stamp(record["run_id"][:16])))
     return max(charge, unit_charge)
 
 
@@ -895,8 +932,8 @@ def match_fires(fires: list[dict], records: list[dict]) -> list[tuple]:
 
 def eval_run_dollars(tree: Path) -> float | None:
     """The mean dollars of an ingested eval run, any age: each run_eval
-    invocation's `usage.cost_estimate.usd` summed per run, over the runs whose
-    every invocation carries one; None when there is none."""
+    invocation's `usage.cost_estimate.usd` summed per run and divided by its
+    `repeat_rounds`, as `eval_fire_cost` is, over the runs whose every invocation carries one; None when there is none."""
     totals = []
     for run_dir in all_runs(tree):
         blocks = {}
@@ -914,7 +951,7 @@ def eval_run_dollars(tree: Path) -> float | None:
             u.get("cost_estimate"), dict) else None for u in blocks.values()]
         if all(isinstance(d, (int, float)) and not isinstance(d, bool)
                and math.isfinite(d) and d >= 0 for d in dollars):
-            totals.append(sum(dollars))
+            totals.append(sum(dollars) / repeat_rounds(run_dir))
     return sum(totals) / len(totals) if totals else None
 
 
@@ -1367,7 +1404,11 @@ def account(tree: Path, limits: dict, now: datetime,
                 for mode, count in given.items()):
             raise GuardError("improve counts by kind are not non-negative integers")
         kinds.append({mode: given.get(mode, 0) for mode in IMPROVE_MODES})
-    reserved = loop_reserve_fraction(tree, now) if loop_reserve else 0.0
+    # The file's points a week are at the usual rate; the limits may count part of
+    # this week at less (`rate_periods`).
+    week = account_week.scheduled_week_start(now)
+    reserved = loop_reserve_fraction(tree, now) \
+        * account_week.mean_rate_share(week, week + WINDOW) if loop_reserve else 0.0
     routine, routine_source = eval_routine(tree, now)
     per_fire = routine["points_per_fire"] / 100 if routine else limits["per_run_overrun"]
     if routine is None:
@@ -1388,7 +1429,10 @@ def account(tree: Path, limits: dict, now: datetime,
         if _parse_stamp(RUN_ID_RE.fullmatch(run_dir.name).group("stamp"))
         >= held_since)
     recent = max(0, min(fires_24h - recent_runs, unresulted))
-    charge = improve_charge(tree, limits, allowance_points.current_table(now))
+    # A fire with no cost record is charged at the share now in force: for one from
+    # just before a rate period ends that is the larger charge, never the smaller.
+    unit = improve_charge(tree, limits, allowance_points.current_table(now))
+    charge = unit * account_week.rate_share(now)
     room, used, elapsed = pace(runs, limits, now)
     # What `used` holds beyond the reading itself (`reset_carry`), so a text
     # can say so instead of showing the sum as a reading.
@@ -1397,9 +1441,10 @@ def account(tree: Path, limits: dict, now: datetime,
     matched = []
     if improve_fires:
         for fire_row, found in match_fires(improve_fires, improve_records(tree)):
-            cost = None if found is None else record_charge(found, limits, charge)
+            cost = None if found is None else record_charge(found, limits, unit)
             if cost is not None:
-                matched.append((fire_row["started"], cost))
+                matched.append((fire_row["started"],
+                                cost * account_week.rate_share(fire_row["started"])))
         unmatched = sorted(row["started"] for row in improve_fires)
         for started, _ in matched:
             unmatched.remove(started)
@@ -1482,6 +1527,8 @@ def account(tree: Path, limits: dict, now: datetime,
             "spent": spent, "pending": pending, "committed": committed,
             "bound": bound, "stop_left": stop_left,
             "cap_window": past_cap, "cap_exception": past_cap and bound is not None,
+            "improve_exception": past_cap and bound is not None
+            and budget_file.improve_exception(limits, now),
             "eval_stop": eval_stop,
             "eval_stop_left": None if bound is None else eval_stop - bound,
             "stop": limits["stop_when_account_above"], "runs": len(runs),
@@ -1522,7 +1569,10 @@ def improve_cap(state: dict, mode: str) -> bool:
     (#572, module docstring): fewer than the share allows are counted, or
     none of its own kind is (the per-kind floor of one per account week).
     Never while the pace hold holds: the pace exception is for evals only.
+    No cap under the improve exception (module docstring, "Cap exception").
     The guard's `check` and the weekly planner both call this."""
+    if state.get("improve_exception"):
+        return True
     if state.get("pace_hold"):
         return False
     allowed, used, mine = improve_numbers(state, mode)
@@ -1531,7 +1581,10 @@ def improve_cap(state: dict, mode: str) -> bool:
 
 def pace_held(state: dict, mode: str | None = None) -> bool:
     """Whether the pace hold refuses a fire of `mode`: `evals_held` for an
-    eval fire, `pace_hold` for any other and when no mode is given."""
+    eval fire, `pace_hold` for any other and when no mode is given. An
+    improve fire under the improve exception is not held."""
+    if mode in IMPROVE_MODES and state.get("improve_exception"):
+        return False
     held = bool(state.get("pace_hold"))
     return held and (mode != "eval" or bool(state.get("evals_held", held)))
 
@@ -1548,7 +1601,8 @@ def room(state: dict, mode: str | None = None) -> float:
     fire's historical cost. `mode` "eval" applies the pace exception (module
     docstring): no hold, and no pace room above the cap either. Under the cap exception
     it is what the account has below that exception's own stop, and no cap."""
-    if mode == "eval" and state.get("cap_exception"):
+    if (mode == "eval" and state.get("cap_exception")) \
+            or (mode in IMPROVE_MODES and state.get("improve_exception")):
         return min(state["eval_stop_left"], 0.0) if pace_held(state, mode) \
             else state["eval_stop_left"]
     committed = state["spent"] + state["pending"]
@@ -1637,7 +1691,7 @@ def describe(state: dict) -> str:
             + "since the account's weekly reset, at most 7 days)")
     if "eval_routine_source" in state:
         line += (f"; each run priced from its own calls also charged "
-                 f"{state['eval_routine_per_fire'] * 100:.2f} points for its routine session "
+                 f"{state['eval_routine_per_fire'] * 100:.2f} points for its routine session, at the usual rate "
                  f"({state['eval_routine_source']})")
     if state.get("improve_fires"):
         line += (f"; {state['improve_fires']} improve fire(s) held at "
@@ -1662,11 +1716,14 @@ def describe(state: dict) -> str:
                  f"used {used}")
     if state.get("pace_hold"):
         line += (("; PACE HOLD: no fire goes" if pace_held(state, "eval") else
-                  "; PACE HOLD: only eval fires go (evals_ahead_of_pace_until)")
+                  "; PACE HOLD: only eval "
+                  + ("and improve " if state.get("improve_exception") else "")
+                  + "fires go (evals_ahead_of_pace_until)")
                  + (" but one pace probe, to bring a reading"
                     if state.get("pace_probe") else ""))
     if state.get("cap_exception"):
-        line += ("; CAP EXCEPTION: eval fires may pass the cap while the account is under "
+        line += (f"; CAP EXCEPTION: eval {'and improve ' if state.get('improve_exception') else ''}"
+                 "fires may pass the cap while the account is under "
                  f"{points(state['eval_stop'])}%, {points(max(0.0, state['eval_stop_left']))} "
                  "points left (evals_past_weekly_cap)")
     used = state.get("account_used")
@@ -1699,7 +1756,7 @@ def check(state: dict, mode: str = "eval") -> str | None:
         if not improve_cap(state, mode):
             allowed, used, mine = improve_numbers(state, mode)
             return IMPROVE_CAP_REFUSAL.format(allowed=allowed, used=used, mine=mine)
-        return None if room(state) + EPSILON >= state["improve_charge"] else REFUSAL
+        return None if room(state, mode) + EPSILON >= state["improve_charge"] else REFUSAL
     # Only an eval fire's ingested results carry a meter snapshot.
     return None if fits(state, mode) >= 1 or (mode == "eval" and refresh(state)) else REFUSAL
 
@@ -1939,13 +1996,20 @@ def main(argv: list[str] | None = None, now: datetime | None = None,
     if args.command == "hold":
         try:
             limits = budget_file.load_budget(args.budget)
-            _, used, elapsed = pace(ingested_runs(args.results_tree, now), limits, now)
+            runs = ingested_runs(args.results_tree, now)
+            _, used, elapsed = pace(runs, limits, now)
         except (GuardError, budget_file.BudgetError) as exc:
             print(f"::error::allowance guard: {exc}; refusing")
             return 1
         # No usable reading holds too (fail safe); the eval lane's pace probe
-        # brings one.
-        print(f"pace_hold={'true' if ahead_of_pace(used, elapsed, limits) else 'false'}")
+        # brings one. This command counts no fire in flight, so under the
+        # improve exception it stops at the plain account stop, below the
+        # exception's own.
+        held = ahead_of_pace(used, elapsed, limits)
+        if held and used is not None and budget_file.improve_exception(limits, now) \
+                and not reset_carry(runs) and used < limits["stop_when_account_above"]:
+            held = False
+        print(f"pace_hold={'true' if held else 'false'}")
         return 0
     try:
         limits = budget_file.load_budget(args.budget)

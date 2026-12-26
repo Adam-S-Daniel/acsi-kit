@@ -6,8 +6,6 @@ The caller must use the PID namespace and sentinel required by AGENTS.md.
 """
 import ast
 import importlib.util
-import contextlib
-import io
 import json
 import os
 import re
@@ -17,7 +15,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 import yaml
 
@@ -159,7 +156,6 @@ def module(name, path):
 
 planner = module("scheduled_plan", ROOT / "scripts/plan_scheduled_evals.py")
 sys.path.insert(0, str(ROOT / "scripts"))
-import allowance_guard  # noqa: E402
 badge = module("scheduled_badge", ROOT / "scripts/make_badge.py")
 
 
@@ -264,10 +260,9 @@ class TestScheduledFixtures(unittest.TestCase):
         self.assertEqual(len(paths), len(set(paths)), "a fixture is scheduled twice")
         self.assertEqual(set(paths), EXPECTED_SET)
         self.assertFalse(set(paths) & scope_paused(), "a paused fixture is still scheduled")
-        actual = planner.plan(ROOT, "schedule", {"inputs": {"fixture": "evals/nope"}})
-        self.assertEqual(actual, {"include": [
-            {"fixture": p, "eval_key": p[len("evals/"):], "slot": i}
-            for i, p in enumerate(EXPECTED)]})
+        # eval.yml is dispatch-only, so a schedule event plans nothing.
+        with self.assertRaisesRegex(ValueError, "unsupported eval event"):
+            planner.plan(ROOT, "schedule", {})
         plan_step = step("plan", "Plan reviewed fixtures")
         self.assertEqual(plan_step["run"].strip().splitlines()[-1],
                          "python3 scripts/plan_scheduled_evals.py")
@@ -431,7 +426,8 @@ class TestScheduledFixtures(unittest.TestCase):
         self.assertEqual(payload["with"]["if-no-files-found"], "error")
         self.assertEqual(diagnostic["if"], "${{ failure() && !cancelled() }}")
         self.assertEqual(diagnostic["with"]["name"], "eval-results-diagnostics-${{ matrix.slot }}-${{ github.run_attempt }}")
-        keys = [entry["eval_key"] for entry in planner.plan(ROOT, "schedule", {})["include"]]
+        committed = planner.committed_fixtures(ROOT)
+        keys = [planner.validate_fixture(path, committed) for path in EXPECTED]
         self.assertEqual(len(keys), len(set(keys)))
         self.assertNotIn("outputs", doc()["jobs"]["eval"])
 
@@ -721,7 +717,7 @@ class WeeklyRoutineCallerTests(unittest.TestCase):
                  names.index("Dispatch the validated fire"),
                  names.index("Space the next fire")]
         self.assertEqual(order, sorted(order))
-        self.assertEqual(steps[order[3]]["run"], "sleep 200")
+        self.assertEqual(steps[order[3]]["run"], "sleep 120")
         fire = steps[order[2]]
         wait = steps[order[1]]
         # A full cap skips the fire and its spacing; the sweep's legs share

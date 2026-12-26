@@ -3,7 +3,7 @@
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, dayKeyMs, fmtUtcDay, fmtDay, fmtDayKey, fmtWeekStart, fmtDateTime, fmtCount, fmtUsd } from '../core/format.js';
 import { h, link } from '../core/h.js';
-import { skillItems, usesOf } from '../core/items.js';
+import { skillItems, usesOf, callersOf } from '../core/items.js';
 import { hookItems, hookWeeks, cloudCounted } from '../core/hooks.js';
 import { cloudNote, runsCell } from './hooks.js';
 import { hashFor } from '../core/route.js';
@@ -199,7 +199,7 @@ function checkUse(m) {
 function itemImpact(i) {
   const m = i.impact || {};
   const use = i.kind === 'check' ? checkUse(m)
-    : i.kind === 'skill' ? STRINGS.agentMadeImpact.skill(fmtCount(m.invocations || 0)) : '';
+    : i.kind === 'skill' ? STRINGS.agentMadeImpact.skill(fmtCount(callersOf(m))) : '';
   return [use, m.verdict ? verdictLabel(i.kind, m.verdict) : null].filter(Boolean).join('; ') || STRINGS.noValue;
 }
 

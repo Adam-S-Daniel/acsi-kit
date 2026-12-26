@@ -97,7 +97,6 @@ USAGE_TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 MODEL_RE = re.compile(r"claude-[a-z0-9][a-z0-9.-]{0,62}")
 OUTCOMES = {0: "accepted", 1: "rejected", 2: "refused", None: "error"}
 STAGES = ("none", "baseline", "proposal", "candidate")
-DELTA_REASONS = ("measured", "window_reset", "fewer_than_two_snapshots")
 SIDES = ("baseline", "candidate")
 ROLES = ("agent", "judge", "guard")
 PRICED_BASIS = "list"

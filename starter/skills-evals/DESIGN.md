@@ -11,7 +11,7 @@ behavior?** The core method is an A/B: run the same task **with** the skill
 installed vs. **without**, score both arms, and report the delta.
 
 [ADR 0012](docs/decisions/0012-ab-runs-in-the-deployed-context-minus-the-subject.md)
-(accepted 2026-10-07, not built yet) makes the default pair in place: both arms
+(accepted 2026-10-07) makes the default pair in place: both arms
 carry the context the subject deploys into, and only the subject differs. The
 isolation pair described here becomes an opt-in diagnostic.
 
@@ -1475,8 +1475,8 @@ pattern searched, if nothing matches.
 
 ## Scaling to the registry (2026-08-30)
 
-One eval exists; the other ~30 registry skills have none. This section is the
-method for closing that gap without a big-bang project: classify each skill to
+In August 2026 one eval existed and the other registry skills had none. This
+section is the method for closing that gap without a big-bang project: classify each skill to
 the right instrument, mine fixtures from the incident record instead of
 inventing tasks, and let process gates accrue coverage where the churn is.
 The scale target is deliberately small — validation-gated skill iteration
@@ -1961,8 +1961,8 @@ $0.30–0.90 per skill fixture, that is its estimated cost; actual usage varies,
 and the API workspace spend limit is the hard ceiling for this path. Adding a
 fixture to the weekly routine's reviewed list is a subscription-usage
 decision, not an API-spend estimate. Automated budget enforcement is the
-weekly allowance guard: [`evals/budget.yml`](evals/budget.yml) holds the owner's
-30% cap, enforced in the run, before each fire and in the weekly plan
+weekly allowance guard: [`evals/budget.yml`](evals/budget.yml) holds the
+weekly cap, enforced in the run, before each fire and in the weekly plan
 ([docs/how-it-works.md](docs/how-it-works.md#the-weekly-allowance-guard)).
 Rotation, monthly sweeps, model products and trial changes remain deferred
 under [#68](https://github.com/Adam-S-Daniel/skills-evals/issues/68).
@@ -2201,8 +2201,10 @@ with a usable one and nothing clearing the bar it gets no seat, the same
 outcome a clean run gives. It is
 named in the published `defaults_failed`, on the summary's first lines and
 in a `::warning::` that keeps the tracking issue open (the proposal step
-runs unless the workflow is cancelled; its `gh issue` writes warn rather
-than fail, its `git push` does not). An answer this run's catalogue does
+runs unless the workflow is cancelled, and a failed `gh issue` write in it is
+a fixed `::warning::`, never a failed job; it pushes nothing itself —
+`roster-pr` publishes `roster/proposal` with the roster App's token, and a
+failed publish there is a fixed `::warning::` too). An answer this run's catalogue does
 not otherwise match (not available, an ambiguous snapshot) is not a
 probe failure, but it FREEZES the family exactly the same way (#203 probe
 round 7, R7-1 — the governing guarantee, first stated in round 5 as R5-2:
@@ -2335,10 +2337,9 @@ committed file, run by `ci.yml`), and a SIZE BOUND on the census document —
 `CENSUS_MAX_KEYS` and `CENSUS_MAX_BYTES` — so the one input still written by
 another machine cannot exhaust the runner.
 
-Thresholds, and the reasoning behind the numbers, belong in an ADR —
-[#73](https://github.com/Adam-S-Daniel/skills-evals/issues/73). See the
-README's "Model roster" section for the precedence rule and the census's
-public-output contract.
+Thresholds live in `evals/roster-policy.yml`; the reasoning is in ADRs 0001 to
+0004. The precedence rule is above, and the census's public-output contract is
+in `evals/usage/CENSUS.md`.
 ## Guidance subject (2026-09-05, skills-evals#97)
 
 **What it measures.** A skill is loaded when it is invoked; a guidance section

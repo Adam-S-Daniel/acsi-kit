@@ -28,7 +28,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-import yaml
 
 ISSUES = Path(__file__).resolve().parent
 ROOT = ISSUES.parent.parent

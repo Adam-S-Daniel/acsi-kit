@@ -6,7 +6,7 @@ import { clean, friendlyModel, parseTime, fmtDay, fmtDateTime, fmtCount, wordsFo
 import { spendCell, spendText } from '../core/points.js';
 import { h, link } from '../core/h.js';
 import { chip } from '../core/charts.js';
-import { skillItems, sectionItems, purposeOf } from '../core/items.js';
+import { skillItems, sectionItems, purposeOf, callersOf } from '../core/items.js';
 import { fixtureQueue } from '../core/fixtures.js';
 import { fixtureTerm, defn, termify, SENTENCE_TERMS } from '../core/terms.js';
 import { hashFor } from '../core/route.js';
@@ -97,7 +97,7 @@ function copiesTable(c) {
     { label: STRINGS.colCopy, sort: (e) => e.digest, cell: (e) => clean(String(e.digest).slice(0, 12)) },
     { label: STRINGS.colSurface, sort: (e) => e.surface, cell: (e) => clean(e.surface || STRINGS.unknown) },
     { label: STRINGS.colVsMain, sort: (e) => e.vs_main, cell: (e) => STRINGS.vsMain[e.vs_main] || STRINGS.unknown },
-    { label: STRINGS.colUses, num: true, sort: (e) => e.invocations, cell: (e) => fmtCount(e.invocations) }
+    { label: STRINGS.colUses, num: true, sort: callersOf, cell: (e) => fmtCount(callersOf(e)) }
   ], c.loaded.filter((e) => e && typeof e.digest === 'string'));
 }
 

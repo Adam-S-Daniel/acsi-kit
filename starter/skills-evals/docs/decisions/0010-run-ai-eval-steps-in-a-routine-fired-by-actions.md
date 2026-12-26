@@ -1,8 +1,8 @@
 # ADR 0010: Run the AI steps of skill and guidance evals in a routine fired by Actions, and measure agent effectiveness on real work
 
 - **Status:** accepted (2026-10-06), on the owner's decisions of the same day
-  (see [Decisions (2026-10-06)](#decisions-2026-10-06)). Nothing is built
-  yet. Supersedes [ADR 0002](0002-runs-bill-the-api-org-not-the-subscription.md)
+  (see [Decisions (2026-10-06)](#decisions-2026-10-06)). Status note
+  (2026-12-24): built; the `routine-*` workflows run it. Supersedes [ADR 0002](0002-runs-bill-the-api-org-not-the-subscription.md)
   decision 1 **for routine runs only**.
 - **Issues:** [#71](https://github.com/Adam-S-Daniel/skills-evals/issues/71)
   (the improvement loop),

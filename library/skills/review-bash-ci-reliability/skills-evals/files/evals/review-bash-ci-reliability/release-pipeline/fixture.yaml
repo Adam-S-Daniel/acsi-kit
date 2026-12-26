@@ -37,10 +37,11 @@ registry: https://github.com/example-adopter/acsi-agentskills
 # hooks addendum). Audited in #535's PR 5: proven pin, no seed hook or
 # `origin`, and no refusal on the task's expected path.
 fleet_hooks: true
+# Re-pinned on 2026-12-24 by scripts/repin_drifted_fixtures.py (context drift, evidence not in use).
 context:
   repository: example-adopter/example-site-platform
-  revision: 6c8eca124eccb7517f6cb28b844b5af9d735a238
-  guidance_revision: a13d5dab8f5b28728fef02f8b0f4c740539e636c
+  revision: 3530b88cf4199e054b94c1f63abe2206b8ca3739
+  guidance_revision: 6044ce1986166baea8d2c749c265f4b94f2dc5cb
   budget:
     guidance_bytes: 31374
     skill_catalog_bytes: 7603

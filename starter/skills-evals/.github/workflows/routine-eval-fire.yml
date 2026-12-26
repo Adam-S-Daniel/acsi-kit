@@ -315,6 +315,15 @@ on:
         type: choice
         options: ["1", "2", "3"]
         default: "1"
+      repeats:
+        description: >-
+          Eval mode with both or in-situ arms only: how many times this one
+          fire runs each model (scripts/routine_eval.py REPEATS), each its
+          own paired run.
+        required: false
+        type: choice
+        options: ["1", "2", "3"]
+        default: "1"
       owner_override:
         description: >-
           Eval mode only, for the owner's own one-off ask (skills-evals#1255): true
@@ -387,6 +396,7 @@ jobs:
                      (.inputs.hook_declined // "false"),
                      (.inputs.trigger_only // "false"),
                      (.inputs.trim_description // "false"),
+                     (.inputs.repeats // "1"),
                      (.inputs.owner_override // "false")]
                     | any(type != "string" or test("\u0000"))' \
                "$event" >/dev/null; then
@@ -416,6 +426,7 @@ jobs:
           trigger_only="$(jq -r '.inputs.trigger_only // "false"' "$event")"
           trim_description="$(jq -r '.inputs.trim_description // "false"' "$event")"
           owner_override="$(jq -r '.inputs.owner_override // "false"' "$event")"
+          repeats="$(jq -r '.inputs.repeats // "1"' "$event")"
           arms="$(jq -r '.inputs.arms' "$event")"
           trials="$(jq -r '.inputs.trials' "$event")"
 
@@ -431,6 +442,20 @@ jobs:
               echo "::error::input 'trials' must be 1, 2 or 3"
               exit 1 ;;
           esac
+          case "$repeats" in
+            1|2|3) ;;
+            *)
+              echo "::error::input 'repeats' must be 1, 2 or 3"
+              exit 1 ;;
+          esac
+          if [ "$repeats" != 1 ]; then
+            case "$mode/$arms" in
+              eval/both|eval/in-situ) ;;
+              *)
+                echo "::error::input 'repeats' may be above 1 only in eval mode with both or in-situ arms"
+                exit 1 ;;
+            esac
+          fi
           case "$hook_declined" in
             false|true) ;;
             *)
@@ -726,6 +751,7 @@ jobs:
             echo "trigger_only=${trigger_only}"
             echo "trim_description=${trim_description}"
             echo "owner_override=${owner_override}"
+            echo "repeats=${repeats}"
             echo "arms=${arms}"
             echo "trials=${trials}"
             echo "run_id=${run_id}"
@@ -740,7 +766,7 @@ jobs:
           elif [ "$mode" = draft ]; then
             echo "mode: draft, proposal: ${proposal}, hook_declined: ${hook_declined} (arms and trials are not sent)"
           else
-            echo "mode: eval, fixture: ${fixture}, arms: ${arms}, trials: ${trials}, model: ${model:-none}, owner_override: ${owner_override}"
+            echo "mode: eval, fixture: ${fixture}, arms: ${arms}, trials: ${trials}, repeats: ${repeats}, model: ${model:-none}, owner_override: ${owner_override}"
           fi
 
       # The ingested routine runs the allowance guard charges (#68). Data
@@ -1039,6 +1065,7 @@ jobs:
           TRIGGER_ONLY: ${{ steps.validate.outputs.trigger_only }}
           TRIM_DESCRIPTION: ${{ steps.validate.outputs.trim_description }}
           OWNER_OVERRIDE: ${{ steps.validate.outputs.owner_override }}
+          REPEATS: ${{ steps.validate.outputs.repeats }}
           ISSUE_SNAPSHOT_FILE: ${{ steps.snapshot.outputs.file }}
           DRAFT_PAYLOAD_FILE: ${{ steps.draft-payload.outputs.file }}
         run: |
@@ -1089,11 +1116,13 @@ jobs:
                 --arg run_id "$RUN_ID" --arg fixture "$FIXTURE" \
                 --arg arms "$ARMS" --argjson trials "$TRIALS" \
                 --arg model "${MODEL:-}" --arg owner_override "${OWNER_OVERRIDE:-false}" \
+                --argjson repeats "${REPEATS:-1}" \
                 '{text: ({mode: "eval", run_id: $run_id, fixture: $fixture, arms: $arms, trials: $trials}
                          + (if $model == "" then {}
                             elif ($model | contains(",")) then {models: ($model | split(","))}
                             else {model: $model} end)
                          + (if $owner_override == "true" then {budget: "owner-override"} else {} end)
+                         + (if $repeats > 1 then {repeats: $repeats} else {} end)
                          | tojson)}')" ;;
             improve)
               # Exactly five keys; an empty holdout is null, never "". A

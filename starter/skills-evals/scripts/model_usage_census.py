@@ -1238,9 +1238,7 @@ VERSION_RE = re.compile(r"[0-9a-f]{8}", re.ASCII)
 ENTRYPOINTS = ("cli", "claude-desktop", "sdk-cli", "local-agent", "remote_projects",
                "remote_trigger", "remote_mobile")
 ENTRYPOINT_OTHER, ENTRYPOINT_UNKNOWN = "other", "unknown"
-#: A surface still loading an older version this long after base.md changed
-#: is an alert, and the newest session of the last this many days is read.
-VERSION_ALERT_AFTER = timedelta(days=2)
+#: The newest session of the last this many days is read.
 VERSION_RECENT = timedelta(days=7)
 #: The cloud sessions this close to the newest one vote for the current
 #: version, so one fallback or branch-install session does not decide it.
@@ -1615,9 +1613,10 @@ def census_all(projects_dir, now: datetime, weeks: int = DEFAULT_WEEKS,
     "sessions_scanned": n}. Invocations stay empty when `allowlist` is None;
     otherwise one per `Skill` tool call (deduplicated per transcript on the
     tool_use `id`) and one per user entry whose typed slash command names an
-    allowlisted skill. `sessions` counts the distinct transcript files that
-    invoked a skill in a week; `sessions_scanned` the transcript files read
-    (those the mtime prefilter kept). Same window as the models.
+    allowlisted skill. `sessions` counts the distinct sessions that invoked a
+    skill in a week (subagent transcripts join their parent, as in the
+    skill-surface rows); `sessions_scanned` the transcript files read (those
+    the mtime prefilter kept). Same window as the models.
 
     When `events` is a list (and `allowlist` is given), one private record
     per counted invocation is appended to it, the name as invoked; its
@@ -1657,11 +1656,14 @@ def census_all(projects_dir, now: datetime, weeks: int = DEFAULT_WEEKS,
     #: {session: {"meta", "first_week", "calls"}} for the skill-surface rows:
     #: a subagent transcript adds its Skill calls to its parent's state.
     tally["surface_state"] = {}
+    #: (skill, iso_week, session) already counted into `sessions`.
+    tally["session_seen"] = set()
     for root in roots:
         if root.is_dir():
             claimed |= _census_root(root, wanted, oldest, counts, tally, seen_files,
                                     claimed, allowlist, events if record else None,
                                     repos, machine, private, copies)
+    del tally["session_seen"]
     tally["surfaces"] = _surface_rows(tally.pop("surface_state"), wanted)
     reads = tally["reads"] = {}
     for state in tally.pop("read_state").values():
@@ -1863,11 +1865,13 @@ def _census_root(root: Path, wanted: set, oldest: datetime, counts: dict,
                     _bump(counts, key, week)
         except OSError:
             continue
+        sid = file_session or (transcript.parent.parent.name if is_sub
+                               else str(transcript))
         for name, week in invoked:
-            _bump(sessions, name, week)
+            if (name, week, sid) not in tally["session_seen"]:
+                tally["session_seen"].add((name, week, sid))
+                _bump(sessions, name, week)
         if allowlist is not None:
-            sid = file_session or (transcript.parent.parent.name if is_sub
-                                   else str(transcript))
             state = tally["surface_state"].setdefault(
                 sid, {"meta": None, "first_week": None, "calls": []})
             state["calls"] += file_calls

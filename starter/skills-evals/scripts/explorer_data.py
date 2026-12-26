@@ -65,7 +65,8 @@ subject being removed or with a removal pull request or issue: `state`, `url`, `
 `--removal-state`, `removal_of`; `unknown` without that file) and `stakes`
 (its evals/stakes.yml level, `normal` with no row; scripts/stakes.py); each
 skill carries
-`usage`, its invocations in `usage/weekly-local.json`, whose window is the
+`usage`, its calls, the sessions that called it and its read uses in
+`usage/weekly-local.json`, whose window is the
 top-level `usage` (None without a census: unknown, not zero).
 
 Each skill also carries `use_by` (`skill_use_by`): `removal_policy.unused_deadline`'s
@@ -82,10 +83,10 @@ sessions loaded in the last COPY_WEEKS ISO weeks, from the `skill-digest`
 rows of `usage/weekly-local.json` joined by (name, the registry's public
 `owner/repo` from harness/registries.yml). `main` is the 12-hex prefix of
 the skill's lock digest at the registry checkout's HEAD (`--registry`), and
-each `loaded` entry (digest or `unknown:<reason>`, surface, invocations) says
+each `loaded` entry (digest or `unknown:<reason>`, surface, invocations, sessions) says
 `vs_main`: `current`, `in-window` (a digest main had at some first-parent
 commit in the window, or at its start), `older` or `unknown`. `alert` holds,
-per surface, whether the leading copy (most invocations; a tie counts every
+per surface, whether the leading copy (most sessions; a tie counts every
 tied copy) is none of main's in-window digests: null without a fresh
 `skill-records` source for that surface (14 days), without a known loaded
 copy, or without main's history (a shallow checkout reads unknown, never
@@ -335,7 +336,7 @@ GUIDANCE_VERSION_ALERT_DAYS = 2
 #: Auto-heal (the owner, 2026-11-29: show the alert only when healing fails):
 #: the newest completed _agent-guidance skills-lock-bump run must have
 #: succeeded and started this recently for cloud delivery to count as
-#: re-pinned. Its cron starts about once a day (_agent-guidance#413).
+#: re-pinned.
 BUMP_FRESH_HOURS = 36
 #: The bump runs that re-pin for real; a manual dispatch may be a dry run.
 BUMP_EVENTS = frozenset({"schedule", "repository_dispatch"})
@@ -2115,8 +2116,8 @@ def renumber(subjects: list) -> None:
 
 
 def usage_counts(tree: Path) -> tuple:
-    """({skill: {"invocations": calls, "reads": read uses}}, the window) from
-    `usage/weekly-local.json`:
+    """({skill: {"invocations": calls, "sessions": sessions that called it,
+    "reads": read uses}}, the window) from `usage/weekly-local.json`:
     every week of the file summed, so a skill the census never saw is 0 while
     the file exists. ({}, None) without a readable file (unknown, not zero).
     The census already folds every non-public name into `other`; the caller
@@ -2132,7 +2133,9 @@ def usage_counts(tree: Path) -> tuple:
     `reads` sums the `skill-read` rows on every surface: sessions that used
     the skill only by reading its installed files (the owner, 2026-11-15). The
     census writes one only for a session that never called the skill, so
-    calls plus reads is the use count `skill_usage.weight` reads too."""
+    sessions plus reads is the use count `skill_usage.weight` reads too.
+    `sessions` is `skill_usage.row_uses`: one session's subagents calling a
+    skill 16 times are 16 calls and one use (skills-evals#1491)."""
     doc = skill_usage.load(tree / "usage" / "weekly-local.json")
     if doc is None:
         return {}, None
@@ -2151,8 +2154,10 @@ def usage_counts(tree: Path) -> tuple:
             name = skill_usage.skill_basename(row["name"])
         else:
             continue
-        count = counts.setdefault(name, {"invocations": 0, "reads": 0})
+        count = counts.setdefault(name, {"invocations": 0, "sessions": 0, "reads": 0})
         count[field] += row["invocations"]
+        if field == "invocations":
+            count["sessions"] += skill_usage.row_uses(row)
     source = next((s for s in doc["sources"] if s.get("scope") == "transcripts"), {})
     cloud = next((s for s in doc["sources"] if s.get("scope") == skill_usage.DIGEST_SCOPE
                   and s.get("surface") == skill_usage.SURFACE_CLOUD), None)
@@ -2272,7 +2277,7 @@ def main_history(checkout, layout: str, name: str, start: datetime) -> tuple | N
 def bump_delivery_current(bump_runs: dict | None, now: datetime) -> bool | None:
     """Whether _agent-guidance's skills-lock-bump, the job that re-pins every
     consumer's `skills.lock` (the cloud surface's delivery path), last did its
-    job: its newest completed scheduled or dispatched run concluded `success`
+    job: its newest completed run that counts (`BUMP_EVENTS`) concluded `success`
     and started within BUMP_FRESH_HOURS. A held bump draft open three days
     fails that run (_agent-guidance#663), so success means no re-pin is stuck.
     None when the runs are unknown (`load_fire_runs`' None: never healed);
@@ -2281,8 +2286,9 @@ def bump_delivery_current(bump_runs: dict | None, now: datetime) -> bool | None:
         return None
     newest = None
     for run in bump_runs["runs"]:
-        if (not isinstance(run, dict) or run.get("event") not in BUMP_EVENTS
-                or run.get("status") != "completed"):
+        if not isinstance(run, dict) or run.get("status") != "completed":
+            continue
+        if run.get("event") not in BUMP_EVENTS:
             continue
         started = skill_usage.parse_ts(run.get("run_started_at") or run.get("created_at"))
         if started is not None and started <= now and (newest is None or started > newest[0]):
@@ -2300,7 +2306,9 @@ def skill_copies(name: str, repo: str, digests: dict, history: tuple | None,
     main's in-window copies, so the stale copy is only aging out of the
     window; "delivery", cloud only, when the bump last succeeded and no
     stale copy was loaded this ISO week) keeps `alert` true but raises no
-    `loaded-copy` alert, so the dashboard shows it only once healing fails."""
+    `loaded-copy` alert, so the dashboard shows it only once healing fails.
+    Copies rank by the sessions that loaded them (`skill_usage.row_uses`), not
+    by calls: one session's many subagents are one use (skills-evals#1491)."""
     mondays = sorted(skill_usage.week_monday(label)
                      for label in timeweeks.window_weeks(now, COPY_WEEKS))
     main, in_window = history if history is not None else (None, set())
@@ -2312,19 +2320,22 @@ def skill_copies(name: str, repo: str, digests: dict, history: tuple | None,
                 and _COPY_VALUE_RE.fullmatch(row["digest"])
                 and isinstance(row.get("invocations"), int)):
             key = (row["digest"], row.get("surface"))
-            totals[key] = totals.get(key, 0) + row["invocations"]
+            uses = skill_usage.row_uses(row)
+            calls, sessions = totals.get(key, (0, 0))
+            totals[key] = (calls + row["invocations"], sessions + uses)
             week = weekly.setdefault((row.get("surface"), row["week"]), {})
-            week[row["digest"]] = week.get(row["digest"], 0) + row["invocations"]
+            week[row["digest"]] = week.get(row["digest"], 0) + uses
     loaded = []
-    for (digest, surface), invocations in sorted(totals.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+    for (digest, surface), (calls, sessions) in sorted(
+            totals.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         if not _PREFIX_RE.fullmatch(digest) or history is None:
             vs_main = "unknown"
         elif digest == main:
             vs_main = "current"
         else:
             vs_main = "in-window" if digest in in_window else "older"
-        loaded.append({"digest": digest, "surface": surface, "invocations": invocations,
-                       "vs_main": vs_main})
+        loaded.append({"digest": digest, "surface": surface, "invocations": calls,
+                       "sessions": sessions, "vs_main": vs_main})
     alert, healed, alerts = {}, {}, []
     for surface in (skill_usage.SURFACE_LOCAL, skill_usage.SURFACE_CLOUD):
         alert[surface] = healed[surface] = None
@@ -2334,8 +2345,8 @@ def skill_copies(name: str, repo: str, digests: dict, history: tuple | None,
         if (read is None or read > now or now - read > timedelta(days=COPY_SOURCE_DAYS)
                 or not known or history is None):
             continue
-        top = max(e["invocations"] for e in known)
-        leading = sorted(e["digest"] for e in known if e["invocations"] == top)
+        top = max(e["sessions"] for e in known)
+        leading = sorted(e["digest"] for e in known if e["sessions"] == top)
         # A tie that includes any of main's in-window copies stays quiet.
         alert[surface] = not any(digest in in_window for digest in leading)
         if alert[surface]:
@@ -2650,7 +2661,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
                        "next_test": queue.get(("skill", name), unqueued),
                        "stakes": stakes_of("skill", name),
                        "usage": None if usage_window is None
-                       else counts.get(name, {"invocations": 0, "reads": 0}),
+                       else counts.get(name, {"invocations": 0, "sessions": 0, "reads": 0}),
                        "copies": copies,
                        "use_by": skill_use_by(use_by, registries, row["registry"], name, now),
                        "discarded_runs": discarded_runs(verdict),

@@ -159,7 +159,10 @@ def eval_run_points(er, plan_rows: list[dict], starts: list[datetime], legacy_ra
     force when it fired (`allowance_guard.run_table`), so a table added later never moves an earlier week. The
     last two figures compare runs across weeks, so they are priced at the current table, the one in force at the
     start of the newest week in `starts`. With one table in the index every figure is the same either way.
-    `table_id` prices every run at that table instead (the current one, to compare weeks)."""
+    `table_id` prices every run at that table instead (the current one, to compare weeks).
+
+    A run's weekly points also take the share of the usual rate the plan's limits counted when it fired
+    (`allowance_guard.run_share`); the last two figures and those at a given `table_id` are at the usual rate."""
     import allowance_guard
     current = allowance_points.charged_table(starts[-1]) if starts else None
     row_usd = {}
@@ -174,15 +177,16 @@ def eval_run_points(er, plan_rows: list[dict], starts: list[datetime], legacy_ra
         if i is None:
             continue
         charged = table_id or allowance_guard.run_table(run_dir)
-        found = allowance_guard.run_points(run_dir, legacy_rate, scale, charged)
+        share = 1.0 if table_id else allowance_guard.run_share(run_dir)
+        found = allowance_guard.run_points(run_dir, legacy_rate, scale * share, charged)
         if found is None:
             spent = row_usd.get(run_dir.name, 0)
-            found = {"points": spent / allowance_points.table_rate(legacy_rate, charged) * scale,
+            found = {"points": spent / allowance_points.table_rate(legacy_rate, charged) * scale * share,
                      "usd": spent, "from_tokens": False}
         points[i] = points.get(i, 0) + found["points"]
         usd[i] = usd.get(i, 0) + found["usd"]
         if found["from_tokens"]:
-            pooled = found if charged == current else allowance_guard.run_points(
+            pooled = found if charged == current and share == 1 else allowance_guard.run_points(
                 run_dir, legacy_rate, scale, current)
             if pooled is not None and pooled["from_tokens"]:
                 token_usd += pooled["usd"]

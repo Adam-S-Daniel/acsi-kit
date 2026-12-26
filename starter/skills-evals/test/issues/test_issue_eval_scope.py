@@ -849,9 +849,54 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(scope_i, names.index("Mint the roster App token"),
                         "the scope check must run before the App token is minted")
         scope = steps[scope_i]["run"]
-        self.assertIn('startswith("eval-scope/")', scope)
+        self.assertIn("--prefix eval-scope/", scope)
         self.assertIn("evals/scheduled.yml|evals/unscheduled.yml|evals/scope-auto.yml", scope)
         self.assertNotIn("app_token", scope)
+
+    def run_scope_step(self, planned_tree: str | None) -> tuple[int, str, bool]:
+        """Run `propose`'s scope step in a scratch repository, with the slot
+        free and `apply` stubbed: exit code, output, and whether apply ran."""
+        step = next(s for s in self.doc["jobs"]["propose"]["steps"] if s.get("id") == "scope")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "evals").mkdir()
+            (root / "scripts").mkdir()
+            (root / "evals" / "scheduled.yml").write_text("fixtures: []\n", encoding="utf-8")
+            (root / "scripts" / "pr_slot.py").write_text("print('free')\n", encoding="utf-8")
+            (root / "scripts" / "eval_scope.py").write_text(
+                "print('APPLY RAN')\n", encoding="utf-8")
+            for args in (["init", "-q"], ["add", "-A"],
+                         ["-c", "user.name=t", "-c", "user.email=t@example.com",
+                          "commit", "-q", "-m", "seed"]):
+                subprocess.run(["git", *args], cwd=root, check=True)
+            tree = subprocess.run(["git", "rev-parse", "HEAD:evals"], cwd=root, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            env = {**os.environ, "REPO": "example/repo", "BASE": "main", "RUN_ID": "1",
+                   "RUNNER_TEMP": tmp, "GITHUB_OUTPUT": str(root / ".git" / "out"),
+                   "PLANNED_TREE": tree if planned_tree is None else planned_tree}
+            done = subprocess.run(["bash", "-c", step["run"]], cwd=root, env=env,
+                                  capture_output=True, text=True)
+        return done.returncode, done.stdout, "APPLY RAN" in done.stdout
+
+    def test_a_plan_made_on_an_older_evals_tree_stands_down(self):
+        code, out, applied = self.run_scope_step("0" * 40)
+        self.assertEqual((code, applied), (0, False), out)
+        self.assertIn("the next run plans again", out)
+
+    def test_a_plan_made_on_the_current_evals_tree_is_applied(self):
+        code, out, applied = self.run_scope_step(None)
+        self.assertEqual((code, applied), (0, True), out)
+
+    def test_a_plan_that_names_no_tree_fails(self):
+        code, _, applied = self.run_scope_step("")
+        self.assertEqual((code, applied), (1, False))
+
+    def test_propose_reads_the_tree_the_plan_recorded(self):
+        plan, propose = self.doc["jobs"]["plan"], self.doc["jobs"]["propose"]
+        self.assertEqual(plan["outputs"]["evals_tree"], "${{ steps.base.outputs.evals_tree }}")
+        self.assertIn("base", [s.get("id") for s in plan["steps"]])
+        step = next(s for s in propose["steps"] if s.get("id") == "scope")
+        self.assertEqual(step["env"]["PLANNED_TREE"], "${{ needs.plan.outputs.evals_tree }}")
 
     def test_the_removed_rule_sees_every_public_registry(self):
         steps = self.doc["jobs"]["plan"]["steps"]

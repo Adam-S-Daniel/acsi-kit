@@ -18,7 +18,8 @@ name: Scope the evals
 # repo-settings ADR 0017, using the roster App token
 # the fixture-promotion job in routine-fixture-supply.yml uses. At most one
 # `eval-scope/` pull request is open at a time, and no token means nothing is
-# pushed: the next run tries again.
+# pushed: the next run tries again. The roster App's own open one that
+# conflicts with main is closed and made again (#1503).
 #
 # No push or pull_request trigger, so no `paths:` filter; no concurrency group
 # (a second run finds the first's open pull request and stands down). The App
@@ -45,6 +46,7 @@ jobs:
       contents: read
     outputs:
       count: ${{ steps.plan.outputs.count }}
+      evals_tree: ${{ steps.base.outputs.evals_tree }}
     steps:
       # Full history: a fixture's last commit time is read with git log.
       - name: Check out the default branch
@@ -53,6 +55,11 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
+      # `propose` checks main out again; it compares this to see that the
+      # schedule files and fixtures the plan read have not changed since.
+      - name: Record which evals/ the plan reads
+        id: base
+        run: echo "evals_tree=$(git rev-parse HEAD:evals)" >> "$GITHUB_OUTPUT"
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
         with:
@@ -152,23 +159,40 @@ jobs:
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.repository.default_branch }}
           RUN_ID: ${{ github.run_id }}
+          PLANNED_TREE: ${{ needs.plan.outputs.evals_tree }}
         run: |
           set -euo pipefail
           if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
             echo "::error::the run id has an unexpected shape"
             exit 1
           fi
-          open="$(gh api "repos/${REPO}/pulls?state=open&base=${BASE}&per_page=100" \
-            --jq '[.[] | select(.head.ref | startswith("eval-scope/"))] | length')" || open=""
-          case "$open" in
-            0) ;;
-            [1-9]*)
+          slot="$(python3 scripts/pr_slot.py --repo "$REPO" --base "$BASE" --prefix eval-scope/)" || slot=""
+          stale=""
+          case "$slot" in
+            free) ;;
+            hold)
               echo "a scope pull request is already open; it holds the slot"
               exit 0 ;;
+            "stale "*) stale="${slot#stale }" ;;
             *)
               echo "::error::could not tell whether a scope pull request is open"
               exit 1 ;;
           esac
+          if ! [[ "$stale" =~ ^[0-9\ ]*$ ]]; then
+            echo "::error::the slot check's output has an unexpected shape"
+            exit 1
+          fi
+          # Another run's scope or promotion pull request can merge between the
+          # two jobs. The plan then describes files that no longer exist, so
+          # stand down: every ingest plans again.
+          if [ -z "$PLANNED_TREE" ]; then
+            echo "::error::the plan did not say which evals/ it read"
+            exit 1
+          fi
+          if [ "$(git rev-parse HEAD:evals)" != "$PLANNED_TREE" ]; then
+            echo "evals/ changed on ${BASE} since the plan was made; the next run plans again"
+            exit 0
+          fi
           plan="$RUNNER_TEMP/plan/plan.json"
           python3 scripts/eval_scope.py apply --plan "$plan" --repo-root .
           # Only the files the pass writes.
@@ -194,6 +218,7 @@ jobs:
             -c user.name="skills-evals real-eval bot" \
             -c user.email="skills-evals@users.noreply.github.com" \
             commit -q -m "Rescope the evals (run ${RUN_ID})"
+          echo "stale=${stale}" >> "$GITHUB_OUTPUT"
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Mint the roster App token
         if: steps.scope.outputs.ready == 'true'
@@ -215,8 +240,13 @@ jobs:
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.repository.default_branch }}
           RUN_ID: ${{ github.run_id }}
+          STALE: ${{ steps.scope.outputs.stale }}
         run: |
           set -euo pipefail
+          if ! [[ "$STALE" =~ ^[0-9\ ]*$ ]]; then
+            echo "::error::the slot check's output has an unexpected shape"
+            exit 1
+          fi
           app_token=""
           case "${APP_TOKEN:-}" in
             ''|*[!A-Za-z0-9_.-]*) : ;;
@@ -257,6 +287,11 @@ jobs:
             echo
             echo "<sub>🤖 Written by Claude Code on behalf of @example-adopter</sub>"
           } > "$body"
+          # A conflicting one never merges; this run's change replaces it.
+          for number in $STALE; do
+            app_gh pr close "$number" --repo "$REPO" \
+              --comment "Closed: this scope pull request conflicts with ${BASE}, so it could not merge, and run ${RUN_ID} makes it again from ${BASE} (skills-evals#1503). 🤖 Written by skills-evals on behalf of @example-adopter"
+          done
           url="$(app_gh pr create --repo "$REPO" --base "$BASE" --head "$branch" \
             --title "Rescope the evals" --body-file "$body")"
           number="${url##*/}"

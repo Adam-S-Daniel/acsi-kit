@@ -230,7 +230,6 @@ parts:
         - "scripts/lesson_evidence.py"
         - "scripts/draft_new_skill.py"
         - "scripts/scaffold_*.py"
-        - "scripts/harvest_judge_rationales.py"
         - "scripts/hook_block_report.py"
         - "scripts/agent_made.py"
         - "scripts/loop_activity.py"

@@ -40,7 +40,6 @@ import ast
 import contextlib
 import io
 import json
-import os
 import shlex
 import shutil
 import subprocess
@@ -890,7 +889,7 @@ class PlannerTests(unittest.TestCase):
                                            "change_type": "skill-edit", "skill": "w",
                                            "chars": 900, "route": "fire"})
         self.assertIn("Description trims: w (planned)", plan_week.summary_lines(plan))
-        self.assertIn(f"- improve: improve w (description trim), 10.00 points",
+        self.assertIn("- improve: improve w (description trim), 10.00 points",
                       plan_week.summary_lines(plan))
 
     def test_the_improve_cap_takes_trims_first(self):

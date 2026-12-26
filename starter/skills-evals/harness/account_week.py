@@ -1,8 +1,10 @@
 """The account's allowance week, defined once (skills-evals#1265, section 4.7).
 
-`evals/account-week.yml` holds the three facts: the `anchor` (one weekly
+`evals/account-week.yml` holds the facts: the `anchor` (one weekly
 reset; the others are whole weeks from it), the `manual_resets` the owner
-pressed, and the `cost_start` of the dashboard's cost weeks. This module
+pressed, the `cost_start` of the dashboard's cost weeks and, optionally, the
+`rate_periods` in which the plan's limits counted use at a share of the usual
+rate (`rate_share`). This module
 reads it, holds it to its shape, and offers the week functions the readers
 need. They had been four copies of the same facts: scripts/allowance_guard.py,
 scripts/forecast_catch_up.py, dashboard/build.py and the explorer's
@@ -38,6 +40,9 @@ import yaml
 #: The committed calendar, beside the budget and the schedule.
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "evals" / "account-week.yml"
 KEYS = ("anchor", "manual_resets", "cost_start")
+#: Optional, so a copy of the file from before it still loads: no period.
+RATE_PERIODS = "rate_periods"
+RATE_PERIOD_KEYS = ("from", "until", "share")
 WEEK = timedelta(days=7)
 
 #: A pressed reset's meter falls to at most this many percent...
@@ -60,10 +65,13 @@ class Calendar:
     anchor: datetime
     manual_resets: tuple
     cost_start: datetime
+    #: (from, until, share) of each `rate_periods` row, in time order.
+    rate_periods: tuple = ()
 
     def document(self) -> dict:
         """The calendar as the explorer's data document carries it
-        (`calendar`): UTC ISO stamps, nothing else."""
+        (`calendar`): UTC ISO stamps, nothing else. The rate periods are not
+        in it: the points the document carries already have them applied."""
         return {"anchor": _iso(self.anchor), "manual_resets": [_iso(t) for t in self.manual_resets],
                 "cost_start": _iso(self.cost_start)}
 
@@ -81,10 +89,30 @@ def _stamp(value, key: str) -> datetime:
         raise CalendarError(f"{key} is not a real time") from None
 
 
+def _rate_periods(rows) -> tuple:
+    if not isinstance(rows, list):
+        raise CalendarError(f"{RATE_PERIODS} must be a list")
+    out = []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != set(RATE_PERIOD_KEYS):
+            raise CalendarError(f"each {RATE_PERIODS} row must have exactly the keys "
+                                + ", ".join(RATE_PERIOD_KEYS))
+        start, stop = (_stamp(row[key], f"{RATE_PERIODS} {key}") for key in ("from", "until"))
+        share = row["share"]
+        if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0 < share <= 1:
+            raise CalendarError(f"{RATE_PERIODS} share must be a number above 0 and at most 1")
+        if start >= stop or out and start < out[-1][1]:
+            raise CalendarError(f"{RATE_PERIODS} rows must end after they start, in time order, "
+                                "with no overlap")
+        out.append((start, stop, float(share)))
+    return tuple(out)
+
+
 def parse(raw) -> Calendar:
     """A Calendar from the file's mapping, or CalendarError."""
-    if not isinstance(raw, dict) or set(raw) != set(KEYS):
-        raise CalendarError("the account week file must be a mapping of exactly " + ", ".join(KEYS))
+    if not isinstance(raw, dict) or set(raw) - {RATE_PERIODS} != set(KEYS):
+        raise CalendarError("the account week file must be a mapping of exactly " + ", ".join(KEYS)
+                            + f" and, optionally, {RATE_PERIODS}")
     anchor = _stamp(raw["anchor"], "anchor")
     cost_start = _stamp(raw["cost_start"], "cost_start")
     manual = raw["manual_resets"]
@@ -95,7 +123,7 @@ def parse(raw) -> Calendar:
         raise CalendarError("manual_resets must be in time order, with no repeats")
     if (anchor - cost_start) % WEEK:
         raise CalendarError("cost_start must be a whole number of weeks from anchor")
-    return Calendar(anchor, resets, cost_start)
+    return Calendar(anchor, resets, cost_start, _rate_periods(raw.get(RATE_PERIODS, [])))
 
 
 def load(path: Path = DEFAULT_PATH) -> Calendar:
@@ -127,6 +155,24 @@ def cost_start() -> datetime:
 
 def document() -> dict:
     return CALENDAR.document()
+
+
+def rate_share(t: datetime) -> float:
+    """The share of the usual rate at which use at `t` counts toward the plan's
+    limits: a `rate_periods` row's `share` inside it, else 1. Token-based points
+    are at the usual rate, so points charged for work at `t` are multiplied by
+    this, and a meter rise at `t` divided by it is at the usual rate."""
+    return next((share for start, stop, share in CALENDAR.rate_periods if start <= t < stop), 1.0)
+
+
+def mean_rate_share(t0: datetime, t1: datetime) -> float:
+    """`rate_share` averaged over the time from `t0` to `t1` (`rate_share(t0)`
+    for an empty span): for an amount spread over a week."""
+    if t1 <= t0:
+        return rate_share(t0)
+    less = sum((1 - share) * max(timedelta(0), min(t1, stop) - max(t0, start)) / (t1 - t0)
+               for start, stop, share in CALENDAR.rate_periods)
+    return 1.0 - less
 
 
 def scheduled_week_start(t: datetime) -> datetime:

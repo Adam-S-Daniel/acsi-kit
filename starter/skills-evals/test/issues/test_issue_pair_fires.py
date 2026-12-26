@@ -51,7 +51,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import allowance_guard as guard  # noqa: E402
 import compute_gates  # noqa: E402
-import explorer_data  # noqa: E402
 import improve_outcomes as io_mod  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
 import plan_week  # noqa: E402
@@ -469,6 +468,78 @@ class PairEveryFireTests(unittest.TestCase):
             self.assertEqual(case.legs(case.plan(held), SKILL_FIXTURE), [("both", PAIR)])
         finally:
             case.doCleanups()
+
+
+class WindowPairTests(unittest.TestCase):
+    """WINDOW PAIRS: while evals may pass the weekly cap, a single paired leg
+    also runs the fixture's other open cell."""
+
+    def pairs(self, *, change=None, leg_change=None, ctx_change=None):
+        """`window_pairs` on one single A leg; `change` edits B's cell."""
+        case = PlannerPairTests("test_a_lone_cell_stays_a_single_leg")
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        cells, _, _ = plan_week.eval_cells_and_outages(
+            ROOT / "evals", {"roster_models": [A, B], "skills": {}, "guidance": {}}, [], NOW,
+            ROUTINE_GIT)
+        fixture = (leg_change or {}).get("fixture", SKILL_FIXTURE)
+        for cell in cells:
+            if (cell["fixture"], cell["model"]) == (fixture, B):
+                cell.update(change or {})
+        ctx = {**base_ctx(cells), "room": 100.0, "roster_models": [A, B], "repeats": True,
+               **(ctx_change or {})}
+        cell = next(c for c in cells if (c["fixture"], c["model"]) == (fixture, A))
+        leg = {**plan_week.eval_item(cell, ctx), "band": "near", "order": (), **(leg_change or {})}
+        (out,) = plan_week.window_pairs([leg], ctx)
+        return leg, out
+
+    def test_an_open_other_cell_joins_and_is_charged(self):
+        for fixture in (SKILL_FIXTURE, GUIDANCE_FIXTURE):
+            with self.subTest(fixture=fixture):
+                leg, out = self.pairs(leg_change={"fixture": fixture})
+                self.assertEqual((out["model"], out["repeats"]), (PAIR, 3))
+                self.assertGreater(out["cost"], leg["cost"])
+                self.assertEqual([c["model"] for c in out["cells"]], [A, B])
+                self.assertAlmostEqual(sum(c["cost"] for c in out["cells"]), out["cost"])
+
+    def test_a_settled_held_or_pending_other_cell_does_not(self):
+        for change in ({"class": "no-benefit"}, {"class": "ceiling"}, {"at_cap": True},
+                       {"verdict": "keep"}, {"schedulable": False}, {"stakes": "none"},
+                       {"pending": True}):
+            with self.subTest(change=change):
+                leg, out = self.pairs(change=change)
+                self.assertEqual(out, leg)
+
+    def test_a_pair_that_would_cut_the_fires_runs_is_not_made(self):
+        for repeats, joined in ((1, False), (2, True), (3, True)):
+            with self.subTest(repeats=repeats), \
+                    mock.patch.object(plan_week, "fire_repeats", lambda cell, arms, ctx, n=repeats:
+                                      n if cell["model"] == B else 3):
+                leg, out = self.pairs()
+                self.assertEqual(out["model"], PAIR if joined else A)
+                self.assertEqual(out["repeats"], repeats if joined else leg["repeats"])
+
+    def test_other_legs_and_a_full_room_are_kept(self):
+        for change in ({"leg_change": {"arms": "bare"}}, {"leg_change": {"mode": "improve"}},
+                       {"ctx_change": {"room": 0.0}}, {"ctx_change": {"roster_models": [A]}},
+                       {"ctx_change": {"roster_models": None}}):
+            with self.subTest(change=change):
+                leg, out = self.pairs(**change)
+                self.assertEqual(out, leg)
+
+    def test_the_planner_pairs_only_inside_the_window(self):
+        case = PlannerPairTests("test_a_lone_cell_stays_a_single_leg")
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        real = plan_week.build_plan
+        for repeats, wanted in ((True, PAIR), (False, A)):
+            with self.subTest(repeats=repeats), \
+                    mock.patch.object(plan_week, "cheaper_first", lambda cells, costs: {
+                        id(c) for c in cells if c["model"] == B}), \
+                    mock.patch.object(plan_week, "build_plan",
+                                      lambda ctx, now, max_fires, on=repeats: real(
+                                          {**ctx, "repeats": on}, now, max_fires)):
+                self.assertEqual(case.legs(case.plan(), SKILL_FIXTURE), [("both", wanted)])
 
 
 class ValidateFireTests(unittest.TestCase):

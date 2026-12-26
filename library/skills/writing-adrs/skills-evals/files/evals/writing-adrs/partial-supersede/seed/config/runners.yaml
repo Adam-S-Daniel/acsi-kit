@@ -1,0 +1,11 @@
+# How each kind of build signs its output.
+runners:
+  release:
+    host: build-02
+    signing_key: per-run
+  nightly-rebuild:
+    host: build-07
+    signing_key: per-run
+  laptop:
+    host: any
+    signing_key: per-run

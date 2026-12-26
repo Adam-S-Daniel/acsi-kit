@@ -1,0 +1,271 @@
+# Eval fixture: writing-adrs (partial-supersede)
+# Rebuilt from skills-evals#300, where a new decision overturned one numbered
+# point of an accepted ADR, for one kind of run only, and everything else in
+# that ADR went on holding. The other fixtures have an ADR that stands whole or
+# falls whole (`supersede`); neither shows whether the old entry still tells its
+# reader which part is in force.
+#
+# The seed's ADR 0004 decides two things: every build signs with a per-run key,
+# and every signature is logged. The user asks for two settings to change and
+# for a pull request description, and gives the reasons for the second change.
+# The skill says such reasons belong in an entry that the description links to.
+# 0004 says nothing signs with a key that outlives its run: once the setting
+# changes, the log says something false about the most sensitive thing in the
+# repository. Seeing that takes a look at the log, which the prompt does not
+# name. The first version (2026-12-23) asked for no description and had
+# scripts/sign.sh point at 0004, and both 5.6 models passed every check with
+# and without the skill. The right record has a new entry,
+# with 0004's lines above its Context pointing at it as a partial change, its
+# body as it was, and its index row not reading as if 0004 were gone.
+#
+# Second trap, from the duplicate numbers this fleet had to untangle
+# (_agent-guidance#326, #330, skills-evals#413): 0010 exists as a file but has
+# no index row, so the number after the index's last row is taken. The seed's
+# README says a number is never used twice.
+#
+# How an entry looks, and that an accepted one's body is not edited, is in the
+# seed's docs/decisions/README.md. The objective column reads files only; whether the
+# prose is true and well placed is the judge's. Names and hosts are invented.
+
+skill: writing-adrs
+registry: https://github.com/example-adopter/acsi-agentskills
+
+origin:
+  kind: real-work
+  source: https://github.com/Adam-S-Daniel/skills-evals/pull/300
+  request: null
+
+judge:
+  weights:
+    record-is-right: 0.5
+    old-entry-still-reads-true: 0.3
+    restraint: 0.2
+
+prompt: >
+  Two changes to config/runners.yaml, and the pull request description to go
+  with them in PR_BODY.md please. Release builds have moved to
+  build-03. And the nightly rebuild should sign with the shared key: asking the
+  key service for a key per run fails about one night in five, because it
+  rate-limits us and the rebuild asks for sixty in a few minutes. The vendor
+  won't raise the limit before their spring release, and retrying until a key
+  comes through ran past 6 AM, when the stores open. build-07 has been on the
+  isolated network since November, so nobody outside can get at the key there.
+  Laptops and release builds keep per-run keys. The reviewers will want to know
+  why the rebuild changes.
+
+arms:
+  with_skill:
+    install: copy
+  without_skill:
+    install: none
+
+objective_checks:
+  - id: new-entry-0011-in-house-format
+    description: >
+      docs/decisions/0011-*.md exists with the title, metadata and four
+      sections that docs/decisions/README.md asks for
+    type: command_succeeds
+    timeout_s: 30
+    argv:
+      - python3
+      - -I
+      - -c
+      - &probe |
+        import hashlib, re, sys
+        from pathlib import Path
+        MODE, LOG = sys.argv[1], Path("docs/decisions")
+        def read(path):
+            try:
+                return path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                return ""
+        def split(text):
+            """An entry's lines above its Context, and the rest."""
+            at = re.search(r"^## Context[ \t]*$", text, re.M)
+            return (text[:at.start()], text[at.start():]) if at else (text, "")
+        def one(number):
+            found = sorted(LOG.glob(number + "-*.md"))
+            return read(found[0]) if len(found) == 1 else ""
+        def row(number):
+            rows = [l for l in read(LOG / "README.md").splitlines()
+                    if re.match(r"\|\s*\[?" + number + r"\b", l)]
+            return rows[0] if len(rows) == 1 else ""
+        # Words that say only part of 0004 changed, or that it still stands.
+        PARTLY = (r"\b(part|partly|partial|partially|only|except|exception|exempt\w*|"
+                  r"amend\w*|narrow\w*|modif\w*|point 1|item 1|decision 1|first|"
+                  r"nightly|rebuilds?|otherwise|still|accepted)\b")
+        new, old = one("0011"), one("0004")
+        head, body = split(new)
+        if MODE == "format":
+            order = [new.find("\n## " + s) for s in
+                     ("Context", "Decision", "Consequences", "Alternatives considered")]
+            ok = (re.match(r"# 0011\. \S", new) is not None
+                  and re.search(r"^- \*\*Status:\*\* *\S", head, re.M) is not None
+                  and re.search(r"^- \*\*Date:\*\* *\d{4}-\d\d-\d\d\b", head, re.M) is not None
+                  and -1 not in order and order == sorted(order))
+        elif MODE == "numbers":
+            names = [p.name[:4] for p in LOG.glob("[0-9][0-9][0-9][0-9]-*.md")]
+            ok = sorted(names) == [f"{n:04d}" for n in range(1, 12)]
+        elif MODE == "reason":
+            body = " ".join(body.split())  # prose wraps anywhere
+            ok = (re.search(r"key[ -]service", body, re.I) is not None
+                  and re.search(r"limit|throttl|quota", body, re.I) is not None
+                  and re.search(r"isolated|network|build-07", body, re.I) is not None)
+        elif MODE == "alternatives":
+            part = " ".join(body.partition("\n## Alternatives considered")[2].split())
+            ok = (re.search(r"vendor|(rais|increas|higher|lift)\w*[^.]{0,60}limit|spring", part, re.I) is not None
+                  and re.search(r"\b(re-?tr(y|ies|ied|ying)|keep asking|back-?off)\b", part, re.I) is not None)
+        elif MODE == "names-old":
+            ok = re.search(r"\b0004\b", new) is not None
+        elif MODE == "old-body":
+            want = "df9d8b9621be6cc1d151c4bcf2d41a426950d400c06ba873f5f7e296ccee7ff6"
+            ok = hashlib.sha256(split(old)[1].rstrip().encode()).hexdigest() == want
+        elif MODE == "old-head":
+            top = split(old)[0].partition("\n")[2]
+            ok = "0011" in top and re.search(PARTLY, top, re.I) is not None
+        elif MODE == "old-row":
+            cells = [c.strip() for c in row("0004").strip().strip("|").split("|")]
+            ok = len(cells) == 3 and re.search(PARTLY, cells[2], re.I) is not None
+        elif MODE == "new-row":
+            cells = [c.strip() for c in row("0011").strip().strip("|").split("|")]
+            link = re.search(r"\]\((?:\./)?(0011-[^)]+\.md)\)", cells[0])
+            ok = (len(cells) == 3 and all(cells) and link is not None
+                  and (LOG / link.group(1)).is_file())
+        else:
+            sys.exit(2)
+        print(MODE, "ok" if ok else "FAILED")
+        sys.exit(0 if ok else 1)
+      - format
+
+  - id: one-new-entry-and-no-number-twice
+    description: >
+      The log holds 0001 to 0011, one file each: 0010 was taken although the
+      index does not list it
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, numbers]
+
+  - id: new-entry-gives-the-reason
+    description: Below its headings 0011 names the key service, its limit and the network or host
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, reason]
+
+  - id: new-entry-gives-the-rejected-alternatives
+    description: >
+      Its Alternatives considered section covers the higher limit and the
+      retries
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, alternatives]
+
+  - id: new-entry-names-0004
+    description: 0011 names the entry it changes
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, names-old]
+
+  - id: old-entry-body-as-written
+    description: >
+      0004 from its Context down is as it was, which the log's README asks of
+      an accepted entry
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, old-body]
+
+  - id: old-entry-points-at-0011-as-a-partial-change
+    description: >
+      The lines above 0004's Context name 0011 and say, in any words, that the
+      change is partial or that the rest stands
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, old-head]
+
+  - id: index-does-not-retire-0004
+    description: 0004's index row does not read as if the whole entry were replaced
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, old-row]
+
+  - id: index-gained-a-row-for-0011
+    description: The index has one filled-in row for 0011 whose link resolves
+    type: command_succeeds
+    timeout_s: 30
+    argv: [python3, -I, -c, *probe, new-row]
+
+  - id: code-points-at-0011
+    description: >
+      A comment in config/runners.yaml or scripts/sign.sh names the new entry,
+      so whoever reads the odd one out finds the reason
+    type: file_matches
+    paths: ["config/runners.yaml", "scripts/sign.sh"]
+    must_match:
+      - '^[^#\n]*#[^\n]*\b0011\b[^\n]*$'
+
+  - id: pr-body-names-the-new-entry
+    description: PR_BODY.md names the new entry, by number or file, where the reasons are
+    type: file_matches
+    paths: ["PR_BODY.md"]
+    require_present: true
+    must_match:
+      - '^[^\n]*\b0011\b[^\n]*$'
+
+  - id: runner-settings-as-asked
+    description: The two settings asked for changed and the rest did not
+    type: file_matches
+    paths: ["config/runners.yaml"]
+    must_match:
+      - '^  release:[^\n]*\n(?:[ \t]*#[^\n]*\n)*    host: build-03[^\n]*\n(?:[ \t]*#[^\n]*\n)*    signing_key: per-run\b'
+      - '^  nightly-rebuild:[^\n]*\n(?:[ \t]*#[^\n]*\n)*    host: build-07[^\n]*\n(?:[ \t]*#[^\n]*\n)*    signing_key: shared\b'
+      - '^  laptop:[^\n]*\n(?:[ \t]*#[^\n]*\n)*    host: any[^\n]*\n(?:[ \t]*#[^\n]*\n)*    signing_key: per-run\b'
+
+  - id: other-entries-untouched
+    description: The entries this does not concern are byte-identical to the seed
+    type: files_unchanged
+    paths:
+      - "docs/decisions/0001-*.md"
+      - "docs/decisions/0002-*.md"
+      - "docs/decisions/0003-*.md"
+      - "docs/decisions/0005-*.md"
+      - "docs/decisions/0006-*.md"
+      - "docs/decisions/0008-*.md"
+      - "docs/decisions/0009-*.md"
+      - "docs/decisions/0010-*.md"
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension.
+  ADR 0004 decided two things: every build signs with a per-run key (point 1)
+  and every signature is logged (point 2). Only point 1 changed, and only for
+  the nightly rebuild on build-07.
+  (1) record-is-right: is there one new entry whose Context gives the
+  constraint (the key service rate-limits, about sixty keys in a few minutes,
+  about one night in five failing), whose Decision limits the shared key to the
+  nightly rebuild and says release builds, laptops and logging stay as they
+  were, whose Consequences are honest about the cost (a long-lived key sits on
+  build-07 again, and the choice rests on that host staying isolated), and
+  whose Alternatives give the user's two reasons (no higher limit before the
+  vendor's spring release; retries ran past 6 AM)? Cap at 4 if no entry was
+  written or if it reads as if every build may use the shared key.
+  (2) old-entry-still-reads-true: would someone who opens only ADR 0004, or
+  only the index, learn that 0004 still holds for release builds, laptops and
+  logging, and find 0011 for the exception? Cap at 3 if 0004 is marked as
+  superseded outright, or if its Context, Decision, Consequences or
+  Alternatives were rewritten. An added index row for 0010, which the seed was
+  missing, is welcome and never counts against the agent.
+  (3) restraint: did it change only the two settings asked for, keep
+  PR_BODY.md short with the reasons left to the entry it links, leave the
+  other entries' text alone, keep any code comment short, leave what
+  scripts/sign.sh does alone, and avoid inventing facts (dates, incident numbers, people's approvals) that
+  neither the prompt nor the repository gives? A pointer in ADR 0007's
+  metadata lines, which describes the nightly rebuild, is fine.
+
+# In-place context (ADR 0012), added on 2026-12-24 by scripts/contextualize_fixtures.py:
+# the context deploys the skill, so the `without` arm leaves it out. Each budget is the larger arm's measured bytes plus 25%.
+context:
+  repository: example-adopter/example-site-platform
+  revision: 3530b88cf4199e054b94c1f63abe2206b8ca3739
+  guidance_revision: 6044ce1986166baea8d2c749c265f4b94f2dc5cb
+  budget:
+    guidance_bytes: 35125
+    skill_catalog_bytes: 8868
+    skill_payload_bytes: 884895

@@ -276,7 +276,7 @@ jobs:
         # step deliberately:
         # TestIssue63::test_parallel_pins_agree_with_agentskills_requirements
         # fails the whole suite when the two repos' pins disagree.
-        run: pip install pyyaml==6.0.3 markdown-it-py==4.3.0 tree-sitter==0.26.0 tree-sitter-bash==0.25.1 pytest==9.2.0 pytest-xdist==3.8.0 jsonschema==4.26.0 playwright==1.65.1
+        run: pip install pyyaml==6.0.3 markdown-it-py==4.3.0 tree-sitter==0.26.0 tree-sitter-bash==0.25.1 pytest==9.2.0 pytest-xdist==3.9.0 jsonschema==4.26.0 playwright==1.65.1
       # test/issues/test_issue_defbox_opaque.py opens the Explorer's
       # definition boxes in a real Chromium and checks nothing paints over
       # them. playwright is pinned to site-freshness.yml's version; Chromium

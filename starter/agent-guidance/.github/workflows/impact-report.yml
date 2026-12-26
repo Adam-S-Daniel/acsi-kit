@@ -19,7 +19,7 @@ name: Impact report
 # scheduled-run-health.yml sees a green run. Unset fails naming it.
 run-name: >-
   ${{ github.event_name == 'schedule'
-        && format('scheduled — {0}', github.event.schedule)
+        && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:

@@ -1139,7 +1139,7 @@ class Validate(Case):
             "rejected plus files": {**good, prefix + "summary.json": json.dumps(
                 skill_record(decision="rejected", plugin=None)).encode()},
             "stray path": {**good, f"{MARKER}.txt": b"x\n"},
-            "other subject's evals": {**good, f"evals/other/alpha/fixture.yaml": b"x\n"},
+            "other subject's evals": {**good, "evals/other/alpha/fixture.yaml": b"x\n"},
             "report mention": change(**{prefix + "report.md":
                                         (dns.skill_report(skill_record())
                                          + "\nThanks @someone\n").encode()}),

@@ -3,13 +3,11 @@ name: Dispatch the fleet's skills.lock bump
 # _agent-guidance's skills-lock-bump.yml re-pins every consumer's skills.lock
 # onto the registry's current commit. A registry change needs two of its runs
 # to reach a consumer: one proposes the bump, a later one sweeps it in once
-# the consumer's checks are green. It is scheduled every six hours, but GitHub
-# starts about one of those scheduled runs a day, so consumers lagged registry
-# changes by days (_agent-guidance#413).
+# the consumer's checks are green. It is scheduled every six hours.
 #
 # This workflow sends that run a `repository_dispatch` (event type
-# `skills-lock-bump`) when acsi-agentskills' main has changed, and the cron
-# there stays as the backstop. It runs here because skills-evals already holds
+# `skills-lock-bump`) when acsi-agentskills' main has changed, and the
+# schedule there stays as the backstop. It runs here because skills-evals already holds
 # a credential that reaches _agent-guidance (the eval-improve App, repo-settings
 # ADR 0014), and acsi-agentskills holds none: a repository dispatch needs only
 # Contents: write, which that App already has, so no new grant is made.
@@ -31,9 +29,9 @@ name: Dispatch the fleet's skills.lock bump
 # * Every value reaches a `run:` block through `env`; a response body is never
 #   printed.
 # * Default branch only; workflow_run and dispatch. No push or pull_request
-#   trigger, so no path filter and no required check. No schedule: this
-#   repository's cron is unreliable, and ingests keep coming while the evals
-#   run; when they stop, the cron in _agent-guidance still runs.
+#   trigger, so no path filter and no required check. No schedule: ingests
+#   keep coming while the evals run; when they stop, _agent-guidance's own
+#   schedule still runs.
 # * No `concurrency` group: a run held in a group would cancel the pending
 #   one, and two runs at once send at most two dispatches, which the bump's
 #   own concurrency group collapses.
@@ -108,7 +106,7 @@ jobs:
           set -euo pipefail
           case "${APP_TOKEN:-}" in
             ''|*[!A-Za-z0-9_.-]*)
-              echo "::warning::the eval-improve App token is unavailable; nothing is dispatched, and the cron in _agent-guidance still runs"
+              echo "::warning::the eval-improve App token is unavailable; nothing is dispatched, and the schedule in _agent-guidance still runs"
               echo "- not dispatched: no App token" >> "$GITHUB_STEP_SUMMARY"
               exit 0 ;;
           esac

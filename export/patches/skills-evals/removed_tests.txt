@@ -731,3 +731,8 @@ test/issues/test_issue_fair_checks_reports_and_tools.py::WritingStyleAndUnknowns
 test/issues/test_issue_fair_checks_reports_and_tools.py::PdfAudit
 test/issues/test_issue_fair_checks_reports_and_tools.py::RenameAndElevation
 test/issues/test_issue_fair_checks_reports_and_tools.py::WatcherAndOrchestrator::test_watcher_conclusion_words
+# Re-pin round 42: writing-adrs classes (copied to the library) and the checks
+# of the Go and TypeScript guidance fixtures, which the kit leaves out.
+test/issues/test_issue_reset_window_fixtures.py::PartialSupersede
+test/issues/test_issue_reset_window_fixtures.py::ReasonsKeptInRepo
+test/issues/test_issue_fixture_checks_can_run.py::NewlyScoreableFixturesAcceptCorrectWork

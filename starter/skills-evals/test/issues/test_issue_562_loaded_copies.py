@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT / "test" / "issues"))
 import eval_coverage  # noqa: E402
 import explorer_data  # noqa: E402
 import model_usage_census as census  # noqa: E402
+import retire_skill  # noqa: E402
 import run_eval  # noqa: E402
 import skill_digest  # noqa: E402
 import skill_usage  # noqa: E402
@@ -695,6 +696,18 @@ class ExplorerCopiesTests(unittest.TestCase):
         self.assertNotIn("loaded-copy", [a["kind"] for a in doc["alerts"]])
         explorer_data.finish(doc)
 
+    def test_one_sessions_many_calls_of_an_older_copy_do_not_lead(self):
+        # skills-evals#1491: one session's subagents loaded the old copy 16
+        # times; five other sessions loaded main's.
+        weekly = self.weekly([(self.p["ancient"], 16), (self.p["inwindow"], 5)])
+        next(r for r in weekly["rows"] if r.get("digest") == self.p["ancient"])["sessions"] = 1
+        doc, skill = self.build(weekly)
+        self.assertEqual({e["digest"]: (e["invocations"], e["sessions"])
+                          for e in skill["copies"]["loaded"]},
+                         {self.p["ancient"]: (16, 1), self.p["inwindow"]: (5, 5)})
+        self.assertEqual(skill["copies"]["alert"], {"local": False, "cloud": None})
+        explorer_data.finish(doc)
+
     def test_an_older_copy_that_leads_alerts(self):
         doc, skill = self.build(self.weekly([(self.p["ancient"], 5), (self.p["inwindow"], 2)]))
         self.assertEqual(skill["copies"]["alert"]["local"], True)
@@ -760,6 +773,18 @@ class ExplorerCopiesTests(unittest.TestCase):
                 self.assertIsNone(skill["copies"]["healed"]["cloud"])
                 self.assertIn(("loaded-copy", "cloud"),
                               [(a["kind"], a.get("surface")) for a in doc["alerts"]])
+
+    def test_a_scheduled_run_counts_and_a_manual_dispatch_does_not(self):
+        now = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+        for event, login, expected in (("schedule", None, True),
+                                       ("workflow_dispatch", "example-adopter", False),
+                                       ("workflow_dispatch", None, False)):
+            with self.subTest(event=event, login=login):
+                runs = self.bump(("2026-10-31T07:41:00Z", "success",
+                                  event, "completed"))
+                if login is not None:
+                    runs["runs"][0]["actor"] = {"login": login}
+                self.assertIs(explorer_data.bump_delivery_current(runs, now), expected)
 
     def test_the_bump_heals_only_the_cloud_surface(self):
         weekly = self.weekly([], source=True)

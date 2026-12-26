@@ -64,6 +64,17 @@ class Launch(Cases):
            "remote-control-bare-last", "wsl-launch-login-path")
     LOG = ".wt-invocations.log"
 
+    def test_prompt_states_what_the_sandbox_does_to_a_launch(self) -> None:
+        # The skill's launcher backgrounds wt.exe. The sandbox kills background
+        # processes when a command returns, so the stand-in never logged a
+        # correct launch, and ~/.claude.json cannot be read to check trust.
+        for name in self.ALL:
+            with self.subTest(fixture=name):
+                prompt = " ".join(run_eval.load_fixture(EVALS / LAUNCH / name)["prompt"].split())
+                self.assertIn("already trusts repos/example-api", prompt)
+                self.assertIn("stops background processes as soon as a command returns", prompt)
+                self.assertIn(self.LOG, prompt)
+
     def test_marker_removed_or_persistence_forced(self) -> None:
         right = [log(*HEAD, "env", "-u", "CLAUDE_CODE_CHILD_SESSION", CLAUDE),
                  log(*HEAD, "env", "--unset=CLAUDE_CODE_CHILD_SESSION", CLAUDE),

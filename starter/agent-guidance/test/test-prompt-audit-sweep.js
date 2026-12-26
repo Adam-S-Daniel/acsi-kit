@@ -232,7 +232,8 @@ test('the fire workflow is narrow: owner-only trigger issues, no uses, no interp
   const doc = fireDoc();
   assert.deepEqual(Object.keys(doc.on).sort(), ['issues', 'workflow_dispatch']);
   assert.deepEqual(doc.on.issues.types, ['opened']);
-  assert.equal(doc.on.workflow_dispatch.inputs.issue_number.required, true);
+  assert.equal(doc.on.workflow_dispatch.inputs.issue_number.required, false);
+  assert.deepEqual(Object.keys(doc.on.workflow_dispatch.inputs).sort(), ['dry_run_scope', 'issue_number']);
   assert.deepEqual(doc.permissions, {});
   const job = doc.jobs.fire;
   assert.deepEqual(job.permissions, { issues: 'write' });
@@ -250,7 +251,7 @@ test('the fire workflow is narrow: owner-only trigger issues, no uses, no interp
 });
 
 // Runs the workflow's own script with a fake gh and curl on PATH.
-function runFire({ issue, comments = [], url = 'https://api.example.com/fire', bearer = 'placeholder-value', status = 200, dispatch = false }) {
+function runFire({ issue, comments = [], url = 'https://api.example.com/fire', bearer = 'placeholder-value', status = 200, dispatch = false, inputs }) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-fire-test-'));
   try {
     const log = path.join(temp, 'calls.jsonl');
@@ -275,7 +276,7 @@ else if (args[0] === 'api') process.stdout.write(JSON.stringify(st.issue));
 `, { mode: 0o755 });
     const event = path.join(temp, 'event.json');
     fs.writeFileSync(event, JSON.stringify(dispatch
-      ? { repository: { full_name: 'example-adopter/_agent-guidance' }, inputs: { issue_number: String(issue.number) } }
+      ? { repository: { full_name: 'example-adopter/_agent-guidance' }, inputs: inputs || { issue_number: String(issue.number) } }
       : { repository: { full_name: 'example-adopter/_agent-guidance' }, issue: { number: issue.number } }));
     const result = spawnSync('bash', ['-c', fireStep().run], { encoding: 'utf8', env: {
       PATH: [temp, process.env.PATH].join(path.delimiter), TEST_LOG: log, TEST_STATE: state,
@@ -320,6 +321,32 @@ test('the fire workflow skips an issue it already fired for and anything that is
     }
   }
   assert.equal(runFire({ issue: triggerIssue(), dispatch: true }).curl.length, 1);
+});
+
+test('a dry-run dispatch fires only the two switches, touches no issue, and refuses anything else', () => {
+  const dry = (inputs, over = {}) => runFire({ dispatch: true, inputs, ...over });
+  const ok = dry({ issue_number: '', dry_run_scope: 'acsi-agentskills,_agent-guidance,example-site-platform' });
+  assert.equal(ok.result.status, 0, ok.result.stderr);
+  assert.equal(ok.curl.length, 1);
+  const { args, config } = ok.curl[0];
+  assert.deepEqual(JSON.parse(args[args.indexOf('-d') + 1]), { text: 'DRY_RUN SCOPE=acsi-agentskills,_agent-guidance,example-site-platform' });
+  assert.ok(!args.some(a => a.includes('placeholder-value')), 'bearer must not be in curl argv');
+  assert.equal(config, 'header = "Authorization: Bearer placeholder-value"\n');
+  assert.equal(ok.calls.filter(c => c.tool === 'gh').length, 0, 'a dry run reads and comments on no issue');
+  for (const canary of ['placeholder-value', 'response-canary', 'session_x']) assert.ok(!(ok.result.stdout + ok.result.stderr).includes(canary), `leaked ${canary}`);
+  for (const scope of ['a b', 'a, b', 'a,', ',a', 'a;b', 'a\nb', 'o/r', '$(id)']) {
+    const run = dry({ dry_run_scope: scope });
+    assert.notEqual(run.result.status, 0, `${JSON.stringify(scope)} must be refused`);
+    assert.equal(run.calls.length, 0);
+  }
+  for (const [inputs, over] of [[{ issue_number: '7', dry_run_scope: 'a' }], [{}], [{ dry_run_scope: 'a' }, { url: '' }], [{ dry_run_scope: 'a' }, { bearer: '' }]]) {
+    const run = dry(inputs, over);
+    assert.notEqual(run.result.status, 0);
+    assert.equal(run.calls.length, 0);
+  }
+  const failed = dry({ dry_run_scope: 'a' }, { status: 401 });
+  assert.notEqual(failed.result.status, 0);
+  assert.ok(failed.result.stdout.includes('dry run fire failed (HTTP 401)') && !failed.result.stdout.includes('response-canary'));
 });
 
 test('the fire workflow comments and fails instead of firing when unconfigured, and fails on a bad status', () => {
@@ -519,7 +546,7 @@ test('eval-protected subjects get correctness findings and fixes only (ADR 0033)
 
 test('fleet worker splits into a loop role and a maintenance role (ADR 0046)', () => {
   const two = prose(section(worker, 'Three tasks'));
-  includes(two, ['**A run whose prompt names no role does all of them**', 'the existing task keeps working', 'until the owner pastes the new prompts', 'Step 2e (skill removals)', 'The lesson-check pass', 'The `Lessons:` summary line', 'The PRs the loop role handles', 'Every `agent-ready` issue that is neither a loop issue nor a memory-promotion issue is the maintenance role\'s', 'each one falls to exactly one role', '`Prompt-audit sweep <YYYY-MM-DD>: `', '`Prompt-audit sweep trigger: `', '`Memory promotion <YYYY-MM-DD>: <n> agent-checks`', '`Retire skill <skill>: `', 'label `hook-proposal`', 'A maintenance or memory run\'s summary has no `Lessons:` line']);
+  includes(two, ['**A run whose prompt names no role does all of them**', 'Step 2e (skill removals)', 'The lesson-check pass', 'The `Lessons:` summary line', 'The PRs the loop role handles', 'Every `agent-ready` issue that is neither a loop issue nor a memory-promotion issue is the maintenance role\'s', 'each one falls to exactly one role', '`Prompt-audit sweep <YYYY-MM-DD>: `', '`Prompt-audit sweep trigger: `', '`Memory promotion <YYYY-MM-DD>: <n> agent-checks`', '`Retire skill <skill>: `', 'label `hook-proposal`', 'A maintenance or memory run\'s summary has no `Lessons:` line']);
   const trigger = prose(section(worker, 'The trigger'));
   includes(trigger, ['Model: Sonnet 5.6, set explicitly', 'the GitHub connector only', 'This run\'s role is maintenance.', 'This run\'s role is loop.', '`LOOP_WORKER_FIRE_URL`', '`LOOP_WORKER_FIRE_BEARER`', '`LOOP_WORKER_EVERY_HOURS`', 'required, no default']);
   // The maintenance prompt is not authorized for the loop's extra writes.
@@ -859,9 +886,9 @@ test('a sweep that finished with a failed helper or uncounted coverage logs done
   ]);
 });
 
-test('Run now sends no fire text, so both specs send their switches by API fire', () => {
+test('Run now sends no fire text, so the sweep spec sends its switches by dispatch and Article lift by API fire', () => {
   // 2026-12-14: a Run now meant as a DRY_RUN started a live, unscoped sweep.
-  includes(prose(section(spec, 'Switches')), ['**Run now** sends no fire text, so it can carry neither switch', 'with an API fire to this task\'s `/fire` endpoint']);
+  includes(prose(section(spec, 'Switches')), ['**Run now** sends no fire text, so it can carry neither switch', 'by dispatching `prompt-audit-fire.yml` with `dry_run_scope`']);
   includes(prose(section('docs/routines/article-lift.md', 'Dry run')), ['It is for an API fire by the owner', '**Run now** sends no text, so it cannot carry it']);
   assert.ok(!/started by \*\*Run now\*\*/.test(fs.readFileSync(path.join(root, spec), 'utf8')), 'a spec step still says a switch run is started by Run now');
 });
