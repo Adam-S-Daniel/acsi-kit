@@ -1039,6 +1039,11 @@ Departures from the entries above are marked **Departure**.
 
 ### The kit's tests run in CI
 
+- A linked worktree inside the checkout, such as one under
+  `.claude/worktrees/`, is walked as kit content:
+  `export/tests/test_kit_tracked.py` fails on its untracked files, and the
+  leak scan (`export/tests/test_no_leaks.py`) reads them too. In that case,
+  run `./run-all-tests.sh` in a fresh clone.
 - `run-all-tests.sh` also runs `export/tests` and `export.py --check`.
   **Departure:** the check needs the source checkouts beside the kit's
   repo; where they are missing (any copy of the kit) it prints SKIP, not
