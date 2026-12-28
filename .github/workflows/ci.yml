@@ -19,13 +19,12 @@ permissions:
   contents: read
 
 jobs:
-  # Timeouts are about 3 times each job's measured max (the owner's rule,
-  # 2026-12-14). test: its max since the bootstrap test sped up was about
-  # 28 minutes, and 53.9 before (2026-12-01 to 12-15), so 90 also lets a
-  # slide back to the old speed finish.
+  # Timeouts are about 3 times each job's measured max, on jobs that report no
+  # required check. `test` and `starter-suites` are required, so they carry
+  # none (the owner's rule, 2026-12-14): a job a timeout stops reports
+  # `cancelled`, which blocks the merge until someone re-runs it.
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -259,8 +258,6 @@ jobs:
     needs: [suites]
     if: always()
     runs-on: ubuntu-24.04
-    # It takes seconds; 5 minutes is the floor for any job here.
-    timeout-minutes: 5
     permissions: {}
     steps:
       - name: Every owner form's suites passed
