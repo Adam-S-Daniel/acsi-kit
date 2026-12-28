@@ -63,6 +63,7 @@ import budget  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
 import run_eval  # noqa: E402
 from arm_test_env import install_arm_test_environment  # noqa: E402
+from one_table import hold_one_table  # noqa: E402
 
 REGISTRY_URL = "https://github.com/example-adopter/acsi-agentskills"
 LIMITS = {"weekly_cap": 0.30, "per_run_cap": 0.03, "per_run_overrun": 0.005,
@@ -223,6 +224,7 @@ class OwnCostStopTests(unittest.TestCase):
             "account_above")
 
     def test_telemetry_sums_the_run_s_recorded_and_queued_call_costs(self):
+        hold_one_table(self)
         # A role with no token counts is priced from its dollars at the
         # legacy rate ($1 a point here): $0.10 + $0.03 is 0.13 points.
         run_eval._TELEMETRY.begin(flags())
@@ -671,6 +673,7 @@ class GuardTests(unittest.TestCase):
         self.assertAlmostEqual(self.spent_of()["spent"], expected, places=12)
 
     def test_a_role_without_tokens_is_charged_its_dollars_at_the_legacy_rate(self):
+        hold_one_table(self)
         run = self.run_dir("20261019T100000Z")
         self.summary(run, "k/20261019T100000Z/with_skill/trial-1", self.priced_usage(
             {"calls": 1, "models": None, "cost_usd": 10.0}, delta=0.30))

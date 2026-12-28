@@ -3767,3 +3767,25 @@ The daily re-sync held `_agent-guidance`, `agentskills` and `skills-evals` back.
 | wsl-automation | `57ed49aad8e6` | `a20120669769` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 43 (2026-12-28): following newer heads of all five sources
+
+The daily re-sync held `_agent-guidance` back. All three changes the kit follows are in that source.
+
+- `_agent-guidance`: `actions/create-github-app-token` moved to v3.5.0, so the edit that drops the left-out parity workflow from `actions.lock` names that tag.
+- `_agent-guidance`: the `workflow-rules` cron refusal now spells out the scheduler entry to write. The kit still removes that rule (`github_cron.py`), so the patch's old text follows the new message.
+- `_agent-guidance`: a new test reads that entry out of the refusal. The kit has no such refusal, so the patch drops the test with the case that provoked it.
+- The newer heads of the other four sources needed no edit or patch.
+- `skills-evals`: three new test modules hold classes that play fixtures the starter leaves out, and the export and its tests do not run them. `library_fixtures.py` copies the five that test a library item's fixtures into that item, `removed_tests.txt` takes all of them out of the starter, and the two that need a fixture the kit does not ship are only removed.
+
+`bootstrap/templates/kit-update.yml` and `docs/kit-updates.md` move to `actions/create-github-app-token@v3.5.0` with it: a test requires every tag the template uses to be one the starter's `actions.lock` locks.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `3be6b50944fc` | `b26a7761fbd4` |
+| agentskills | `29481967acb8` | `28c74c56525d` |
+| repo-settings | `fcc235330094` | `e25b3909bde2` |
+| skills-evals | `337e38423cc6` | `3b1478f6c79c` |
+| wsl-automation | `a20120669769` | `b1f6df5ce005` |
+
+Reverse: revert this round's commit and re-run the export.

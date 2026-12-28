@@ -86,3 +86,8 @@ rows:
     since: "2026-12-24"
     fixture_digest: "a6fb980f0c09c1c41a4f75d4095d40097ebe6fc263c99fa1444dd8a591d3f599"
     readiness: "Promoted automatically on 2026-11-03 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at 7cf559388b9e (ADR 0012), budgets measured with 25% headroom; its isolation pair ran when it was drafted."
+  - path: evals/workflow-path-audit/duplicate-required-reporter
+    rule: "ceiling"
+    since: "2026-12-27"
+    fixture_digest: "9716ee8cb03902e7a50fa8f6e1870a2184864d493d4d434440c07760651810b3"
+    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."

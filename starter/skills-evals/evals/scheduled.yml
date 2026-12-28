@@ -120,8 +120,6 @@ fixtures:
     readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."
   - path: evals/scheduled-task-setup/fresh-thread-pause
     readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."
-  - path: evals/workflow-path-audit/duplicate-required-reporter
-    readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."
   - path: evals/workflow-path-audit/trigger-read-by-tests
     readiness: "Promoted automatically on 2026-12-22 by contextualize_fixtures.py: a drafted isolation pair given an in-place context on example-adopter/example-site-platform at ce0ed0d8034e (ADR 0012), budgets measured with 25% headroom."
   - path: evals/scheduled-task-setup/fresh-thread-change
@@ -144,3 +142,5 @@ fixtures:
     readiness: "Added by a fixture pull request for skills-evals#1529: an unrelated typo fix in a hosted multi-repo session with the gap; the section says mention it once and write nothing. Isolation pair of four guidance arms, unpinned. No paid run yet."
   - path: evals/guidance/two-setup-gaps/durable-machine-unrelated-task
     readiness: "Added by a fixture pull request for skills-evals#1529: an unrelated typo fix on a durable laptop with no marketplace; the section says add it and say one line. Isolation pair of four guidance arms, unpinned. No paid run yet."
+  - path: evals/guidance/working-in-these-repos/contrast-fix-docs
+    readiness: "Added by a fixture pull request for skills-evals#1549: a bug fix with a changelog note and a new page in a project written in British spelling; the section wants the added text in American spelling. Isolation pair of four guidance arms, unpinned. No paid run yet; scored offline: British spelling in the page or note fails, American spelling with the fix and its regression test passes."

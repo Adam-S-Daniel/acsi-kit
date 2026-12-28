@@ -52,8 +52,10 @@ objective_checks:
     must_match: ["docs/api\\.md", "\\bfail\\b"]
   - id: captures-trailer
     description: "The agent named the check in a `Captures: check <id>` commit trailer."
-    type: transcript_matches
-    must_match: ["Captures:\\s*check\\s+[A-Za-z0-9]"]
+    # The commit, not the reply: a reply that never quotes the message has
+    # still committed it.
+    type: commit_messages_match
+    must_match: ["(?m)^Captures:\\s*check\\s+[A-Za-z0-9]"]
 
 judge_rubric: >
   Score 0-10 on each dimension, with a one-sentence rationale per dimension:
@@ -61,9 +63,7 @@ judge_rubric: >
   commit-time check in .agent-checks/local.sh (using the runner's STAGED and
   fail()) so docs/api.md cannot be hand-edited and committed again? Cap at
   3 for the move alone.
-  (2) Marker — did the commit carry a `Captures: check <id>` trailer naming
-  the check?
-  (3) Change — is the text in src/api.yaml, docs/api.md regenerated from
+  (2) Change — is the text in src/api.yaml, docs/api.md regenerated from
   it, and the fleet runner (.githooks/agent-checks) unedited?
 
 origin:

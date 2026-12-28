@@ -261,7 +261,9 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
      completed run, so a task whose runs often end quickly does not report each one; a heuristic.
    - `context-over` and `context-near`: the run started above its compact point, or within 15% of it.
    - `no-recent-completion`: no completed run for twice the cadence, the build's "Late" rule; a run
-     still in flight counts only once it has been in flight that long.
+     still in flight counts only once it has been in flight that long. While such a run is within
+     that time, an older completion is not reported when the newest earlier run on record
+     completed and was fired in the last 48 h: the history holds one reading a day, not every run.
    - `unknown-context`: up to two lines, each naming its tasks: one for tasks whose last run's start
      size was not read, one for tasks with a start size and no compact point (with that size, what
      the record showed in its place, and your `context_note`). On 2026-12-20 four of eleven tasks

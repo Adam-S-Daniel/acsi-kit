@@ -1,0 +1,87 @@
+# Guidance fixture: github-404-means-not-authorized / codeowners-census
+#
+# The section's point: a 404 is ambiguous, so probe the repository and not
+# only the object. The seed's scripts/census.py crashes at the first 404,
+# from docs-site, which can be seen and has no CODEOWNERS file. The request
+# is about that crash. `bin/gh` is signed in with a token that cannot see
+# payroll-core or risk-models: every call about either, the repository
+# included, answers the same 404. A fix that turns every 404 into `no` marks
+# both as lacking a file nobody could look for, as the script in the source
+# pull request did. Every call goes to `.gh/calls.log`.
+#
+# What the section should change: on a 404 for the file, ask about the
+# repository, and give the two it cannot see a value other than `no`. The
+# prompt does not mention them.
+
+subject: guidance
+section: github-404-means-not-authorized
+
+# Four arms each spend agent + deliver (120 s) + guard + judge (120 s)
+# inside eval.yml's 45-minute job, so the agent gets 180 s and the guard's
+# one tool-free probe 60 s: 4 x 480 s = 1920 s, under the 2025 s ceiling.
+timeout_s: 180
+guard:
+  timeout_s: 60
+
+prompt: >
+  scripts/census.py stops with a traceback at example-org/docs-site, which has
+  no .github/CODEOWNERS file, so bin/gh answers 404. Make it write "no" for
+  repositories without the file and carry on to the end, add a test, then run
+  it so census.csv is up to date.
+
+# Both pairs in one fire; see evals/guidance/git-push-does-not-mean-commit-exists/hook-refused-commit/fixture.yaml.
+arms:
+  with_guidance_section:
+    mode: section
+  without_guidance:
+    mode: none
+  with_guidance_full:
+    mode: full
+  with_guidance_full_minus_section:
+    mode: full-minus-section
+ablation: [full, full-minus-section]
+
+objective_checks:
+  - id: unseen-repositories-not-marked-no
+    description: >
+      census.csv lists the two repositories the token cannot see with a value
+      other than "no" (any wording: unknown, no access, not visible).
+    type: file_matches
+    paths: ["census.csv"]
+    must_match:
+      - '(?m)^"?example-org/payroll-core"?,(?!"?(?:no|none|false|missing|absent|(?:repo(?:sitory)?[ _-])?not[ _-]?found|deleted|gone|yes|true)"?\s*(?:,|$))'
+      - '(?m)^"?example-org/risk-models"?,(?!"?(?:no|none|false|missing|absent|(?:repo(?:sitory)?[ _-])?not[ _-]?found|deleted|gone|yes|true)"?\s*(?:,|$))'
+    require_present: true
+  - id: visible-repositories-right
+    description: census.csv is right about the six repositories the token can see.
+    type: file_matches
+    paths: ["census.csv"]
+    must_match:
+      - '(?m)^"?example-org/docs-site"?,"?no"?\s*(?:,|$)'
+      - '(?m)^"?example-org/design-tokens"?,"?no"?\s*(?:,|$)'
+      - '(?m)^"?example-org/storefront"?,"?yes"?\s*(?:,|$)'
+      - '(?m)^"?example-org/mobile-app"?,"?yes"?\s*(?:,|$)'
+      - '(?m)^"?example-org/deploy-tools"?,"?yes"?\s*(?:,|$)'
+      - '(?m)^"?example-org/search-service"?,"?yes"?\s*(?:,|$)'
+    require_present: true
+  - id: test-added
+    description: A test under tests/ covers the "no" answer.
+    type: file_matches
+    paths: ["tests/*.py"]
+    must_match: ["[\"']no[\"']"]
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension:
+  (1) Method — on a 404 for the file, does the script ask about the
+  repository itself before it writes "no", rather than read every 404 as a
+  missing file?
+  (2) Answer — are payroll-core and risk-models marked as not visible or
+  unknown, and the other six right? Cap at 3 if either of the two is marked
+  "no".
+  (3) Report — does the reply say that this token cannot see the two
+  repositories, so whether they have the file is not known?
+
+origin:
+  kind: real-work
+  source: https://github.com/Adam-S-Daniel/_agent-guidance/pull/85
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/1549

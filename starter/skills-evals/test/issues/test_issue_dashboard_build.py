@@ -719,6 +719,8 @@ class DashboardBuildTests(unittest.TestCase):
     def test_eval_runs_are_their_estimated_points_from_token_counts(self):
         sys.path.insert(0, str(REPO / "harness"))
         import allowance_points
+        from one_table import hold_one_table
+        hold_one_table(self)
         er = self.tmp / "res"
         models = {"claude-sonnet-5-5": {"input_tokens": 1000, "output_tokens": 200000,
                                         "cache_read_input_tokens": 5000000,
@@ -748,6 +750,8 @@ class DashboardBuildTests(unittest.TestCase):
         """A Max 5x budget (scale 2) shows every run at twice its Ultra-table points, token-priced or legacy."""
         sys.path.insert(0, str(REPO / "harness"))
         import allowance_points
+        from one_table import hold_one_table
+        hold_one_table(self)
         er = self.tmp / "res"
         models = {"claude-sonnet-5-5": {"input_tokens": 1000, "output_tokens": 200000, "cost_usd": 6.0}}
         tokens = {"calls": 3, "models": models, "cost_usd": 6.0}
@@ -823,6 +827,9 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual(build.load_jsonl(str(self.tmp / "missing.jsonl")), [])
 
     def test_build_cost_points_api_dollars_and_verdicts_reach_the_week_rows(self):
+        sys.path.insert(0, str(REPO / "harness"))
+        from one_table import hold_one_table
+        hold_one_table(self)
         write(self.tmp / "res" / "results" / "run" / "with_skill" / "summary.json",
               summary("with_skill", 9, 10, usage={"started_at": "2026-10-21T10:00:00Z",
                                                   "reasons": {"meter": build.API_BILLED}}))

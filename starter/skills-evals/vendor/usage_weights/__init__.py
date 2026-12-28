@@ -5,7 +5,7 @@ from .meter import delta_bounds, reading_bounds
 from .records import TOKEN_TYPES, tokens_from_usage
 from .table import load_table
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "estimate",

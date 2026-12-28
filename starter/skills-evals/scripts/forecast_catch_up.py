@@ -654,8 +654,13 @@ def at_usual_rate(readings: list) -> list:
         else:
             (t0, p0) = prev
             resets = account_week.resets_between(t0, t)
-            level = p / account_week.mean_rate_share(max(resets), t) if resets else \
-                max(0.0, out[-1][1] + (p - p0) / account_week.mean_rate_share(t0, t))
+            if resets:
+                # What a partial reset left stays as it was read: only the rise
+                # past it is use after the reset (`with_resets`).
+                left = account_week.reset_level(max(resets))
+                level = left + (p - left) / account_week.mean_rate_share(max(resets), t)
+            else:
+                level = max(0.0, out[-1][1] + (p - p0) / account_week.mean_rate_share(t0, t))
         out.append((t, level))
         prev = (t, p)
     return out
@@ -730,7 +735,8 @@ def with_resets(span: list) -> list:
     """`span` (sorted meter readings) with a zero reading at each reset that
     falls strictly between two readings, a weekly one (the calendar's anchor
     plus whole weeks) or a manual one (its `manual_resets`): the meter
-    restarts from 0 there, so the use up to the first reading after it
+    restarts from 0 there, or from what a partial reset left
+    (`account_week.reset_level`), so the use up to the first reading after it
     counts as a rise, even when that reading is above the last one before
     the reset (a collector gap across it). A fall with no reset between is a
     misread, and the rise skips it."""
@@ -738,7 +744,7 @@ def with_resets(span: list) -> list:
     for (t0, _), (t1, p1) in zip(span, span[1:]):
         resets = account_week.resets_between(t0, t1)
         if resets:
-            out.append((max(resets), 0.0))
+            out.append((max(resets), account_week.reset_level(max(resets))))
         out.append((t1, p1))
     return out
 

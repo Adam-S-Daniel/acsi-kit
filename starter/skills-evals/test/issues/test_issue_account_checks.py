@@ -54,6 +54,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import account_checks as ac  # noqa: E402
 import account_week  # noqa: E402
 import allowance_points  # noqa: E402
+from one_table import hold_one_table  # noqa: E402
 
 UTC = timezone.utc
 T = lambda text: datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)  # noqa: E731
@@ -146,6 +147,35 @@ class PinTests(unittest.TestCase):
                                    and doc["generated_at"].endswith("Z")
                                    else T("2026-10-04T12:00:00Z"))
 
+
+class SharingTests(unittest.TestCase):
+    """The loop's own sharing rule against the usage feed port's fixtures."""
+
+
+    def test_each_hour_is_priced_at_the_exports_table_else_the_one_charged_then(self):
+        """skills-evals#1488: a 5.6 call has no token price before table 2026-12-27 starts, and one after."""
+        price, tokens = ac.table_pricer(), {"output": 1_000_000}
+        start = int(datetime(2027, 1, 11, 17, tzinfo=timezone.utc).timestamp())
+        self.assertIsNone(price("claude-opus-5-6", tokens, start - 3600))
+        self.assertGreater(price("claude-opus-5-6", tokens, start), 1)
+        early = datetime(2026, 12, 21, tzinfo=timezone.utc)
+        named = ac.table_pricer(((early, "2026-12-27"),))
+        self.assertEqual(named("claude-opus-5-6", tokens, start - 3600), price("claude-opus-5-6", tokens, start))
+        self.assertIsNone(named("claude-opus-5-6", tokens, int(early.timestamp()) - 3600))
+        unknown = ac.table_pricer(((early, "2099-01-01"),))
+        self.assertIsNone(unknown("claude-opus-5-6", tokens, start - 3600))
+
+    def test_the_export_names_its_tables_oldest_first(self):
+        raw = json.loads((EXPORT_FIXTURES / "valid-two-tables.json").read_text(encoding="utf-8"))
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        (folder / ac.EXPORT_FILE).write_text(json.dumps(raw), encoding="utf-8")
+        got = ac.read_export(folder, ac._parse(raw["generated_at"]))
+        self.assertEqual([name for _, name in got.tables], [t["id"] for t in raw["tables"]])
+        for bad in ("x", [1], [{"id": 5}], [{"id": "a"}]):
+            (folder / ac.EXPORT_FILE).write_text(json.dumps({**raw, "tables": bad}), encoding="utf-8")
+            with self.assertRaises(ac.AccountError):
+                ac.read_export(folder, ac._parse(raw["generated_at"]))
 
 
 def trial_summary(run_id: str, billing: str, calls: list, *, scope="trial", model="claude-opus-5-5",
@@ -299,9 +329,9 @@ class RatioTests(WithCalendar):
     def test_a_window_across_a_listed_pressed_reset_gives_the_same_ratio(self):
         account_week.CALENDAR = calendar(["2026-12-07T20:30:00Z"])
         got, _ = self.run_ratio(self.pressed_series())
-        # The reset is at 20:30: the zero reading starts the next stretch there, and only the whole
-        # hours from 21:00 are logged against it, so the ratio is the unlisted one's, 1.
-        self.assertAlmostEqual((got["low"] + got["high"]) / 2, 1.0, places=12)
+        # The reset is at 20:30: the zero reading starts the next stretch there, so half of the 20:00
+        # hour's point is logged against it: 23 points of rise over 23.5 logged.
+        self.assertAlmostEqual((got["low"] + got["high"]) / 2, 23 / 23.5, places=12)
 
     def test_too_little_rise_reads_null(self):
         points = [[f"2026-12-07T{h}:00:00Z", 10 + (h - 10)] for h in range(10, 20)]
@@ -342,6 +372,20 @@ class LoopRatioTests(WithCalendar):
         self.assertAlmostEqual(got["points"], 23.0, places=12)
         self.assertAlmostEqual(got["low"], (23 - spread) / 23, places=12)
         self.assertAlmostEqual(got["high"], (23 + spread) / 23, places=12)
+
+    def test_readings_off_the_hour_do_not_inflate_short_stretches(self):
+        # Eight separate two-hour runs, a reading every five minutes from two past the hour, the meter
+        # rising exactly the 2 points an hour that are logged. The part hours at each end count too.
+        starts = [T("2026-12-07T18:00:00Z") + timedelta(hours=4 * k) for k in range(8)]
+        logged = {(s + timedelta(hours=h)).strftime("%Y-%m-%dT%H:00:00Z"): 2.0 for s in starts for h in range(2)}
+        rows, level = [], 0.0
+        for start in starts:
+            for step in range(24):
+                rows.append([(start + timedelta(minutes=2 + 5 * step)).strftime("%Y-%m-%dT%H:%M:%SZ"), level + step / 6])
+            level += 23 / 6
+        now = "2026-12-09T10:00:00Z"
+        got = ac.loop_ratio(readings(rows), export_of(now, logged), "example-feed", T(now))
+        self.assertAlmostEqual((got["low"] + got["high"]) / 2, 1.0, places=6)
 
     def test_a_loop_with_under_the_minimum_rise_has_its_points_and_no_range(self):
         logged = hourly("2026-12-07T10:00:00Z", 24, 1.0)

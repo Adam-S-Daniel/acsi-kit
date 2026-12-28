@@ -82,6 +82,22 @@ file you read; only in replies to the user.
   wrong cause. Reproduce with `probe_arm_sandbox()` in `harness/run_eval.py` on
   the same CLI version before changing the environment.
 
+- **When an eval check fails in every arm (0 of N), suspect the check before
+  the model or the skill.** Causes seen: a `command_succeeds` check slower than
+  its time limit; a fixture whose agent commits without
+  `git config commit.gpgsign false` in its `setup:` (commit signing fails in the
+  sandbox); an empty `.claude` folder the CLI sandbox leaves in a directory a
+  command entered; and stand-in tools that behave unlike the real ones. When
+  only the `with_skill` arm fails, read its trace: the skill's own script may do
+  something the sandbox breaks (it kills background processes when a command
+  returns, and `~/.claude.json` is unreadable there).
+
+- **Before landing a new fixture, try it on copies of its seed** with Sonnet and
+  Opus subagents, and score the copies with
+  `harness.scorers.objective.run_checks`, only to find unfair checks (collapse
+  whitespace before matching prose with a regex). Those tries do not predict
+  headroom; one real run per model decides that.
+
 - **Two fixture pull requests that both append rows to `evals/scheduled.yml`
   conflict** once the first merges. Merge `main` into the second and keep
   `main`'s rows first, then the new row: the fixture PR gate accepts appends

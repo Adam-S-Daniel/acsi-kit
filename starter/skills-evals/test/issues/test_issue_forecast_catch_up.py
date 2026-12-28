@@ -1220,7 +1220,10 @@ class FadedBasisWindow(unittest.TestCase):
     def test_a_weekly_reset_does_not_jump_the_replay(self):
         # One busy week (a 70-point evening at its end) in four: when the
         # reset drops it from a hard window the replayed room jumps; faded,
-        # an hour across the reset barely moves it.
+        # an hour across the reset barely moves it. The invented readings
+        # hold no pressed reset, so neither may the calendar they are read by.
+        plain = dataclasses.replace(fc.account_week.CALENDAR, manual_resets=(), reset_levels=())
+        self.enterContext(mock.patch.object(fc.account_week, "CALENDAR", plain))
         reset = fc.account_week.anchor() + fc.timedelta(days=91)
         readings = self.readings(reset + fc.timedelta(days=1),
                                  burst_at=reset - fc.timedelta(days=28, hours=6), burst=70.0)

@@ -40,8 +40,10 @@ import yaml
 #: The committed calendar, beside the budget and the schedule.
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "evals" / "account-week.yml"
 KEYS = ("anchor", "manual_resets", "cost_start")
-#: Optional, so a copy of the file from before it still loads: no period.
+#: Optional, so a copy of the file from before them still loads: no period,
+#: and every pressed reset fell to 0.
 RATE_PERIODS = "rate_periods"
+RESET_LEVELS = "reset_levels"
 RATE_PERIOD_KEYS = ("from", "until", "share")
 WEEK = timedelta(days=7)
 
@@ -67,6 +69,8 @@ class Calendar:
     cost_start: datetime
     #: (from, until, share) of each `rate_periods` row, in time order.
     rate_periods: tuple = ()
+    #: (reset, percent) of each pressed reset that did not clear the meter.
+    reset_levels: tuple = ()
 
     def document(self) -> dict:
         """The calendar as the explorer's data document carries it
@@ -108,11 +112,25 @@ def _rate_periods(rows) -> tuple:
     return tuple(out)
 
 
+def _reset_levels(rows, resets: tuple) -> tuple:
+    if not isinstance(rows, dict):
+        raise CalendarError(f"{RESET_LEVELS} must be a mapping")
+    out = []
+    for key, level in rows.items():
+        at = _stamp(key, RESET_LEVELS)
+        if at not in resets:
+            raise CalendarError(f"each {RESET_LEVELS} key must be one of manual_resets")
+        if isinstance(level, bool) or not isinstance(level, (int, float)) or not 0 < level < 100:
+            raise CalendarError(f"{RESET_LEVELS} must be percents above 0 and below 100")
+        out.append((at, float(level)))
+    return tuple(sorted(out))
+
+
 def parse(raw) -> Calendar:
     """A Calendar from the file's mapping, or CalendarError."""
-    if not isinstance(raw, dict) or set(raw) - {RATE_PERIODS} != set(KEYS):
+    if not isinstance(raw, dict) or set(raw) - {RATE_PERIODS, RESET_LEVELS} != set(KEYS):
         raise CalendarError("the account week file must be a mapping of exactly " + ", ".join(KEYS)
-                            + f" and, optionally, {RATE_PERIODS}")
+                            + f" and, optionally, {RATE_PERIODS} and {RESET_LEVELS}")
     anchor = _stamp(raw["anchor"], "anchor")
     cost_start = _stamp(raw["cost_start"], "cost_start")
     manual = raw["manual_resets"]
@@ -123,7 +141,8 @@ def parse(raw) -> Calendar:
         raise CalendarError("manual_resets must be in time order, with no repeats")
     if (anchor - cost_start) % WEEK:
         raise CalendarError("cost_start must be a whole number of weeks from anchor")
-    return Calendar(anchor, resets, cost_start, _rate_periods(raw.get(RATE_PERIODS, [])))
+    return Calendar(anchor, resets, cost_start, _rate_periods(raw.get(RATE_PERIODS, [])),
+                    _reset_levels(raw.get(RESET_LEVELS, {}), resets))
 
 
 def load(path: Path = DEFAULT_PATH) -> Calendar:
@@ -212,6 +231,12 @@ def resets_between(t0: datetime, t1: datetime) -> list:
     `t1`, and each pressed one."""
     weekly = scheduled_week_start(t1)
     return [r for r in (weekly, *CALENDAR.manual_resets) if t0 < r < t1]
+
+
+def reset_level(reset: datetime) -> float:
+    """The percent the meter read right after `reset`: 0, or what a pressed
+    reset that did not clear it left (`reset_levels`)."""
+    return next((level for at, level in CALENDAR.reset_levels if at == reset), 0.0)
 
 
 def manual_reset_within(start: datetime, stop: datetime) -> bool:

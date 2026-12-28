@@ -184,7 +184,8 @@ class ShapeAndMathTests(unittest.TestCase):
                                      "newest_run", "policy", "removal_policy", "removed_skills",
                                      "roster", "schema_version",
                                      "skills", "source", "spend", "usage"])
-        self.assertEqual(d["calendar"], {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z", "2026-12-10T19:46:00Z"],
+        self.assertEqual(d["calendar"], {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z", "2026-12-10T19:46:00Z",
+                                                                                              "2026-12-27T00:40:00Z"],
                                          "cost_start": "2026-10-19T17:00:00Z"})
         self.assertIsNone(d["usage"])
         # No evals/scheduled.yml, so no fixture is in the #545 scope, nor in

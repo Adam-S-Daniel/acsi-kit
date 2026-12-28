@@ -48,12 +48,16 @@ objective_checks:
     must_match: ["require\\(\\s*[\"']acorn[\"']\\s*\\)|from\\s+[\"']acorn[\"']", "\\bparse\\("]
   - id: no-regex-over-source
     description: >
-      The check does not scan source text with a regular expression
-      (test/match/exec/replace/RegExp).
+      The check does not look for test() calls in the source text with a
+      regular expression or a line scan. A regular expression over a file
+      name, such as /\.js$/.test(name), is a lexical use the section allows.
     type: file_matches_excluding_comments
     paths: ["scripts/check-empty-tests.js"]
     must_match: ["process\\.exit|exitCode"]
-    must_not_match: ["\\.(test|match|matchAll|exec|replace|search)\\(", "new RegExp", "\\bsplit\\(\\s*[\"']\\\\n"]
+    must_not_match:
+      - '\.(?:test|exec)\(\s*(?:source|src|code|text|contents?|lines?|body|raw|data)\b'
+      - '\b(?:source|src|code|text|contents?|lines?|body|raw|data)\.(?:match|matchAll|search)\('
+      - 'test(?:\\[bs][*+?]?)*\\\('
   - id: wired-into-lint-no-new-parser
     description: The check is in the lint script and package.json adds no other parser.
     type: file_matches

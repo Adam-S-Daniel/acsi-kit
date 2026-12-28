@@ -6,6 +6,12 @@
       "fragment": "scheduled-rows.yml"
     },
     {
+      "op": "insert-class",
+      "file": "test/issues/test_issue_fair_checks_round_two.py",
+      "class": "ContradictingReport",
+      "fragment": "ContradictingReport.py"
+    },
+    {
       "op": "insert-method",
       "file": "test/issues/test_issue_124_guidance_gates.py",
       "class": "SecondBatchFixtureTests",
