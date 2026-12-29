@@ -1,0 +1,51 @@
+# EVALS ONLY WHEN NEEDED (docs/decisions/0020). This file is the one switch and
+# the one home of the limits. scripts/on_demand.py reads it strictly: a missing
+# or malformed file is an error, never a default.
+#
+# mode: on-demand   Nothing starts an eval by itself. An eval runs for a
+#                   subject in evals/requests.yml, or in the one capped batch
+#                   after a new Opus or Sonnet.
+#       continuous  The two-week batch, the routine re-checks, automatic
+#                   improvement runs, the eval scope pass and requests for
+#                   harder sample tasks run too. This costs far more: evals
+#                   may then use the whole `weekly_cap` in evals/budget.yml.
+#
+# Evals inside `weekly_points` (`new_model.raised_points` in a new model's one
+# week) run without asking you first. `weekly_cap` is above both limits and
+# never rises for either.
+mode: on-demand
+
+# Points of the weekly allowance that evals may use in one account week, skills
+# and guidance together, requested improvement runs included. Counted from the
+# account's SCHEDULED weekly reset, so a reset pressed by hand gives no second
+# allowance. scripts/allowance_guard.py --on-demand refuses a fire over it.
+weekly_points: 5
+
+# A request in evals/requests.yml lapses this many days after `asked_on`.
+request_days: 28
+
+# How long after it is asked for a guidance section's eval waits for the
+# monthly API credit (evals/credit-policy.yml) before the subscription runs it.
+# It applies only while the credit's window is open and the credit can run it.
+credit_first_days: 2
+
+# AFTER A NEW OPUS OR SONNET takes a seat in evals/roster.yml: one capped batch.
+new_model:
+  tiers: [opus, sonnet]
+  # A model seated before this is not new, and neither is one in the first
+  # version of evals/roster.yml: setting up evals starts no batch.
+  seated_from: "2026-12-29T00:00:00Z"
+  # The limit for that model's one account week, instead of `weekly_points`.
+  raised_points: 15
+  # That week is the one the model was seated in when at least this many days
+  # of it are left, else the next one.
+  min_days_left: 4
+  # First, in either week and inside the limit in force: one run that
+  # confirms evals work on the new model and that its usage is priced.
+  setup_fixture: evals/vendor-release-impact-issues/closed-duplicate
+  # Then the high-stakes items (evals/stakes.yml), then the most used skills,
+  # this many at a time, until the money runs out.
+  skills_at_a_time: 3
+  # Days after the seating to compare rule-following with the counter in
+  # acsi-agentskills-private, before and after.
+  compare_after_days: 21

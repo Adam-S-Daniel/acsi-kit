@@ -6,15 +6,15 @@ pressed, the `cost_start` of the dashboard's cost weeks and, optionally, the
 `rate_periods` in which the plan's limits counted use at a share of the usual
 rate (`rate_share`). This module
 reads it, holds it to its shape, and offers the week functions the readers
-need. They had been four copies of the same facts: scripts/allowance_guard.py,
-scripts/forecast_catch_up.py, dashboard/build.py and the explorer's
-impact.js, which honored the pressed reset in two of the four.
+need. They had been copies of the same facts: scripts/allowance_guard.py,
+dashboard/build.py and the explorer's
+impact.js, which did not all honor the pressed reset.
 
 Each function reads the module's `CALENDAR` when it is called, so a test that
 needs another calendar patches `CALENDAR` (never a reader's copy). Which
 readers honor a pressed reset stays as each had it: `week_start` and
 `resets_between` take it, `scheduled_week_start` and `next_reset` do not
-(the forecast and the guard count the pressed reset; the "next scheduled
+(the guard counts the pressed reset; the "next scheduled
 reset" the status and the dashboard show never did, by design).
 
 Pressed reset, defined once (`pressed_resets`): the weekly meter falls to at
@@ -22,8 +22,7 @@ most `PRESSED_FALL_TO` percent from at least `PRESSED_FALL_BY` points higher,
 its `resets_at` (rounded to the minute) is the same before and after, and the
 next reading is below the reading before the fall. It is listed when a
 calendar reset lies between the reading before the fall and the one after it,
-with `PRESSED_SLACK` of slack. The forecast's own rule for a fall
-(scripts/forecast_catch_up.py `with_resets`) does not change.
+with `PRESSED_SLACK` of slack.
 
 Stdlib and PyYAML only: the guard runs in workflows beside the harness.
 """

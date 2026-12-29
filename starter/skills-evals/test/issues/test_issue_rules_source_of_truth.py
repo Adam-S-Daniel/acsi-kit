@@ -44,7 +44,7 @@ from scheduler_schedules import scheduled_on  # noqa: E402
 
 RULES = json.loads((ROOT / "docs" / "rules.json").read_text(encoding="utf-8"))
 POLICY_FILES = ("gate-policy.yml", "removal-policy.yml", "scope-policy.yml", "hook-policy.yml",
-                "usage-unknown.yml", "stakes.yml")
+                "usage-unknown.yml", "stakes.yml", "on-demand.yml", "budget.yml")
 
 
 def run(main, *argv) -> tuple[int, str, str]:

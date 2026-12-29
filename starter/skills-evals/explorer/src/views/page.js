@@ -1,7 +1,7 @@
 /* One route's content for one document: the six groups (five in the public
    build), the subject lists and the subject pages. A private overlay may put
    one banner above every group. */
-import { STRINGS } from '../core/strings.js';
+import { STRINGS, useEvalMode } from '../core/strings.js';
 import { parseTime } from '../core/format.js';
 import { useRates } from '../core/points.js';
 import { h } from '../core/h.js';
@@ -87,6 +87,7 @@ export const usesUtcDays = (route) => UTC_ROUTES.includes(route.name) || ['skill
    the private build's overlays; the public build passes none. */
 export function renderRoute(doc, route, opts) {
   const o = opts || {};
+  useEvalMode(doc);
   useRates(doc);
   indexDoc(doc, (d) => purposeOf(d), (id) => (has(GLOSSES, id) ? GLOSSES[id] : GLOSS_MISSING));
   const ctx = { doc, route, url: o.url || DEFAULT_DATA_URL, ext: o.ext || null, onFilter: o.onFilter, onClear: o.onClear };

@@ -36,7 +36,6 @@ import allowance_points as ap  # noqa: E402
 from one_table import hold_one_table  # noqa: E402
 import automatic_spend  # noqa: E402
 import budget as budget_file  # noqa: E402
-import forecast_catch_up as forecast  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
 import loop_status  # noqa: E402
 import spend_weeks  # noqa: E402
@@ -387,16 +386,6 @@ class GuardModesTests(TmpCase):
             two = loop_status.estimated_spend(self.tree, LIMITS, AFTER, since, state)["evals"]
             self.assertAlmostEqual(two - one, (self.points(T2) - self.points(T1)) / 100, places=12)
 
-    def test_the_forecast_prices_every_run_at_the_current_table(self):
-        one = [p for _, p in forecast.eval_run_points(self.tree, 12.35)]
-        with second_table(self.tmp):
-            then = [p for _, p in forecast.eval_run_points(self.tree, 12.35, 1, 0.0, ap.current_table(BEFORE))]
-            now = [p for _, p in forecast.eval_run_points(self.tree, 12.35, 1, 0.0, ap.current_table(AFTER))]
-            self.assertEqual(then, one)
-            self.assertEqual(now, [self.points(T2)] * 2)
-            rate = forecast.measured_usd_per_point(self.tree, 12.35, 1, table_id=ap.current_table(AFTER))
-            old = forecast.measured_usd_per_point(self.tree, 12.35, 1, table_id=ap.current_table(BEFORE))
-            self.assertAlmostEqual(old["central"] / rate["central"], FACTOR, places=9)
 
     def test_a_scheduled_task_fire_is_priced_at_the_table_it_is_given(self):
         row = {"models": block()["models"], "total_cost_usd": 1.0}

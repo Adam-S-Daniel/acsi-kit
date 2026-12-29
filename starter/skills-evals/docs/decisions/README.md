@@ -30,3 +30,4 @@ with, so the next session can tell a deliberate constraint from an accident.
 | [0017](0017-guidance-loop-merges-wait-for-the-weekly-window.md) | The guidance loops merge only in _agent-guidance's weekly window: improvements are queued then armed, removals wait | accepted (2026-11-07) |
 | [0018](0018-fade-the-forecast-basis-windows-old-edge.md) | Fade the catch-up forecast's basis window at its old edge | accepted (2026-12-05) |
 | [0019](0019-allowance-weights-are-dated-data-and-every-stored-figure-names-its-table.md) | Allowance weights are dated data, and every stored points figure names its table (W1 to W7 of #1274; W0 built) | accepted (2026-12-09) |
+| [0020](0020-evals-run-only-when-needed.md) | Evals run only when needed: for a subject about to be cut or rewritten, or in one capped batch after a new Opus or Sonnet, inside weekly limits | accepted (2026-12-29) |

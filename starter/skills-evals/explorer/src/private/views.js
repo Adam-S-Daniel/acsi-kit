@@ -320,9 +320,10 @@ export function allowanceView(cap, snapMs, id) {
   return [asOfLine(id || 'eval_allowance', snapMs),
     h('p', null, use),
     meter(cap.spent, scale, scale > 0 ? (cap.cap / scale) * 100 : undefined, cap.spent > cap.cap && !room),
-    cap.spent > cap.cap && room ? h('p', { class: 'note' }, P.allowancePace) : null,
+    cap.spent > cap.cap && room ? h('p', { class: 'note' }, STRINGS.onDemand ? P.allowancePaceOnDemand : P.allowancePace) : null,
     cap.accountUsed !== null && cap.accountUsed !== undefined ? [h('p', null, P.allowanceAccount(Math.round(cap.accountUsed), cap.stop.toFixed(0), Math.round(cap.carried))), meter(cap.accountUsed, 100, cap.stop)] : null,
-    h('p', { class: 'note' }, P.allowanceRoom(cap.room.toFixed(1), cap.reservation.toFixed(1))),
+    h('p', { class: 'note' }, STRINGS.onDemand ? P.allowanceRoomOnDemand(cap.reservation.toFixed(1))
+      : P.allowanceRoom(cap.room.toFixed(1), cap.reservation.toFixed(1))),
     h('p', { class: 'note' }, P.allowanceReading(at(cap.readingAt), at(cap.resetsAt), cap.resetLabel))];
 }
 

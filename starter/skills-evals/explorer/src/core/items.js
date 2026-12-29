@@ -17,11 +17,12 @@ export function context(doc) {
 export const SKILL_RANK = ['helps', 'early', 'canttell', 'insufficient', 'none', 'worse'];
 export const SECTION_RANK = ['helps', 'alone', 'early', 'canttell', 'insufficient', 'none', 'worse'];
 
-/* When the loop tests a subject next, as a sort key: queued (by place in
+/* When the loop tests a subject next, as a sort key: asked for, queued (by place in
    line), then a re-check (soonest first), then nothing planned, then not on
    the schedule. */
 export function nextKey(nt) {
   const n = nt && typeof nt === 'object' ? nt : {};
+  if (n.band === 'asked') return [0, 0];
   if (typeof n.position === 'number' && isFinite(n.position)) return [0, n.position];
   const due = parseTime(n.due);
   if (isFinite(due)) return [1, due];

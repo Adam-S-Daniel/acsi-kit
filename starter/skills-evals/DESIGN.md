@@ -1942,7 +1942,9 @@ yet" must stay distinguishable.)
 
 The owner's 2026-10-06 decision, after the merged
 [weekly routine PR](https://github.com/Adam-S-Daniel/skills-evals/pull/331),
-retired `eval.yml`'s Tuesday schedule. The scheduled path is the weekly
+retired `eval.yml`'s Tuesday schedule. Since 2026-12-29 evals run only when
+needed ([how it works](docs/how-it-works.md#when-evals-run)); the rest of this
+paragraph describes continuous mode. The scheduled path is the weekly
 routine: it plans the reviewed ready list in
 [`evals/scheduled.yml`](evals/scheduled.yml) and fires eval-mode routine runs
 through Actions. Routine runs use subscription usage; Actions separately
@@ -2660,7 +2662,7 @@ runs both pairs in one fire, at four agent runs per fire, so the agent gets
 the declared `full` and `full-minus-section` arms under their own names, so
 the ingest and the gate read them unchanged. Since 2026-11-03 (the owner's
 decision; the alone pair was about 37% of guidance agent spend and is read
-only by the twist below) the weekly planner fires `arms: both` for a
+only by the twist below) the planner fires `arms: both` for a
 guidance cell only when its section leans toward removal (its in-situ
 verdict is `retire`, or its retire progress, the lowest no-help confidence
 over its cells as a share of `retire_confidence`, is at least

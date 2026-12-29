@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Is example-site-a's Improvement Loop Explorer current, and if not, heal it or say so.
 
-Driven by .github/workflows/site-freshness.yml (hourly, after "Site sync", and
-on dispatch). Three checks decide:
+Driven by .github/workflows/site-freshness.yml (every 6 hours, after
+"Site sync", and on dispatch). Three checks decide:
 
   design  the source commit recorded in the site's provenance record
           (_data/tool_sources/skills-evals.yml on the site's main) is behind

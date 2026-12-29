@@ -18,21 +18,18 @@ from __future__ import annotations
 import ast
 import dataclasses
 import importlib.util
-import math
 import re
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "scripts"))
 import account_week as aw  # noqa: E402
 import allowance_guard as guard  # noqa: E402
-import forecast_catch_up as fc  # noqa: E402
 import loop_status  # noqa: E402
 
 UTC = timezone.utc
@@ -54,7 +51,7 @@ OLD_MANUAL_RESETS = (datetime(2026, 11, 4, 18, 15, tzinfo=UTC),)    # allowance_
 # The old code took each press from its constant; a press listed in the YAML
 # since is one the old code would have had added there, so the replay uses all.
 LISTED = aw.CALENDAR.manual_resets
-OLD_RESET_ANCHOR = datetime(2026, 10, 26, 17, tzinfo=UTC)           # forecast_catch_up.py
+OLD_RESET_ANCHOR = datetime(2026, 10, 26, 17, tzinfo=UTC)
 OLD_COST_START = datetime(2026, 10, 19, 17, 0, tzinfo=UTC)          # dashboard/build.py
 OLD_REPLAY_EDGE = timedelta(hours=6)
 OLD_REPLAY_STEP = timedelta(minutes=5)
@@ -79,80 +76,6 @@ def old_week_starts(start, now):
     while out[-1] + WEEK <= now:
         out.append(out[-1] + WEEK)
     return out if now >= start else []
-
-
-def old_with_resets(span):
-    """forecast_catch_up.with_resets."""
-    out = [span[0]]
-    for (t0, _), (t1, p1) in zip(span, span[1:]):
-        weekly = OLD_RESET_ANCHOR + WEEK * math.floor((t1 - OLD_RESET_ANCHOR) / WEEK)
-        resets = [r for r in (weekly, *LISTED) if t0 < r < t1]
-        if resets:
-            out.append((max(resets), 0.0))
-        out.append((t1, p1))
-    return out
-
-
-def old_non_eval_week_curves(readings, eval_runs, end, weeks, fade=0):
-    """forecast_catch_up.non_eval_week_curves."""
-    out = []
-    current = OLD_RESET_ANCHOR + WEEK * math.floor((end - OLD_RESET_ANCHOR) / WEEK)
-    for back in range(weeks + math.ceil(fade / 7) + 2, 0, -1):
-        start = current - WEEK * back
-        if start < OLD_RESET_ANCHOR:
-            continue
-        stop = start + WEEK
-        weight = fc.replay_week_weight((end - stop) / timedelta(days=1), weeks, fade)
-        if weight <= 0:
-            continue
-        span = sorted((t, p) for t, p in readings if start <= t < stop)
-        manual = any(start < r < stop for r in LISTED)
-        if (len(span) >= 2 and not manual and span[0][0] - start <= OLD_REPLAY_EDGE
-                and stop - span[-1][0] <= OLD_REPLAY_EDGE):
-            runs = sorted((t, p) for t, p in eval_runs if start <= t < stop)
-            curve, spent, j, i, level = [], 0.0, 0, 0, 0.0
-            t = start
-            while t < stop:
-                while j < len(runs) and runs[j][0] <= t:
-                    spent += runs[j][1]
-                    j += 1
-                while i + 1 < len(span) and span[i + 1][0] <= t:
-                    i += 1
-                (t0, p0) = span[i]
-                if t <= t0 or i + 1 == len(span):
-                    meter = p0
-                else:
-                    (t1, p1) = span[i + 1]
-                    meter = p0 + (p1 - p0) * ((t - t0) / (t1 - t0))
-                level = max(level, meter - spent)
-                curve.append(((t - start).total_seconds() / 3600, level))
-                t += OLD_REPLAY_STEP
-            out.append({"week_start": start.isoformat(), "total": level, "weight": weight,
-                        "curve": curve})
-    return out
-
-
-def old_eval_pace(runs, cap_points, now, since=None):
-    """forecast_catch_up.eval_pace."""
-    paces = []
-    start = OLD_RESET_ANCHOR
-    if since is not None and since > start:
-        start += WEEK * math.ceil((since - start) / WEEK)
-    while start < now:
-        total = 0.0
-        for t, points in sorted(runs):
-            if start <= t < start + timedelta(days=7):
-                total += points
-                if total >= cap_points:
-                    hours = (t - start).total_seconds() / 3600
-                    if hours > 0:
-                        paces.append(cap_points / hours)
-                    break
-        start += timedelta(days=7)
-    if not paces:
-        return None
-    paces.sort()
-    return {"points_per_hour": paces[len(paces) // 2], "weeks": len(paces)}
 
 
 # --- The replay -----------------------------------------------------------------
@@ -225,26 +148,6 @@ class GoldenReplay(unittest.TestCase):
             self.assertEqual(start.weekday(), 0)
             self.assertEqual((start.hour, start.minute), (17, 0))
 
-    def test_with_resets_over_every_gap_the_readings_can_have(self):
-        # The old code read every reset as a fall to zero; a partial one is
-        # in test_issue_partial_reset.py.
-        self.enterContext(mock.patch.object(
-            aw, "CALENDAR", dataclasses.replace(aw.CALENDAR, reset_levels=())))
-        for step in (timedelta(minutes=7), timedelta(hours=5), timedelta(hours=53),
-                     timedelta(days=8)):
-            span, t = [], FIRST
-            while t <= LAST:
-                span.append((t, float(len(span) % 100)))
-                t += step
-            self.assertEqual(fc.with_resets(span), old_with_resets(span), step)
-        # Readings placed exactly on and around each reset.
-        edge = []
-        for b in boundaries():
-            edge += [(b - MICRO, 50.0), (b, 3.0), (b + MICRO, 4.0)]
-        edge.sort()
-        self.assertEqual(fc.with_resets(edge), old_with_resets(edge))
-        around = [(at(2026, 11, 4, 18, 14), 60.0), (at(2026, 11, 4, 18, 16), 61.0)]
-        self.assertEqual(fc.with_resets(around)[1], (OLD_MANUAL_RESETS[0], 0.0))
 
     def readings(self, first, last, hours=6):
         """A meter that climbs through each allowance week and resets on the
@@ -256,34 +159,6 @@ class GoldenReplay(unittest.TestCase):
             t += timedelta(hours=hours)
         return out
 
-    def test_the_pace_hold_replay_for_every_end_instant(self):
-        readings = self.readings(OLD_RESET_ANCHOR - timedelta(hours=3), at(2027, 1, 20, 0, 0))
-        runs = [(OLD_RESET_ANCHOR + timedelta(hours=9 + 40 * k), 0.7) for k in range(30)]
-        ends = [at(2026, 11, 20, 3, 0), at(2026, 12, 8, 0, 0), at(2026, 12, 14, 17, 0),
-                OLD_MANUAL_RESETS[0], at(2026, 11, 16, 17, 0, second=0) - MICRO,
-                at(2027, 1, 18, 5, 0)]
-        for end in ends:
-            for weeks, fade in ((2, 0), (4, 0), (6, 14), (8, 21)):
-                self.assertEqual(fc.non_eval_week_curves(readings, runs, end, weeks, fade),
-                                 old_non_eval_week_curves(readings, runs, end, weeks, fade),
-                                 (end, weeks, fade))
-
-    def test_a_manual_reset_week_is_left_out_of_the_replay_in_both(self):
-        readings = self.readings(at(2026, 10, 26, 16, 0), at(2026, 11, 9, 18, 0), hours=3)
-        new = fc.non_eval_week_curves(readings, [], at(2026, 11, 10, 0, 0), 2)
-        old = old_non_eval_week_curves(readings, [], at(2026, 11, 10, 0, 0), 2)
-        self.assertEqual(new, old)
-        self.assertEqual([c["week_start"] for c in new], ["2026-10-26T17:00:00+00:00"])
-
-    def test_the_first_eval_pace_week(self):
-        runs = [(OLD_RESET_ANCHOR + WEEK * k + timedelta(hours=5 + k), 3.0) for k in range(-1, 40)]
-        sinces = [None, FIRST, OLD_RESET_ANCHOR - MICRO, OLD_RESET_ANCHOR, OLD_RESET_ANCHOR + MICRO,
-                  at(2026, 11, 4, 18, 15), at(2026, 11, 9, 17, 0), at(2026, 11, 9, 17, 0) + MICRO,
-                  at(2026, 12, 1, 0, 0)]
-        for since in sinces:
-            for now in (at(2026, 11, 20, 0, 0), at(2026, 12, 8, 0, 0), at(2027, 3, 1, 0, 0)):
-                self.assertEqual(fc.eval_pace(runs, 10.0, now, since),
-                                 old_eval_pace(runs, 10.0, now, since), (since, now))
 
     def test_every_week_since_the_anchor_through_each_function(self):
         for week in range(0, 40):

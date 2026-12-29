@@ -427,6 +427,57 @@
         "window_weeks"
       ]
     },
+    "on-demand.yml#credit_first_days": {
+      "value": 2,
+      "source": "evals/on-demand.yml",
+      "key": "credit_first_days",
+      "names": [
+        "credit_first_days",
+        "CREDIT_FIRST_DAYS",
+        "creditFirstDays"
+      ]
+    },
+    "on-demand.yml#mode": {
+      "value": "on-demand",
+      "source": "evals/on-demand.yml",
+      "key": "mode",
+      "names": [
+        "mode",
+        "MODE"
+      ]
+    },
+    "on-demand.yml#new_model.min_days_left": {
+      "value": 4,
+      "source": "evals/on-demand.yml",
+      "key": "new_model.min_days_left",
+      "names": []
+    },
+    "on-demand.yml#new_model.raised_points": {
+      "value": 15.0,
+      "source": "evals/on-demand.yml",
+      "key": "new_model.raised_points",
+      "names": []
+    },
+    "on-demand.yml#request_days": {
+      "value": 28,
+      "source": "evals/on-demand.yml",
+      "key": "request_days",
+      "names": [
+        "request_days",
+        "REQUEST_DAYS",
+        "requestDays"
+      ]
+    },
+    "on-demand.yml#weekly_points": {
+      "value": 5.0,
+      "source": "evals/on-demand.yml",
+      "key": "weekly_points",
+      "names": [
+        "weekly_points",
+        "WEEKLY_POINTS",
+        "weeklyPoints"
+      ]
+    },
     "removal-policy.yml#first_use_weeks": {
       "value": 8,
       "source": "evals/removal-policy.yml",

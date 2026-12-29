@@ -50,8 +50,7 @@ meter's rise over the logged points of the same hours, on a rolling window.
 The rise is summed stretch by stretch: a stretch is a run of readings that
 never falls; a weekly or listed pressed reset between two readings, or a fall
 with none listed (an unlisted press), ends a stretch, and after a listed reset
-the next one starts from a zero reading at the reset (the way
-scripts/forecast_catch_up.py `with_resets` does). A window that crosses a
+the next one starts from a zero reading at the reset. A window that crosses a
 reset therefore gives the same rise as the same use with none.
 A stretch's rise is its last reading less its first, with the range the
 package's `delta_bounds` gives for the usage endpoint's readings; `low` and

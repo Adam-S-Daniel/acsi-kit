@@ -3,9 +3,10 @@
 | When | What happens | What you do |
 |---|---|---|
 | Every 3 hours to weekly, by plan | The fleet worker | Read its list of pull requests that need you |
-| Daily | Fixture supply, the draft lane, retirement verdicts, the changelog watcher, the drift report (including its guidance overlap section), memory curation and memory promotion, and on your machine the session miner and usage census | Nothing, unless an issue or pull request is waiting on you |
-| Weekly | The roster refresh, the planned sweep (Tuesdays 07:00 UTC) | Skim the results on `persistent/eval-results`, and act on the drift report's guidance overlap section by the rules in `_agent-guidance`'s README, "Repeated guidance across repos" (a check first, then a skill, then `base.md`) |
+| Daily | The roster refresh, fixture supply, the draft lane, retirement verdicts, the changelog watcher, the drift report (including its guidance overlap section), memory curation and memory promotion, and on your machine the session miner and usage census | Nothing, unless an issue or pull request is waiting on you |
+| Weekly | The eval plan (Tuesdays 07:00 UTC), which runs only what you [asked for](evals-and-loop.md#asking-for-an-eval) or a new model's batch | Skim any results on `persistent/eval-results`, and act on the drift report's guidance overlap section by the rules in `_agent-guidance`'s README, "Repeated guidance across repos" (a check first, then a skill, then `base.md`) |
 | Weekly, if you added it | `kit-update.yml` in `_agent-guidance` ([setup](kit-updates.md)) | When it files a `kit-update` issue, work through its list, then merge the record pull request |
+| Before you cut or rewrite a skill or guidance section you use | Its evals, once you ask | Add a row to `skills-evals`' `evals/requests.yml` |
 | On demand | A `plugin-runtime-review` deployment, a routine prompt change, a leaked key | Only you can do these |
 | After any settings change | `bash bootstrap/verify.sh`, and `bash bootstrap/verify.sh --only settings` | Fix what it reports `FAIL` |
 
@@ -30,8 +31,10 @@ workflow in the left sidebar, and click **Enable workflow**.
 
 ## When the allowance runs short
 
-If a week still has room near its end, raise `weekly_cap` in `skills-evals`'
-`evals/budget.yml` in a pull request, then lower it after the reset. Don't
+If an eval you asked for is held back and the week still has room, raise
+`weekly_points` in `skills-evals`' `evals/on-demand.yml` in a pull request,
+then lower it after the reset. It can't pass `weekly_cap` in
+`evals/budget.yml`. Don't
 remove the guard.
 
 ## When an eval does not arrive

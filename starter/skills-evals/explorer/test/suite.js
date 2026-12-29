@@ -788,11 +788,32 @@ await test('the committed private page script runs and answers like the readable
 // private cap is the ArtifactData document limit (JSON-serialized); the public
 // 256 KB budget is a size choice for a page that is one self-contained file
 // people open straight from the repository (tool/test/run.js holds the cap).
-await test('both pages keep 8 KB of headroom under their caps', () => {
-  const HEADROOM = 8 * 1024;
+await test('evals only when needed: the next-test line, the notes and the glossary follow eval_mode', () => {
+  const skill = (name, next_test) => ({ name, status: 'covered', runs: [], next_test });
+  const skills = [skill('asked-skill', { position: null, band: 'asked', due: null, scheduled: true }),
+    skill('idle-skill', { position: null, band: null, due: null, scheduled: true })];
+  const d = doc({ eval_mode: 'on-demand', skills });
+  const page = (dd, id) => textOf(renderRoute(dd, { name: 'skills', id }, {}));
+  ok(page(d, 'asked-skill').includes('Next eval run: asked for, waiting for its eval.'), 'asked for');
+  ok(page(d, 'idle-skill').includes('No eval planned: evals run only when asked for.'), 'nothing planned');
+  // The same subject in a document without the field reads as before, after an on-demand one was drawn.
+  const old = doc({ skills });
+  ok(page(old, 'idle-skill').includes('Next eval run: none planned right now.'), 'an old document');
+  ok(!page(old, 'idle-skill').includes('only when asked for'), 'no on-demand wording left over');
+  ok(!STRINGS.onDemand, 'the strings are restored');
+  renderRoute(d, { name: 'method', id: null }, {});
+  ok(STRINGS.settledNote.includes('no re-check is planned') && STRINGS.trendingCols.recheck === 'Next eval', 'the trending tables');
+  renderRoute(doc({ eval_mode: 'continuous' }), { name: 'method', id: null }, {});
+  ok(STRINGS.settledNote.includes('its re-check retests it') && STRINGS.trendingCols.recheck === 'Next re-check', 'continuous is unchanged');
+});
+
+// The private page's margin went from 8 KB to 4 KB on 2026-12-29, when the
+// on-demand wording (evals/on-demand.yml) took about 3 KB of it.
+await test('the pages keep headroom under their caps', () => {
+  const HEADROOM = 8 * 1024, PRIVATE_HEADROOM = 4 * 1024;
   const priv = Buffer.byteLength(JSON.stringify({ text: fs.readFileSync(PRIVATE_PAGE, 'utf8') }), 'utf8');
   const pub = fs.statSync(PAGE).size;
-  ok(priv <= 262144 - HEADROOM, 'private page serialized is ' + priv + ' bytes, within 8 KB of 262,144');
+  ok(priv <= 262144 - PRIVATE_HEADROOM, 'private page serialized is ' + priv + ' bytes, within 4 KB of 262,144');
   ok(pub <= 256 * 1024 - HEADROOM, 'public page is ' + pub + ' bytes, within 8 KB of 256 KB');
 });
 await test('dashboard/page/index.html is one self-contained Dashboard fragment', () => {

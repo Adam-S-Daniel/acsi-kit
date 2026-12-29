@@ -37,6 +37,7 @@ export function verdictLine(v, removal, refMs) {
 
 export function nextText(nt, refMs, kind) {
   const n = nt && typeof nt === 'object' ? nt : {};
+  if (n.band === 'asked') return STRINGS.nextAsked;
   if (typeof n.position === 'number' && isFinite(n.position)) return STRINGS.nextQueued(n.position, kind);
   if (isFinite(parseTime(n.due))) return STRINGS.nextDue(fmtDay(parseTime(n.due), refMs));
   return n.scheduled ? STRINGS.nextNone : STRINGS.nextUnscheduled;
@@ -144,6 +145,7 @@ const TABLE_RANK = ['helps', 'alone', 'early', 'worse', 'none', 'canttell', 'ins
 function nextCell(nt, refMs, verdict, removal) {
   if (noTest(verdict, removal)) return STRINGS.nextCell.removing;
   const n = nt && typeof nt === 'object' ? nt : {};
+  if (n.band === 'asked') return STRINGS.nextCell.asked;
   if (typeof n.position === 'number' && isFinite(n.position)) return STRINGS.nextCell.queued(n.position);
   if (isFinite(parseTime(n.due))) return STRINGS.nextCell.due(fmtDay(parseTime(n.due), refMs));
   return n.scheduled ? STRINGS.nextCell.none : STRINGS.nextCell.unscheduled;

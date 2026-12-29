@@ -115,9 +115,12 @@ function issueNumber(url) {
   return m ? m[1] : null;
 }
 
-/* When the loop next re-tests a decided subject (its `next_test.due`), as a day. */
+/* When the loop next re-tests a decided subject (its `next_test.due`), as a day;
+   while evals run only when asked for, whether one was asked for. */
 function recheckOf(doc, r) {
   const t = (subjectOf(doc, r.subject, r.name) || {}).next_test;
+  if (t && t.band === 'asked') return STRINGS.nextCell.asked;
+  if (STRINGS.onDemand) return STRINGS.nextCell.none;
   const due = parseTime(t && t.due);
   return isFinite(due) ? fmtDay(due) : STRINGS.noValue;
 }

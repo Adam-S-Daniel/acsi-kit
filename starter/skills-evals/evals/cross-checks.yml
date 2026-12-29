@@ -12,6 +12,9 @@
 #   nonzero   days, and timestamps (+ min_count) or items + counted
 #   no_repeat days, and issues {repos, labels_any, labels_none, body_regex},
 #             arm_errors {runs} or missing_evidence {runs}
+# While evals run only when needed (evals/on-demand.yml), `quiet_after_days`
+# lets an old reading pass and `on_demand: requested` counts only what was asked
+# for (the script's docstring); both are ignored in continuous mode.
 # Only public sources: the explorer document, files on persistent/eval-results
 # and GitHub reads of public repositories. Never write a rule's number from
 # docs/rules.md here; link the page.
@@ -100,6 +103,7 @@ checks:
       date: 2026-11-24
     since: 2026-12-08
     days: 7
+    on_demand: requested
     items:
       pulls:
         repo: example-adopter/acsi-agentskills
@@ -124,6 +128,7 @@ checks:
       date: 2026-12-08
     since: 2026-12-08
     days: 0.5
+    quiet_after_days: 7
     arm_errors:
       runs: 2
 
@@ -207,6 +212,7 @@ checks:
       date: 2026-12-07
     since: 2026-12-08
     days: 2
+    quiet_after_days: 14
     missing_evidence:
       runs: 8
 

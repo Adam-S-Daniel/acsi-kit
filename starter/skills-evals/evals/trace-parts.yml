@@ -34,7 +34,8 @@
 #   An owner ask landing in a part cannot be read by a script and is not a
 #   trigger here (skills-evals#1297).
 start_date: 2026-12-29
-max_per_week: 2
+# The owner, 2026-12-29: fewer trace reviews.
+max_per_week: 1
 merged_prs_threshold: 50
 cross_check_repeat: 2
 min_days_between_traces: 28
@@ -67,7 +68,6 @@ parts:
         - "scripts/spend_weeks.py"
         - "scripts/automatic_spend.py"
         - "scripts/target_arrivals.py"
-        - "scripts/forecast_catch_up.py"
         - "harness/budget.py"
         - "harness/account_week.py"
         - "harness/allowance_points.py"
@@ -75,7 +75,6 @@ parts:
         - "evals/account-week.yml"
         - "evals/automatic-spend.yml"
         - "evals/credit-policy.yml"
-        - "evals/forecast.yml"
       example-adopter/_agent-guidance:
         - "docs/routines/article-lift.md"
         - "docs/routines/fleet-health-audit.md"

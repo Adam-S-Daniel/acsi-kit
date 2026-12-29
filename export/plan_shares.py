@@ -14,10 +14,10 @@ export/tests/test_plan_shares.py fails when the table and the model part.
 Read from the kit, so the model follows them:
 - each plan's allowance scale (`ALLOWANCE_SCALE` in the starter's
   harness/budget.py: Pro 10, Max 5x 2, Ultra 1), the budget's
-  `legacy_usd_per_point` (dollars per Ultra point) and the weekly cap;
+  `legacy_usd_per_point` (dollars per Ultra point), and the two limits evals
+  run under (evals/on-demand.yml: an ordinary week, and a new model's week);
 - how often the fleet worker fires on each plan (`fleet_worker_hours` in
-  bootstrap/lib/common.sh);
-- how many core fixtures the starter schedules.
+  bootstrap/lib/common.sh).
 
 Measured or assumed, below: dollars per fire, fires a week, and the two
 unknowns that give every share a range (dollars per meter point, and how
@@ -114,8 +114,8 @@ def fleet_worker_hours(plan: str) -> int:
 def model() -> dict[str, dict[str, float]]:
     budget = yaml.safe_load(
         (KIT / "starter/skills-evals/evals/budget.yml").read_text(encoding="utf-8"))
-    scheduled = yaml.safe_load(
-        (KIT / "starter/skills-evals/evals/scheduled.yml").read_text(encoding="utf-8"))
+    on_demand = yaml.safe_load(
+        (KIT / "starter/skills-evals/evals/on-demand.yml").read_text(encoding="utf-8"))
     scale = _allowance_scale()
     legacy = budget["legacy_usd_per_point"]  # dollars per Ultra point
     out = {}
@@ -130,13 +130,14 @@ def model() -> dict[str, dict[str, float]]:
         week = {"cautious": 100 * usd_per_point,
                 "middle": 100 * USD_PER_POINT_MIDDLE * ratio,
                 "favorable": 100 * USD_PER_POINT_FAVORABLE * WEEK_RATIO_FAVORABLE[plan]}
-        capped = budget["weekly_cap"] * 100 * usd_per_point
+        evals = {"ordinary": on_demand["weekly_points"] * usd_per_point,
+                 "new_model": on_demand["new_model"]["raised_points"] * usd_per_point}
         out[plan] = {
             "fleet_worker_fires": fires, "base_usd": base,
             **{f"week_usd_{k}": v for k, v in week.items()},
             **{f"base_share_{k}": base / v for k, v in week.items()},
-            "eval_cap_usd": capped,
-            "eval_passes": capped / (len(scheduled["fixtures"]) * USD_PER_EVAL_FIRE),
+            **{f"eval_usd_{k}": v for k, v in evals.items()},
+            **{f"eval_runs_{k}": v / USD_PER_EVAL_FIRE for k, v in evals.items()},
         }
     return out
 
@@ -163,13 +164,10 @@ def rows() -> list[str]:
         row("Base routines, share of the week (model)",
             lambda r: f"~{pct(r['base_share_middle'])} ({pct(r['base_share_favorable'])} to "
                       f"{pct(r['base_share_cautious'])})"),
+        *(row(label, lambda r, k=key: f"about {usd(r[f'eval_usd_{k}'])}: {r[f'eval_runs_{k}']:.0f} runs")
+          for key, label in (("ordinary", "Evals, at most, in an ordinary week"),
+                             ("new_model", "Evals, at most, in a new model's one week"))),
     ]
-
-
-def eval_cells() -> list[str]:
-    """How each cell of the eval row starts; the words after it are prose."""
-    m = model()
-    return [f"about {usd(m[p]['eval_cap_usd'])}: " for p in PLANS]
 
 
 def main(argv: list[str] | None = None) -> int:

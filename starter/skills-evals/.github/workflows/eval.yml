@@ -215,6 +215,10 @@
 
 name: Real eval
 
+# A roster-only refresh runs no eval, so it carries its own title:
+# scripts/credit_lane.py must not read its failure as an eval's.
+run-name: ${{ inputs.roster_only && 'Roster refresh only' || 'Real eval' }}
+
 on:
   workflow_dispatch:
     inputs:

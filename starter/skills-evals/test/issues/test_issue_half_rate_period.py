@@ -19,7 +19,6 @@ import account_checks  # noqa: E402
 import account_week  # noqa: E402
 import allowance_guard as guard  # noqa: E402
 import build as dashboard_build  # noqa: E402
-import forecast_catch_up as forecast  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
 import plan_week  # noqa: E402
 
@@ -97,24 +96,6 @@ class GuardTests(unittest.TestCase):
             half = guard.record_charge({**record, "run_id": "20261224T030000Z-abcdef"}, limits, 0.05)
         self.assertAlmostEqual(half, usual * 2)
 
-
-class ForecastTests(unittest.TestCase):
-    def test_readings_are_brought_to_the_usual_rate(self) -> None:
-        t = utc("2026-12-23T00:00")
-        found = forecast.at_usual_rate([(t, 40.0), (t + HOUR, 43.0), (t + 2 * HOUR, 42.0)])
-        self.assertAlmostEqual(found[1][1] - found[0][1], 6.0)
-        self.assertAlmostEqual(found[2][1] - found[1][1], -2.0)
-
-    def test_a_reset_starts_again(self) -> None:
-        reset = utc("2026-12-28T17:00")
-        found = forecast.at_usual_rate([(reset - HOUR, 97.0), (reset + HOUR, 1.0)])
-        self.assertAlmostEqual(found[1][1], 2.0)
-
-    def test_readings_outside_a_period_are_unchanged(self) -> None:
-        t = utc("2026-12-01T00:00")
-        rows = [(t, 10.0), (t + HOUR, 12.0), (t + WEEK, 3.0), (t + WEEK + HOUR, 5.0)]
-        for (_, want), (_, got) in zip(rows, forecast.at_usual_rate(rows), strict=True):
-            self.assertAlmostEqual(want, got)
 
 
 class OtherFigureTests(unittest.TestCase):

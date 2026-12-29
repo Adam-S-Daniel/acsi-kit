@@ -57,7 +57,7 @@ name: Publish explorer data
 #   listing or report makes the field unknown (null), never empty. The
 #   report's own `generated_at` is the runner's clock, so publish ignores it
 #   beside the document's.
-# * `queue-alerts`, `copy-alerts`, `cross-checks`, `diagnose-triggers` and `trace-triggers` are the only jobs with
+# * `queue-alerts`, `copy-alerts`, `cross-checks` and `trace-triggers` are the only jobs with
 #   `issues: write`. `cross-checks` (2026-12-08) is scripts/cross_checks.py: see
 #   the job's own comment.
 #   `queue-alerts` and `copy-alerts` are described next.
@@ -988,49 +988,6 @@ jobs:
           set -euo pipefail
           python3 scripts/cross_checks.py --checks evals/cross-checks.yml \
             --doc "$RUNNER_TEMP/explorer/latest.json" --results eval-results \
-            --run-url "$RUN_URL" --summary "$GITHUB_STEP_SUMMARY"
-
-  # Diagnose triggers (judgment loop, proposal 4; skills-evals#1296):
-  # scripts/diagnose_triggers.py files one `agent-ready` issue per subject that is
-  # parked, cannot-discriminate or unused (evals/diagnose.yml: start date and
-  # weekly cap), for the fleet worker to diagnose. No model call; it logs only
-  # subject names and counts.
-  diagnose-triggers:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - name: Check out the default branch
-        uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Install the pin diagnose_triggers.py's imports need
-        run: python3 -m pip install pyyaml==6.0.3 markdown-it-py==4.3.0
-
-      - name: Download the explorer data
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: explorer-data
-          path: ${{ runner.temp }}/explorer/
-
-      - name: File, keep or close the diagnose issues
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          python3 scripts/diagnose_triggers.py --config evals/diagnose.yml \
-            --doc "$RUNNER_TEMP/explorer/latest.json" \
             --run-url "$RUN_URL" --summary "$GITHUB_STEP_SUMMARY"
 
   # Trace triggers (judgment loop, proposal 5; skills-evals#1297):

@@ -76,7 +76,7 @@ a resume reverses all of it.
 Usage:
   eval_scope.py plan --repo-root . --explorer E.json --usage U.json \\
       [--registry-layout plugin_layout.json] [--registry NAME=PATH ...] \\
-      --now ISO --out plan.json
+      [--only-removed] --now ISO --out plan.json
   eval_scope.py apply --plan plan.json [--repo-root .]
   eval_scope.py summary --plan plan.json
 """
@@ -519,7 +519,11 @@ def _is_draft(directory: Path) -> bool:
 
 def build_plan(root: Path, explorer: dict, usage_doc, plugins: dict[str, str],
                now: datetime, checkouts: dict[str, Path] | None = None,
-               layouts: dict[str, str] | None = None) -> dict:
+               layouts: dict[str, str] | None = None,
+               only_removed: bool = False) -> dict:
+    """The plan. `only_removed` (on-demand mode, evals/on-demand.yml): only
+    the `removed` rule pauses or resumes; rows other rules paused stay
+    paused."""
     scheduled = read_rows(root, SCHEDULED, "fixtures")
     auto = read_rows(root, SCOPE_AUTO, "rows")
     table = stakes_file.load(root / "evals" / "stakes.yml", root / "evals")
@@ -542,6 +546,8 @@ def build_plan(root: Path, explorer: dict, usage_doc, plugins: dict[str, str],
         path, rule = row.get("path"), row.get("rule")
         subject_kind, subject = subject_of(path)
         directory = root / path
+        if only_removed and rule != "removed":
+            continue
         if rule in ("ceiling", "floor"):
             why = None
             if directory.is_dir() and fixture_digest(directory) != row.get("fixture_digest"):
@@ -595,11 +601,11 @@ def build_plan(root: Path, explorer: dict, usage_doc, plugins: dict[str, str],
         if kind == "skill" and exists(subject, directory) is False:
             found = ("removed", "the skill no longer exists in its registry; the fixture is "
                      "kept, and its evals resume if the skill comes back")
-        since = last_commit_time(root, path)
+        since = None if only_removed else last_commit_time(root, path)
         if (found is None and since is not None and not protected(explorer, kind, subject)
                 and stakes_file.level_of(table, kind, subject) != "high"):
             found = per_model(kind, fixture_runs(explorer, kind, subject, path, since), models)
-        if found is None and kind == "skill" and subject not in unknown_use:
+        if found is None and not only_removed and kind == "skill" and subject not in unknown_use:
             used = skill_usage.has_recorded_use(usage_doc, subject, now, weeks=first_use_weeks(),
                                                surfaces=_surfaces(subject, plugins))
             if used is False:
@@ -864,6 +870,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--registry", action="append", metavar="NAME=PATH",
                    help="a registry checkout; the removed rule reads it (repeatable)")
     p.add_argument("--now", required=True)
+    p.add_argument("--only-removed", action="store_true",
+                   help="only the removed rule pauses or resumes (on-demand mode)")
     p.add_argument("--out", type=Path, required=True)
     a = sub.add_parser("apply")
     a.add_argument("--plan", type=Path, required=True)
@@ -892,7 +900,8 @@ def main(argv: list[str] | None = None) -> int:
             usage_doc = skill_usage.load(args.usage) if args.usage else None
             plan = build_plan(args.repo_root.resolve(), explorer, usage_doc,
                               _skill_plugins(args.registry_layout), _parse_now(args.now),
-                              parse_registry_flags(args.registry))
+                              parse_registry_flags(args.registry),
+                              only_removed=args.only_removed)
             args.out.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
             print(f"count={len(plan['pause']) + len(plan['resume'])}")
         elif args.command == "apply":

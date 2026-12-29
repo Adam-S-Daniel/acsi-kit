@@ -439,6 +439,11 @@ UNITS_MIN_RECORDS = 6
 UNITS_PERCENTILE = 0.75
 #: The fire modes charged `improve_charge`, held all week (see above).
 IMPROVE_MODES = ("improve", "guidance-improve")
+#: The fire modes that are not evals: the on-demand limit leaves them out.
+OTHER_MODES = ("draft", "scaffold")
+#: Their fire runs' titles (routine-eval-fire.yml `run-name`). A draft fire has
+#: no target, so `improve_outcomes.parse_title` reads none of its titles.
+OTHER_TITLE_RE = re.compile(rf"Fire eval routine: (?:{'|'.join(OTHER_MODES)})(?:\s|$)")
 #: the owner's improve share of the weekly cap (#572, 2026-11-02): the same 0.20
 #: plan_week.SHARES gives the improve band, but there it is a share of the
 #: room left in one sweep, and here of weekly_cap as configured, for the
@@ -1548,6 +1553,45 @@ def account(tree: Path, limits: dict, now: datetime,
             "improve_by_kind": kinds[0], "improve_in_flight": kinds[1]}
 
 
+def on_demand_used(tree: Path, limits: dict, now: datetime, rows: list) -> float:
+    """What evals have used, as a fraction of the allowance, since the
+    account's SCHEDULED weekly reset (`rows`: the fire runs of at least the
+    last seven days): the ingested runs, the improve fires at their recorded
+    or estimated cost, and the fires still without results. Counted from the
+    scheduled reset, not `window_start`, so a reset pressed by hand gives no
+    second allowance. Draft and scaffold fires are not evals and are left out."""
+    since = account_week.scheduled_week_start(now)
+    evals = [row for row in rows if isinstance(row, dict)
+             and not OTHER_TITLE_RE.match(str(row.get("display_title") or ""))]
+    started = eval_fire_starts(evals, now, since)
+    improve = improve_counts(rows, now, since)
+    recent = sum(1 for start in started if start >= now - PENDING_FULL_HOLD)
+    state = account(tree, limits, now, (len(started) + improve[0], recent + improve[1]),
+                    improve, since, improve_starts(rows, now, since), eval_started=started,
+                    improve_fires=improve_details(rows, now, since), loop_reserve=False)
+    return state["spent"] + state["pending"]
+
+
+def with_on_demand(state: dict, limit: float, used: float) -> dict:
+    """`state` with the on-demand limit (evals/on-demand.yml) in force:
+    `limit` and `used` are fractions of the weekly allowance. `room`, and so
+    `fits` and `check`, then never pass it for an eval or improve fire, and
+    neither the pace probe nor the refresh fire goes past it."""
+    held = {"limit": limit, "used": used}
+    probe = bool(state.get("pace_probe")) \
+        and limit - used + EPSILON >= state["reservation"]
+    return {**state, "on_demand": held, "pace_probe": probe}
+
+
+def on_demand_left(state: dict, mode: str | None) -> float | None:
+    """What the on-demand limit leaves for a fire of `mode`, or None when it
+    does not apply: no limit in force, or a draft or scaffold fire."""
+    held = state.get("on_demand")
+    if held is None or mode in OTHER_MODES:
+        return None
+    return held["limit"] - held["used"]
+
+
 def improve_numbers(state: dict, mode: str) -> tuple:
     """(allowed, used, mine) for the improve cap (#572): the fires the share
     allows (None when `improve_charge` is not positive: every measured cost
@@ -1590,6 +1634,14 @@ def pace_held(state: dict, mode: str | None = None) -> bool:
 
 
 def room(state: dict, mode: str | None = None) -> float:
+    """The points left now for a fire of `mode`: `_loop_room`, and never more
+    than the on-demand limit leaves (`on_demand_left`), under any exception."""
+    left = _loop_room(state, mode)
+    asked = on_demand_left(state, mode)
+    return left if asked is None else min(left, asked)
+
+
+def _loop_room(state: dict, mode: str | None = None) -> float:
     """The points left now: max(cap - committed, pace_room - pending)
     (`fits`), where committed is spent plus pending, never more than the
     account reading's `bound` when there is one (`account`; module docstring,
@@ -1680,6 +1732,10 @@ def describe(state: dict) -> str:
                f"{points(state['loop_reserve'])} reserved for the loop's automatic jobs; "
                if "cap_configured" in state else "")
             + "since the account's weekly reset, at most 7 days)")
+    if state.get("on_demand"):
+        held = state["on_demand"]
+        line += (f"; EVALS ONLY WHEN NEEDED: {points(held['used'])} of this week's "
+                 f"{points(held['limit'])} points used (evals/on-demand.yml)")
     if "eval_routine_source" in state:
         line += (f"; each run priced from its own calls also charged "
                  f"{state['eval_routine_per_fire'] * 100:.2f} points for its routine session, at the usual rate "
@@ -1764,6 +1820,9 @@ def refresh(state: dict) -> bool:
     and no eval fire from the last `PENDING_FULL_HOLD` is still without
     results. Its own reservation is held in full, and the in-run stop
     still bounds it."""
+    asked = on_demand_left(state, "eval")
+    if asked is not None and asked + EPSILON < state["reservation"]:
+        return False  # a refresh fire is an eval like any other
     if pace_held(state, "eval"):
         # Held: only the pace probe, when there is no reading at all.
         return bool(state.get("pace_probe"))
@@ -1954,9 +2013,32 @@ def live_state(tree: Path, limits: dict, now: datetime, fire_count=None,
                    improve_in_flight=in_flight, improve_fires=details)
 
 
+def apply_on_demand(state: dict, root: Path, tree: Path, limits: dict, now: datetime,
+                    rows: list) -> dict:
+    """`state` under `root`'s evals/on-demand.yml: unchanged in continuous
+    mode, else `with_on_demand` at the week's limit. A roster history that
+    cannot be read (a shallow checkout) keeps the ordinary limit; a policy
+    that cannot be read is a GuardError, which refuses every fire."""
+    import on_demand  # noqa: PLC0415 - it imports plan_week, which imports this
+    try:
+        policy = on_demand.load_policy(root)
+        if not policy.on:
+            return state
+        try:
+            models = on_demand.new_models(policy, root)
+        except on_demand.OnDemandError as exc:
+            print(f"::warning::allowance guard: {exc}; the ordinary on-demand limit applies")
+            models = []
+    except on_demand.OnDemandError as exc:
+        raise GuardError(str(exc)) from None
+    return with_on_demand(state, on_demand.weekly_limit(policy, models, now) / 100,
+                          on_demand_used(tree, limits, now, rows))
+
+
 def main(argv: list[str] | None = None, now: datetime | None = None,
          fire_count=None, improve_count=None, improve_starts=None,
-         eval_starts=None, improve_kinds=None, improve_details=None) -> int:
+         eval_starts=None, improve_kinds=None, improve_details=None,
+         fire_rows=None) -> int:
     """`fire_count` and `improve_count`, functions of `now` returning
     `(fires_7d, fires_24h)` (all fires, and the improve fires among them),
     stand in for the API in tests, and `improve_starts`, a function of `now`
@@ -1973,6 +2055,9 @@ def main(argv: list[str] | None = None, now: datetime | None = None,
                         help="a checkout of persistent/eval-results")
     parser.add_argument("--budget", type=Path, default=None,
                         help="the budget file (default: evals/budget.yml)")
+    parser.add_argument("--on-demand", type=Path, default=None, metavar="ROOT",
+                        help="a full checkout of this repository: apply its "
+                             "evals/on-demand.yml weekly limit to eval and improve fires")
     # Every mode routine-eval-fire.yml passes: draft was missing until
     # 2026-10-27, so argparse refused every draft fire at this step.
     parser.add_argument("--mode", choices=("eval", "scaffold", "draft", *IMPROVE_MODES),
@@ -2006,6 +2091,9 @@ def main(argv: list[str] | None = None, now: datetime | None = None,
         limits = budget_file.load_budget(args.budget)
         state = live_state(args.results_tree, limits, now, fire_count, improve_count,
                            improve_starts, eval_starts, improve_kinds, improve_details)
+        if args.on_demand is not None:
+            state = apply_on_demand(state, args.on_demand, args.results_tree, limits, now,
+                                    (fire_rows or _live_improve_runs)(now))
     except (GuardError, budget_file.BudgetError) as exc:
         # Fail closed: an unknown spend is never read as room to spend.
         print(f"::error::allowance guard: {exc}; refusing")

@@ -26,7 +26,7 @@ run also has a `workflow_run` backstop, as `guidance-merge-window.yml` does.""")
 """),
     ],
     ".github/workflows/site-freshness.yml": [
-        ("the hourly scheduler run is the backstop.", "the hourly cron is the backstop."),
+        ("the 6-hourly scheduler run is the backstop.", "the 6-hourly cron is the backstop."),
     ],
     ".github/workflows/draft-fixtures-follow.yml": [
         ("""  # After every ingest too, so a follow-up need not wait for the

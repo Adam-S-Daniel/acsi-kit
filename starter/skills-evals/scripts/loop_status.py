@@ -35,46 +35,25 @@ number, computed by their code, never recomputed here:
     17.6 while the whole account had used 13% (the owner: "Loop spend is shown
     as higher than all usage"). Project threads are development, not loop
     spend: no figure here counts them.
-  * forecast: `forecast_catch_up.py`'s catch-up weeks and dates and keep-up
-    per week, read from its output document, with the pace-hold replay
-    behind the eval capacity (`pace_replay`: weeks replayed, their range,
-    the flat stop-less-other figure it replaced, and when evals had spent
-    half their week), and the catch-up arithmetic step by step
-    (`calculation`: each open subject's pairs and points, the backlog, the
-    capacity from the weekly cap down, the keep-up items, the room and the
-    weeks). `collect` runs it at most every
-    `--forecast-every-minutes` (15 by default since 2026-11-25, was 60:
-    The owner, "make the forecast update for all the factors more often"; it
-    costs no allowance) from the newest `gates` artifact of
-    loop-pr-refresh.yml, the results branch (fetched every
-    `--results-every-minutes`, with the loop jobs' reserve and the eval
-    routine session's measured cost in its spend file) and the account's
-    meter history.
-    Its per-task rows need the scheduled tasks' fire ledger, which only the
-    daily dashboard refresh holds, so they are listed only when the
-    forecast's input carries them.
-    Each measured rate is averaged over a basis window (evals/forecast.yml,
-    the owner 2026-11-26: "Keep-up and eval capacity are too jumpy"): `collect`
-    runs the forecast once per `basis_window_choices` entry, the `forecast`
-    block is the default `basis_window_days`, and `forecast.by_window` holds
-    every choice's figures, keyed by days, so the static page can switch.
+  * forecast: null, with `NO_FORECAST` as `forecast_error`: this repository
+    has no catch-up forecast (docs/decisions/0020). `status --forecast` still
+    shows a document it is given, in continuous mode.
 
 Usage:
   python3 scripts/loop_status.py status --results-tree <checkout> [--forecast f.json]
       [--week-used 76 --week-at <ISO> --week-resets <ISO> | --meter-latest meter-latest.json]
-  python3 scripts/loop_status.py collect --work <dir> [--meter-history <csv>]
+  python3 scripts/loop_status.py collect --work <dir>
       [--week-used ... --week-at ... --week-resets ...]
 
 `collect` keeps its own checkouts under `--work` (the results branch and
 _agent-guidance, both shallow) and reads them as data. It needs `git`, and
-`gh` logged in for the gates artifact and, when GH_TOKEN is unset, the token
-the guard counts fires with. The token is never printed. Output is numbers,
+`gh` logged in for the token the guard counts fires with when GH_TOKEN is
+unset. The token is never printed. Output is numbers,
 times and fixed text only; an error is a fixed message, never a body.
 """
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -92,6 +71,9 @@ import budget as budget_file  # noqa: E402
 import cache_ttl  # noqa: E402
 
 SCHEMA = 1
+REPO_ROOT = Path(__file__).resolve().parent.parent
+#: Shown in place of the forecast in on-demand mode (evals/on-demand.yml).
+NO_FORECAST = "No forecast: evals run only when needed."
 REPO = "example-adopter/skills-evals"
 RESULTS_BRANCH = "persistent/eval-results"
 GATES_WORKFLOW = "loop-pr-refresh.yml"
@@ -300,7 +282,7 @@ def _calculation(doc: dict, inputs: dict, scenario: dict, mid: float) -> dict:
 
 
 def forecast_block(doc) -> dict | None:
-    """The forecast figures the page shows, from forecast_catch_up.py's
+    """The forecast figures the page shows, from a forecast document's
     output; None for a document without them."""
     if not isinstance(doc, dict):
         return None
@@ -360,7 +342,7 @@ def forecast_block(doc) -> dict | None:
 
 def forecast_section(doc) -> dict | None:
     """The status document's `forecast`: the default window's block plus
-    `by_window`, {days: block} for every window `run_forecast` computed (a
+    `by_window`, {days: block} for every window the document holds (a
     document from before the basis window has none)."""
     block = forecast_block(doc)
     if block is None:
@@ -492,85 +474,6 @@ def shallow(dest: Path, url: str, branch: str, every: timedelta, now: datetime) 
     marker.touch()
 
 
-def fetch_gates(work: Path) -> Path:
-    """The newest successful loop-pr-refresh run's verdict document, downloaded
-    into a new empty directory (it is data from a bot-written artifact)."""
-    listed = run(["gh", "run", "list", "-R", REPO, "-w", GATES_WORKFLOW, "-s", "success",
-                  "-L", "1", "--json", "databaseId", "--jq", ".[0].databaseId"])
-    run_id = listed.strip()
-    if not run_id.isdigit():
-        raise RuntimeError("no successful loop-pr-refresh run")
-    fresh = work / "gates-new"
-    if fresh.exists():
-        shutil.rmtree(fresh)
-    fresh.mkdir()
-    run(["gh", "run", "download", run_id, "-R", REPO, "-n", GATES_ARTIFACT, "-D", str(fresh)])
-    found = fresh / "latest.json"
-    if found.is_symlink() or not found.is_file():
-        raise RuntimeError("the gates artifact has no latest.json")
-    target = work / "gates"
-    if target.exists():
-        shutil.rmtree(target)
-    fresh.rename(target)
-    return target / "latest.json"
-
-
-def loop_jobs_input(tree: Path, out: Path) -> Path | None:
-    """forecast_catch_up.py's `--automatic-spend` input carrying only the loop
-    jobs' weekly points (spend/weekly.json `loop_jobs`), so the forecast takes
-    them out of the eval cap as the guard does; None without them. With no
-    categories, the meter history's measured non-eval total is all of it."""
-    try:
-        jobs = json.loads((tree / guard.LOOP_RESERVE_FILE).read_text(encoding="utf-8"))["loop_jobs"]
-        value = float(jobs["points_per_week"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    out.write_text(json.dumps({"as_of": jobs.get("as_of"), "categories": [], "jobs": [],
-                               "unmeasured": [], "loop_meter_points_per_week": value}),
-                   encoding="utf-8")
-    return out
-
-
-def run_forecast(work: Path, tree: Path, meter_history: Path | None, now: datetime) -> Path:
-    """forecast_catch_up.py once per basis window in evals/forecast.yml,
-    written as one document: the default window's, with every window's
-    under `by_window` (keyed by days)."""
-    import forecast_catch_up  # noqa: PLC0415 - only collect needs it (and PyYAML)
-    try:
-        basis = forecast_catch_up.load_basis(forecast_catch_up.REPO_ROOT / "evals")
-    except forecast_catch_up.BasisError as exc:
-        raise RuntimeError(str(exc)) from exc
-    gates = fetch_gates(work)
-    guidance = work / "agent-guidance"
-    shallow(guidance, GUIDANCE_REPO, "main", timedelta(0), now)
-    out = work / "forecast.json"
-    tmp = work / "forecast.tmp.json"
-    argv = ["--gates", str(gates), "--results-tree", str(tree), "--as-of", iso(now),
-            "--guidance", str(guidance), "--set", f"start={iso(now)}", "--out-json", str(tmp)]
-    jobs = loop_jobs_input(tree, work / "loop-jobs.json")
-    if jobs:
-        argv += ["--automatic-spend", str(jobs)]
-    if meter_history and meter_history.is_file():
-        argv += ["--meter-history", str(meter_history)]
-    windows = {}
-    for days in basis["choices"]:
-        # Its summary lines go to stderr: stdout carries only the status document.
-        try:
-            with contextlib.redirect_stdout(sys.stderr):
-                code = forecast_catch_up.main(argv + ["--basis-days", str(days)])
-        except SystemExit as exc:
-            code = exc.code
-        if code not in (0, None) or not tmp.is_file():
-            raise RuntimeError(f"forecast_catch_up.py failed for the {days}-day basis window")
-        windows[str(days)] = json.loads(tmp.read_text(encoding="utf-8"))
-        windows[str(days)]["as_of"] = iso(now)
-        tmp.unlink()
-    doc = dict(windows[str(basis["days"])])
-    doc["by_window"] = windows
-    out.write_text(json.dumps(doc), encoding="utf-8")
-    return out
-
-
 def collect(args, now: datetime) -> dict:
     work = args.work
     work.mkdir(parents=True, exist_ok=True)
@@ -578,18 +481,11 @@ def collect(args, now: datetime) -> dict:
     limits = budget_file.load_budget(args.budget)
     shallow(tree, f"https://github.com/{REPO}", RESULTS_BRANCH,
             timedelta(minutes=args.results_every_minutes), now)
-    forecast_path, forecast_error = work / "forecast.json", None
-    if stale(forecast_path, timedelta(minutes=args.forecast_every_minutes), now):
-        try:
-            run_forecast(work, tree, args.meter_history, now)
-        except (RuntimeError, OSError, ValueError, KeyError, ImportError) as exc:
-            # Keep the previous forecast; say it is not fresh.
-            forecast_error = f"forecast not refreshed: {exc}"
     env_token = os.environ.get("GH_TOKEN")
     if not env_token:
         os.environ["GH_TOKEN"] = run(["gh", "auth", "token"]).strip()
     os.environ.setdefault("GITHUB_REPOSITORY", REPO)
-    doc = status_from_tree(tree, limits, now, args, forecast_path, forecast_error)
+    doc = status_from_tree(tree, limits, now, args, None, NO_FORECAST)
     doc["cache_ttl"] = cache_ttl_block(args.claude_settings, args.claude_projects)
     return doc
 
@@ -622,8 +518,21 @@ def cache_ttl_block(settings: Path | None = None, projects: Path | None = None) 
     return block
 
 
+def forecast_off() -> str | None:
+    """Why there is no forecast, or None when one is computed and shown (the
+    continuous mode of evals/on-demand.yml). An unreadable switch shows none."""
+    import on_demand  # noqa: PLC0415 - needs PyYAML
+    try:
+        return NO_FORECAST if on_demand.load_policy(REPO_ROOT).on else None
+    except on_demand.OnDemandError as exc:
+        return f"No forecast: {exc}"
+
+
 def status_from_tree(tree: Path, limits: dict, now: datetime, args, forecast_path,
                      forecast_error=None, **stand_ins) -> dict:
+    off = forecast_off()
+    if off:
+        forecast_path, forecast_error = None, off
     try:
         state, error = guard.live_state(tree, limits, now, **stand_ins), None
     except guard.GuardError as exc:
@@ -644,9 +553,7 @@ def main(argv: list[str] | None = None, now: datetime | None = None, **stand_ins
     p.add_argument("--work", type=Path, help="collect: the folder its checkouts and forecast live in")
     p.add_argument("--budget", type=Path, default=None)
     p.add_argument("--forecast", type=Path, default=None,
-                   help="status: forecast_catch_up.py output to show")
-    p.add_argument("--meter-history", type=Path, default=None,
-                   help="collect: the meter history CSV forecast_catch_up.py measures non-eval use from")
+                   help="status: a forecast document to show")
     p.add_argument("--meter-latest", type=Path, default=None,
                    help="AI Usage's meter-latest.json; its seven_day window stands in for "
                         "--week-used/--week-at/--week-resets and wins over them when valid")
@@ -655,7 +562,6 @@ def main(argv: list[str] | None = None, now: datetime | None = None, **stand_ins
     p.add_argument("--week-at", default=None, help="when it was read (ISO)")
     p.add_argument("--week-resets", default=None, help="when that week resets (ISO)")
     p.add_argument("--results-every-minutes", type=float, default=10)
-    p.add_argument("--forecast-every-minutes", type=float, default=15)
     p.add_argument("--claude-settings", type=Path, default=None,
                    help="collect: a Claude Code settings.json to set subagentPromptCacheTtl in")
     p.add_argument("--claude-projects", type=Path, default=None,

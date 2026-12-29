@@ -425,6 +425,7 @@ import eval_scope  # noqa: E402
 import improve_gate  # noqa: E402
 import removal_review  # noqa: E402
 import loop_door_check  # noqa: E402
+import on_demand  # noqa: E402
 
 TARGET = "acsi-agentskills"
 REGISTRY_REPO = "example-adopter/acsi-agentskills"
@@ -683,6 +684,46 @@ def dead_check_reason(cells) -> str | None:
     named = ", ".join(f"{k} ({f})" for f, k in dead)
     return (f"the verdict rests on fixture check(s) that passed 0% in both arms: {named}; "
             "fix or drop the dead check(s), then let the cells re-run before any removal")
+
+
+#: The verdicts this script acts on. `NOT_ASKED` replaces one whose subject
+#: nobody asked about, so no pass acts on it.
+ACTED_ON = ("retire", "retire-pending", "shorten-or-merge")
+NOT_ASKED = "not-asked"
+
+
+def asked_only(gates: dict, requested) -> dict:
+    """`gates` with only the verdicts somebody asked for (the owner, 2026-12-29:
+    evals run only when needed; docs/decisions/0020). `requested` is
+    `on_demand.requested`'s {(kind, subject)}; None (continuous mode) returns
+    `gates` as it is. An `ACTED_ON` verdict of any other skill or section
+    becomes NOT_ASKED: no removal and no shortening issue. compute_gates lets
+    one subject per half keep `retire`, so when that one was not asked about,
+    the asked-for `retire-pending` one with the most runs takes its turn.
+    The thresholds are untouched, and so is the removal of unused skills."""
+    if requested is None:
+        return gates
+
+    def half(kind: str, block) -> dict:
+        if not isinstance(block, dict):
+            return block
+        out = {name: {**v, "verdict": NOT_ASKED}
+               if isinstance(v, dict) and v.get("verdict") in ACTED_ON
+               and (kind, name) not in requested else v for name, v in block.items()}
+        verdicts = {n: v["verdict"] for n, v in out.items()
+                    if isinstance(v, dict) and "verdict" in v}
+        waiting = [n for n, v in sorted(verdicts.items())
+                   if v == "retire-pending" and out[n].get("raw_verdict") == "retire"]
+        if waiting and "retire" not in verdicts.values():
+            chosen = min(waiting, key=lambda n: (-len(out[n].get("runs_used") or ()), n))
+            out[chosen] = {**out[chosen], "verdict": "retire",
+                           "reason": "no benefit is confirmed, and its eval was asked for"}
+        return out
+
+    out = {**gates, "skills": half("skill", gates["skills"])}
+    if "guidance" in gates:
+        out["guidance"] = half("guidance", gates["guidance"])
+    return out
 
 
 def retiring(gates: dict) -> str | None:
@@ -4111,6 +4152,10 @@ def main(argv: list | None = None, *, env=None, gh=default_gh, push=None,
                         help="the _agent-guidance checkout a guidance removal edits")
     parser.add_argument("--usage", type=Path, default=None,
                         help="usage/weekly-local.json, for the issue's recent-use line")
+    parser.add_argument("--on-demand", type=Path, default=None, metavar="ROOT",
+                        help="a skills-evals checkout: while its evals/on-demand.yml runs "
+                             "evals only when needed, act on a verdict only for a subject "
+                             "with an open request in its evals/requests.yml")
     parser.add_argument("--withdraw-stale", action="store_true",
                         help="only withdraw the target's open removal pull requests whose "
                              "subject's verdict no longer supports them, and disarm the "
@@ -4129,6 +4174,9 @@ def main(argv: list | None = None, *, env=None, gh=default_gh, push=None,
         if args.date is not None and not DATE_RE.fullmatch(args.date):
             raise RetireError("--date is not YYYY-MM-DD")
         gates = load_gates(args.gates)
+        if args.on_demand is not None:
+            gates = asked_only(gates, on_demand.requested(args.on_demand,
+                                                          datetime.now(timezone.utc)))
         registries = compute_gates.flag_registries(args.registry)
         allowed = tuple(args.allow_mode or ("proposal",))
         if args.target == "guidance":
@@ -4166,7 +4214,7 @@ def main(argv: list | None = None, *, env=None, gh=default_gh, push=None,
                   file=sys.stderr)
         out.write(execute(action, registries, gh, push, env, registry_gh,
                           review=review, doors=doors) + "\n")
-    except (RetireError, ValueError) as exc:
+    except (RetireError, on_demand.OnDemandError, ValueError) as exc:
         print(f"retire_skill: {exc}", file=sys.stderr)
         return 2
     return 0

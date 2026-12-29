@@ -44,21 +44,22 @@ import json
 import re
 import sys
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import diagnose_triggers  # noqa: E402
 import retire_skill  # noqa: E402
 import work_item_issues  # noqa: E402
 
 EVALS_REPO = work_item_issues.EVALS_REPO
 READY_LABEL = work_item_issues.READY_LABEL
-AUTHORED_LABEL = diagnose_triggers.AUTHORED_LABEL
-HOLD_LABEL = diagnose_triggers.HOLD_LABEL
-LABELS = diagnose_triggers.LABELS
-EASTERN = diagnose_triggers.EASTERN
+AUTHORED_LABEL = "agent-authored"
+HOLD_LABEL = "on-hold"
+LABELS = {**work_item_issues.LABELS,
+          AUTHORED_LABEL: ("ededed", "Opened by an agent on the owner's behalf")}
+ZONE = ZoneInfo("UTC")
 FINDING_PREFIX = "skills-evals/trace-"
 TRIGGERS = ("merged-prs", "cross-check-repeat")
 CONFIG_KEYS = ("start_date", "max_per_week", "merged_prs_threshold", "cross_check_repeat",
@@ -71,6 +72,13 @@ _REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9_][A-Za-z0-9._-]{
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _FINDING = re.compile(r"Finding-ID: (skills-evals/(?:trace|cross-check)-)(\S+)")
+
+
+def week_start(now: dt.datetime) -> dt.datetime:
+    """Monday 00:00 UTC of `now`'s week, as an aware datetime."""
+    local = now.astimezone(ZONE)
+    monday = (local - dt.timedelta(days=local.weekday())).date()
+    return dt.datetime(monday.year, monday.month, monday.day, tzinfo=ZONE)
 
 
 class TraceError(ValueError):
@@ -369,10 +377,10 @@ def issue_text(part_id: str, part: dict, triggers: dict, run_url: str | None) ->
 def plan(config: dict, issues: list, reader: Reader, now: dt.datetime,
          run_url: str | None) -> list:
     """The actions: one create per part that earned a trace, within the cap."""
-    local_today = now.astimezone(EASTERN).date()
+    local_today = now.astimezone(ZONE).date()
     start_day = dt.datetime(config["start_date"].year, config["start_date"].month,
-                            config["start_date"].day, tzinfo=EASTERN)
-    start = diagnose_triggers.week_start(now)
+                            config["start_date"].day, tzinfo=ZONE)
+    start = week_start(now)
     used = sum(1 for i in issues if i["kind"] == "trace" and i["created_at"] >= start)
     room = config["max_per_week"] - used
     if local_today < config["start_date"]:

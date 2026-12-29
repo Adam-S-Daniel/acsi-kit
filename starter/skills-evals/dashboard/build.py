@@ -1186,9 +1186,8 @@ def eval_routine(inputs, config, workflows_root, now, ledger=None, window_days=1
     is the median of its fires in the last `window_days` on its current model, each priced from
     its token counts by type (scripts/automatic_spend.py `fire_points`; dollars at
     `legacy_usd_per_point` when it has none), `usd_per_fire` the same fires' median dollars and
-    `fires` how many. scripts/allowance_guard.py charges it once per run priced from its own calls,
-    and scripts/forecast_catch_up.py takes `usd_per_fire` as its `fire_overhead_usd`. None (the
-    block is left out, and both say they fall back) with no breakdown or no such fire."""
+    `fires` how many. scripts/allowance_guard.py charges it once per run priced from its own calls.
+    None (the block is left out, and the guard says it falls back) with no breakdown or no such fire."""
     import statistics
     import automatic_spend
     tb = tb or task_breakdown(inputs, config, workflows_root, now, ledger, window_days)

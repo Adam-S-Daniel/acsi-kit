@@ -3826,3 +3826,40 @@ Reverse: revert this round's commit and re-run the export.
 - **`check-steps.py` lets one step satisfy its own prerequisite**, because `add-evals.sh` sets up the environment and variables that step 35 then checks.
 
 Reverse: revert this change. No export output depends on it.
+
+## Re-pin round 45 (2026-12-29): evals only when needed
+
+`skills-evals`' ADR 0020 stops evals from running by themselves. An eval runs for a skill or section listed in `evals/requests.yml`, or in one capped batch after a new Opus or Sonnet, inside 5 points of the week (15 in a new model's week). The owner asked for two things: when an adopter turns evals on, they get this limited version, and the kit leaves out what is switched off in the owner's own setup. This round does both.
+
+**Left out** (the manifest's `exclude`, with `patches/skills-evals/limited_evals.py` taking out what named them, and `removed_tests.txt` their tests):
+
+- the diagnose issues: `scripts/diagnose_triggers.py`, `evals/diagnose.yml` and the `diagnose-triggers` job. `scripts/trace_triggers.py` borrowed five names from that script, so it now defines them. The Loop worker's instructions lose the matching section. The round 36 zone edits for these files are gone with them.
+- the catch-up forecast: `scripts/forecast_catch_up.py`, `evals/forecast.yml` and `docs/forecasts/`. `scripts/loop_status.py` always reports that there is none.
+- the weekly eval scope review: `docs/routines/eval-scope-review.md`.
+
+**Kept, though on-demand mode uses less of it:**
+
+- the credit lane, on by default (the owner, 2026-12-29).
+- `evals/batch-policy.yml`: the planner still loads it.
+- `eval-scope.yml` and its policy: in on-demand mode it still takes the fixtures of removed skills off the schedule.
+- `mode: continuous`: the planner, the guard and most tests handle both modes in the same functions, so removing it would mean maintaining a fork. The header of `evals/on-demand.yml` says what it costs.
+- the scaffold lane: `routine-eval-fire.yml` and the fixture supply share its script, and it can still be started by hand.
+
+**Changed for an adopter:**
+
+- A model in the first version of `evals/roster.yml` is not new. The source dates a new model by its first commit, so an adopter's first merge would have started a 15-point batch on both models.
+- `new_model.setup_fixture` is a core fixture. The source's belongs to `writing-adrs`, an optional item that may not be installed.
+- `_agent-guidance`'s `AGENTS.md` loses its paragraph on the workflow scheduler: the starter's workflows keep their own crons (issue 231).
+- `export/plan_shares.py` models the two eval limits instead of the whole weekly cap.
+
+`agentskills` stays at its pin: its newer head adds a skill (`pinning-github-actions`) that has no tier yet and a hook that prints the owner's reply rules, and neither belongs in this change. For the same reason the fixtures of that skill are left out of `skills-evals`.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `e85b8e8b0cd6` | `1723463d5251` |
+| agentskills | `d7a39390394f` | unchanged |
+| repo-settings | `0ea62d49efcc` | unchanged |
+| skills-evals | `5e906c3a14d6` | `1078a170616e` |
+| wsl-automation | `876b32c538b7` | unchanged |
+
+Reverse: revert this round's commit and re-run the export.

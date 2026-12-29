@@ -30,8 +30,8 @@ class GuidanceLoaded(unittest.TestCase):
         return subprocess.run(["bash", "-c", 'exec python3 -I "$0" "$@"', str(HELPER), *args], env=env,
                               check=False, capture_output=True, text=True, timeout=60)
 
-    def assert_fault(self, given, words):
-        r = self.run_helper(given)
+    def assert_fault(self, given, words, rules="yes"):
+        r = self.run_helper(given, rules)
         self.assertEqual((r.returncode, r.stdout), (0, "GUIDANCE: 1\n"), r.stderr)
         self.assertIn(words, self.out.read_text())
         self.assertNotIn(VALUE, r.stdout + r.stderr + self.out.read_text())
@@ -42,7 +42,7 @@ class GuidanceLoaded(unittest.TestCase):
                 self.install(newline=newline)
                 self.work.mkdir(exist_ok=True)
                 self.out.write_text("old")
-                r = self.run_helper(VALUE)
+                r = self.run_helper(VALUE, "yes")
                 self.assertEqual((r.returncode, r.stdout), (0, "GUIDANCE: 0\n"), r.stderr)
                 self.assertFalse(self.out.exists())
 
@@ -58,9 +58,18 @@ class GuidanceLoaded(unittest.TestCase):
         self.install()
         self.assert_fault("ffffffff", "a different version")
 
+    def test_missing_reply_rules_are_a_fault_of_their_own_and_join_another(self):
+        self.install()
+        self.assert_fault(VALUE, "without the rules about replies to the owner", rules="no")
+        self.assertNotIn("issues/854", self.out.read_text())
+        self.assert_fault("none", "but was not loaded", rules="no")
+        self.assertIn("without the rules about replies to the owner", self.out.read_text())
+        self.assertEqual(self.out.read_text().count("\n"), 1)
+
     def test_anything_else_is_refused(self):
         self.install()
-        for args in ([], ["yes"], [VALUE.upper()], [VALUE, "none"], [VALUE + "0"]):
+        for args in ([], ["yes"], [VALUE], [VALUE.upper(), "yes"], [VALUE, "none"], [VALUE + "0", "yes"],
+                     [VALUE, "YES"], [VALUE, "yes", "yes"]):
             with self.subTest(args=args):
                 r = self.run_helper(*args)
                 self.assertEqual((r.returncode, r.stdout), (2, ""))
@@ -68,7 +77,7 @@ class GuidanceLoaded(unittest.TestCase):
 
     def test_the_refresh_task_runs_it(self):
         text = (REPO / "dashboard" / "tasks" / "refresh.md").read_text(encoding="utf-8")
-        self.assertIn("python3 -I dashboard/refresh/guidance_loaded.py", text.split("## Run", 1)[1])
+        self.assertIn("python3 -I dashboard/refresh/guidance_loaded.py <value> <yes|no>", text.split("## Run", 1)[1])
 
 
 if __name__ == "__main__":

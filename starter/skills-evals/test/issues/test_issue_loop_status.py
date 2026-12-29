@@ -1,6 +1,6 @@
 """scripts/loop_status.py: the status document the AI Usage dashboard shows
 (the owner, 2026-11-20, "observability on the loop guards, pace, usage"). Every
-figure comes from allowance_guard.py or forecast_catch_up.py; these tests
+figure comes from allowance_guard.py or a forecast document; these tests
 check the document carries their numbers and verdicts. Invented data only;
 `now` and the fire counts are passed in, so nothing reads the network."""
 
@@ -192,22 +192,9 @@ class ForecastTests(unittest.TestCase):
         self.assertIsNone(loop_status.forecast_block({"inputs": {}}))
         self.assertIsNone(loop_status.forecast_block(None))
 
-    def test_the_loop_jobs_input_carries_only_their_points(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tree = Path(tmp)
-            (tree / "spend").mkdir()
-            (tree / "spend" / "weekly.json").write_text(json.dumps(
-                {"loop_jobs": {"as_of": iso(NOW), "points_per_week": 8.5, "usd_per_week": 1}}))
-            out = loop_status.loop_jobs_input(tree, tree / "jobs.json")
-            doc = json.loads(out.read_text())
-            self.assertEqual(doc["loop_meter_points_per_week"], 8.5)
-            self.assertEqual(doc["categories"], [])
-            self.assertIsNone(loop_status.loop_jobs_input(tree / "none", tree / "x.json"))
-
 
 class BasisWindowTests(unittest.TestCase):
-    """The page can switch between basis windows (evals/forecast.yml), so
-    `collect` precomputes each one (the owner, 2026-11-26)."""
+    """The page can switch between a forecast's basis windows."""
 
     def windowed(self, days, keep_up_usd):
         doc = json.loads(json.dumps(FORECAST))
@@ -236,46 +223,6 @@ class BasisWindowTests(unittest.TestCase):
         self.assertIsNone(got["basis_window_days"])
         self.assertIsNone(got["basis_fade_days"])
         self.assertIsNone(loop_status.forecast_section(None))
-
-    def test_collect_runs_the_forecast_once_per_window(self):
-        import forecast_catch_up
-        basis = forecast_catch_up.load_basis(ROOT / "evals")
-        seen = []
-
-        def fake_main(argv):
-            days = int(argv[argv.index("--basis-days") + 1])
-            seen.append(days)
-            out = Path(argv[argv.index("--out-json") + 1])
-            out.write_text(json.dumps(self.windowed(days, 10.0 * days)), encoding="utf-8")
-            return 0
-
-        with tempfile.TemporaryDirectory() as tmp, \
-                unittest.mock.patch.object(loop_status, "fetch_gates", return_value=Path(tmp) / "g"), \
-                unittest.mock.patch.object(loop_status, "shallow"), \
-                unittest.mock.patch.object(loop_status, "loop_jobs_input", return_value=None), \
-                unittest.mock.patch.object(forecast_catch_up, "main", side_effect=fake_main):
-            out = loop_status.run_forecast(Path(tmp), Path(tmp), None, NOW)
-            doc = json.loads(out.read_text(encoding="utf-8"))
-            self.assertFalse((Path(tmp) / "forecast.tmp.json").exists())
-        self.assertEqual(seen, basis["choices"])
-        self.assertEqual(doc["inputs"]["basis_window"]["days"], basis["days"])
-        self.assertEqual(sorted(doc["by_window"], key=int), [str(d) for d in basis["choices"]])
-        self.assertEqual(doc["as_of"], loop_status.iso(NOW))
-        self.assertEqual(loop_status.forecast_section(doc)["by_window"][str(basis["choices"][0])]
-                         ["basis_window_days"], basis["choices"][0])
-
-    def test_a_failed_window_keeps_the_previous_forecast(self):
-        import forecast_catch_up
-        with tempfile.TemporaryDirectory() as tmp, \
-                unittest.mock.patch.object(loop_status, "fetch_gates", return_value=Path(tmp) / "g"), \
-                unittest.mock.patch.object(loop_status, "shallow"), \
-                unittest.mock.patch.object(loop_status, "loop_jobs_input", return_value=None), \
-                unittest.mock.patch.object(forecast_catch_up, "main", return_value=2):
-            (Path(tmp) / "forecast.json").write_text("{}", encoding="utf-8")
-            with self.assertRaises(RuntimeError) as raised:
-                loop_status.run_forecast(Path(tmp), Path(tmp), None, NOW)
-            self.assertEqual((Path(tmp) / "forecast.json").read_text(encoding="utf-8"), "{}")
-        self.assertIn("basis window", str(raised.exception))
 
 
 @pytest.mark.real_loop_reserve

@@ -2,7 +2,8 @@
 
 A status page for the self-improvement loop: test results and the weekly
 allowance, real-work usage, routines, threads, and
-what waits on you. It is a claude.ai Dashboard artifact: the page
+what waits on you. Evals run only when asked for
+([`evals/on-demand.yml`](../evals/on-demand.yml)). It is a claude.ai Dashboard artifact: the page
 (`page/index.html`) plus named datasets (`page/datasets.json`). Some datasets
 load live through the GitHub connector. The rest are JSON snapshots that
 `build.py` writes and a refresh session uploads.
@@ -467,10 +468,8 @@ task never costed at all at the dearest in-loop fire; tasks scheduled on the own
 `scripts/explorer_public.py` never copies it. `eval_routine` (`as_of`, `points_per_fire`,
 `usd_per_fire`, `fires`) is what one eval runner routine fire costs in its own session: the
 median of its fires in the ledger's last 14 days on its current model, priced the same way. The
-allowance guard charges it once per eval run priced from its own calls, and the forecast takes
-`usd_per_fire` as `fire_overhead_usd`; it is left out when no such fire is in the window, and
-both then fall back to their configured figures (`per_run_overrun`, the forecast's default) and
-say so. `scripts/explorer_public.py` never copies it either. No
+allowance guard charges it once per eval run priced from its own calls; it is left out when
+no such fire is in the window, and the guard then falls back to `per_run_overrun` and says so. `scripts/explorer_public.py` never copies it either. No
 session or thread row goes in. At `spend/weekly.json` on the results branch,
 `scripts/explorer_public.py` copies it into the public document's `spend` (when
 `evals/public-export.yml` sets `include_spend`), and the public Spend and use group

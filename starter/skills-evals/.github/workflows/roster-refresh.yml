@@ -6,12 +6,15 @@ name: Refresh the model roster
 # its `roster_only` input, which refreshes the roster and files its proposal
 # and then stops, spending nothing beyond the Models API read; under
 # `roster_mode: auto` that proposal merges automatically once `test` passes
-# (docs/decisions/0003-roster-merges-automatically.md). Monday 07:00 UTC is
-# the day before routine-eval-weekly.yml's Tuesday sweep, so the sweep reads
-# a fresh roster.
+# (docs/decisions/0003-roster-merges-automatically.md). Daily at 07:00 UTC:
+# evals run only when needed (docs/decisions/0020), and a new model is one of
+# the things that needs them, so it must be noticed within a day or two. The
+# merged roster change starts routine-eval-weekly.yml by its `push` trigger.
 on:
   schedule:
-    - cron: "0 7 * * 1"
+    # Daily: with evals run only when needed, a new model is what starts a batch,
+    # so it must be noticed within a day or two.
+    - cron: "0 7 * * *"
   workflow_dispatch:
 
 permissions: {}

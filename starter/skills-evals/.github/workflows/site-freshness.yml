@@ -1,5 +1,6 @@
 # Keeps example-site-a's Improvement Loop Explorer current with no human action, and says
-# so when it cannot. Hourly, after every "Site sync" run, and on dispatch,
+# so when it cannot. Every 6 hours (evals run only when needed, so there is
+# less to refresh), after every "Site sync" run, and on dispatch,
 # scripts/site_freshness.py checks three things: the design (the site's
 # provenance commit against the newest tool/index.html commit on main, stale
 # after 2 hours), the data (explorer/latest.json's generated_at, stale after
@@ -15,7 +16,7 @@
 # * Concurrency: one run at a time, never cancelling the running one (a cancel
 #   mid-issue-write could leave the issue half-updated). A pending run is
 #   replaced by a newer pending one, which is fine: every run re-checks
-#   everything and the hourly cron is the backstop.
+#   everything and the 6-hourly cron is the backstop.
 # * Tokens: GITHUB_TOKEN (contents read, issues write, actions write) reads
 #   this repo, writes the issue and dispatches site-sync.yml. The App token,
 #   minted under continue-on-error, reads the site repo and runs update-branch;
@@ -34,7 +35,8 @@ name: Site freshness
 
 on:
   schedule:
-    - cron: "23 * * * *"
+    # Every 6 hours: evals run only when needed, so there is less to refresh.
+    - cron: "23 */6 * * *"
   workflow_run:
     workflows: [Site sync]
     types: [completed]

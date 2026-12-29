@@ -23,8 +23,9 @@ the fleet guidance and its sync, the skills registries, repo settings as
 code, the git-hook checks, each machine's install, and the routines that
 keep guidance and memory current. **Evals** (`/adopt-evals`, usually later)
 add a sixth repo, `skills-evals`, along with the eval runner routine, its
-secrets, three more Apps, and the weekly loop that spends part of your
-plan's allowance on evals.
+secrets, three more Apps, and the loop that acts on what it finds. Evals run
+only when you ask for one, or in one capped batch after a new Opus or Sonnet
+([when evals run](evals-and-loop.md#when-evals-run)).
 
 **Start without evals.** Add them once you have skills or guidance worth
 protecting: ones you use often, where a bad edit or a wrong removal would
@@ -57,28 +58,27 @@ routines still draw on your plan's allowance, like any session.
   starter pull requests. On GitHub Free it is five Apps, because
   `create-apps.sh` skips `settings-admin`: its key would live in an
   environment of the private `repo-settings`, and Free has none there.
-- **Calendar time:** most of the rest is waiting on the eval budget, not
-  work. `skills-evals`' `evals/budget.yml` gives all automated evals 30% of
-  the weekly allowance (`weekly_cap: 0.30`) and reserves 0.0105 for one eval
-  fire (`per_run_cap` plus `per_run_overrun`) until it is measured. An
-  improve fire is charged about twelve eval fires at their measured mean, or
-  that many full reservations before anything is measured. That leaves room
-  for an improve fire in the first week, and for at least one fire of each
-  kind every week. The weekly planner runs on Tuesdays at 07:00 UTC, after
-  the allowance week turns over (Monday 17:00 UTC). An improve fire needs
-  four fixtures for its skill, and a fixture the loop adds stays off the
-  schedule until it has two clean runs. The kit's core skills ship with
-  fixtures (`workflow-path-audit` has four), so the planner has something to
-  run on day one, but your own skills need their own fixtures before they
-  can get an improve fire. Expect the first improvement to be merged or
-  rejected one to two weeks after the first eval runs.
+- **Calendar time:** setting up evals starts none. When you [ask for
+  one](evals-and-loop.md#asking-for-an-eval), the next Tuesday plan (07:00
+  UTC) runs it, or sooner if you start `routine-eval-weekly.yml` by hand. A
+  verdict takes many runs, so a request can take more than one week. The
+  guard reserves 0.0105 for one eval fire (`per_run_cap` plus
+  `per_run_overrun`) until it has measured some, so the first evals are few.
+  An improvement run costs about twelve eval fires and needs four fixtures
+  for its skill. The kit's core skills ship with fixtures, but your own
+  skills need their own before you can measure them.
 - **Running it:** evals run as routines on your plan, so they draw down the
-  weekly allowance like any session. They stay within the 30% cap, with a
-  hard stop when the account meter reads 80% (`stop_when_account_above`).
-  Review `evals/budget.yml` before the planner first runs. Its numbers are
-  points of your own plan's week, and skills-evals scales its estimates by
-  the `claude_plan` the kit sets ([which plan](#which-plan)). The fire API
-  allows 30 fires an hour per routine and 100 an hour per account.
+  weekly allowance like any session. They stop at 5% of your plan's week, or
+  15% in a new model's one week (`evals/on-demand.yml`). The whole loop stays
+  within 30%, with a hard stop when the account meter reads 80%
+  (`stop_when_account_above` in `evals/budget.yml`). skills-evals scales its
+  estimates by the `claude_plan` the kit sets ([which plan](#which-plan)).
+  The fire API allows 30 fires an hour per routine and 100 an hour per
+  account.
+- **API credit:** if you set up the optional federation, `credit-lane.yml`
+  also spends your organization's API credit, up to `soft_cap_usd` a month,
+  on the guidance evals you ask for ([how to stop
+  it](evals-and-loop.md#workload-identity-federation)).
 
 ## Which plan
 
@@ -101,9 +101,12 @@ and a smaller plan has a smaller week. `copy-starter.sh` uses it to size the
 | One week of the plan, in API-equivalent dollars (model) | about $140 ($120 to $280) | about $700 ($620 to $990) | about $1,400 ($1,200 to $1,700) |
 | Base routines, a week | about $11 | about $51 | about $129 |
 | Base routines, share of the week (model) | ~8% (4% to 9%) | ~7% (5% to 8%) | ~9% (8% to 10%) |
-| Evals the weekly cap lets through, a week | about $37: about one pass over the core fixtures | about $190: five to six passes | about $370: about eleven passes |
+| Evals, at most, in an ordinary week | about $6: 7 runs | about $31: 35 runs | about $62: 71 runs |
+| Evals, at most, in a new model's one week | about $19: 21 runs | about $93: 106 runs | about $190: 213 runs |
 
-The weekly cap (30%) and the 80% account stop stay as exported on every plan.
+The two eval limits (5 and 15 points), the loop's 30% cap and the 80% account
+stop are the same on every plan. A run is one task on one model, with and
+without the skill or section.
 
 Why each setting differs:
 
@@ -194,21 +197,17 @@ middle estimate, and a smaller share of a larger plan. A fleet of 30 repos
 puts the base routines a quarter to two thirds above the table on the Max
 plans, and more than doubles them on Pro.
 
-The eval row is what the guard books at the legacy rate: 30% of the week is
-$37, $190, or $370 of eval calls, compared with about $33 for one pass over
-the 38 core fixtures. On the meter, that is 30% at worst and about 26% at
-the middle estimate.
+The eval rows are what the guard books at the legacy rate: 5% and 15% of the
+week. On the meter they come to a little less at the middle estimate.
 
 ### On Pro and Max 5x
 
 Both plans run the whole kit, just more slowly:
 
-- **Max 5x.** The fleet worker fires twice a day, and evals cover the core
-  fixtures about five times a week. At the worst end of the ranges, the base
-  routines and evals together take about 40% of the week, so watch the meter
-  during the first week.
-- **Pro.** The fleet worker fires once a week, and evals cover the core
-  fixtures about once a week. [What to set, and what to leave
+- **Max 5x.** The fleet worker fires twice a day. At the worst end of the ranges,
+  the base routines and evals together take about 13% of an ordinary week.
+- **Pro.** The fleet worker fires once a week, and an ordinary week has
+  room for about seven eval runs. [What to set, and what to leave
   off](#on-pro-what-to-set-and-what-to-leave-off) is below.
 
 ### On Pro: what to set, and what to leave off
@@ -250,11 +249,11 @@ this page" means every routine and scheduled task in [routines](routines.md).
 - **Start with the base track only**, as on [every
   plan](#with-or-without-evals). On Pro, also watch the meter for a week
   before you add evals (`/adopt-evals`). At the worst end the base routines take 9% of
-  a Pro week and evals another 30%.
+  a Pro week, and evals up to another 5% (15% in a new model's week).
 - **What Pro changes about pace.** A weekly fleet worker takes at most three
   `agent-ready` issues a week, so press **Run now** on its routine when you
-  want a pass sooner. Evals make about one pass over the core fixtures a
-  week.
+  want a pass sooner. A verdict that needs more than seven eval runs takes
+  more than one week.
 - **What is the same on every plan.** The limits are hourly: 100 scheduled
   runs per account, 30 API fires per task and 100 API fires per account.
   There is no daily cap, and a schedule can't run more often than hourly.

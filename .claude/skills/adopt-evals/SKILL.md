@@ -52,10 +52,11 @@ On Pro, also say the Pro value at these steps
    This is how a fresh start sets up the whole system in one command.
 3. Once the base is done, say what evals cost before the first eval step:
    `docs/before-you-start.md`, "What it costs" and "With or without
-   evals". Evals spend part of the plan's weekly allowance (the cap is in
-   `skills-evals`' `evals/budget.yml`; help the user set their own numbers
-   there in a pull request before the weekly planner first runs), and the
-   first improvement lands one to two weeks after the first eval runs.
+   evals". Evals run only when the user asks for one, or in one capped batch
+   after a new Opus or Sonnet (`docs/evals-and-loop.md`, "When evals run").
+   They stop at 5% of the plan's week, 15% in a new model's one week
+   (`skills-evals`' `evals/on-demand.yml`). Adding evals measures nothing by
+   itself, so at the end show the user "Asking for an eval" on that page.
 
 ## Each turn
 

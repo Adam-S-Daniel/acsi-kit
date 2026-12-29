@@ -25,7 +25,6 @@ sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import allowance_guard as guard  # noqa: E402
 import explorer_public  # noqa: E402
-import forecast_catch_up as fc  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
 import loop_status  # noqa: E402
 import test_issue_usage_weights as weights  # noqa: E402
@@ -218,44 +217,6 @@ class LoopStatusTests(unittest.TestCase):
             spend = loop_status.estimated_spend(Path("."), limits, NOW, since, state)
         # The unpriced run's run_cost already holds its session charge.
         self.assertAlmostEqual(spend["evals"], 0.0006 + 0.0004 + 0.0015)
-
-    def test_the_forecast_reruns_every_15_minutes_by_default(self):
-        captured = {}
-        with unittest.mock.patch.object(loop_status, "collect",
-                                        side_effect=lambda a, now: captured.update(a=a) or {}), \
-                unittest.mock.patch("sys.stdout"):
-            loop_status.main(["collect", "--work", "w"], now=NOW)
-        self.assertEqual(captured["a"].forecast_every_minutes, 15)
-
-
-class ForecastTests(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.tree = Path(self._tmp.name)
-
-    def resolve(self, given=None):
-        assumptions, sources = dict(given or {}), {}
-        fc.fire_overhead(self.tree, NOW, assumptions, sources)
-        return assumptions, sources
-
-    def test_the_measured_fire_overrides_the_default(self):
-        write_json(self.tree / "spend" / "weekly.json", spend_doc(routine_block(usd=0.37)))
-        assumptions, sources = self.resolve()
-        self.assertEqual(assumptions["fire_overhead_usd"], 0.37)
-        self.assertIn("spend/weekly.json eval_routine", sources["fire_overhead_usd"])
-
-    def test_without_it_the_default_stays_and_is_named_as_the_fallback(self):
-        assumptions, sources = self.resolve()
-        self.assertNotIn("fire_overhead_usd", assumptions)
-        self.assertTrue(sources["fire_overhead_usd"].startswith(
-            f"fallback {fc.ASSUMPTION_KEYS['fire_overhead_usd'][0]}"))
-
-    def test_a_given_value_wins(self):
-        write_json(self.tree / "spend" / "weekly.json", spend_doc(routine_block(usd=0.37)))
-        assumptions, sources = self.resolve({"fire_overhead_usd": 1.0})
-        self.assertEqual(assumptions["fire_overhead_usd"], 1.0)
-        self.assertNotIn("fire_overhead_usd", sources)
 
 
 if __name__ == "__main__":

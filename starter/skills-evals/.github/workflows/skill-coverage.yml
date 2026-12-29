@@ -497,6 +497,7 @@ jobs:
             --registry "acsi-agentskills=$GITHUB_WORKSPACE/registry-agentskills" \
             --usage "$GITHUB_WORKSPACE/eval-results/usage/weekly-local.json" \
             --date "$(date -u +%F)" \
+            --on-demand . \
             "${modes[@]}"
 
       # A failed mint (for example the App is not installed on
@@ -555,6 +556,7 @@ jobs:
           python3 scripts/retire_skill.py --target guidance \
             --gates "$RUNNER_TEMP/gates/latest.json" \
             --guidance "$GITHUB_WORKSPACE/agent-guidance" \
+            --on-demand . \
             "${modes[@]}"
 
   # Regression detection (#69, #121): has a skill or a guidance section

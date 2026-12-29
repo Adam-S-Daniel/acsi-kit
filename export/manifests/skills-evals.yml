@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: 5e906c3a14d64bf9529c6ac4b91f28dd1563d60c
+source_sha: 1078a170616e129ffd797932f5b626d14698bea5
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -115,6 +115,8 @@ exclude:
     why: X4 and X9 (a platform-only skill's fixtures).
   - path: evals/pdf-ocr-audit/
     why: X9 (a personal PDF skill).
+  - path: evals/pinning-github-actions/
+    why: X9 and Content tiers (the fixtures of a skill the kit does not ship; new in the source and not yet tiered). The guidance section of the same name keeps its own fixtures.
   - path: evals/platform-release-and-bump/
     why: X4 and X9 (a platform-only skill's fixtures).
   - path: evals/post-failure-comment/
@@ -146,6 +148,24 @@ exclude:
   - path: test/issues/test_issue_ci_job_performance_browser_cache.py
     why: X9. Every test in it locks the ci-job-performance fixture, which the kit does not ship.
 
+  # ---- Evals only when needed (2026-12-29): what stays switched off is not shipped
+  - path: scripts/diagnose_triggers.py
+    why: Evals only when needed. Part of the diagnose issues, which is switched off for good in on-demand mode (skills-evals ADR 0020). patches/skills-evals/limited_evals.py takes out what named it.
+  - path: evals/diagnose.yml
+    why: Evals only when needed. Part of the diagnose issues, which is switched off for good in on-demand mode (skills-evals ADR 0020). patches/skills-evals/limited_evals.py takes out what named it.
+  - path: test/issues/test_issue_diagnose_triggers.py
+    why: Evals only when needed. Part of the diagnose issues, which is switched off for good in on-demand mode (skills-evals ADR 0020). patches/skills-evals/limited_evals.py takes out what named it.
+  - path: scripts/forecast_catch_up.py
+    why: Evals only when needed. Part of the catch-up forecast, which is switched off for good in on-demand mode (skills-evals ADR 0020). patches/skills-evals/limited_evals.py takes out what named it.
+  - path: evals/forecast.yml
+    why: Evals only when needed. Part of the catch-up forecast, which is switched off for good in on-demand mode (skills-evals ADR 0020). patches/skills-evals/limited_evals.py takes out what named it.
+  - path: docs/forecasts/
+    why: Evals only when needed. Part of the catch-up forecast, which is switched off for good in on-demand mode (skills-evals ADR 0020). patches/skills-evals/limited_evals.py takes out what named it.
+  - path: test/issues/test_issue_forecast_catch_up.py
+    why: Evals only when needed. Part of the catch-up forecast, which is switched off for good in on-demand mode (skills-evals ADR 0020). patches/skills-evals/limited_evals.py takes out what named it.
+  - path: docs/routines/eval-scope-review.md
+    why: Evals only when needed. Part of the weekly eval scope review, which is switched off for good in on-demand mode (skills-evals ADR 0020). patches/skills-evals/limited_evals.py takes out what named it.
+
 edits:
   - path: test/issues/test_issue_fair_checks_ci_and_tasks.py
     old: "b@x.test"
@@ -154,67 +174,6 @@ edits:
     why: >-
       Round 40. An invented identity on a reserved test domain reads as an
       email address to the kit's leak scan, which passes example.com.
-  # ---- Re-pin round 36: the source owner's time zone is never a setting here
-  # (diagnose_triggers.py counts a week from Monday 00:00 US Eastern).
-  - path: scripts/diagnose_triggers.py
-    old: "EASTERN = ZoneInfo(\"America/New_York\")"
-    new: "EASTERN = ZoneInfo(\"UTC\")"
-    why: >-
-      Round 36. The diagnose triggers' week and start date are read in the zone
-      the source fixes at the owner's (US Eastern). The kit never ships that zone,
-      so they are read as UTC, the kit's neutral zone; the test follows.
-  - path: scripts/diagnose_triggers.py
-    old: "(Monday 00:00 US Eastern)"
-    new: "(Monday 00:00 UTC)"
-    why: Round 36. The same zone change, followed here.
-  - path: scripts/diagnose_triggers.py
-    old: "\"\"\"Monday 00:00 US Eastern of"
-    new: "\"\"\"Monday 00:00 UTC of"
-    why: Round 36. The same zone change, followed here.
-  - path: test/issues/test_issue_diagnose_triggers.py
-    old: "# Wednesday 2026-12-30 15:00 UTC = 10:00 Eastern; the week began"
-    new: "# Wednesday 2026-12-30 15:00 UTC; the week began"
-    why: Round 36. The same zone change, followed here.
-  - path: test/issues/test_issue_diagnose_triggers.py
-    old: "        # Sunday 23:59 Eastern is still last week; Monday 00:00 starts the new one.\n"
-    new: "        # Sunday 23:59 UTC is still last week; Monday 00:00 starts the new one.\n"
-    why: Round 36. The same zone change, followed here.
-  - path: test/issues/test_issue_diagnose_triggers.py
-    old: "created=\"2026-12-28T04:59:59Z\"),\n                 issue(2, \"y\", \"parked\", created=\"2026-12-28T04:59:59Z\"),\n                 issue(3, \"z\", \"parked\", created=\"2026-12-28T04:59:59Z\")]"
-    new: "created=\"2026-12-27T23:59:59Z\"),\n                 issue(2, \"y\", \"parked\", created=\"2026-12-27T23:59:59Z\"),\n                 issue(3, \"z\", \"parked\", created=\"2026-12-27T23:59:59Z\")]"
-    why: Round 36. The same zone change, followed here.
-  - path: test/issues/test_issue_diagnose_triggers.py
-    old: "\"created_at\": \"2026-12-28T05:00:00Z\""
-    new: "\"created_at\": \"2026-12-28T00:00:00Z\""
-    why: Round 36. The same zone change, followed here.
-  - path: test/issues/test_issue_diagnose_triggers.py
-    old: "early = dt.datetime(2026, 12, 29, 4, 0, tzinfo=dt.timezone.utc)  # Dec 28, 23:00 ET"
-    new: "early = dt.datetime(2026, 12, 28, 23, 0, tzinfo=dt.timezone.utc)  # Dec 28, 23:00 UTC"
-    why: Round 36. The same zone change, followed here.
-  - path: test/issues/test_issue_diagnose_triggers.py
-    old: "on = dt.datetime(2026, 12, 29, 5, 0, tzinfo=dt.timezone.utc)  # Dec 29, 00:00 ET"
-    new: "on = dt.datetime(2026, 12, 29, 0, 0, tzinfo=dt.timezone.utc)  # Dec 29, 00:00 UTC"
-    why: Round 36. The same zone change, followed here.
-  - path: test/issues/test_issue_diagnose_triggers.py
-    old: "test_week_start_is_monday_midnight_eastern_across_dst"
-    new: "test_week_start_is_monday_midnight_utc_in_every_season"
-    why: Round 36. The same zone change, followed here.
-  - path: test/issues/test_issue_diagnose_triggers.py
-    old: "dt.datetime(2026, 7, 13, 4, 0, tzinfo=dt.timezone.utc)"
-    new: "dt.datetime(2026, 7, 13, 0, 0, tzinfo=dt.timezone.utc)"
-    why: Round 36. The same zone change, followed here.
-  - path: test/issues/test_issue_diagnose_triggers.py
-    old: "dt.datetime(2026, 12, 28, 5, 0, tzinfo=dt.timezone.utc)"
-    new: "dt.datetime(2026, 12, 28, 0, 0, tzinfo=dt.timezone.utc)"
-    why: Round 36. The same zone change, followed here.
-  - path: evals/diagnose.yml
-    old: "before this day (US Eastern)"
-    new: "before this day (UTC)"
-    why: Round 36. The same zone change, followed here.
-  - path: evals/diagnose.yml
-    old: "00:00 US Eastern), counted"
-    new: "00:00 UTC), counted"
-    why: Round 36. The same zone change, followed here.
   # ---- Re-pin round 32: the source owner's time zone is never a setting here.
   - path: dashboard/build.py
     old: 'STANDING_YES_ZONE = "America/New_York"'
@@ -1136,6 +1095,13 @@ patches:
       fixture directory), and evals/non-coverage.yml keeps its header and
       key with an empty list; the dropped rows named fixtures and skills
       the kit does not ship.
+  - file: limited_evals.py
+    why: >-
+      Evals only when needed. Takes out what named the three parts the
+      excludes above leave out (the diagnose issues, the catch-up forecast and
+      the weekly eval scope review), and fits evals/on-demand.yml to an
+      adopter: a setup fixture the kit ships, and no batch for the models the
+      roster starts with.
   - file: standing_budget.py
     why: >-
       C6. evals/budget.yml ships the standing 30-point weekly cap and 80%

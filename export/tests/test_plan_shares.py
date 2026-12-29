@@ -32,14 +32,6 @@ def test_the_table_carries_each_modeled_row(row):
         f"(python3 export/plan_shares.py --rows):\n{row}")
 
 
-def test_the_eval_row_quotes_what_the_cap_lets_through():
-    line = next((l for l in DOC if l.startswith("| Evals the weekly cap lets through")), None)
-    assert line, "docs/before-you-start.md has no 'Evals the weekly cap lets through' row"
-    cells = [c.strip() for c in line.strip("|").split("|")][1:]
-    for cell, want in zip(cells, plan_shares.eval_cells(), strict=True):
-        assert cell.startswith(want.strip()), f"the eval row says '{cell}', the model '{want}'"
-
-
 def test_the_docs_quote_the_measured_fleet_size():
     # Lexical: the number in one sentence of prose, not code shape.
     found = re.findall(r"owner's fleet of (\d+) repos", " ".join(DOC))

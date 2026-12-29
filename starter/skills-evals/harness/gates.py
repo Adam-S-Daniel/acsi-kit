@@ -439,8 +439,7 @@ With the carry, a kept cell's re-checks are one test across its lifetime:
     own pairs. Pooled, every window's tests read only pairs beside the rest
     on main, so evidence made beside an older rest carries nothing.
 
-Measured on a replay of the Nov 15 kept cells (docs/forecasts/
-catch-up-2026-11-15.md, "Re-run, 12:15 PM ET"): about a third fewer pairs a
+Measured on a replay of the Nov 15 kept cells: about a third fewer pairs a
 re-check, and a gain that falls to 0.05 or 0.10 removed within a few
 re-checks, where fresh re-checks often or almost always never removed it.
 Each kept cell reports `recheck` `carry` ({"remove", "keep"} log wealth),
@@ -459,7 +458,7 @@ pair (h is 0 for the keep test, the margin for the remove test), so the
 pairs it needs are (threshold - its wealth now) over that. Every rule that
 reads the cap then reads the cell's (`cap` in its verdict); its re-checks
 keep `max_runs_per_cell`. Measured on the Nov 15 open cells with 4 or more
-pairs (docs/forecasts/catch-up-2026-11-15.md): cells undecided at the cap
+pairs: cells undecided at the cap
 fell from 21% to 4%, for about 1 more pair a cell.
 
 THE CURRENT-REST GUARD (pooled only). Every path toward removal reads the
@@ -2450,7 +2449,7 @@ def _recheck_projection(ds: list, policy: dict, bet_prior: dict | None,
     projected to take: where THE EARLY STOP crosses over `ds` repeated to
     the cap, else the cap. Under `recheck_carry`, `carry_keep` (the cell's
     carried keep log wealth) can stop it from CARRY_MIN_OWN_PAIRS pairs on,
-    as `_recheck` does. Reporting only (scripts/forecast_catch_up.py)."""
+    as `_recheck` does. Reporting only."""
     cap = policy["max_runs_per_cell"]
     if not ds:
         return cap

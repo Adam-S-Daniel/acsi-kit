@@ -39,6 +39,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import eval_scope  # noqa: E402
 import explorer_public  # noqa: E402
 import gates  # noqa: E402
+import on_demand  # noqa: E402
 import removal_policy  # noqa: E402
 
 EVALS = "evals"
@@ -125,6 +126,15 @@ def load(root: Path) -> dict:
                           "names": names}
 
     try:
+        text = (evals / "on-demand.yml").read_text(encoding="utf-8")
+        needed = on_demand.load_policy(root)
+        for path, value in ((["mode"], needed.mode),
+                            (["weekly_points"], needed.weekly_points),
+                            (["request_days"], needed.request_days),
+                            (["credit_first_days"], needed.credit_first_days),
+                            (["new_model", "raised_points"], needed.new_model.raised_points),
+                            (["new_model", "min_days_left"], needed.new_model.min_days_left)):
+            add("on-demand.yml", path, value, text)
         text = (evals / "gate-policy.yml").read_text(encoding="utf-8")
         gate = gates.parse_gate_policy(text)
         for block in ("skills", "guidance"):
@@ -154,7 +164,7 @@ def load(root: Path) -> dict:
         unknown = yaml.safe_load((evals / "usage-unknown.yml").read_text(encoding="utf-8"))
         stakes = yaml.safe_load((evals / "stakes.yml").read_text(encoding="utf-8"))
     except (OSError, ValueError, gates.GatePolicyError, removal_policy.PolicyError,
-            eval_scope.ScopeError) as error:
+            eval_scope.ScopeError, on_demand.OnDemandError) as error:
         raise RulesError(str(error)) from None
     lists = {
         "usage-unknown.yml#skills": sorted(r["skill"] for r in unknown["skills"]),
@@ -201,6 +211,37 @@ def render_md(doc: dict) -> str:
     R = "removal-policy.yml#"
     C = "scope-policy.yml#"
     H = "hook-policy.yml#"
+    N = "on-demand.yml#"
+    needed = rules[N + "mode"]["value"] == "on-demand"
+    when = [
+        "## When evals run",
+        "",
+        f"The mode is {ref(N + 'mode')} `{rules[N + 'mode']['value']}` "
+        "([ADR 0020](decisions/0020-evals-run-only-when-needed.md)).",
+        "",
+    ] + ([
+        "Nothing starts an eval by itself. One runs for a skill or guidance section with an "
+        "open request in [`requests.yml`](../evals/requests.yml), which lapses after "
+        f"{v(N + 'request_days')} days ({ref(N + 'request_days')}), or in one batch after a "
+        "new Opus or Sonnet. Evals may use at most "
+        f"{v(N + 'weekly_points')} points of the weekly allowance in an account week "
+        f"({ref(N + 'weekly_points')}), and at most {v(N + 'new_model.raised_points')} "
+        f"({ref(N + 'new_model.raised_points')}) in a new model's one week: the week it was "
+        f"seated in, or the next one with fewer than {v(N + 'new_model.min_days_left')} days "
+        f"left ({ref(N + 'new_model.min_days_left')}). The monthly API credit has first call "
+        f"on a requested section for {v(N + 'credit_first_days')} days "
+        f"({ref(N + 'credit_first_days')}).",
+        "",
+        "**The rules below still decide every verdict**, but in this mode a verdict on evals "
+        "removes, or asks to shorten, only a subject with an open request; nothing is "
+        "re-checked on a timer; and the scope pass only unschedules the fixtures of deleted "
+        "skills. The removal of unused skills needs no request.",
+        "",
+    ] if needed else [
+        "Every subject is measured, re-checked and improved continuously within the loop's "
+        "weekly cap.",
+        "",
+    ])
     margin = rules[S + "objective_margin"]["value"]
     n_star = (rules[R + "value_per_use_usd"]["value"] * rules[R + "prefix_tokens"]["value"]
               / (100 * rules[R + "reread_usd_per_session.cloud"]["value"]))
@@ -218,6 +259,7 @@ def render_md(doc: dict) -> str:
         "restating a number: `scripts/check_rule_restatements.py` fails on a restated "
         "value that disagrees.",
         "",
+        *when,
         "## Skills and guidance sections",
         "",
         "A skill and a guidance section are judged the same way, each from its own block "
