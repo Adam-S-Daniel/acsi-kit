@@ -14,7 +14,10 @@ Triggers (subjects are skills and guidance sections):
 * `parked`: verdict `insufficient` for more than `parked_days` days. The state
   began on the earliest `from` (first run day) of the subject's current cell
   versions (`decisions[]` with `current: true`); the document records no
-  other start for a verdict.
+  other start for a verdict. A subject with no current cell (its text or
+  fixtures changed and nothing has run on the new version) dates from its
+  newest cell's last run day (the latest `to`), so it reads parked once
+  nothing has run on it for that long.
 * `cannot-discriminate`: verdict `cannot-discriminate` (docs/rules.md, "Broken
   fixture" and "Verdict").
 * `unused`: a skill whose `use_by.state` is `due`, the state in which
@@ -112,10 +115,19 @@ def week_start(now: dt.datetime) -> dt.datetime:
 
 
 def _current_from(entry: dict) -> str | None:
-    days = [d["from"] for d in (entry.get("decisions") or [])
-            if isinstance(d, dict) and d.get("current") and isinstance(d.get("from"), str)
-            and _DAY.fullmatch(d["from"])]
-    return min(days) if days else None
+    cells = [d for d in (entry.get("decisions") or []) if isinstance(d, dict)]
+    days = [d["from"] for d in cells
+            if d.get("current") and isinstance(d.get("from"), str) and _DAY.fullmatch(d["from"])]
+    if days:
+        return min(days)
+    # No current cell: the subject has gone untested since its newest cell's
+    # last run day (skills-evals#1296: 23 of 29 `insufficient` subjects on
+    # Dec 29 had no current cell and so never read parked).
+    if any(d.get("current") for d in cells):
+        return None
+    last = [d.get("to") or d.get("from") for d in cells]
+    last = [x for x in last if isinstance(x, str) and _DAY.fullmatch(x)]
+    return max(last) if last else None
 
 
 def subjects(doc: dict) -> list:

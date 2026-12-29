@@ -360,7 +360,8 @@ class TestTheWaitJobsShape(_Scripts):
         # the DEFAULTS from a run that injects nothing.
         run = _step(self.job, WAIT_STEP)["run"]
         done = subprocess.run(["bash", "-c", run], capture_output=True, text=True, timeout=60,
-                              env={"PATH": os.environ["PATH"], "RUNNER_TEMP": str(self.tmp),
+                              env={"GIT_CONFIG_NOSYSTEM": "1",
+                                   "PATH": os.environ["PATH"], "RUNNER_TEMP": str(self.tmp),
                                    "REPO": REPO, "ARMED": ""})
         self.assertEqual(done.returncode, 0, done.stderr)
         first = done.stdout.splitlines()[0]
@@ -693,7 +694,8 @@ class _WaitHarness(_Origin):
         self.summary.write_text("", encoding="utf-8")
         runner = self.tmp / "runner"
         runner.mkdir(exist_ok=True)
-        env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        env = {"GIT_CONFIG_NOSYSTEM": "1",
+               "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                "RUNNER_TEMP": str(runner), "GITHUB_OUTPUT": str(self.output),
                "GITHUB_STEP_SUMMARY": str(self.summary),
                "GH_TOKEN": "t", "GITHUB_TOKEN": "t", "REPO": REPO,
@@ -1084,7 +1086,8 @@ class _OverlayHarness(_Origin):
         self.summary.write_text("", encoding="utf-8")
         runner = self.tmp / "runner"
         runner.mkdir(exist_ok=True)
-        env = {"PATH": os.environ["PATH"], "RUNNER_TEMP": str(runner),
+        env = {"GIT_CONFIG_NOSYSTEM": "1",
+               "PATH": os.environ["PATH"], "RUNNER_TEMP": str(runner),
                "GITHUB_STEP_SUMMARY": str(self.summary),
                "HOME": str(self.tmp), "GIT_CONFIG_NOSYSTEM": "1",
                "ROSTER_SOURCE": source, "ROSTER_REASON": reason, "MERGE_SHA": merge_sha,

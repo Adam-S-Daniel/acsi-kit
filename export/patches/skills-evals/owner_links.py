@@ -12,9 +12,9 @@ an issue that tracked the work in the source repos. Two kinds:
   (`improve_gate.py`'s #71, `retire_skill.py`'s #70 and #124), which point
   at whatever issue the adopter happens to have under that number.
 
-The closed status board the source's AGENTS.md points at (an issue of the
-source owner's) is dropped; HANDOFF.md, which ships as a blank template
-(overlay), holds the current state. Each other link
+The source's AGENTS.md calls HANDOFF.md an index with no live state; the kit
+ships it as a blank template (overlay) that holds the current state, so that
+bullet is reworded. Each other link
 becomes a link to the decision record in the adopter's own skills-evals
 that holds the same rule (ADR 0005 for the improvement loop, ADR 0014 for
 removals), or is dropped where the issue only said "part of", and the
@@ -34,12 +34,13 @@ ADR14_F = ("https://github.com/{EVALS_REPO}/blob/main/docs/decisions/"
 
 EDITS = {
     "AGENTS.md": [
-        ("  stands, what is parked on the owner and why, and how to resume it. The live\n"
-         "  operational state is HANDOFF.md's \"Current state\" section. The old status\n"
-         "  board, [skills-evals#126](https://github.com/Adam-S-Daniel/skills-evals/issues/126),\n"
-         "  is closed and not updated.\n",
-         "  stands, what is parked on the owner and why, and how to resume it. The live\n"
-         "  operational state is HANDOFF.md's \"Current state\" section.\n"),
+        ("- **Finding your way.** [`HANDOFF.md`](HANDOFF.md) points to the page that\n"
+         "  answers each question (what the system does, what runs when, the rules, the\n"
+         "  decisions) and keeps the record of the September 2026 hold on skill evals. It\n"
+         "  holds no live state: that is in the open issues and pull requests.\n",
+         "- **Finding your way.** Read [`HANDOFF.md`](HANDOFF.md) first: what a session\n"
+         "  picking this up must know. The live operational state is its \"Current state\"\n"
+         "  section.\n"),
     ],
     "scripts/propose_guidance_edit.py": [
         ('#: The issue the PR body refers to; never with a closing keyword.\n'

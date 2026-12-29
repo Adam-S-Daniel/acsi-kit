@@ -3796,3 +3796,22 @@ The daily re-sync held `_agent-guidance`, `agentskills` and `repo-settings` back
 | wsl-automation | `a20120669769` | `8b2894f8df2f` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 44 (2026-12-29): the suites pass in a cloud container, and shorter AGENTS.md files
+
+The daily re-sync held `agentskills`, `skills-evals` and `wsl-automation` back, because the sources cut their `AGENTS.md` files down and moved the background elsewhere.
+
+- `_agent-guidance`, `agentskills`, `skills-evals`: tests that failed only in a root cloud container now pass there. `starter/known-failures.txt` loses its 67 `skills-evals` entries and is empty. `_agent-guidance`'s runner now stops at once on a `yq` that is not mikefarah's, and `starter/README.md` says so.
+- `agentskills`: the two edits that took issue numbers out of `AGENTS.md` are dropped, because the source removed the numbers. The X9 edit there now only adds the `nullglob`. The paragraph about the one test file that runs directly moved to `docs/evidence/agents-md-history-narratives.md`, so the edit that takes out the name of a test the kit does not ship moves there too.
+- `skills-evals`: `AGENTS.md` now calls `HANDOFF.md` an index with no live state. The kit ships that file as a blank template that holds the current state, so `owner_links.py` rewords the bullet. The closed status board is gone from the source, so its edit is dropped.
+- `wsl-automation`: the background moved to `docs/agents-notes/`. `ci.md` ships as it is, and `scheduled-tasks.md` with the edits `AGENTS.md` had. `wsl-backup.md` and `keeper.md` are left out (X10). The `AGENTS.md` sections that linked them for the lifecycle and post-wake facts carry a short version instead. `docs.py` checks both shipped notes for the names of left-out tasks.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `79fde7159524` | `e85b8e8b0cd6` |
+| agentskills | `9cdc218db04c` | `d7a39390394f` |
+| repo-settings | `0ea62d49efcc` | unchanged |
+| skills-evals | `428297e5ef27` | `5e906c3a14d6` |
+| wsl-automation | `8b2894f8df2f` | `876b32c538b7` |
+
+Reverse: revert this round's commit and re-run the export.

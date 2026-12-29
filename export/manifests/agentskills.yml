@@ -4,7 +4,7 @@
 repo: agentskills
 kit_name: agent-skills
 source: adam-agentskills
-source_sha: 9cdc218db04c311d30b4dc0d951cb9f2a99c48b9
+source_sha: d7a39390394f1e3cfa6294095f2dcddd66e93a0e
 after: [_agent-guidance]
 
 exclude:
@@ -55,14 +55,6 @@ substitutions:
   - {name: C1 bare adam label (test id), literal: bundles-claims-adam, to: bundles-claims-acsi}
 
 edits:
-  - path: AGENTS.md
-    old: " (skills-evals#661)"
-    new: ""
-    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
-  - path: AGENTS.md
-    old: "report** (#137)."
-    new: "report**."
-    why: "Prompt-audit sweep 2026-12-12, finding 2: a source-repo issue or PR number autolinks to an unrelated item in an adopter's repo; the rule beside it already says the same."
   # ---- Review fixes (2026-10-29)
   - path: scripts/install-agent-hooks.sh
     stage: output
@@ -172,31 +164,32 @@ edits:
   - path: AGENTS.md
     stage: output
     old: |2
+        `python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`,
+        its result read from `$?` directly rather than through a pipe.
+    new: |2
+        `shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`,
+        its result read from `$?` directly rather than through a pipe.
+        (`nullglob` because a registry with no skill tests yet leaves the two
+        plugin globs unmatched, and pytest refuses a literal glob.)
+    why: >-
+      X9. The command gets the same nullglob as ci.yml.
+  - path: docs/evidence/agents-md-history-narratives.md
+    stage: output
+    old: |2
+        trap.
         Exactly one test file in the repo does not:
         `plugins/acsi-non-coding-local/skills/rename-pdfs/scripts/test_extract_pdf_context.py`
         ends with `unittest.main()`, and running THAT one directly really does run
         its tests — which is why the habit to build is naming the runner rather than
-        auditing each file for a footer. The one command that actually runs this
-        repo's suite is the one CI runs, minus its flags:
-        `python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`
-        (CI adds `-rfEs -n auto --durations=25`, parallel through `pytest-xdist`; the plain form
-        is the same tests run serially, so slower),
-        and read its result from `$?` directly rather than through a pipe.
+        auditing each file for a footer.
     new: |2
-        A skill's own test file may end in `unittest.main()` (one in the source
-        registry did), and running THAT one directly really does run its tests —
-        which is why the habit to build is naming the runner rather than
-        auditing each file for a footer. The one command that actually runs this
-        repo's suite is the one CI runs, minus its flags:
-        `shopt -s nullglob; python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`
-        (CI adds `-rfEs -n auto --durations=25`, parallel through `pytest-xdist`; the plain form
-        is the same tests run serially, so slower),
-        and read its result from `$?` directly rather than through a pipe.
-        (`nullglob` because a registry with no skill tests yet leaves the two
-        plugin globs unmatched, and pytest refuses a literal glob.)
+        trap. A skill's own test file may end in `unittest.main()` (one in the
+        source registry did), and running THAT one directly really does run its
+        tests — which is why the habit to build is naming the runner rather than
+        auditing each file for a footer.
     why: >-
-      X9. The file it named was a skill's test, which the kit does not ship;
-      and the command gets the same nullglob as ci.yml.
+      X9. The source moved this paragraph here from AGENTS.md; the file it names
+      is a skill's test, which the kit does not ship.
   - path: .github/pull_request_template.md
     stage: output
     old: "- [ ] Tests run: `python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q` (say the count)."

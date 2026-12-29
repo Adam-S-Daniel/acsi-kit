@@ -113,7 +113,10 @@ class ParsedConfigValues(CheckWorkspace):
 
     def test_symlink_loop_rejected(self):
         self.target.symlink_to(self.target)
-        self.assert_reason(self.config(None), "unreadable_path")
+        # From Python 3.13 Path.resolve() no longer raises on a loop, and the
+        # path then reads as a file that is not there. Refused either way.
+        reason = "unreadable_path" if sys.version_info < (3, 13) else "missing_file"
+        self.assert_reason(self.config(None), reason)
 
 
 CONFIG_FAILURES = {

@@ -6,7 +6,7 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: 79fde71595240ebc4a684a12b45f920090a07d85
+source_sha: e85b8e8b0cd660e4a9fdd90547f0a359d00c2a16
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md

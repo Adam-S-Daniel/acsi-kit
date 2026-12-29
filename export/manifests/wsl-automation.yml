@@ -16,7 +16,7 @@
 repo: wsl-automation
 kit_name: wsl-automation
 source: wsl-automation
-source_sha: 8b2894f8df2f400a82ef6f7dc4eb666a5ffa466a
+source_sha: 876b32c538b74479fbe0ad139d927743e811b789
 # Its sync-delivered files (AGENTS.md managed half, the fleet payload mirror,
 # the agent-checks runner) are rebuilt from the exported _agent-guidance.
 after: [_agent-guidance]
@@ -31,7 +31,9 @@ exclude:
   - {path: src/WslAutomation/Public/Invoke-WslResticBackup.ps1, why: X10 (the restic backup).}
   - {path: src/WslAutomation/Private/ConvertTo-WslMountPath.ps1, why: X10 (only caller is Invoke-WslResticBackup).}
   - {path: src/WslAutomation/Private/Invoke-RobocopyExe.ps1, why: X10 (only caller is Invoke-WslResticBackup).}
+  - {path: docs/agents-notes/wsl-backup.md, why: X10 (background for the backup sections of AGENTS.md).}
   # ---- X10: the Remote Control session keeper
+  - {path: docs/agents-notes/keeper.md, why: X10 (background for the keeper sections of AGENTS.md).}
   - {path: scripts/ensure-claude-session.ps1, why: X10 (entry point of the session keeper).}
   - {path: src/WslAutomation/Public/Invoke-ClaudeSessionKeeper.ps1, why: X10 (the keeper).}
   - {path: src/WslAutomation/Public/Start-ClaudeSession.ps1, why: X10 (keeper helper).}

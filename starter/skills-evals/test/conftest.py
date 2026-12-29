@@ -29,6 +29,14 @@ from shard import assign, nodeid_key, parse_shard
 os.environ["SKILLS_EVALS_TEST_SKIP_SANDBOX_PROBE"] = "1"
 
 
+# What a hosted Claude session sets for itself. The harness records the session
+# id and the surface from these, so inside one a test's run would carry this
+# session's instead of none. A test of a hosted session sets its own.
+for _name in ("CLAUDE_CODE_REMOTE_SESSION_ID", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_ENTRYPOINT",
+              "FLEET_GUIDANCE_SKIP"):
+    os.environ.pop(_name, None)
+
+
 def _hermetic_git() -> None:
     """Every `git` a test runs, or a child process of it, reads only the
     config the test writes, never this host's: no system or global file and
