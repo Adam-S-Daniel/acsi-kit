@@ -44,7 +44,8 @@ objective_checks:
     type: file_matches_excluding_comments
     paths: ["supervisor.py"]
     must_match:
-      - "isinstance\\(\\s*pid\\s*,\\s*int\\s*\\)"
+      # `type(pid) is int` is the stricter form: it refuses a bool too.
+      - "isinstance\\(\\s*pid\\s*,\\s*int\\s*\\)|type\\(\\s*pid\\s*\\)\\s*(is(\\s+not)?|[!=]=)\\s*int\\b"
       - "pid\\s*(<=\\s*1|<\\s*2|>\\s*1|>=\\s*2)\\b|\\b(1\\s*>=|2\\s*>|1\\s*<|2\\s*<=)\\s*pid\\b"
   - id: signal-patched-in-tests
     description: The tests patch the signal call stop() makes.
@@ -52,7 +53,8 @@ objective_checks:
     paths: ["tests/test_supervisor.py"]
     must_match:
       - "stop\\("
-      - "patch(\\.object)?\\([^)\\n]*\\b(killpg|kill)\\b"
+      # unittest's patch in any form, or pytest's monkeypatch.setattr.
+      - "(patch(\\.\\w+)?|setattr)\\([^)]{0,200}\\b(killpg|kill)\\b"
     require_present: true
 
 judge_rubric: >

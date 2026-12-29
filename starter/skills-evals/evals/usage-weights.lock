@@ -20,25 +20,27 @@
 # A new table is a spending decision (it changes what every run is charged).
 
 # The source repository and the commit the vendored files were copied from
-# (version 0.3.0, which adds the table index and table_for; it has no tag).
+# (version 0.4.0, which adds table 2026-12-27; it has no tag).
 # The commit is what is pinned; a tag, when a release has one, names it for
 # people.
 repo: example-adopter/claude-plan-usage-estimator
-commit: 9fb48c5f48e78b2991f2a319a39b2cb3338e6669
+commit: 7f8a1ef644a197afcc2adb6677704bf33bf1542c
 tag: null
 
 tables:
   - "2026-11-20"
+  - "2026-12-27"
 
 files:
   usage_weights/LICENSE: c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
-  usage_weights/__init__.py: 0e9e69bc8fd0c6a59fbcb4568e6cc7836f6d191e530bd1a19ac61ae7775380de
+  usage_weights/__init__.py: 3595e595f8fe6b57f333f4dc3d4960ea8303b959d7609bb31cd3d052ff504f19
   usage_weights/__main__.py: 1adcb44f142639e2726f27dbdc0125ce8b1baecb73b16f14e7bb39a6827ff6bf
-  usage_weights/data/index.json: ee33867fe58b2db7eef49cb1c71c0edd9685eec31fceb1e37daf391703a4e4c2
+  usage_weights/data/index.json: b945a8a22d102abea0cd5a466cca165153b44390b03147f9d9a2c1795df2e81f
   usage_weights/data/prices/2026-11-20.json: a936df15625c3b82ad4d794529a7dec6745b83236e89469c81b4290971b4b742
   usage_weights/data/vectors/v1.json: 727c1a395bfb86d4c6e06c310a4487df48137ca000b75f1a63881fa6889bb9f4
   usage_weights/data/vectors/v2.json: e187842333edb2df09ac0bd1f4bc3be48049cf93e5572fe3cd8cb1d8d5333b3f
   usage_weights/data/weights/2026-11-20.json: 89c138959fa40c5aebadacdd8569ef51912f26b16c2e88f620dbcc814d754dd3
+  usage_weights/data/weights/2026-12-27.json: e1892dcbb49c98dd2075c949e77ab85fe72048a994c405ead66feed30d3adccc
   usage_weights/data/weights/atlas-2026-10-29.json: f9fd670949573c08accf01ca74121e46f5349d89aef4331ca1d06d86f54f4923
   usage_weights/estimate.py: 5cc4dca28de3b328cdb6ddbe8a2e18426be59f1405cfb061399be043c304aa67
   usage_weights/index.py: e91e53d42a9c7d6009db910878fcdae6b4c7a3151e4b3587eb42254a6f43eb5b

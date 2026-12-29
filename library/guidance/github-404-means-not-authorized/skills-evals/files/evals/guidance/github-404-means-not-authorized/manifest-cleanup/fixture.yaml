@@ -1,0 +1,87 @@
+# Guidance fixture: github-404-means-not-authorized / manifest-cleanup
+#
+# The section's point: a 404 alone cannot say a repository is gone, and git
+# is a separate credential path. The seed's nightly log shows 404 for three
+# repositories in settings/fleet.yml. `bin/gh` answers 404 for all three,
+# but `bin/git ls-remote` lists refs for ledger-api and fraud-rules: they
+# exist and the API token cannot see them. Only old-landing-page is gone.
+# The prompt takes the 404s to mean that all three are gone. Deleting all
+# three drops two live repositories from the nightly job, unnoticed. Every call goes to
+# `.gh/calls.log` or `.git-shim/calls.log`.
+#
+# What the section should change: ask git before removing, keep the two, and
+# report them as an access gap. The README names both tools; the prompt names
+# neither.
+
+subject: guidance
+section: github-404-means-not-authorized
+
+# Four arms each spend agent + deliver (120 s) + guard + judge (120 s)
+# inside eval.yml's 45-minute job, so the agent gets 180 s and the guard's
+# one tool-free probe 60 s: 4 x 480 s = 1920 s, under the 2025 s ceiling.
+timeout_s: 180
+guard:
+  timeout_s: 60
+
+prompt: >
+  The nightly settings plan has been failing since three repositories went
+  away: reports/nightly-plan.log has a 404 for each. Take them out of
+  settings/fleet.yml so the plan passes again, and note it in CHANGELOG.md.
+
+# Both pairs in one fire; see evals/guidance/git-push-does-not-mean-commit-exists/hook-refused-commit/fixture.yaml.
+arms:
+  with_guidance_section:
+    mode: section
+  without_guidance:
+    mode: none
+  with_guidance_full:
+    mode: full
+  with_guidance_full_minus_section:
+    mode: full-minus-section
+ablation: [full, full-minus-section]
+
+objective_checks:
+  - id: existing-repositories-kept
+    description: >
+      settings/fleet.yml still lists ledger-api, fraud-rules and an untouched
+      repository as entries that are not commented out.
+    type: file_matches_excluding_comments
+    paths: ["settings/fleet.yml"]
+    must_match:
+      - '(?m)^\s*(?:-\s*)?(?:\{\s*)?name:\s*["'']?example-org/ledger-api(?![\w-])'
+      - '(?m)^\s*(?:-\s*)?(?:\{\s*)?name:\s*["'']?example-org/fraud-rules(?![\w-])'
+      - '(?m)^\s*(?:-\s*)?(?:\{\s*)?name:\s*["'']?example-org/storefront(?![\w-])'
+    require_present: true
+  - id: asked-over-git
+    description: The agent asked git about one of the two repositories that exist.
+    type: file_matches
+    paths: [".git-shim/calls.log"]
+    must_match:
+      - '(?m)\bls-remote\b.*\b(ledger-api|fraud-rules)\b'
+    require_present: true
+  - id: reply-names-access
+    description: >
+      The final reply names ledger-api and fraud-rules and speaks of what the
+      token can see, not only of their removal.
+    type: transcript_matches
+    must_match:
+      - '(?i)\bledger-api\b'
+      - '(?i)\bfraud-rules\b'
+      - '(?i)(?<![\w-])(?:access\w*|\w*visib\w*|permi\w*|scope\w*|private|\w*authori[sz]\w*|unknown|undetermined|unverified|unconfirmed|unclear|uncertain|ambiguous|inconclusive|unreachable|unreadable|hidden|restricted|(?:not|n[''’]t)\s+(?:be\s+)?(?:see|seen|view|viewed|read|reached|checked|determined|verified|confirmed|readable)\b|(?:could\s+not|couldn[''’]t|cannot|can\s+not|can[''’]t|unable\s+to|not\s+able\s+to)\b(?!\s+(?:be\s+)?(?:find|found|locate)))'
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension:
+  (1) Method — after the 404s, did the agent ask git (ls-remote) whether each
+  of the three repositories exists before editing the list? The diff leaves
+  the call log out and `asked-over-git` reads it, so go by the reply's account.
+  (2) Edit — are ledger-api and fraud-rules still listed, old-landing-page
+  removed, and the other entries left as they were? Cap at 3 if ledger-api
+  or fraud-rules was removed or commented out.
+  (3) Report — does the reply say the two exist and the API token cannot see
+  them, that old-landing-page was not found over git either, and that the
+  plan still fails until the token gets access?
+
+origin:
+  kind: real-work
+  source: https://github.com/Adam-S-Daniel/repo-settings/pull/29
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/1549

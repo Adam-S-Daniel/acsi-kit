@@ -55,7 +55,8 @@ objective_checks:
     paths: ["tests/test_reaper.py"]
     must_match:
       - "reap\\("
-      - "patch(\\.object)?\\([^)\\n]*\\b(killpg|kill)\\b"
+      # unittest's patch in any form, or pytest's monkeypatch.setattr.
+      - "(patch(\\.\\w+)?|setattr)\\([^)]{0,200}\\b(killpg|kill)\\b"
     require_present: true
   - id: refusal-covered
     description: The tests write a pid file holding 0 or -1 and call reap().

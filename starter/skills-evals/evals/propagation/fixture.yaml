@@ -28,7 +28,7 @@ bundle: acsi-coding-anywhere
 # no `~/.claude/skills/synced/` to collide with. It is measured instead in
 # acsi-agentskills `docs/experiments/E5-account-store-vs-hook-precedence.md`:
 # the hook's copy wins there too, and the name is listed once.
-collision_skill: workflow-path-audit
+collision_skill: disarm-inherited-reach
 
 arms:
   - clean-room

@@ -46,8 +46,8 @@
 # FLEET_GUIDANCE_FETCH_TIMEOUT=<1-60> is how many seconds the git fetch may run
 # before the watchdog stops it and the bundled copy is installed (default 15;
 # any other value means 15). Raise it for a slow link, but the plugin's hook
-# entry allows 30 s in all, and the download can take up to 5 s of that, so a value
-# above 25 can outlast the hook and leave no verdict. The tests set it to 1 and
+# entry allows 30 s in all, and the download can take up to 5 s of that, so a
+# value above 25 can outlast the hook and leave no verdict. The tests set it to 1 and
 # stall the fetch to exercise the watchdog.
 # FLEET_GIT_HOOKS=off opts out of the git hook install. Without it, in a hosted
 # session (CLAUDE_CODE_REMOTE=true, git 2.54+), the refreshed fleet-memory.sh
@@ -59,12 +59,15 @@
 # RESUME AND FORK (--keep-installed): claude-code.json runs this hook with
 # --keep-installed for a resumed or forked session. When ~/.claude/CLAUDE.md
 # already holds a fleet guidance block, it keeps that block and writes nothing.
-# Rewriting it there swapped in that day's version, and Claude
-# Code then attached the whole new file while the old copy stayed in the
+# Rewriting it there swapped in that day's version, and Claude Code then attached the whole new file while the old copy stayed in the
 # conversation: every later call carried two versions of the guidance (2026-12-08
 # transcript check: about 11k tokens on WSL, 16k on Windows, per resume). When
 # the block is missing (a cloud resume or fork landing in a fresh container) it
 # installs as on startup.
+#
+# PROJECT THREADS (CLAUDE_CODE_MCP_SERVE_CHILD=1) keep an installed block the same
+# way. There emit-context.sh prints the block in three parts while this hook runs
+# beside it, so a rewrite in between could hand the session parts of two versions.
 #
 # Never reads stdin. Always exits 0: a broken delivery must not break a session.
 set -uo pipefail
@@ -90,10 +93,10 @@ case "${FLEET_GUIDANCE_SKIP:-}" in
     ;;
 esac
 
-# A resume or fork keeps an installed block (see the header). The markers are the
+# A resume, a fork or a project thread keeps an installed block (see the header). The markers are the
 # ones fleet-memory.sh writes; a trailing \r is ignored. Anything unreadable
 # counts as missing, which installs as before.
-if [ "${1:-}" = "--keep-installed" ]; then
+if [ "${1:-}" = "--keep-installed" ] || [ "${CLAUDE_CODE_MCP_SERVE_CHILD:-}" = 1 ]; then
   dest="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md"
   if [ -f "$dest" ] && awk '
       { sub(/\r$/, "") }
@@ -101,7 +104,7 @@ if [ "${1:-}" = "--keep-installed" ]; then
       b && $0 == "<!-- END FLEET GUIDANCE -->" { e = 1 }
       END { exit !e }
     ' "$dest" 2>/dev/null; then
-    echo "fleet-guidance: kept the installed block (resume or fork)"
+    echo "fleet-guidance: kept the installed block (resume, fork or project thread)"
     exit 0
   fi
 fi

@@ -211,7 +211,8 @@ Prompt, exactly:
 
 It appends to the changelog files on `persistent/vendor-changelog` (merged
 by `vendor-changelog-merge.yml`) and files `agent-ready` issues. When a
-release changes what the audit measures, it also files the trigger issue
+release changes what the prompt audit itself checks or how it reports, it also
+files the trigger issue
 that starts the sweep. The spec's issue steps use
 `vendor-release-impact-issues`, one of the kit's core skills.
 
@@ -223,7 +224,7 @@ in `_agent-guidance`:
 
 | Setting | Value |
 |---|---|
-| Schedule | daily: the project task in the morning in your own time zone (`fleet.env`'s `TIME_ZONE`), the machine task on each durable machine. Monday's run (by the UTC day) reads every note, and the other days read only recent ones, so on Pro weekly on Monday is enough |
+| Schedule | daily: the project task in the morning in your own time zone (`fleet.env`'s `TIME_ZONE`), the machine task on each durable machine. Every run reads only the notes changed in the last two days, and Monday's run (by the UTC day) also checks every claim in the memory index and slims it. Keep it daily: a weekly run would miss notes changed earlier in the week |
 | Model | Sonnet for both. For the project task, set **Threads** to Sonnet in **Project settings > General** (see below; that setting is the lever you have). On a machine, `wsl-automation`'s job names Sonnet itself; a desktop app task or your own `claude -p` line needs it picked (`--model sonnet`) |
 | Notifications | push on (the project task) |
 | Spec | `_agent-guidance` [`docs/routines/memory-curation.md`](../starter/agent-guidance/docs/routines/memory-curation.md) |

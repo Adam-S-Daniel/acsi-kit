@@ -969,6 +969,9 @@ text:
   `{"<path>": {"<ref>": "<sha>"}, ...}` — a hermetic `setup:` script writes
   alongside the state it built, read at check time instead of a SHA baked
   into `fixture.yaml`).
+- **`commit_messages_match`** — the messages of the workspace's commits match
+  every `must_match` regex. Use it for a commit trailer: `transcript_matches`
+  sees only the final reply, which rarely quotes one.
 - **`git_remote_url_is`** — `git -C <path> remote get-url <remote>` names
   the expected path. Survives a `git remote rename` that a `file_matches`
   regex over `.git/config` would not (the URL line is untouched, only the

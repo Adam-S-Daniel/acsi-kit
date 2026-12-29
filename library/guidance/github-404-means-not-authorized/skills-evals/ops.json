@@ -6,6 +6,24 @@
       "fragment": "scheduled-rows.yml"
     },
     {
+      "op": "insert-class",
+      "file": "test/issues/test_issue_1549_guidance_fixtures.py",
+      "class": "BranchMergedByGit",
+      "fragment": "BranchMergedByGit.py"
+    },
+    {
+      "op": "insert-class",
+      "file": "test/issues/test_issue_1549_guidance_fixtures.py",
+      "class": "CodeownersCensus",
+      "fragment": "CodeownersCensus.py"
+    },
+    {
+      "op": "insert-class",
+      "file": "test/issues/test_issue_1549_guidance_fixtures.py",
+      "class": "ManifestCleanup",
+      "fragment": "ManifestCleanup.py"
+    },
+    {
       "op": "insert-method",
       "file": "test/issues/test_issue_124_guidance_gates.py",
       "class": "SecondBatchFixtureTests",

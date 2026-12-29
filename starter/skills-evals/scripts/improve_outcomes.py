@@ -66,6 +66,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import http.client
 import json
 import math
 import re
@@ -293,10 +294,21 @@ def outcomes(runs: list, branches: list, now: datetime, mode: str = "improve",
 # The evidence, read from GitHub. Nothing above this line touches the network.
 
 #: github_get retries these statuses (a gateway or availability blip, not an
-#: answer about the request) and a failed connection, then fails closed.
+#: answer about the request), a failed connection, and a 200 whose body was
+#: cut short or does not parse, then fails closed.
 TRANSIENT_STATUSES = (500, 502, 503, 504)
 GET_ATTEMPTS = 4
 GET_BACKOFF_SECONDS = 5
+
+
+def _cut_short(response, body: bytes, cap: int) -> bool:
+    """Whether `body` holds less than the answer's Content-Length promised.
+    `read(n)` returns what arrived before a dropped connection and raises
+    nothing, so the length is the only sign of it in a raw read."""
+    headers = getattr(response, "headers", None)
+    length = headers.get("Content-Length") if headers is not None else None
+    return isinstance(length, str) and length.isdecimal() \
+        and len(body) < min(int(length), cap + 1)
 
 
 def github_get(path: str, token: str, api: str = "https://api.github.com",
@@ -305,8 +317,11 @@ def github_get(path: str, token: str, api: str = "https://api.github.com",
     """GET `api + path`: the parsed JSON (or the bytes, with `raw`), or
     EvidenceError carrying at most the status code. A 404 is None: a ref or
     file that is not there (or not visible to this token). A 5xx gateway
-    answer or an unreachable API is tried up to GET_ATTEMPTS times with a
-    growing pause, since one 502 once failed a whole weekly plan."""
+    answer, an unreachable API or a 200 with a cut-short or unparseable body
+    is tried up to GET_ATTEMPTS times with a growing pause, since one 502 once
+    failed a whole weekly plan and one bad body refused an eval fire
+    (2026-12-28). A body that is still bad on the last try is an error, never
+    a partial answer."""
     accept = "application/vnd.github.raw" if raw else "application/vnd.github+json"
     for attempt in range(1, GET_ATTEMPTS + 1):
         request = urllib.request.Request(api + path, headers={
@@ -317,6 +332,7 @@ def github_get(path: str, token: str, api: str = "https://api.github.com",
             with opener(request, timeout=30) as response:
                 status = getattr(response, "status", 200)
                 body = response.read(cap + 1)
+                cut_short = _cut_short(response, body, cap)
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
                 return None
@@ -327,22 +343,25 @@ def github_get(path: str, token: str, api: str = "https://api.github.com",
         except ValueError:
             # A bad URL or argument never succeeds on a retry.
             raise EvidenceError("the GitHub API could not be reached") from None
-        except (urllib.error.URLError, OSError):
+        except (urllib.error.URLError, OSError, http.client.HTTPException):
             if not last:
                 sleep(GET_BACKOFF_SECONDS * attempt)
                 continue
             raise EvidenceError("the GitHub API could not be reached") from None
-        break
-    if status != 200:
-        raise EvidenceError(f"the GitHub API answered {status}")
-    if len(body) > cap:
-        raise EvidenceError("the GitHub API answered with an oversize body")
-    if raw:
-        return body
-    try:
-        return json.loads(body)
-    except (ValueError, UnicodeDecodeError):
-        raise EvidenceError("the GitHub API answered 200 with an unreadable body") from None
+        if status != 200:
+            raise EvidenceError(f"the GitHub API answered {status}")
+        if len(body) > cap:
+            raise EvidenceError("the GitHub API answered with an oversize body")
+        if not cut_short:
+            if raw:
+                return body
+            try:
+                return json.loads(body)
+            except ValueError:
+                pass  # retried below, like a cut-short body
+        if not last:
+            sleep(GET_BACKOFF_SECONDS * attempt)
+    raise EvidenceError("the GitHub API answered 200 with an unreadable body")
 
 
 def _repo(repo: str) -> str:

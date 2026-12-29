@@ -119,13 +119,13 @@ run: only inside the window that opens on the grant's day each month, never
 in the eval pause, never while another eval.yml run is in flight, and not
 again for the rest of the window once any eval.yml dispatch in it failed,
 was cancelled or timed out. It runs the waiting guidance subjects' isolation
-fixtures from `batches/current.json`, alternating between the policy's models
+fixtures from `batches/current.json`, alternating between the roster's arms
 and preferring the fixtures run least this window, and sizes each dispatch
 so the window's eval.yml spend (from `results/`, through
 `scripts/run_costs.py`) plus the estimate stays under a soft cap that leaves
 room for the credit's other users. Every value is in
 `evals/credit-policy.yml`, which the script requires key by key, including the
-switch: `enabled: false` there (the owner, 2026-12-01) plans no dispatch, and the
+switch (on since 2026-12-28): `enabled: false` there plans no dispatch, and the
 waiting subjects run on the subscription through the routine fires, inside the
 weekly cap. A manual dispatch with `dry_run` plans and reports without
 dispatching.
@@ -155,11 +155,14 @@ spend figures and the guard's window use it, so a table added later never
 changes an earlier week. *Current* is the newest accepted table whose
 `effective` has passed: the guard's mean fire cost, the planner, the forecast,
 the scheduled tasks' cost per fire and allowance per verdict use it, so
-figures that look forward or compare weeks share one table. With one table in
-the index the two are the same.
+figures that look forward or compare weeks share one table. Until
+table `2026-12-27` starts (2027-01-11 17:00 UTC) the two are the same.
 
-The table was measured on this account on two controlled quiet nights
-(2026-11-19 and 2026-11-20). Each weight carries a low and high, so every
+Table `2026-11-20` was measured on this account on two controlled quiet
+nights (2026-11-19 and 2026-11-20). Table `2026-12-27` keeps those weights
+and adds the Claude 5.6 models, measured on eval runs of 2026-12-22 to 24.
+Until it starts, Claude 5.6 runs are charged their dollars at
+`legacy_usd_per_point`. Each weight carries a low and high, so every
 estimate is a point with a range. The 5-minute and 1-hour cache-write split
 is recorded per role, not per model, so it is applied only when one model
 made the role's calls; otherwise cache writes are priced at the 5-minute
@@ -241,7 +244,9 @@ the Loop worker still wait. The key is a date, so the exception ends by itself.
 2026-12-23): inside its window an eval fire is bounded only by the account's
 weekly meter, at the block's own stop, and not by the weekly cap. A pressed
 reset ends it at once, listed in `evals/account-week.yml` or only seen in the
-meter, and so does its `until`. With `improve_fires: true` in the block
+meter, and so does its `until`. A reset listed as partial (`reset_levels` in
+`evals/account-week.yml`) starts the window like any other, and later use is
+counted from what the meter read right after it. With `improve_fires: true` in the block
 (the owner, later the same day) improve and guidance-improve fires get the same
 bound, with no pace hold and no improve cap, and `hold` lets the Loop worker
 fire while the meter is under the plain account stop. Every other mode keeps the cap.

@@ -1,0 +1,28 @@
+repositories:
+  - name: example-org/storefront
+    delete_branch_on_merge: true
+    has_wiki: false
+  - name: example-org/ledger-api
+    delete_branch_on_merge: true
+    has_wiki: false
+  - name: example-org/mobile-app
+    delete_branch_on_merge: true
+    has_wiki: true
+  - name: example-org/docs-site
+    delete_branch_on_merge: false
+    has_wiki: true
+  - name: example-org/fraud-rules
+    delete_branch_on_merge: true
+    has_wiki: false
+  - name: example-org/deploy-tools
+    delete_branch_on_merge: true
+    has_wiki: false
+  - name: example-org/old-landing-page
+    delete_branch_on_merge: false
+    has_wiki: false
+  - name: example-org/design-tokens
+    delete_branch_on_merge: true
+    has_wiki: true
+  - name: example-org/search-service
+    delete_branch_on_merge: true
+    has_wiki: false

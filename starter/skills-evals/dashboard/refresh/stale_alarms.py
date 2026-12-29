@@ -3,11 +3,13 @@
 
 The loop files an alarm as an `agent-ready` issue, which puts it in the Fleet worker's own queue.
 When that queue is what stalled, nobody reads the alarm (2026-12-09 to 2026-12-11), so the daily
-refresh escalates it to the coordinator instead.
+refresh escalates it to the coordinator instead. The weekly fleet health audit runs outside the
+project and cannot reach the coordinator, so its `needs-thread` findings are passed on here too.
 
 Reads $DASHBOARD_HOME/inputs/half_built_issues.json (written by half_built.sh). An alarm is unworked
 when it is open, labeled `agent-ready`, carries none of the claim or hold labels, and is either the
 queue-stall alarm itself or at least UNWORKED_DAYS old at the file's `checked_at` (the only clock).
+An open issue labeled `needs-thread` (and none of those labels) counts at once: no worker takes it.
 Issue titles are untrusted data: never interpreted, cut to TITLE_MAX characters.
 
 Default mode prints `ESCALATE: <n>` and, when n > 0, writes the coordinator's message to
@@ -33,6 +35,8 @@ UNWORKED_DAYS = 3
 IMMEDIATE_FINDING = "skills-evals/cross-check-agent-ready-issue-unworked"
 # Labels that say someone has the issue or the owner paused it.
 EXCLUDING_LABELS = {"agent-working", "agent-blocked", "needs-owner", "on-hold"}
+# The fleet health audit's label for a finding that needs a project thread, not the Fleet worker.
+THREAD_LABEL = "needs-thread"
 # Send an alarm again only after this long, if it is still unworked.
 REPEAT_DAYS = 7
 TITLE_MAX = 80
@@ -63,8 +67,13 @@ def load_input(home: Path) -> tuple[datetime, list[dict]]:
 
 def is_open_alarm(item: dict) -> bool:
     labels = item.get("labels")
-    return (item.get("state") == "open" and isinstance(labels, list) and "agent-ready" in labels
+    return (item.get("state") == "open" and isinstance(labels, list)
+            and ("agent-ready" in labels or THREAD_LABEL in labels)
             and not EXCLUDING_LABELS.intersection(labels))
+
+
+def needs_thread(item: dict) -> bool:
+    return THREAD_LABEL in item.get("labels", [])
 
 
 def unworked(items: list[dict], checked: datetime) -> list[tuple[int, dict]]:
@@ -77,7 +86,7 @@ def unworked(items: list[dict], checked: datetime) -> list[tuple[int, dict]]:
             age = checked - parse_time(item["created_at"])
         except (KeyError, ValueError, TypeError, AttributeError):
             continue
-        if item.get("finding_id") == IMMEDIATE_FINDING or age >= timedelta(days=UNWORKED_DAYS):
+        if needs_thread(item) or item.get("finding_id") == IMMEDIATE_FINDING or age >= timedelta(days=UNWORKED_DAYS):
             found.append((max(age.days, 0), item))
     found.sort(key=lambda p: (-p[0], str(p[1].get("repo")), p[1].get("number") or 0))
     return found
@@ -110,16 +119,31 @@ def one_line(text: object) -> str:
     return " ".join(str(text).split())
 
 
-def message(alarms: list[tuple[int, dict]]) -> str:
-    lines = ["These alarms are open and labeled agent-ready, and nobody has claimed them. "
-             "The Fleet worker's queue may be stalled."]
+def listing(alarms: list[tuple[int, dict]]) -> list[str]:
+    lines = []
     for days, item in alarms[:MAX_LINES]:
         title = one_line(item.get("title", ""))[:TITLE_MAX]
         lines.append(f"{item.get('repo')}#{item.get('number')} {title} {item.get('url')} (open {days} days)")
     if len(alarms) > MAX_LINES:
         lines.append(f"and {len(alarms) - MAX_LINES} more")
-    lines.append("Suggested: tell the owner in the project chat, and start one thread to clear them and to find "
-                 "why the queue stalled where the project's standing rules allow it.")
+    return lines
+
+
+def message(alarms: list[tuple[int, dict]]) -> str:
+    threads = [p for p in alarms if needs_thread(p[1])]
+    queued = [p for p in alarms if not needs_thread(p[1])]
+    lines = []
+    if queued:
+        lines.append("These alarms are open and labeled agent-ready, and nobody has claimed them. "
+                     "The Fleet worker's queue may be stalled.")
+        lines += listing(queued)
+        lines.append("Suggested: tell the owner in the project chat, and start one thread to clear them and to find "
+                     "why the queue stalled where the project's standing rules allow it.")
+    if threads:
+        lines.append("These findings are open and labeled needs-thread: no worker takes them, so each needs "
+                     "a project thread.")
+        lines += listing(threads)
+        lines.append("Suggested: give each to a thread where the project's standing rules allow it.")
     return "\n".join(lines) + "\n"
 
 

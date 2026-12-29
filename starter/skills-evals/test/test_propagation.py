@@ -849,7 +849,7 @@ class RunnerTests(unittest.TestCase):
         (self.eval_dir / "fixture.yaml").write_text(
             fixture.replace("hook_path: .claude/hooks/skills-bootstrap.sh",
                             "hook_path: hook.sh")
-                   .replace("collision_skill: workflow-path-audit",
+                   .replace("collision_skill: disarm-inherited-reach",
                             "collision_skill: fixture-alpha")
                    # --self-test plants its phantom under `bundle`, so it must
                    # name a plugin this fixture registry ships.

@@ -29,6 +29,8 @@ LIMITS, NOW = base.LIMITS, base.NOW
 REPO = Path(__file__).resolve().parents[2]
 LOCK = REPO / "evals" / "usage-weights.lock"
 RATE = 12.35
+#: The lock's `tables` block as committed.
+TABLES = 'tables:\n  - "2026-11-20"\n  - "2026-12-27"\n'
 
 SONNET = "claude-sonnet-5-5"
 TOKENS = {"input_tokens": 1_000_000, "output_tokens": 100_000,
@@ -65,9 +67,9 @@ class LockTests(TmpCase):
 
     def test_the_committed_lock_matches_every_vendored_file(self):
         lock = ap.read_lock()
-        self.assertEqual(lock["tables"], ["2026-11-20"])
+        self.assertEqual(lock["tables"], ["2026-11-20", "2026-12-27"])
         self.assertIn("usage_weights/data/weights/2026-11-20.json", lock["files"])
-        self.assertEqual(ap.table()["id"], lock["tables"][0])
+        self.assertEqual(ap.table()["id"], ap.current_table())
         self.assertEqual(ap.table(table_id="2026-11-20")["id"], "2026-11-20")
 
     def test_the_committed_lock_pins_the_source_repository_commit(self):
@@ -91,7 +93,7 @@ class LockTests(TmpCase):
 
     def test_a_changed_byte_is_refused_naming_the_file(self):
         lock, vendor = mimic_vendor(self.tmp)
-        self.assertEqual(ap.read_lock(lock, vendor)["tables"], ["2026-11-20"])
+        self.assertEqual(ap.read_lock(lock, vendor)["tables"], ap.read_lock()["tables"])
         target = vendor / "usage_weights" / "estimate.py"
         data = bytearray(target.read_bytes())
         data[0] ^= 1
@@ -108,14 +110,14 @@ class LockTests(TmpCase):
     def test_a_lock_without_tables_is_refused(self):
         lock, vendor = mimic_vendor(self.tmp)
         text = lock.read_text(encoding="utf-8")
-        lock.write_text(text.replace('tables:\n  - "2026-11-20"\n', ""), encoding="utf-8")
+        lock.write_text(text.replace(TABLES, ""), encoding="utf-8")
         with self.assertRaisesRegex(ap.LockError, "keys"):
             ap.read_lock(lock, vendor)
 
     def test_the_old_one_table_shape_is_refused(self):
         lock, vendor = mimic_vendor(self.tmp)
         text = lock.read_text(encoding="utf-8")
-        lock.write_text(text.replace('tables:\n  - "2026-11-20"\n', 'table: "2026-11-20"\n'),
+        lock.write_text(text.replace(TABLES, 'table: "2026-11-20"\n'),
                         encoding="utf-8")
         with self.assertRaisesRegex(ap.LockError, "keys"):
             ap.read_lock(lock, vendor)
@@ -129,7 +131,7 @@ class LockTests(TmpCase):
             with self.subTest(name):
                 lock, vendor = mimic_vendor(self.tmp / name.replace(" ", "-"))
                 text = lock.read_text(encoding="utf-8")
-                lock.write_text(text.replace('tables:\n  - "2026-11-20"\n', replacement),
+                lock.write_text(text.replace(TABLES, replacement),
                                 encoding="utf-8")
                 with self.assertRaises(ap.LockError):
                     ap.read_lock(lock, vendor)
@@ -512,7 +514,7 @@ class RunEvalTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         estimate = points(block(), rate=RATE)
         self.assertIn(f"{estimate['points']:.2f} points of the weekly meter", found[0])
-        self.assertIn("weight table 2026-11-20", found[0])
+        self.assertIn(f"weight table {estimate['table']}", found[0])
         self.assertNotIn("without token counts", found[0])
 
     def test_the_report_line_names_a_role_priced_from_dollars(self):

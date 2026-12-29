@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "test" / "issues"))
 
 import allowance_guard as guard  # noqa: E402
 import allowance_points as ap  # noqa: E402
+from one_table import hold_one_table  # noqa: E402
 import automatic_spend  # noqa: E402
 import budget as budget_file  # noqa: E402
 import forecast_catch_up as forecast  # noqa: E402
@@ -47,6 +48,7 @@ sys.modules["dashboard_build_for_modes"] = dash
 _spec.loader.exec_module(dash)
 
 T1 = "2026-11-20"
+T56 = "2026-12-27"  # adds the Claude 5.6 rows (skills-evals#1488)
 T2 = "2026-11-02-test"
 #: The test table takes effect at the start of the third cost week.
 EFFECTIVE = "2026-11-02T17:00:00Z"
@@ -87,6 +89,7 @@ def two_table_vendor(tmp: Path, rate: float = T2_RATE) -> tuple[Path, Path]:
     base = json.loads((data / "weights" / f"{T1}.json").read_text(encoding="utf-8"))
     (data / "weights" / f"{T2}.json").write_text(json.dumps(scaled(base, T2)), encoding="utf-8")
     index = json.loads((data / "index.json").read_text(encoding="utf-8"))
+    index["tables"] = index["tables"][:1]  # the first table and the test one, whatever a release adds
     index["tables"].append({"id": T2, "effective": EFFECTIVE, "usd_per_point": rate})
     (data / "index.json").write_text(json.dumps(index), encoding="utf-8")
     lock = yaml.safe_load((ROOT / "evals" / "usage-weights.lock").read_text(encoding="utf-8"))
@@ -125,10 +128,10 @@ def block(calls=1, **counts) -> dict:
 
 class IndexTests(TmpCase):
 
-    def test_the_committed_lock_accepts_the_one_table_the_index_lists(self):
-        self.assertEqual(ap.read_lock()["tables"], [T1])
-        self.assertEqual([e["id"] for e in ap.table_index()["tables"]], [T1])
-        self.assertEqual(ap.newest_table(), T1)
+    def test_the_committed_lock_accepts_every_table_the_index_lists(self):
+        self.assertEqual(ap.read_lock()["tables"], [T1, T56])
+        self.assertEqual([e["id"] for e in ap.table_index()["tables"]], [T1, T56])
+        self.assertEqual(ap.newest_table(), T56)
 
     def test_budget_legacy_rate_is_the_rate_of_the_newest_accepted_table(self):
         """The one hand-set copy of the rate is tied to the index (#1274 section 4.2). The newest accepted
@@ -196,6 +199,35 @@ class IndexTests(TmpCase):
             self.assertEqual(ap.table_rate(T2_RATE, "not-a-table"), T2_RATE)
 
 
+class Claude56Tests(unittest.TestCase):
+    """skills-evals#1488: table 2026-12-27 prices 5.6 calls from their tokens, from its own week on."""
+
+    LAST, FIRST = "2027-01-11T16:59:59Z", "2027-01-11T17:00:00Z"
+
+    def estimate(self, model: str, table_id: str) -> dict:
+        used = {"calls": 1, "models": {model: dict(TOKENS)}, "cost_usd": TOKENS["cost_usd"]}
+        return ap.estimate_blocks([{"agent": used}], 12.35, table_id=table_id)
+
+    def test_the_table_starts_at_its_reset(self):
+        self.assertEqual(ap.charged_table(self.LAST), T1)
+        self.assertEqual(ap.charged_table(self.FIRST), T56)
+
+    def test_5_6_calls_leave_the_fallback_rate_and_get_a_range(self):
+        for model in ("claude-opus-5-6", "claude-sonnet-5-6"):
+            with self.subTest(model):
+                old, new = self.estimate(model, T1), self.estimate(model, T56)
+                self.assertEqual((old["legacy_roles"], old["complete"]), (1, False))
+                self.assertAlmostEqual(old["points"], 1.0 / 12.35, places=12)
+                self.assertEqual((new["legacy_roles"], new["legacy_usd"], new["complete"]), (0, 0.0, True))
+                self.assertLess(new["low"], new["points"])
+                self.assertLess(new["points"], new["high"])
+
+    def test_every_model_the_first_table_prices_keeps_its_points(self):
+        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5"):
+            old, new = self.estimate(model, T1), self.estimate(model, T56)
+            self.assertEqual((old["points"], old["fable"]), (new["points"], new["fable"]))
+
+
 class NoEarlyDropTests(TmpCase):
     """A table accepted before its `effective` date, with a higher dollar rate, must not make any record
     charge fewer points while the earlier table is still the one in force."""
@@ -245,6 +277,7 @@ class IngestEstimateTests(TmpCase):
 class EstimateTests(TmpCase):
 
     def test_with_one_table_naming_it_or_not_gives_the_same_estimate(self):
+        hold_one_table(self)
         blocks = [{"agent": block(), "judge": {"calls": 1, "models": None, "cost_usd": 3.0}}]
         self.assertEqual(ap.estimate_blocks(blocks, 12.35, table_id=T1), ap.estimate_blocks(blocks, 12.35))
         self.assertEqual(ap.estimate_blocks(blocks, 12.35)["table"], T1)

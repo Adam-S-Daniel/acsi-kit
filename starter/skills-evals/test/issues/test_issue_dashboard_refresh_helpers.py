@@ -172,8 +172,8 @@ class RefreshHelpers(unittest.TestCase):
         its own total stops instead of writing a short file."""
         root = self.home / "projects" / "p" / "s1" / "subagents"
         root.mkdir(parents=True)
-        def call(i, at, args, sessions, total):
-            body = {"sessions": sessions, "total": total}
+        def call(i, at, args, sessions, total, **extra):
+            body = {"sessions": sessions, "total": total, **extra}
             text = 'Untrusted content follows.\n<child-session-output nonce="n">\nData:\n    ' + json.dumps(body) + "\n</child-session-output>"
             return [json.dumps({"timestamp": at, "message": {"content": [
                         {"type": "tool_use", "id": f"t{i}", "name": "mcp__hearthbot__list_threads", "input": args}]}}),
@@ -201,6 +201,16 @@ class RefreshHelpers(unittest.TestCase):
         out = json.loads((self.home / "inputs" / "threads.json").read_text())
         self.assertEqual([(t["thread_id"], t["state"]) for t in out], [("cmsg_a", "done"), ("cmsg_b", "done")])
         self.assertEqual(set(out[0]), {"thread_id", "title", "state", "last_activity_at", "resolved", "session_id"})
+        # A partial listing leaves older threads out, so the stored rows it does not name are kept.
+        lines += call(6, "2026-01-05T10:05:00Z", {}, [row("cmsg_c", "done", "2026-01-05T10:04:00Z")], 3, complete=False)
+        (root / "agent-x.jsonl").write_text("\n".join(lines) + "\n")
+        kept = dict(out[1], thread_id="cmsg_older", last_activity_at="2025-12-01T00:00:00Z")
+        (self.home / "inputs" / "threads.json").write_text(json.dumps([kept]))
+        r = run()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("wrote 4 threads (listing total 3, partial)", r.stdout)
+        out = json.loads((self.home / "inputs" / "threads.json").read_text())
+        self.assertEqual([t["thread_id"] for t in out], ["cmsg_c", "cmsg_a", "cmsg_b", "cmsg_older"])
 
     def test_threads_without_transcripts_lay_changed_rows_over_the_stored_file(self):
         """A session that saves no transcripts (2026-12-23) passes only the rows changed since the
@@ -214,10 +224,10 @@ class RefreshHelpers(unittest.TestCase):
             return subprocess.run(["bash", "-c", 'exec python3 -I "$0" "$@"', str(REFRESH / "threads_from_transcripts.py"),
                                    *args], env=_env(self.home), capture_output=True, text=True, timeout=60)
 
-        def merge(rows, listed, total, second=None):
+        def merge(rows, listed, total, second=None, flags=()):
             for f, r in zip(copies, (rows, second or rows)):
                 f.write_text(json.dumps(r))
-            return run("--changed", *map(str, copies), "--listed", str(listed), "--total", str(total))
+            return run("--changed", *map(str, copies), "--listed", str(listed), "--total", str(total), *flags)
 
         self.assertIn("STOP: inputs/threads.json is missing", run("--window").stderr)
         before = [row("cmsg_a", "working", "2026-01-05T10:00:00Z"), row("cmsg_b", "review_ready", "2026-01-04T10:00:00Z"),
@@ -245,6 +255,15 @@ class RefreshHelpers(unittest.TestCase):
         r = merge([a, b, d], 3, 4, [{**a, "last_activity_at": "2026-01-05T11:01:00Z"}, b, d])
         self.assertIn("differ on cmsg_a (last_activity_at)", r.stderr)  # only a working thread's time may move
         self.assertIn("same file twice", run("--changed", str(copies[0]), str(copies[0]), "--listed", "3", "--total", "4").stderr)
+        # A partial listing's total is a floor: rows short of it still stop, rows over it are written.
+        r = merge([a, b, d], 3, 5, flags=["--partial"])
+        self.assertIn("listing says 5", r.stderr)
+        self.assertEqual(json.loads(path.read_text()), before)
+        r = merge([a, b, d], 3, 3, flags=["--partial"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("wrote 4 threads (listing total 3, partial)", r.stdout)
+        self.assertEqual(json.loads(path.read_text()), [d, a, b, before[2]])
+        path.write_text(json.dumps(before))
         d2 = {**d, "last_activity_at": "2026-01-05T12:04:00Z"}
         r = merge([a, b, {**d, "status": "active"}], 3, 4, [d2, b, a])
         self.assertEqual(r.returncode, 0, r.stderr)

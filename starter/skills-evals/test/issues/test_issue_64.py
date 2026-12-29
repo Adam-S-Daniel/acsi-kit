@@ -981,6 +981,9 @@ class PublicationWorkflow(unittest.TestCase):
             artifact.mkdir()
             (artifact / "latest.md").write_text("safe summary\n", encoding="utf-8")
             (artifact / "badge.json").write_text("{}\n", encoding="utf-8")
+            (checkout / "scripts").mkdir()
+            shutil.copyfile(REPO_ROOT / "scripts/push_with_rebase_retry.sh",
+                            checkout / "scripts/push_with_rebase_retry.sh")
             prepare_file = root / "prepare.sh"
             prepare_file.write_text(prepare["run"], encoding="utf-8")
             push_file = root / "push.sh"
@@ -999,6 +1002,9 @@ class PublicationWorkflow(unittest.TestCase):
                 "    if os.environ.get('FAKE_LS_REMOTE') == 'present': print('a' * 40 + '\\trefs/heads/persistent/eval-results')\n"
                 "if cmd == 'fetch' and os.environ.get('FAKE_FETCH_FAIL') == '1': sys.exit(1)\n"
                 "if cmd == 'diff': sys.exit(1)\n"
+                "marker = Path(os.environ['RUNNER_TEMP']) / 'rejected-once'\n"
+                "if cmd == 'push' and os.environ.get('FAKE_PUSH_REJECT_ONCE') and not marker.exists():\n"
+                "    marker.touch(); sys.exit(1)\n"
                 "sys.exit(0)\n", encoding="utf-8")
             git_stub.chmod(0o755)
             self.assertIsNotNone(shutil.which("jq"), "the publisher requires jq")
@@ -1053,8 +1059,15 @@ class PublicationWorkflow(unittest.TestCase):
 
             result = run(push_file, GITHUB_TOKEN="example")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(calls(), [["-c", "<redacted>", "push", "origin",
-                                       "HEAD:refs/heads/persistent/eval-results"]])
+            pushed = ["push", "origin", "persistent/eval-results"]
+            self.assertEqual(calls(), [pushed])
+
+            # Another writer of the branch wins the race: rebase and push again.
+            result = run(push_file, GITHUB_TOKEN="example", FAKE_PUSH_REJECT_ONCE="1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(calls(), [
+                pushed, ["fetch", "origin", "persistent/eval-results"],
+                ["rebase", "origin/persistent/eval-results"], pushed])
 
             result = run(prepare_file, FAKE_LS_REMOTE="absent")
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -1081,6 +1094,9 @@ class PublicationWorkflow(unittest.TestCase):
                     "totals": {"total": 2}, "generated_at": PUBLISH_TIME}), encoding="utf-8")
                 (artifact / "latest.md").write_text("safe summary\n", encoding="utf-8")
                 (artifact / "badge.json").write_text("{}\n", encoding="utf-8")
+                (checkout / "scripts").mkdir()
+                shutil.copyfile(REPO_ROOT / "scripts/push_with_rebase_retry.sh",
+                                checkout / "scripts/push_with_rebase_retry.sh")
                 # Existing regular outputs must also survive when a later path is unsafe.
                 for destination in destinations:
                     path = checkout / destination

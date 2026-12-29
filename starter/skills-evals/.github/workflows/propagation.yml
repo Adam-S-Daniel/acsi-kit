@@ -264,6 +264,8 @@ jobs:
           timestamp=$(jq -r '.generated_at' "$source/latest.json")
           [[ "$timestamp" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]
           stamp="${timestamp//:/-}"
+          # Stash the push helper before the branch switch drops scripts/.
+          cp scripts/push_with_rebase_retry.sh "$RUNNER_TEMP/"
           remote_ref=$(git ls-remote --heads origin refs/heads/persistent/eval-results)
           if [ -n "$remote_ref" ]; then
             git fetch origin refs/heads/persistent/eval-results:refs/remotes/origin/persistent/eval-results
@@ -306,7 +308,11 @@ jobs:
         run: |
           set -euo pipefail
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-          git -c "http.https://github.com/.extraheader=$auth" push origin HEAD:refs/heads/persistent/eval-results
+          # Other workflows push this branch too, so a bare push can be
+          # rejected ("fetch first"): the helper rebases and retries. Auth
+          # reaches only this one command, through GIT_CONFIG_* settings.
+          target_branch=persistent/eval-results
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$auth" bash "$RUNNER_TEMP/push_with_rebase_retry.sh" origin "$target_branch" 3
 
   # Hermetic: the mutation suite. Needs no Claude Code CLI at all, so it
   # still reports even when a CLI release breaks the arms.

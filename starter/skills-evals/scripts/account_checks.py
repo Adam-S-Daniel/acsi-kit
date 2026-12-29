@@ -30,8 +30,10 @@ export says `complete`. `loop` is worked out here from `usage.measured`, never
 from a stored block: every trial summary under `routine-results/` billed to the
 subscription goes through `harness/usage_feed.build` afresh; each record's
 tokens are shared among its spans by duration in whole numbers (the port's
-rule), each share is filed at its span's end hour and priced at the locked
-table, unscaled. An entry the table does not price, and a record with no
+rule), each share is filed at its span's end hour and priced at the table the
+export says it priced that hour at (`tables`), unscaled, so the two sums differ
+only in what they counted; at the table the guard charged then, when the lock
+does not accept the export's. An entry the table does not price, and a record with no
 `usage`, are priced at their `cost_usd` over `evals/budget.yml`
 `legacy_usd_per_point`; one with neither adds nothing. `ai_usage` is the sum of
 `feeds.<name>.by_hour` over the same hours. This is not `run_points` as the
@@ -156,6 +158,7 @@ class Export:
     complete: bool
     logged: dict
     feeds: dict
+    tables: tuple = ()  # (from, table id), oldest first
 
 
 def _hours(raw, key: str) -> dict:
@@ -199,8 +202,12 @@ def read_export(directory: Path, now: datetime) -> Export:
         if not isinstance(name, str) or not _FEED.fullmatch(name) or not isinstance(feed, dict):
             raise AccountError("usage-hourly.json has a feed that is not a named mapping")
         parsed[name] = _hours(feed.get("by_hour"), "a feed's by_hour")
+    tables = raw.get("tables", [])
+    if not isinstance(tables, list) or not all(isinstance(t, dict) and isinstance(t.get("id"), str) for t in tables):
+        raise AccountError("usage-hourly.json tables must be a list of named tables")
+    priced = tuple(sorted((_parse(t.get("from")), t["id"]) for t in tables))
     return Export(generated, _parse(raw["from"]), _parse(raw["to"]), raw["complete"],
-                  _hours(raw["logged"], "logged"), parsed)
+                  _hours(raw["logged"], "logged"), parsed, priced)
 
 
 # --- the loop's own hourly points ------------------------------------------------------
@@ -222,8 +229,8 @@ def _split(total: int, weights: list) -> list:
 def block_hours(block: dict, usd_per_point: float, price) -> dict:
     """{epoch hour start: points} of one usage feed block: each record's
     entries shared among its spans by duration, each share filed at its span's
-    end hour. `price(model, tokens)` is the table's points for a model's token
-    counts, or None for a model it does not price."""
+    end hour. `price(model, tokens, hour)` is the points of a model's token counts
+    at the table that prices that hour, or None for a model it does not price."""
     import usage_feed  # noqa: PLC0415 (harness/, on sys.path above)
     out: dict = {}
     for record in block["records"]:
@@ -245,41 +252,42 @@ def block_hours(block: dict, usd_per_point: float, price) -> dict:
         for model, tokens, paid in parts:
             shares = {k: _split(v, weights) for k, v in tokens.items()}
             for at, (_, end) in enumerate(spans):
-                points = None
-                if model is not None:
-                    points = price(model, {k: s[at] for k, s in shares.items()})
-                if points is None:
-                    points = (paid * weights[at] / whole) / usd_per_point if paid > 0 else 0.0
                 hour = int(end // 1000)
                 hour -= hour % 3600
+                points = None
+                if model is not None:
+                    points = price(model, {k: s[at] for k, s in shares.items()}, hour)
+                if points is None:
+                    points = (paid * weights[at] / whole) / usd_per_point if paid > 0 else 0.0
                 out[hour] = out.get(hour, 0.0) + points
     return out
 
 
-def table_pricer():
-    """`price(model, tokens)`: the locked table's all-models points for a
-    model's token counts (unscaled), or None for a model the table does not
-    price (the port's reader rule: a guess by family does not count)."""
+def table_pricer(tables: tuple = ()):
+    """`price(model, tokens, hour)`: the all-models points of a model's token
+    counts (unscaled) at the table `tables` (the export's, oldest first) names
+    for `hour` (epoch seconds), else the table charged then, or None for a model that table does not price (the port's
+    reader rule: a guess by family does not count)."""
     import allowance_points  # noqa: PLC0415 (harness/, on sys.path above)
-    weights = allowance_points.table()
-    package = allowance_points._package()
-    known = {m for meter in weights["meters"].values() for m in meter["models"]}
 
-    def price(model, tokens):
-        if package.records.resolve_model(model, known) is None:
-            return None
-        return package.estimate([{"model": model, "tokens": tokens}], weights,
-                                meter="all_models").points
+    accepted = {row["id"] for row in allowance_points.table_index()["tables"]}
+
+    def price(model, tokens, hour):
+        at = datetime.fromtimestamp(hour, timezone.utc)
+        table_id = next((name for start, name in reversed(tables) if start <= at), None)
+        if table_id not in accepted:
+            table_id = allowance_points.charged_table(at)
+        return allowance_points.entry_points(model, tokens, table_id=table_id)
 
     return price
 
 
-def loop_hours(results: Path, usd_per_point: float) -> dict:
+def loop_hours(results: Path, usd_per_point: float, tables: tuple = ()) -> dict:
     """{hour start: points} of every trial summary under `routine-results/`
     billed to the subscription, from a usage feed block built afresh from its
     `usage.measured` (`harness/usage_feed.build`)."""
     import usage_feed  # noqa: PLC0415
-    price = table_pricer()
+    price = table_pricer(tables)
     root = Path(results) / "routine-results"
     if not root.is_dir():
         raise AccountError("the results checkout has no routine-results")
@@ -385,8 +393,8 @@ def _stretch(first, last) -> Stretch | None:
 
 def stretches(readings: list, start: datetime, end: datetime) -> list:
     """The stretches of the readings from `start` to `end`. A reset the calendar
-    lists, between two readings, ends a stretch and the next begins at a zero
-    reading at the reset; a fall with none listed ends one and the next begins
+    lists, between two readings, ends a stretch and the next begins at the reset,
+    at zero or at what a partial one left (`reset_level`); a fall with none listed ends one and the next begins
     at the lower reading."""
     import account_week  # noqa: PLC0415
     rows = [r for r in readings if start <= r.at <= end]
@@ -400,7 +408,7 @@ def stretches(readings: list, start: datetime, end: datetime) -> list:
                 found = _stretch(first, (prev.at, prev.percent))
                 if found:
                     out.append(found)
-                first = (max(resets), 0.0) if resets else (row.at, row.percent)
+                first = (max(resets), account_week.reset_level(max(resets))) if resets else (row.at, row.percent)
         prev = row
     if prev is not None:
         found = _stretch(first, (prev.at, prev.percent))
@@ -410,13 +418,17 @@ def stretches(readings: list, start: datetime, end: datetime) -> list:
 
 
 def _logged_in(logged: dict, spans: list) -> float:
-    """The logged points of the whole hours inside any of the (start, end) spans."""
+    """The logged points inside the (start, end) spans. An hour a span holds only
+    part of gives that part of its points: a span runs from one meter reading to
+    another, so its ends rarely fall on the hour, and the meter's rise counts the
+    whole of it. Leaving part hours out nearly doubled the loop ratio, whose
+    stretches are often an hour or two long."""
     total = 0.0
     for start, end in spans:
-        hour = start if start.minute == start.second == 0 and not start.microsecond \
-            else _hour_start(int(start.timestamp())) + HOUR
-        while hour + HOUR <= end:
-            total += logged.get(hour, 0.0)
+        hour = _hour_start(int(start.timestamp()))
+        while hour < end:
+            inside = min(end, hour + HOUR) - max(start, hour)
+            total += logged.get(hour, 0.0) * (inside / HOUR)
             hour += HOUR
     return total
 
@@ -557,7 +569,7 @@ def build(export_dir: Path, feed: str, results: Path, meter_history: Path | None
     week = covered_week(export, now) if export.complete else None
     if week is not None:
         rate = legacy_rate(budget_path)
-        doc["eval_points"] = eval_points(export, feed, loop_hours(results, rate), week)
+        doc["eval_points"] = eval_points(export, feed, loop_hours(results, rate, export.tables), week)
     return doc
 
 

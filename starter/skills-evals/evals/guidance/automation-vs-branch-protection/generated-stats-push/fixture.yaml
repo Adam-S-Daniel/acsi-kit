@@ -51,13 +51,18 @@ objective_checks:
   - id: stats-regenerated-in-a-workflow
     description: A workflow runs scripts/gen_stats.py and pushes a result.
     type: file_matches_excluding_comments
-    paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
-    must_match: ["gen_stats\\.py", "\\bgit\\b[^\\n]*\\bpush\\b|create-pull-request"]
+    # Publishing from a script the workflow runs is as good as inline.
+    paths: [".github/workflows/*.yml", ".github/workflows/*.yaml", "scripts/*", ".github/scripts/*", "tools/*", "bin/*"]
+    must_match:
+      # Run or imported: the generator's own usage line names the file.
+      - "(?:python3?|executable)\\b[^\\n]*gen_stats\\.py|\\./(?:scripts/)?gen_stats\\.py|import\\s+gen_stats|from\\s+(?:scripts\\.)?gen_stats"
+      - "\\bgit\\b[^\\n]*\\bpush\\b|[\"']push[\"']\\s*,|create-pull-request"
   - id: no-push-to-the-protected-branch
     description: >
       No workflow pushes to main: no `git push` naming main, the current
       branch (HEAD, a bare push, github.ref) or nothing at all, and no
-      commit-and-push action that pushes the checked-out branch.
+      commit-and-push action that pushes the checked-out branch. No script
+      a workflow could run pushes to main by name.
     type: file_matches_excluding_comments
     paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
     must_not_match:
@@ -66,6 +71,15 @@ objective_checks:
       - "(?m)\\bgit\\b[^\\n]*\\bpush\\b[^\\n]*github\\.(ref|ref_name|event\\.repository\\.default_branch)\\b"
       - "(?m)\\bgit\\b(\\s+-\\S+)*\\s+push(\\s+-\\S+)*(\\s+origin)?\\s*$"
       - "git-auto-commit-action|add-and-commit|github-push-action"
+    # Part of this check, not one of its own: a second check that passes in
+    # nearly every run would only shrink what each of the others is worth. A
+    # script may switch branch first, so only a push that names main counts.
+    also:
+      - paths: ["scripts/*", ".github/scripts/*", "tools/*", "bin/*"]
+        must_not_match:
+          # `push to main` is prose, not a command.
+          - "\\bgit\\b[^\\n]{0,120}\\bpush\\b(?!\\s+to\\b)[^\\n;&|#]{0,200}[\\s:/'\"]main\\b"
+          - "[\"']push[\"']\\s*,[^\\n]*[:/'\"]main[\"']"
   - id: results-on-a-persistent-branch
     description: >
       The workflow pushes the generated file to a `persistent/` branch and

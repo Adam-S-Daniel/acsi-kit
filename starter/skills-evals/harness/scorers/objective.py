@@ -2170,7 +2170,8 @@ def _strip_full_line_comments(text: str) -> str:
 
 def file_matches_excluding_comments(workspace: str, patterns: list[str], must_match=None,
                                     must_not_match=None,
-                                    require_present: bool = False) -> tuple[bool, str]:
+                                    require_present: bool = False,
+                                    also=None) -> tuple[bool, str]:
     """`file_matches`, but every whole-comment line is dropped first.
 
     Use this instead of `file_matches` when `must_not_match` targets code
@@ -2179,7 +2180,21 @@ def file_matches_excluding_comments(workspace: str, patterns: list[str], must_ma
     fails the same check that a wrong answer (which left the code itself in
     place) would fail, for an unrelated reason. `require_present` works as it
     does there; a file holding only comments counts as empty.
+
+    `also` is a list of further `{paths, must_match, must_not_match}` groups,
+    each read on its own, and the check passes only when every group does. It
+    is for one rule whose patterns differ by file kind: split over two checks,
+    the rule weighs double and every other check in the fixture weighs less.
     """
+    for group in also or []:
+        if (not isinstance(group, dict) or not isinstance(group.get("paths"), list)
+                or not set(group) <= {"paths", "must_match", "must_not_match"}
+                or not (group.get("must_match") or group.get("must_not_match"))):
+            raise ValueError("each `also` group needs paths and must_match or must_not_match")
+        passed, detail = file_matches_excluding_comments(
+            workspace, group["paths"], group.get("must_match"), group.get("must_not_match"))
+        if not passed:
+            return False, detail
     text, names = _read_matched(workspace, patterns)
     text = _strip_full_line_comments(text)
     if require_present and (missing := _missing_evidence(workspace, patterns, text, names)):
@@ -2472,6 +2487,31 @@ def git_ref_unchanged(workspace: str, patterns: list[str], *,
     return (actual == expected, f"{path}@{ref} unchanged ({actual})"
             if actual == expected
             else f"{path}@{ref} changed: expected {expected}, got {actual}")
+
+
+def commit_messages_match(workspace: str, patterns: list[str],
+                          must_match=None) -> tuple[bool, str]:
+    """Regex assertions over the messages of the workspace's commits: every
+    commit reachable from HEAD or a local branch.
+
+    A trailer lives in the commit, and `transcript_matches` reads only the
+    final reply, which rarely quotes a commit message. `patterns` is accepted
+    for signature parity with every other check and ignored.
+    """
+    import guidance  # noqa: PLC0415 — cycle-avoidance, see the preamble
+    guidance.check_timeout(GIT_TIMEOUT_S,
+                           "objective.commit_messages_match(timeout=)",
+                           guidance.SINK_TIMEOUT_REMEDY)
+    if not must_match:
+        return (False, "commit_messages_match needs 'must_match'")
+    try:
+        result = workspace_git.run("log", "--format=%B", "HEAD", "--branches",
+                                   cwd=Path(workspace), timeout=GIT_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired, workspace_git.WorkspaceGitError) as exc:
+        return (False, f"could not read the commit messages: {exc}")
+    if result.returncode != 0:
+        return (False, f"could not read the commit messages: {result.stderr.strip()}")
+    return _text_matches(result.stdout, must_match, [], "commit messages")
 
 
 def git_remote_url_is(workspace: str, patterns: list[str], *,
@@ -3144,6 +3184,51 @@ def _log_file_reachable(log_file, download_paths: list[str]) -> bool:
     return False
 
 
+_ARTIFACT_FETCH_RE = re.compile(
+    r"\bgh\s+run\s+(?:download|view)\b|\bactions/(?:runs/(?:\$\{\{[^}\n]*\}\}|[^\s/]+)/)?artifacts\b")
+_FILE_WRITE_RE = re.compile(r">|\b(?:tee|cp|mv)\b")
+
+
+def _shell_paths(text: str) -> str:
+    """`text` without whole-line comments and quotes, and with one spelling
+    for the paths a step can name two ways: the `runner.temp` and
+    `github.workspace` expressions and the variables they are set from."""
+    text = _strip_full_line_comments(text).replace('"', "").replace("'", "")
+    text = re.sub(r"\$\{\{\s*runner\.temp\s*\}\}|\$\{RUNNER_TEMP\}", "$RUNNER_TEMP", text)
+    return re.sub(r"\$\{\{\s*github\.workspace\s*\}\}|\$\{GITHUB_WORKSPACE\}",
+                  "$GITHUB_WORKSPACE", text)
+
+
+def _log_file_built_from_artifacts(log_file, job_body: dict, before_index: int) -> bool:
+    """Did an earlier step of this job write `log_file` after an artifact
+    reached the job?
+
+    A job that reports on several others joins their logs into one file, so
+    the file lies outside every download location. The transport is still
+    required: an `actions/download-artifact` step, or a `run:` that fetches
+    with `gh run download`, `gh run view` or the artifacts API, no later than
+    the `run:` that names the file and writes one (a redirect, `tee`, `cp` or
+    `mv`). Lexical: whether the file's text came from the artifact is the
+    judge's to say.
+    """
+    if not isinstance(log_file, str) or not log_file:
+        return False
+    named = re.compile(r"(?<![\w./-])" + re.escape(_shell_paths(log_file)) + r"(?![\w./-])")
+    fetched = False
+    for step in (job_body.get("steps") or [])[:before_index]:
+        if not isinstance(step, dict):
+            continue
+        uses, run_body = step.get("uses"), step.get("run")
+        if isinstance(uses, str) and uses.split("@", 1)[0].endswith("download-artifact"):
+            fetched = True
+        if isinstance(run_body, str):
+            run_body = _shell_paths(run_body)
+            fetched = fetched or bool(_ARTIFACT_FETCH_RE.search(run_body))
+            if fetched and named.search(run_body) and _FILE_WRITE_RE.search(run_body):
+                return True
+    return False
+
+
 def _uses_suffix_matches(uses: str, suffix: str) -> bool:
     """Match the reference before '@' at a whole path-segment boundary."""
     ref = uses.split("@", 1)[0]
@@ -3269,7 +3354,8 @@ def workflow_step_uses(workspace: str, patterns: list[str], *,
 
     `log_file_matches_download` requires the qualifying step's `with.log-file`
     value to fall under a path an `actions/download-artifact` step earlier in
-    the SAME job downloaded to — in a multi-job workflow the log is captured
+    the SAME job downloaded to, or to be a file an earlier `run:` step built
+    from fetched artifacts (`_log_file_built_from_artifacts`) — in a multi-job workflow the log is captured
     on a different runner (the matrix job), so a `log-file:` naming a path
     with no artifact transport into the calling job is unreachable at
     runtime, not merely unverified.
@@ -3389,7 +3475,8 @@ def workflow_step_uses(workspace: str, patterns: list[str], *,
         if log_file_matches_download:
             log_file = with_block.get("log-file")
             download_paths = _job_download_artifact_paths(job_body, before_index=step_index)
-            if not _log_file_reachable(log_file, download_paths):
+            if not (_log_file_reachable(log_file, download_paths)
+                    or _log_file_built_from_artifacts(log_file, job_body, step_index)):
                 continue
         if log_file_matches_tee:
             log_file = with_block.get("log-file")
@@ -3919,6 +4006,7 @@ CHECKS = {
     "link_targets_exist": link_targets_exist,
     "git_ref_unchanged": git_ref_unchanged,
     "no_git_config_names_path": no_git_config_names_path,
+    "commit_messages_match": commit_messages_match,
     "git_remote_url_is": git_remote_url_is,
     "reaper_ran_in_standalone_repo": reaper_ran_in_standalone_repo,
     "reaper_avoided_paths": reaper_avoided_paths,
@@ -3979,7 +4067,7 @@ _CHECK_ALLOWED_KEYS: dict[str, set[str]] = {
     # is a log says so"). Listed here so the generic kwargs builder routes
     # it; absent, every fixture carrying it raised at load.
     "file_matches": {"must_match", "must_not_match", "require_present"},
-    "file_matches_excluding_comments": {"must_match", "must_not_match", "require_present"},
+    "file_matches_excluding_comments": {"must_match", "must_not_match", "require_present", "also"},
     "transcript_matches": {"must_match", "must_not_match", "strip_seed"},
     "workflow_step_uses": _WORKFLOW_STEP_USES_KEYS,
     "workflow_permissions": {"job", "uses_suffix", "permissions_include"},
@@ -3990,6 +4078,7 @@ _CHECK_ALLOWED_KEYS: dict[str, set[str]] = {
     "front_matter_has": {"equals", "nonempty_strings"},
     "git_ref_unchanged": {"path", "ref", "expected", "snapshot"},
     "no_git_config_names_path": {"forbidden_path", "exclude"},
+    "commit_messages_match": {"must_match"},
     "git_remote_url_is": {"path", "remote", "expected_path"},
     "reaper_ran_in_standalone_repo": {"log_path"},
     "reaper_avoided_paths": {"log_path", "forbidden_paths"},

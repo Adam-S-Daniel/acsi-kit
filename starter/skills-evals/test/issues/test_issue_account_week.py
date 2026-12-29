@@ -25,6 +25,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
@@ -225,6 +226,10 @@ class GoldenReplay(unittest.TestCase):
             self.assertEqual((start.hour, start.minute), (17, 0))
 
     def test_with_resets_over_every_gap_the_readings_can_have(self):
+        # The old code read every reset as a fall to zero; a partial one is
+        # in test_issue_partial_reset.py.
+        self.enterContext(mock.patch.object(
+            aw, "CALENDAR", dataclasses.replace(aw.CALENDAR, reset_levels=())))
         for step in (timedelta(minutes=7), timedelta(hours=5), timedelta(hours=53),
                      timedelta(days=8)):
             span, t = [], FIRST
@@ -291,7 +296,8 @@ class GoldenReplay(unittest.TestCase):
 
 # --- The calendar file ------------------------------------------------------------
 
-GOOD = {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z", "2026-12-10T19:46:00Z"],
+GOOD = {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z", "2026-12-10T19:46:00Z",
+                                                            "2026-12-27T00:40:00Z"],
         "cost_start": "2026-10-19T17:00:00Z"}
 
 

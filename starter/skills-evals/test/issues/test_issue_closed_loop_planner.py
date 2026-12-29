@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 from datetime import datetime, timedelta, timezone
+import http.client
 import io
 import json
 import math
@@ -480,6 +481,75 @@ class TitleAndOutcomeTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), "the GitHub API answered 503")
         self.assertEqual(len(calls), 4)
         self.assertEqual(len(pauses), 3)
+
+    @staticmethod
+    def answers(*bodies, length=None):
+        """An opener giving `bodies` in turn (the last one again and again), each
+        with `length` as its Content-Length, and the list of calls made. A body
+        that is an exception is raised by `read`."""
+        calls = []
+
+        class Answer:
+            status = 200
+            headers = {} if length is None else {"Content-Length": str(length)}
+
+            def __init__(self, body):
+                self.body = body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, n):
+                if isinstance(self.body, Exception):
+                    raise self.body
+                return self.body[:n]
+
+        def opener(request, timeout):
+            calls.append(1)
+            return Answer(bodies[min(len(calls), len(bodies)) - 1])
+        return opener, calls
+
+    def test_github_get_retries_an_unreadable_body_then_succeeds(self):
+        """2026-12-28: one 200 with a bad body refused an eval fire."""
+        for bad in (b'{"ok": tr', b"", b"\xff", http.client.IncompleteRead(b'{"ok"')):
+            with self.subTest(bad=bad):
+                pauses = []
+                opener, calls = self.answers(bad, b'{"ok": true}')
+                self.assertEqual(io_mod.github_get("/x", "t", opener=opener,
+                                                   sleep=pauses.append), {"ok": True})
+                self.assertEqual((len(calls), len(pauses)), (2, 1))
+
+    def test_github_get_an_always_unreadable_body_fails_closed(self):
+        pauses = []
+        opener, calls = self.answers(b"private-body-marker")
+        with self.assertRaises(io_mod.EvidenceError) as caught:
+            io_mod.github_get("/x", "t", opener=opener, sleep=pauses.append)
+        self.assertEqual(str(caught.exception),
+                         "the GitHub API answered 200 with an unreadable body")
+        self.assertEqual((len(calls), len(pauses)), (4, 3))
+
+    def test_github_get_never_returns_a_cut_short_body(self):
+        """A dropped connection makes read(n) return the part that arrived."""
+        full = b'{"ok": true}'
+        opener, calls = self.answers(full[:5], full, length=len(full))
+        self.assertEqual(io_mod.github_get("/x", "t", opener=opener, raw=True,
+                                           sleep=lambda s: None), full)
+        self.assertEqual(len(calls), 2)
+        opener, calls = self.answers(full[:5], length=len(full))
+        with self.assertRaises(io_mod.EvidenceError):
+            io_mod.github_get("/x", "t", opener=opener, raw=True, sleep=lambda s: None)
+        self.assertEqual(len(calls), 4)
+
+    def test_github_get_does_not_retry_an_oversize_body(self):
+        opener, calls = self.answers(b"x" * 50, length=50)
+        with self.assertRaises(io_mod.EvidenceError) as caught:
+            io_mod.github_get("/x", "t", opener=opener, raw=True, cap=10,
+                              sleep=lambda s: None)
+        self.assertIn("oversize", str(caught.exception))
+        self.assertEqual(len(calls), 1)
 
     def test_github_get_does_not_retry_a_value_error(self):
         calls, pauses = [], []

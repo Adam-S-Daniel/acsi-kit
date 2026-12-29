@@ -5,23 +5,23 @@
 # mistyped one and has no defaults of its own. A change here is a spending
 # decision: it is the owner's.
 
-# The lane's switch. false since 2026-12-01 (the owner: for the time being, use no
-# API credit where the work can fall back to the weekly subscription
-# allowance). The waiting guidance subjects the lane would run are planned by
-# the routine fires, inside evals/budget.yml's weekly cap and the guard's
-# stop rules, so nothing is lost but the speed. Set true to turn it back on.
-enabled: false
+# The lane's switch. On since 2026-12-28 (the owner: "Re-enable using up my monthly
+# api credits"). It was off from 2026-12-01, when the owner asked for no API credit
+# where the work can fall back to the weekly subscription allowance. While it
+# is false the waiting guidance subjects run on the subscription instead,
+# through the routine fires, inside evals/budget.yml's weekly cap.
+enabled: true
 
-# UTC day of the month the lane may start dispatching: the day the grant is
-# dated (the owner's Console, 2026-11-15: the November grant is dated the 4th and
-# expires about 33 days later, 2026-12-07 00:00 UTC). Starting on or after
-# it keeps the lane from spending purchased credit before the grant lands
-# (the 2026-11-15 hand-run spent about $5.50 of purchased credit when the
-# tally said money was left).
-grant_day: 4
+# UTC day of the month the lane may start dispatching: the day after the
+# grant is dated. Grants are dated the 4th and the one before can expire that
+# same day (the owner's Console, 2026-12-28: December's, dated the 4th, expires
+# January 4 at 12:07 AM US Eastern), so on the 4th itself there may be no
+# credit yet and a run would spend credit the owner bought (the 2026-11-15 hand-run
+# spent about $5.50 of it when the tally said money was left).
+grant_day: 5
 
-# Days from `grant_day` the lane may dispatch. The grant expires about 33
-# days after it is dated; stopping well before that leaves margin for a late
+# Days from `grant_day` the lane may dispatch. The grant expires 31
+# to 33 days after it is dated; stopping well before that leaves margin for a late
 # grant and for runs still in flight, and the lane never spans two grants.
 window_days: 20
 
@@ -31,22 +31,18 @@ window_days: 20
 # lane and media discovery.
 soft_cap_usd: 170
 
-# The arm models the lane alternates between, by roster arm id
-# (evals/roster.yml). A tie goes to the first listed.
-models:
-  - claude-opus-5-5
-  - claude-sonnet-5-5
-
 # Trials per arm for each dispatch (eval.yml's `trials` input, 1 to 3).
 trials: 1
 
 # Fixtures per dispatch: eval.yml's own limit for its `fixture` input.
 group_max: 20
 
-# Estimated dollars per fixture run, by model, used to size a dispatch so the
-# window's spend plus the estimate stays under `soft_cap_usd`. The mean of
-# November 2026's eval.yml guidance runs (agent, judge and guard calls; about
-# 240 per model), rounded up.
+# Estimated dollars per fixture run, by model tier, used to size a dispatch so
+# the window's spend plus the estimate stays under `soft_cap_usd`. The lane
+# alternates between evals/roster.yml's arms, so a roster move needs no edit
+# here; an arm whose tier has no estimate stops the lane with an error. The
+# mean of December 2026's guidance runs on Opus 5.6 (66 runs) and Sonnet 5.6
+# (172 runs) in the results tree, rounded up.
 est_usd_per_fixture:
-  claude-opus-5-5: 0.95
-  claude-sonnet-5-5: 0.40
+  opus: 2.10
+  sonnet: 0.95

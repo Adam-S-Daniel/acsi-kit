@@ -355,7 +355,7 @@ import os
 from pathlib import Path
 import re
 import sys
-import urllib.error
+import time
 import urllib.parse
 import urllib.request
 
@@ -1642,36 +1642,27 @@ def fits(state: dict, mode: str | None = None) -> int:
 
 def count_successful_fires(repo: str, since: datetime, token: str,
                            api: str = "https://api.github.com",
-                           opener=urllib.request.urlopen) -> int:
+                           opener=urllib.request.urlopen, sleep=time.sleep) -> int:
     """Successful runs of routine-eval-fire.yml created at or after `since`:
-    the one network call, isolated so tests never make it. Any failure is a
-    GuardError carrying at most the HTTP status code."""
+    isolated so tests never make the call. `improve_outcomes.github_get`
+    retries a passing fault; any failure left is a GuardError carrying at most
+    the HTTP status code."""
     if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", repo or ""):
         raise GuardError("repository name is missing or malformed")
     query = urllib.parse.urlencode({
         "created": ">=" + since.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "status": "success", "per_page": "1"})
-    request = urllib.request.Request(
-        f"{api}/repos/{repo}/actions/workflows/{FIRE_WORKFLOW}/runs?{query}",
-        headers={"Authorization": f"Bearer {token}",
-                 "Accept": "application/vnd.github+json",
-                 "X-GitHub-Api-Version": "2022-11-28"})
     try:
-        with opener(request, timeout=30) as response:
-            status = getattr(response, "status", 200)
-            body = response.read(1024 * 1024)
-    except urllib.error.HTTPError as exc:
-        raise GuardError(f"the workflow runs API answered {exc.code}") from None
-    except (urllib.error.URLError, OSError, ValueError):
-        raise GuardError("the workflow runs API could not be reached") from None
-    if status != 200:
-        raise GuardError(f"the workflow runs API answered {status}")
-    try:
-        total = json.loads(body).get("total_count")
-    except (ValueError, AttributeError, UnicodeDecodeError):
-        raise GuardError("the workflow runs API answered 200 with an unreadable body") from None
+        doc = improve_outcomes.github_get(
+            f"/repos/{repo}/actions/workflows/{FIRE_WORKFLOW}/runs?{query}",
+            token, api=api, opener=opener, sleep=sleep)
+    except improve_outcomes.EvidenceError as exc:
+        raise GuardError(str(exc)) from None
+    if doc is None:
+        raise GuardError("the GitHub API answered 404")
+    total = doc.get("total_count") if isinstance(doc, dict) else None
     if isinstance(total, bool) or not isinstance(total, int) or total < 0:
-        raise GuardError("the workflow runs API answered 200 with an unreadable body")
+        raise GuardError("the workflow runs API answered without a run count")
     return total
 
 

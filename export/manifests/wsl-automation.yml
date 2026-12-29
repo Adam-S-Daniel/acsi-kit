@@ -16,7 +16,7 @@
 repo: wsl-automation
 kit_name: wsl-automation
 source: wsl-automation
-source_sha: a201206697694f47448522df67a94bacbc2c2de5
+source_sha: 8b2894f8df2f400a82ef6f7dc4eb666a5ffa466a
 # Its sync-delivered files (AGENTS.md managed half, the fleet payload mirror,
 # the agent-checks runner) are rebuilt from the exported _agent-guidance.
 after: [_agent-guidance]
