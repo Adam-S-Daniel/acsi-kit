@@ -28,9 +28,9 @@ handles it:
 | `repo-settings` | `.github/workflows/scheduled-run-health.yml` | 16 |
 | `repo-settings` | `skills.lock` | 14 |
 | `repo-settings` | `.github/workflows/actions.lock` | 18 |
-| `repo-settings` | GitHub App ids | 8, 37 |
+| `repo-settings` | GitHub App ids | 8, 35 |
 | `repo-settings` | `repo-settings/fleet.yml`'s repo list | 9 |
-| `repo-settings` | `repo-settings/fleet.evals.yml` | 40 |
+| `repo-settings` | `repo-settings/fleet.evals.yml` | 35 |
 | `wsl-automation` | `.github/workflows/scheduled-run-health.yml` | 16 |
 | `wsl-automation` | `skills.lock` | 14 |
 | `wsl-automation` | `.github/workflows/actions.lock` | 18 |
@@ -38,10 +38,10 @@ handles it:
 | `wsl-automation` | The waiting feed's commit identity | 13 |
 | `wsl-automation` | The Bash tasks' settings | 22 |
 | `wsl-automation` | The waiting feed's repository | 2, 22 |
-| `skills-evals` | `.github/workflows/scheduled-run-health.yml` | 38 |
-| `skills-evals` | `.github/workflows/actions.lock` | 38 |
-| `skills-evals` | The routine trigger id | 24, 25 |
-| `skills-evals` | `.github/workflows/eval.yml` | 19 |
+| `skills-evals` | `.github/workflows/scheduled-run-health.yml` | 35 |
+| `skills-evals` | `.github/workflows/actions.lock` | 35 |
+| `skills-evals` | The routine trigger id | 24, 35 |
+| `skills-evals` | `.github/workflows/eval.yml` | 36 |
 | `acsi-agentskills` | `skills.lock` | 14 |
 | `acsi-agentskills-private` | `skills.lock` | 14 |
 | `acsi-agentskills` | `.github/workflows/scheduled-run-health.yml` | 16 |
@@ -97,8 +97,8 @@ then on.
 workflow. A cross-repo reusable workflow needs a full sha, and the export
 ships forty zeros. `bash bootstrap/regenerate.sh run-health-sha` writes your
 `_agent-guidance` default branch's commit into each repo that exists: the
-three base repos in step 16, and `skills-evals` once the evals track creates
-it (step 38).
+three base repos in step 16. `skills-evals`' first pull request already
+carries it (`copy-starter.sh` writes it, step 36).
 
 In `acsi-agentskills` the same pull request sets that commit in two more
 places, which the export ships naming a commit of the source owner's
@@ -165,7 +165,8 @@ bash bootstrap/regenerate.sh actions-lock
 ```
 
 This runs `gh actions-lock --no-narrow` in each repo and proposes any
-change. `skills-evals` joins once it exists, when step 38 runs it again.
+change. `skills-evals` joins once it exists, when `add-evals.sh` checks it
+(step 35).
 `--check` runs `gh actions-lock --verify`. Review an `actions.lock` diff as
 you would a sha pin.
 
@@ -234,8 +235,8 @@ registry may be empty (`may_be_empty: true`), so the census runs on day one.
 `skills-evals`' `.github/workflows/eval.yml` takes a `fixture` input. Its
 default, `evals/workflow-path-audit/required-check-routing`, is a core
 skill's fixture that ships with the kit, so a dispatch that keeps the
-default will run. Keep it, or change it to one of your own fixtures in a
-pull request, then mark the step done.
+default will run. Keep it: no quick start step asks you to change it. If you
+want your own, change it in a pull request on `skills-evals`.
 
 ## Filled in by copy-starter.sh
 

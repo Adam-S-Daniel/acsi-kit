@@ -1,6 +1,6 @@
 ---
 name: adopt-evals
-description: Guide the user step by step through adding evals to this kit's system on their own GitHub account (the skills-evals repo, its loop's eval runner routine, its secrets and Apps, the eval fixture default, the optional federation, dashboard and explorer page), driven by bootstrap/status.sh --track evals, after checking the base is in place. From a fresh start it runs the base steps first, so it also sets up the whole system in one go. Use when the user types /adopt-evals, asks to add or continue setting up evals or the improvement loop, or wants the whole system including evals. For guidance and skills alone, use /adopt.
+description: Guide the user step by step through adding evals to this kit's system on their own GitHub account (the skills-evals repo, its loop's eval runner routine, its secrets and Apps, the optional federation, dashboard and explorer page), driven by bootstrap/status.sh --track evals, after checking the base is in place. From a fresh start it runs the base steps first, so it also sets up the whole system in one go. Use when the user types /adopt-evals, asks to add or continue setting up evals or the improvement loop, or wants the whole system including evals. For guidance and skills alone, use /adopt.
 ---
 
 # Add evals, one step at a time
@@ -23,7 +23,7 @@ sitting gets its own session (`claude`, then `/adopt-evals`).
 On Pro, also say the Pro value at these steps
 (`docs/before-you-start.md`, "On Pro: what to set, and what to leave off"):
 
-- **Steps 24 and 41** (the eval runner and the Loop worker): Sonnet in each
+- **Steps 41 and 24** (the Loop worker and the eval runner): Sonnet in each
   task's model selector, picked explicitly. **Default** follows the
   account's default model, which Anthropic's model configuration page lists
   as Opus on Pro. Never a model that bills usage credits on Pro (the list is
@@ -79,46 +79,34 @@ run `bash bootstrap/verify.sh` for the whole setup and show its result.
 
 ## Steps with a catch
 
-- **Step 40** (`regenerate.sh evals-fleet`) opens two pull requests: one in
-  `repo-settings` (the `fleet.yml` element) and one in `_agent-guidance`,
-  which adds `skills-evals` to `repos.yml` `cron_coverage.fleet`. The base
-  leaves that name out, because the daily Dependabot health check fails on
-  a repo that doesn't exist. The user merges both. Until then, an
-  "Unclassified for cron coverage" issue naming `skills-evals` in
-  `_agent-guidance` is expected (the drift report opens it once the repo
-  exists and closes it after the merge).
-- **The first evals steps**, in the order status.sh gives them, add
-  `skills-evals` with the base's own scripts, which include it once it
-  exists (`docs/evals-and-loop.md`, "Adding skills-evals"):
-  `create-repos.sh skills-evals` (step 35), its starter pull request (36),
-  the eval Apps (33, 34), the Loop worker routine (step 41), and only then
-  `create-environments.sh` (step 37, which flips `EVALS_REPO`), followed by
-  `regenerate.sh run-health-sha` and `actions-lock` (38),
-  `regenerate.sh evals-fleet` (40) and `apply-settings.sh` (39). Never run
-  `create-environments.sh` on the evals track before step 41, even when
-  `create-apps.sh` ends by suggesting it.
-- **Step 40** (`regenerate.sh evals-fleet`) declares `skills-evals` in
-  `repo-settings/fleet.yml`. In a pull request on the user's
-  `repo-settings`, it moves the element from `repo-settings/fleet.evals.yml`
-  and deletes that file. The user merges it before step 39's apply. Once it
-  is merged, `repo-settings.yml` also applies `skills-evals` on its own run,
-  behind the `fleet-apply` approval.
-- **Step 19** (eval.yml's default fixture): the shipped default runs as it
-  is; a change is a pull request on the user's `skills-evals`.
-- **Step 42** (each durable machine): `SKILLS_EVALS_URL` in
-  `~/.config/wsl-automation/settings.env` goes from `none` to the user's
-  `skills-evals` URL, which turns on the session miner and the usage census;
-  then one `run-session-miner.sh --dry-run` by hand (docs/machine.md).
-- **The Loop worker** (step 41, before step 37): the task (loop role,
-  prompt in `docs/routines.md`) and its `LOOP_WORKER_FIRE_URL` and
-  `LOOP_WORKER_FIRE_BEARER` on `_agent-guidance` (`create-environments.sh`
-  already set `LOOP_WORKER_EVERY_HOURS` from `CLAUDE_PLAN`). It comes before
-  step 37 because step 37's run of `create-environments.sh` flips
-  `EVALS_REPO` to `<owner>/skills-evals`, after which a scheduled Loop worker
-  fire runs and fails while its URL or bearer is unset.
-- **The eval runner** (steps 24 and 25): the bearer is shown once. The user
-  keeps it and the `trig_...` id and types both into
-  `set-secrets.sh --only routine-fire` themselves.
+- **One command does the evals steps**: `bash bootstrap/add-evals.sh`
+  (`docs/evals-and-loop.md`, "Adding skills-evals"). Start it at step 33, the
+  first required step `status.sh` shows. It pauses for the browser actions of
+  steps 33, 34, 41, 36 and 24, and step 35 reads done when it has finished.
+  It prompts and waits, so the user runs it in their own terminal, not in
+  this session. A rerun resumes. `--dry-run` asks and writes nothing: run that
+  first and show it.
+- **The Loop worker** (step 41, before step 35 flips `EVALS_REPO`): the user
+  creates the task (loop role, prompt in `docs/routines.md`) and pastes its
+  fire URL and bearer at the script's prompts. It stores
+  `LOOP_WORKER_FIRE_URL` and `LOOP_WORKER_FIRE_BEARER` on `_agent-guidance`
+  before it runs `create-environments.sh`, whose run flips `EVALS_REPO` to
+  `<owner>/skills-evals`. After that a scheduled Loop worker fire fails while
+  either is unset. Never run `create-environments.sh` on the evals track by
+  hand before step 41, even when `create-apps.sh` mentions it.
+- **The merges** (steps 36 and 35): the `skills-evals` starter pull request,
+  then one each in `repo-settings` and `_agent-guidance` (`evals-fleet`). The
+  user merges all three. Until the last two merge, an "Unclassified for cron
+  coverage" issue naming `skills-evals` in `_agent-guidance` is expected (the
+  drift report opens it once the repo exists and closes it after the merge).
+  Once `repo-settings`' one is merged, `repo-settings.yml` also applies
+  `skills-evals` on its own run, behind the `fleet-apply` approval.
+- **The eval runner** (step 24): the bearer is shown once. The user keeps it
+  and the `trig_...` id and types both into the script's prompts themselves.
+- **This computer**: `add-evals.sh` turns on the session miner and the usage
+  census here (`docs/machine.md`). On each further durable machine, the user
+  runs `add-evals.sh` there again.
+- **eval.yml's default fixture** runs as it ships. No step asks for a change.
 - **Steps 26 and 32** are optional: offer them, and move on when the user
   declines.
 - **Step 32** makes two claude.ai artifacts from one build
@@ -154,10 +142,11 @@ run `bash bootstrap/verify.sh` for the whole setup and show its result.
      needed only with a site (bootstrap/README.md, "Variables and secrets set
      by hand"). Changing either is the user's pull request, or `fleet.env`
      and `create-environments.sh` again.
-- **Steps 33 and 34** (`create-apps.sh eval-improve roster registry-read`,
-  then the installations): `create-apps.sh` wants the URL GitHub redirects
-  to, so it runs in the user's own terminal. Step 34 also adds
-  `skills-evals` to the three base Apps' installations.
+- **Steps 33 and 34** (the eval Apps and their installations):
+  `add-evals.sh` runs `create-apps.sh eval-improve roster registry-read`,
+  which catches GitHub's redirect on `127.0.0.1` when the browser is on the
+  same computer. From another computer the user pastes the address-bar URL.
+  Step 34 also adds `skills-evals` to the three base Apps' installations.
 
 ## Never
 

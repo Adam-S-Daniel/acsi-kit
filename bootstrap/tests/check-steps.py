@@ -27,7 +27,8 @@
    prerequisite of a check (installs:<app> needs apps:<app> on the App's
    own track; a repository variable group needs the Apps whose ids it holds
    on that track; a values group kept in an environment needs environments;
-   settings needs variables) is checked by an earlier step of the same
+   settings needs variables) is checked by the same step (one command,
+   add-evals.sh, sets up both) or an earlier step of the same
    track, or, for an evals step's need on the base track, by any base step
    (/adopt-evals runs every base step first).
 6. The step that sets the Loop worker's fire URL and bearer comes before the
@@ -196,8 +197,8 @@ for s in STEPS:
     if tr not in TRACKS:
         continue
     for _, g in sorted(targets(s)):
-        missing = sorted(f"{t}:{n}" for t, n in needs(tr, g) - seen - (all_base if tr == "evals" else set()))
-        check(f"step {s.get('id')} ({tr}): {g} needs {missing}, which no earlier step of that track checks",
+        missing = sorted(f"{t}:{n}" for t, n in needs(tr, g) - seen - targets(s) - (all_base if tr == "evals" else set()))
+        check(f"step {s.get('id')} ({tr}): {g} needs {missing}, which neither it nor an earlier step of that track checks",
               not missing)
     seen |= targets(s)
 

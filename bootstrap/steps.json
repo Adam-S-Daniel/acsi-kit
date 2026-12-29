@@ -360,7 +360,7 @@
     {
       "id": "22",
       "title": "Schedule the machine jobs",
-      "run": "First, in the distro (or on Linux or macOS), copy `config/settings.env.example` from the wsl-automation clone `install-machine.sh` made beside the others in `REPOS_DIR` (step 21; default `~/repos/wsl-automation`) to `~/.config/wsl-automation/settings.env` (every job reads it) and check its repositories, `LESSONS_CLONE` and `WSL_AUTOMATION_AGENT_OWNER_ROOTS` (the folder that holds your clones). It ships `SKILLS_EVALS_URL=none` and `WAITING_FEED_URL=none`: the session miner and the usage census run code from skills-evals, and the waiting feed pushes to a feed repository the base does not create, so on the base they log that they skipped and exit 0 (step 42 turns the first two on; set `WAITING_FEED_URL` when you create `waiting-feed`). Windows: the tasks run from a Windows checkout of wsl-automation, so clone it there with the `git clone` line `install-machine.sh` printed under WSL (for example into `$HOME\\repos\\wsl-automation`), then run `./scripts/register-tasks.ps1` in an elevated PowerShell 7 in that folder; on the base the jobs that do work are the ccstatusline config sync, the WSL memory log, the Docker watchdog and memory curation, and the optional waiting feed skips each minute until you create `waiting-feed` and set `WAITING_FEED_URL`. Linux or macOS: nothing to schedule on the base (the `REPOS_DIR` clone's `scripts/unix/install-schedule.sh` schedules only the usage census and the session miner, which serve evals, and the optional waiting feed), so mark this step done, or run `bash scripts/unix/install-schedule.sh <systemd|launchd|cron> --jobs waiting-feed` if you use the waiting feed",
+      "run": "First, in the distro (or on Linux or macOS), copy `config/settings.env.example` from the wsl-automation clone `install-machine.sh` made beside the others in `REPOS_DIR` (step 21; default `~/repos/wsl-automation`) to `~/.config/wsl-automation/settings.env` (every job reads it) and check its repositories, `LESSONS_CLONE` and `WSL_AUTOMATION_AGENT_OWNER_ROOTS` (the folder that holds your clones). It ships `SKILLS_EVALS_URL=none` and `WAITING_FEED_URL=none`: the session miner and the usage census run code from skills-evals, and the waiting feed pushes to a feed repository the base does not create, so on the base they log that they skipped and exit 0 (`add-evals.sh`, on the evals track, turns the first two on; set `WAITING_FEED_URL` when you create `waiting-feed`). Windows: the tasks run from a Windows checkout of wsl-automation, so clone it there with the `git clone` line `install-machine.sh` printed under WSL (for example into `$HOME\\repos\\wsl-automation`), then run `./scripts/register-tasks.ps1` in an elevated PowerShell 7 in that folder; on the base the jobs that do work are the ccstatusline config sync, the WSL memory log, the Docker watchdog and memory curation, and the optional waiting feed skips each minute until you create `waiting-feed` and set `WAITING_FEED_URL`. Linux or macOS: nothing to schedule on the base (the `REPOS_DIR` clone's `scripts/unix/install-schedule.sh` schedules only the usage census and the session miner, which serve evals, and the optional waiting feed), so mark this step done, or run `bash scripts/unix/install-schedule.sh <systemd|launchd|cron> --jobs waiting-feed` if you use the waiting feed",
       "kind": "machine",
       "part": "machine",
       "track": "base",
@@ -442,60 +442,26 @@
       "minutes": 15
     },
     {
-      "id": "35",
-      "title": "Create skills-evals",
-      "run": "`bootstrap/create-repos.sh skills-evals` (with its labels and its `persistent/eval-results` branch), then `bootstrap/set-secrets.sh --only privacy --denylist ~/.config/privacy-denylist.txt` again: it stores `PRIVACY_DENYLIST` in `skills-evals`, whose required `test` job fails closed without it, and leaves the base repos' copies alone",
-      "kind": "script",
-      "part": "evals",
+      "id": "26",
+      "title": "Optional: set up federation so eval.yml can get an Anthropic token",
+      "run": "In the Anthropic Console, make a workspace with a spend limit. Then run its Connect workload wizard (https://platform.claude.com/keys/workload-identity, the GitHub Actions tile), which makes the issuer, service account and federation rule together. `bootstrap/add-evals.sh`, the command the next step runs, asks for the four ids (run it again if it has already run)",
+      "kind": "browser",
+      "part": "routines",
       "track": "evals",
-      "link": "docs/evals-and-loop.md#adding-skills-evals",
+      "link": "docs/evals-and-loop.md#workload-identity-federation",
       "check": {
         "type": "verify",
         "groups": [
-          "repos",
-          "labels",
-          "branches",
-          "values:privacy"
+          "federation"
         ]
       },
-      "minutes": 5
-    },
-    {
-      "id": "36",
-      "title": "Copy skills-evals and merge it",
-      "run": "`bootstrap/copy-starter.sh starter/skills-evals <you>/skills-evals`, then review and merge",
-      "kind": "script",
-      "part": "evals",
-      "track": "evals",
-      "link": "docs/evals-and-loop.md#what-skills-evals-holds",
-      "check": {
-        "type": "files",
-        "files": [
-          {
-            "repo": "skills-evals",
-            "path": "scripts/plan_week.py"
-          }
-        ]
-      },
-      "minutes": 20
-    },
-    {
-      "id": "42",
-      "title": "Turn on the session miner and the usage census",
-      "run": "On each durable machine, in `~/.config/wsl-automation/settings.env`, change `SKILLS_EVALS_URL=none` to `SKILLS_EVALS_URL=https://github.com/<you>/skills-evals.git`; then, in your wsl-automation clone, run `bash scripts/run-session-miner.sh --dry-run` once (a scheduled miner run refuses until one dry run has succeeded). Windows: the tasks are already registered. Linux or macOS: `bash scripts/unix/install-schedule.sh <systemd|launchd|cron> --jobs usage-census,session-miner`",
-      "kind": "machine",
-      "part": "machine",
-      "track": "evals",
-      "link": "docs/machine.md#scheduled-jobs-wsl-automation",
-      "check": {
-        "type": "ask"
-      },
-      "minutes": 20
+      "minutes": 20,
+      "optional": true
     },
     {
       "id": "33",
-      "title": "Create the three eval GitHub Apps",
-      "run": "`bootstrap/create-apps.sh eval-improve roster registry-read` (GitHub's App manifest flow, once per App, in the browser)",
+      "title": "Run add-evals.sh and create the three eval GitHub Apps",
+      "run": "Run `bootstrap/add-evals.sh`. It adds evals from start to finish and pauses for what only you can do (this step and the next four). It creates `skills-evals`, opens its pull request, then runs GitHub's App manifest flow: for each of the three Apps, open the file it names in a browser and click Create",
       "kind": "browser",
       "part": "settings",
       "track": "evals",
@@ -513,7 +479,7 @@
     {
       "id": "34",
       "title": "Install the eval Apps",
-      "run": "Open the `https://github.com/apps/<slug>/installations/new` link `create-apps.sh` printed for each and pick the repos it names; then add `skills-evals` to the installations of `guidance-sync`, `settings-admin` and `settings-read`",
+      "run": "`bootstrap/add-evals.sh` prints what to install. Open the `https://github.com/apps/<slug>/installations/new` link it shows for each new App and pick the repos it names; then add `skills-evals` to the installations of `guidance-sync`, `settings-admin` and `settings-read`",
       "kind": "browser",
       "part": "settings",
       "track": "evals",
@@ -535,7 +501,7 @@
     {
       "id": "41",
       "title": "Create the Loop worker routine",
-      "run": "At https://claude.ai/code/routines, one task (the Loop worker, loop role): an API trigger only (no schedule), the GitHub connector, its prompt in docs/routines.md; set LOOP_WORKER_FIRE_URL (replacing the `none` create-environments.sh wrote) and LOOP_WORKER_FIRE_BEARER on _agent-guidance (create-environments.sh already set LOOP_WORKER_EVERY_HOURS from CLAUDE_PLAN). fleet-worker-fire.yml skips its fire while EVALS_REPO is none and fires it once the next step flips EVALS_REPO to skills-evals, so this comes first. Pick the model its table in docs/routines.md names (Sonnet on Pro) instead of leaving the selector on Default, which follows the account default (Opus on Pro, by Anthropic's model page); remove the connectors it does not need",
+      "run": "`bootstrap/add-evals.sh` pauses here. At https://claude.ai/code/routines, create one task (the Loop worker, loop role): an API trigger only (no schedule), the GitHub connector, its prompt in docs/routines.md. Paste its fire URL and bearer at the prompts; the script stores them as `LOOP_WORKER_FIRE_URL` and `LOOP_WORKER_FIRE_BEARER` on `_agent-guidance`. Pick the model its table in docs/routines.md names (Sonnet on Pro) instead of leaving the selector on Default, which follows the account default (Opus on Pro, by Anthropic's model page); remove the connectors it does not need",
       "kind": "browser",
       "part": "routines",
       "track": "evals",
@@ -546,88 +512,28 @@
       "minutes": 10
     },
     {
-      "id": "37",
-      "title": "Create its environment and copy the roster App's id",
-      "run": "`bootstrap/create-environments.sh` again (the `routine-fire` environment in `skills-evals`, `ROSTER_WRITER_APP_ID` in `repo-settings`, and `EVALS_REPO` on `_agent-guidance`, which flips from `none` to `<owner>/skills-evals`)",
-      "kind": "script",
+      "id": "36",
+      "title": "Merge the skills-evals pull request",
+      "run": "Review and merge the pull request `bootstrap/add-evals.sh` opened in `<you>/skills-evals`; the script waits and continues by itself",
+      "kind": "browser",
       "part": "evals",
       "track": "evals",
-      "link": "docs/settings-and-apps.md#environments",
+      "link": "docs/evals-and-loop.md#what-skills-evals-holds",
       "check": {
-        "type": "verify",
-        "groups": [
-          "environments",
-          "variables"
+        "type": "files",
+        "files": [
+          {
+            "repo": "skills-evals",
+            "path": "scripts/plan_week.py"
+          }
         ]
       },
-      "minutes": 3
-    },
-    {
-      "id": "38",
-      "title": "Pin skills-evals' generated files",
-      "run": "`bootstrap/regenerate.sh run-health-sha` and `bootstrap/regenerate.sh actions-lock` again, then merge what they open in `skills-evals`",
-      "kind": "script",
-      "part": "evals",
-      "track": "evals",
-      "link": "docs/evals-and-loop.md#adding-skills-evals",
-      "check": {
-        "type": "verify",
-        "groups": [
-          "regen:run-health-sha",
-          "regen:actions-lock"
-        ]
-      },
-      "minutes": 10
-    },
-    {
-      "id": "40",
-      "title": "Declare skills-evals in fleet.yml and the coverage list",
-      "run": "`bootstrap/regenerate.sh evals-fleet`, then merge the pull requests it opens: in `repo-settings` it moves `skills-evals`' element from `repo-settings/fleet.evals.yml` into `repo-settings/fleet.yml`, and in `_agent-guidance` it adds `skills-evals` to `repos.yml` `cron_coverage.fleet` and to the attached-repos list in `docs/routines/fleet-worker.md`",
-      "kind": "script",
-      "part": "evals",
-      "track": "evals",
-      "link": "docs/evals-and-loop.md#adding-skills-evals",
-      "check": {
-        "type": "verify",
-        "groups": [
-          "regen:evals-fleet"
-        ]
-      },
-      "minutes": 5
-    },
-    {
-      "id": "39",
-      "title": "Apply fleet.yml to skills-evals",
-      "run": "`bootstrap/apply-settings.sh` again: it now includes `skills-evals`",
-      "kind": "script",
-      "part": "evals",
-      "track": "evals",
-      "link": "docs/settings-and-apps.md#the-first-apply",
-      "check": {
-        "type": "verify",
-        "groups": [
-          "settings"
-        ]
-      },
-      "minutes": 5
-    },
-    {
-      "id": "19",
-      "title": "Decide eval.yml's default fixture",
-      "run": "`.github/workflows/eval.yml`'s `fixture` default, `evals/workflow-path-audit/required-check-routing`, ships with the kit and runs as it is: keep it, or change it to a fixture of your own in a pull request on `<you>/skills-evals`",
-      "kind": "manual",
-      "part": "generated files",
-      "track": "evals",
-      "link": "docs/generated-files.md#the-evalyml-fixture-default",
-      "check": {
-        "type": "ask"
-      },
-      "minutes": 10
+      "minutes": 20
     },
     {
       "id": "24",
       "title": "Create the eval runner routine",
-      "run": "At https://claude.ai/code/routines: an API-triggered routine with the prompt in skills-evals' `docs/routine/eval-runner-prompt.md`; keep the bearer it shows once and its `trig_...` id for the next step. Pick the model its table in docs/routines.md names (Sonnet on Pro) instead of leaving the selector on Default, which follows the account default (Opus on Pro, by Anthropic's model page); remove the connectors it does not need",
+      "run": "`bootstrap/add-evals.sh` pauses here. At https://claude.ai/code/routines, create an API-triggered routine with the prompt in skills-evals' `docs/routine/eval-runner-prompt.md`; paste the bearer it shows once and its `trig_...` id at the prompts. Pick the model its table in docs/routines.md names (Sonnet on Pro) instead of leaving the selector on Default, which follows the account default (Opus on Pro, by Anthropic's model page); remove the connectors it does not need",
       "kind": "browser",
       "part": "routines",
       "track": "evals",
@@ -638,37 +544,30 @@
       "minutes": 15
     },
     {
-      "id": "25",
-      "title": "Store the eval runner's bearer and trigger id",
-      "run": "`bootstrap/set-secrets.sh --only routine-fire`",
+      "id": "35",
+      "title": "Add skills-evals",
+      "run": "`bootstrap/add-evals.sh`, again if it stopped (it resumes). It is done once you merge the two pull requests it prints last (in `repo-settings` and `_agent-guidance`). By then it has created `skills-evals` with its labels and results branch, stored the privacy list, run `bootstrap/create-environments.sh` (only after the Loop worker's values are stored), stored the eval runner's values, declared `skills-evals` in `fleet.yml`, applied the settings, and turned on the session miner and usage census on this machine",
       "kind": "script",
-      "part": "routines",
+      "part": "evals",
       "track": "evals",
-      "link": "docs/routines.md#the-eval-runner",
+      "link": "docs/evals-and-loop.md#adding-skills-evals",
       "check": {
         "type": "verify",
         "groups": [
+          "repos",
+          "labels",
+          "branches",
+          "values:privacy",
+          "environments",
+          "variables",
+          "regen:run-health-sha",
+          "regen:actions-lock",
+          "regen:evals-fleet",
+          "settings",
           "values:routine-fire"
         ]
       },
-      "minutes": 5
-    },
-    {
-      "id": "26",
-      "title": "Optional: let eval.yml trade OIDC for an Anthropic token",
-      "run": "In the Anthropic Console, set up workload identity federation for `skills-evals`, put its four ids in fleet.env, then `bootstrap/create-environments.sh`",
-      "kind": "browser",
-      "part": "routines",
-      "track": "evals",
-      "link": "docs/evals-and-loop.md#workload-identity-federation",
-      "check": {
-        "type": "verify",
-        "groups": [
-          "federation"
-        ]
-      },
-      "minutes": 20,
-      "optional": true
+      "minutes": 10
     },
     {
       "id": "32",

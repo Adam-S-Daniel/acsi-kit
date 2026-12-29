@@ -36,16 +36,20 @@
 # For each App it writes DIR/<app>.manifest.json and DIR/<app>.html (default
 # DIR: ./app-manifests). Open the HTML file in a browser signed in as the
 # owner; it posts the manifest to GitHub's "new App" page. Click Create, and
-# GitHub redirects to http://127.0.0.1/?code=...&state=... Nothing listens
-# there, so the browser shows a connection error: copy the URL from the
-# address bar and paste it (or just the code) at the prompt. The redirect goes
-# to this machine, never to a third-party site, because the one-time code can
-# be converted into the App's private key. The script exchanges the code
-# (gh api -X POST app-manifests/<code>/conversions), records the numeric App
-# id in fleet.env first (so a rerun never makes a second App), stores the
-# client id and the private key where the workflows read them (both on stdin
-# to gh), and prints the install link and which repos to pick. Installing is
-# a browser step; verify.sh apps:<app> checks it.
+# GitHub redirects to http://127.0.0.1:<port>/?code=...&state=..., where a
+# one-shot listener on this machine (lib/catch_code.py, 127.0.0.1 only) takes
+# the code, so there is nothing to paste. It accepts only this run's state.
+# The redirect goes to this machine, never to a third-party site, because the
+# one-time code can be converted into the App's private key. When the browser
+# runs on another machine, or the listener cannot start, the page fails to
+# load: copy the URL from the address bar and paste it (or just the code) at
+# the prompt. With stdin closed and no terminal the script stops ("no code
+# given"); CREATE_APPS_WAIT_FOR_BROWSER=1 makes it wait for the browser. The
+# script exchanges the code (gh api -X POST app-manifests/<code>/conversions),
+# records the numeric App id in fleet.env first (so a rerun never makes a
+# second App), stores the client id and the private key where the workflows
+# read them (both on stdin to gh), and prints the install link and which repos
+# to pick. Installing is a browser step; verify.sh apps:<app> checks it.
 #
 # The private key and client secret are never printed, logged or written to
 # disk: they live in shell variables and reach gh on a pipe.
@@ -98,14 +102,46 @@ else
   NEW_APP_URL="https://github.com/settings/apps/new"
 fi
 
+# The listener: one per App, killed by its own pid, also on exit.
+LISTEN_PID="" CODE_FILE="" REDIRECT_URL=""
+stop_listener() {
+  if [[ $LISTEN_PID =~ ^[0-9]+$ ]] && [ "$LISTEN_PID" -gt 1 ]; then
+    kill "$LISTEN_PID" 2>/dev/null || true
+    wait "$LISTEN_PID" 2>/dev/null || true
+  fi
+  LISTEN_PID=""
+}
+cleanup_apps() { stop_listener; cleanup_work; }
+trap cleanup_apps EXIT
+# start_listener <state>: sets REDIRECT_URL, and LISTEN_PID while one runs. The
+# state goes on stdin, so it is in no argument list.
+start_listener() {
+  local port="" port_file="$BOOT_WORK/port" i
+  CODE_FILE="$BOOT_WORK/code" REDIRECT_URL=http://127.0.0.1/
+  rm -f "$CODE_FILE" "$port_file"
+  python3 -I "$HERE/lib/catch_code.py" "$CODE_FILE" "$port_file" <<<"$1" >/dev/null 2>&1 &
+  LISTEN_PID=$!
+  for ((i = 0; i < 100; i++)); do
+    [ ! -s "$port_file" ] || break
+    kill -0 "$LISTEN_PID" 2>/dev/null || break
+    sleep 0.05
+  done
+  [ ! -s "$port_file" ] || port=$(cat "$port_file")
+  if [[ $port =~ ^[1-9][0-9]{0,4}$ ]]; then
+    REDIRECT_URL="http://127.0.0.1:$port/"
+  else
+    stop_listener
+  fi
+}
+
 write_manifest() { # app perms name state public
   local app=$1 perms=$2 name=$3 state=$4 public=$5
   mkdir -p "$OUT"
-  jq -n --arg name "$name" --arg owner "$O" --argjson perms "$perms" --argjson pub "$public" '{
+  jq -n --arg name "$name" --arg owner "$O" --argjson perms "$perms" --argjson pub "$public" --arg redirect "$REDIRECT_URL" '{
       name: $name,
       url: ("https://github.com/" + $owner),
       hook_attributes: {url: "https://example.com/", active: false},
-      redirect_url: "http://127.0.0.1/",
+      redirect_url: $redirect,
       public: $pub,
       default_permissions: $perms,
       default_events: []
@@ -129,11 +165,31 @@ open(dst, "w", encoding="utf-8").write(page)
 PY
 }
 
-# read_code <state>: prompt for the redirect URL or the bare code; set CODE.
+# read_code <state>: set CODE from whichever comes first, the listener (the
+# browser's redirect) or a pasted redirect URL or bare code on stdin.
 read_code() {
-  local state=$1 answer got_state=""
-  printf 'Paste the address-bar URL GitHub redirected to (http://127.0.0.1/?code=..., the page itself fails to load), or the code: ' >&2
-  IFS= read -r answer || die "no code given"
+  local state=$1 answer="" part got_state="" rc
+  if [ -n "$LISTEN_PID" ]; then
+    printf 'Waiting for GitHub to send the browser back here. If that page fails to load (the browser is on another machine), paste its address-bar URL, or the code: ' >&2
+    while :; do
+      if [ -s "$CODE_FILE" ]; then take_browser_code; return 0; fi
+      part="" rc=0
+      IFS= read -r -t 0.2 part || rc=$?
+      answer+=$part
+      [ "$rc" != 0 ] || break
+      [ "$rc" -le 128 ] || continue   # timed out: look at the listener again
+      # stdin is closed.
+      if [ -t 0 ] || [ "${CREATE_APPS_WAIT_FOR_BROWSER:-0}" = 1 ]; then
+        while [ ! -s "$CODE_FILE" ] && kill -0 "$LISTEN_PID" 2>/dev/null; do sleep 0.2; done
+        [ -s "$CODE_FILE" ] || die "no code given"
+        take_browser_code; return 0
+      fi
+      die "no code given"
+    done
+  else
+    printf 'Paste the address-bar URL GitHub redirected to (http://127.0.0.1/?code=..., the page itself fails to load), or the code: ' >&2
+    IFS= read -r answer || die "no code given"
+  fi
   [ -t 0 ] || printf '\n' >&2
   answer=${answer//[[:space:]]/}
   if [[ $answer =~ [?\&]code=([A-Za-z0-9_-]+) ]]; then
@@ -144,6 +200,15 @@ read_code() {
   else
     CODE=$answer
   fi
+  [[ $CODE =~ ^[A-Za-z0-9_-]{1,100}$ ]] || die "that does not look like a manifest code"
+}
+# take_browser_code: CODE from the listener's file; drop anything typed
+# meanwhile, so it is not read as the next App's answer.
+take_browser_code() {
+  CODE=$(cat "$CODE_FILE")
+  rm -f "$CODE_FILE"
+  printf '\n' >&2
+  if [ -t 0 ]; then while IFS= read -r -t 0.1 _; do :; done; fi
   [[ $CODE =~ ^[A-Za-z0-9_-]{1,100}$ ]] || die "that does not look like a manifest code"
 }
 
@@ -206,10 +271,12 @@ create_one() { # app perms installed repo id-kind:id-name key-env key-secret cfg
     return 0
   fi
   state=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+  start_listener "$state"
   write_manifest "$app" "$perms" "$name" "$state" "$public"
   log "Open this file in a browser signed in to GitHub as $O, and click Create:"
   log "  file://$(cd "$OUT" && pwd)/$app.html"
   read_code "$state"
+  stop_listener
   gh_write_api POST "app-manifests/$CODE/conversions"
   id=$(printf '%s' "$GH_OUT" | jq -r '.id // empty')
   slug=$(printf '%s' "$GH_OUT" | jq -r '.slug // empty')
@@ -244,5 +311,5 @@ for entry in "${APPS[@]}"; do
   fi
   create_one "$app" "$perms" "$installed" "$r" "$idspec" "$env" "$sec" "$key"
 done
-log "Then run create-environments.sh again when the quick start says so (step 8 on the base; on the evals track step 37, after step 41 has set the Loop worker's fire URL, since that run flips EVALS_REPO): it copies GUIDANCE_SYNC_APP_ID (and, once the roster App exists, ROSTER_WRITER_APP_ID) into repo-settings' variables."
+log "Then run create-environments.sh again when the quick start says so (step 8 on the base; on the evals track add-evals.sh runs it: step 35, after step 41 has set the Loop worker's fire URL, since that run flips EVALS_REPO): it copies GUIDANCE_SYNC_APP_ID (and, once the roster App exists, ROSTER_WRITER_APP_ID) into repo-settings' variables."
 finish

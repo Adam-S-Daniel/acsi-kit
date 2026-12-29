@@ -95,6 +95,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/common.sh"
 # shellcheck source=lib/pr.sh
 . "$HERE/lib/pr.sh"
+# shellcheck source=lib/run_health.sh
+. "$HERE/lib/run_health.sh"
 
 CHECK=0 TASK="" TRACK=all
 parse_common_args "$@"
@@ -116,7 +118,6 @@ known=0; for t in "${REGEN_TASKS[@]}"; do [ "$t" = "$TASK" ] && known=1; done
 require_tools git jq python3 "$GH"
 load_config "$CONFIG"
 O=$CFG_OWNER
-ZERO40=0000000000000000000000000000000000000000
 NOT_DONE=0
 # all: skills-evals counts once it exists (a base-only setup has none).
 if [ "$TRACK" = all ] && ! evals_repo_exists; then TRACK=base; log "skip: $O/$EVALS_REPO does not exist yet (the evals track creates it)"; fi
@@ -248,23 +249,6 @@ task_hook_pin() {
 }
 
 # ------------------------------------------------------------ run-health-sha
-RH=.github/workflows/scheduled-run-health.yml
-# The starter ships the caller with no schedule (a schedule at the
-# placeholder sha fails every day): the marker line becomes it with the pin.
-RH_MARK="  # schedule-starts-with-the-pin: - cron: '47 8 * * *'"
-edit_run_health() {
-  # -i.bak, then removing the backup: the one in-place form GNU and BSD (macOS) sed share.
-  sed -i.bak "s|scheduled-run-health-reusable.yml@$ZERO40|scheduled-run-health-reusable.yml@$AG_SHA|" "$1/$RH"
-  rm -f "$1/$RH.bak"
-  python3 -I - "$1/$RH" "$RH_MARK" <<'PY'
-import sys
-path, mark = sys.argv[1], sys.argv[2]
-text = open(path, encoding="utf-8").read()
-if mark + "\n" in text:
-    text = text.replace(mark + "\n", "  schedule:\n    - cron: '47 8 * * *'\n", 1)
-    open(path, "w", encoding="utf-8").write(text)
-PY
-}
 # The two more places acsi-agentskills names a commit of _agent-guidance
 # (lib/guidance_pins.py finds and rewrites them): the commit cloud sessions
 # download the fleet-guidance installer at, and the eval-protection gate's

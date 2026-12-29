@@ -213,7 +213,7 @@ for entry in "${REPO_VARIABLES[@]}"; do
   IFS='|' read -r r name src group <<<"$entry"
   if [ "$group" = federation ]; then sel federation off || continue; else sel "$group" || continue; fi
   # EVALS_REPO lives in a base repo but says whether evals are on, so every
-  # track checks it: the evals track confirms its flip (step 37).
+  # track checks it: the evals track confirms its flip (step 35).
   [ "$src" = evals:state ] || tracked "$(variable_track "$r" "$src")" || continue
   if [[ $src == evals:state && -z "${EVALS_HERE:-}" ]]; then EVALS_HERE=1; evals_repo_exists || EVALS_HERE=0; fi
   want=$(repo_variable_value "$src")
@@ -230,7 +230,7 @@ for entry in "${REPO_VARIABLES[@]}"; do
   if [[ $src == evals:state && $ASKED_TRACK == base ]]; then
     # The base track accepts either well-formed value, so creating
     # skills-evals (step 35) never turns a base step back to not done before
-    # create-environments.sh flips EVALS_REPO (step 37).
+    # create-environments.sh flips EVALS_REPO (step 35).
     if ! grep -qxF -- "$name" <<<"$(cut -f1 <<<"${REPO_VARS[$r]}")"; then
       fail "$O/$r variable $name is not set (run create-environments.sh)"
     else

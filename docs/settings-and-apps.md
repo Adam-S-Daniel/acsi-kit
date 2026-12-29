@@ -139,7 +139,7 @@ to repos made before the kit created it.
 
 Until the evals track creates `skills-evals`, the script skips
 `routine-fire`, and `ROSTER_WRITER_APP_ID` waits for the `roster` App. The
-evals track runs it again (step 37). On `PLAN=free`, the private
+evals track runs it again (`add-evals.sh`, step 35). On `PLAN=free`, the private
 `repo-settings` has no environments: `fleet-apply` is skipped,
 `create-apps.sh` doesn't create `settings-admin` (its key would have nowhere
 to live), the reconcile's apply job never runs, and you apply from your
@@ -154,19 +154,22 @@ approve it.** It holds a pull request that changes how a plugin runs code
 The workflows mint short-lived tokens from six Apps, and nothing uses a
 personal token. `bootstrap/create-apps.sh` creates each App through GitHub's
 App manifest flow. It writes `app-manifests/<app>.html`. You open that file
-in a browser signed in as the owner, click Create, and paste back the URL
-GitHub redirects to (`http://127.0.0.1/?code=...`). The page won't load, so
-copy the URL from the address bar. The one-time code never goes to another
-site. The script records the App id in `fleet.env` first, then stores the
+in a browser signed in as the owner and click Create. GitHub sends the browser
+to `http://127.0.0.1:<port>/?code=...`, where a one-shot listener the script
+starts on this computer takes the code and answers "Done, go back to the
+terminal". It listens on `127.0.0.1` only and accepts only this run's state.
+If the browser is on another computer, or the listener cannot start, the page
+fails to load: copy the URL from the address bar and paste it at the prompt.
+The one-time code never goes to another site. The script records the App id in `fleet.env` first, then stores the
 client id and private key where the workflows read them, on stdin and never
 printed.
 
 GitHub may ask for your password ("Confirm access") when you click Create.
 After you confirm, it can drop the manifest and show an empty "Register new
 GitHub App" form: don't fill that in. Open `app-manifests/<app>.html` again
-and click Create; the script is still waiting for the code. A browser
-extension or assistant may hide the `?code=` part of the redirect, so copy
-the URL from the address bar yourself.
+and click Create; the script is still waiting for the code. If you paste,
+copy the URL from the address bar yourself: a browser extension or assistant
+may hide its `?code=` part.
 
 | App | Permissions | Installed on | Client id | Private key |
 |---|---|---|---|---|
@@ -187,7 +190,7 @@ The base needs only the three fleet-wide Apps, created in step 6 (two on
 `PLAN=free`, where `create-apps.sh` skips `settings-admin`: see below).
 `eval-improve`, `roster`, and `registry-read` serve only evals and keep
 their credentials in `skills-evals`. `/adopt-evals` creates and installs
-them in steps 33 and 34, once `skills-evals` exists, and `create-apps.sh`
+them (`add-evals.sh`, steps 33 and 34), once `skills-evals` exists, and `create-apps.sh`
 skips them until then.
 
 An older `guidance-sync` made before the kit asked for workflows: write
@@ -242,10 +245,10 @@ set. While the fragment exists, `repo-settings`' tests read it along with
 `fleet.yml`, so they cover `skills-evals`' settings either way.
 
 `/adopt-evals` creates the repo. Then `bootstrap/regenerate.sh evals-fleet`
-(step 40) appends the fragment's element to `fleet.yml`'s `repos:` list,
+(which `add-evals.sh` runs, step 35) appends the fragment's element to `fleet.yml`'s `repos:` list,
 deletes the fragment, and opens the pull request. Once you merge it, the
 same `apply-settings.sh` applies `skills-evals` too and needs
-`ROSTER_WRITER_APP_ID` (step 39). `--track base` or `--track evals` limits a
+`ROSTER_WRITER_APP_ID`. `--track base` or `--track evals` limits a
 run or a `--check` to one track's repos, and `status.sh` checks each step on
 its own track.
 
@@ -275,7 +278,9 @@ workflow isn't on the base branch yet:
   scheduled-run-health pin: steps 15 to 18;
 - `skills-evals`' daily `scheduled-run-health.yml` (evals track): it calls
   `_agent-guidance`'s reusable workflow at a sha that ships as forty zeros,
-  so the run fails at startup until step 38 pins it. The base repos' copies
+  so the run fails at startup until it is pinned. `copy-starter.sh` pins it in
+  `skills-evals`' first pull request (`regenerate.sh run-health-sha` does it
+  if `_agent-guidance` could not be read then). The base repos' copies
   ship with no schedule; step 16 pins the sha and adds the daily schedule in
   the same pull request, so they never run at the placeholder.
 
@@ -317,11 +322,11 @@ one issue per entry: those are the owner's findings, not yours, so close
 them.
 
 One issue is expected on the evals track, and no run fails for it. Between
-step 35, which creates `skills-evals`, and step 40, which lists it in
-`repos.yml`'s `cron_coverage.fleet`, `_agent-guidance`'s daily
+the creation of `skills-evals` and the merge of the `evals-fleet` pull request
+that lists it in `repos.yml`'s `cron_coverage.fleet` (both in step 35), `_agent-guidance`'s daily
 `drift-report.yml` opens "Unclassified for cron coverage" naming
-`skills-evals`. The first report after step 40's pull request is merged
-closes it.
+`skills-evals`. The first report after that pull request is merged closes
+it.
 
 These are expected to fail until a later step or a kit update, and nothing
 else is:
@@ -344,7 +349,7 @@ else is:
 - `_agent-guidance`'s daily `dependabot-config-health.yml`, from step 10
   until step 11 removes the three `example-site-*` names from `repos.yml`'s
   `cron_coverage.fleet`: it fails on a name neither owner has. The list
-  doesn't name `skills-evals` until step 40 adds it, so a setup without
+  doesn't name `skills-evals` until step 35 adds it, so a setup without
   `skills-evals` is green from step 11 on.
 
 Any other failure is real: read it before you merge.

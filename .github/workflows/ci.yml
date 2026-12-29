@@ -92,6 +92,9 @@ jobs:
           npm_at_pin export/manifests/skills-evals.yml "$RUNNER_TEMP/kit-sources"/skills-evals explorer
           python3 export/export.py --check --sources "$RUNNER_TEMP/kit-sources" --skip agentskills-private
 
+      - name: add-evals tests
+        run: bash bootstrap/tests/test-add-evals.sh
+
       - name: Bootstrap tests
         run: bash bootstrap/tests/test-bootstrap.sh
 

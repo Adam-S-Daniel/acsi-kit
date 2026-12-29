@@ -168,7 +168,11 @@ register the jobs, copy the repo's `config/settings.env.example` to
 `copy-starter.sh` has already put your owner in it. It ships
 `SKILLS_EVALS_URL=none`: the usage census and the session miner run code
 from `skills-evals`, so without it they log that they skipped and exit 0.
-When you add evals, set it to your `skills-evals` URL (quick start step 42).
+`bootstrap/add-evals.sh` (quick start step 35) sets it to your
+`skills-evals` URL on the machine you run it on, runs the session miner once
+with `--dry-run`, and schedules the two jobs. On each further durable machine,
+run `bash bootstrap/add-evals.sh` there again: it skips what is done on GitHub
+and sets up that machine.
 It ships `WAITING_FEED_URL=none` the same way: with no `waiting-feed`
 repository the every-minute feed task logs that it skipped and exits 0.
 Unset, it exits 2 naming the key.

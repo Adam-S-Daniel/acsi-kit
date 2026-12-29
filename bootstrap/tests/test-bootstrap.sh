@@ -86,7 +86,7 @@ git config --global user.email "test-user@example.com"
 git config --global init.defaultBranch main
 git config --global protocol.file.allow always
 
-SCRIPTS=(create-repos.sh create-environments.sh create-apps.sh set-secrets.sh copy-starter.sh
+SCRIPTS=(add-evals.sh create-repos.sh create-environments.sh create-apps.sh set-secrets.sh copy-starter.sh
          regenerate.sh apply-settings.sh install-machine.sh verify.sh status.sh add-content.sh update-kit.sh preflight.sh
          kit-update.sh)
 FLEET=(_agent-guidance repo-settings acsi-agentskills acsi-agentskills-private skills-evals wsl-automation)
@@ -120,7 +120,7 @@ EOF
 CFG="$T/fleet.env"; new_config "$CFG" free
 
 # ======================================================== syntax and lint
-for s in "${SCRIPTS[@]}" lib/common.sh lib/pr.sh tests/stubs/gh; do
+for s in "${SCRIPTS[@]}" lib/common.sh lib/pr.sh lib/run_health.sh tests/stubs/gh tests/test-add-evals.sh; do
   assert "bash -n $s" bash -n "$B/$s"
 done
 if command -v shellcheck >/dev/null 2>&1; then
@@ -134,7 +134,7 @@ for s in "${SCRIPTS[@]}"; do
   assert "$s --help prints its usage" bash -c '"$1" "$2" --help | grep -qF "$3"' _ bash "$B/$s" "$s ["
 done
 for p in lib/substitute.py lib/plan_sizing.py lib/time_zone.py lib/repin.py lib/staged_generated.py lib/content.py lib/fleet_fragment.py render-quickstart.py tests/check-refs.py tests/check-steps.py tests/check-links.py \
-         tests/check-catalog.py tests/check-guide-lists.py tests/check-branch-prefixes.py tests/check-one-owner.py tests/check-evals-refs.py tests/check-insert-class.py tests/check-kit-update-workflow.py tests/mdlinks.py tests/stubs/gh_stub.py; do
+         tests/check-catalog.py tests/check-guide-lists.py tests/check-branch-prefixes.py tests/check-one-owner.py tests/check-evals-refs.py tests/check-insert-class.py tests/check-kit-update-workflow.py tests/mdlinks.py lib/catch_code.py tests/stubs/gh_stub.py; do
   assert "$p parses" python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$B/$p"
 done
 assert "lib/guidance_pins.py parses" python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$B/lib/guidance_pins.py"
@@ -981,8 +981,8 @@ run bash "$B/verify.sh" --config "$CFGP" --only variables
 assert "verify fails EVALS_REPO=none while skills-evals exists" has "$OUT" "FAIL: acme-example/_agent-guidance variable EVALS_REPO should be acme-example/skills-evals (skills-evals exists)"
 run bash "$B/create-environments.sh" --config "$CFGP"; rc=$?
 assert_eq "create-environments flips EVALS_REPO once skills-evals exists" "$(jqs "$AG.EVALS_REPO")" acme-example/skills-evals
-# Adding evals never undoes a base step: between creating skills-evals (step
-# 35) and the flip (step 37) EVALS_REPO is still none, which the base track
+# Adding evals never undoes a base step: between creating skills-evals and the
+# flip (both step 35, add-evals.sh) EVALS_REPO is still none, which the base track
 # accepts; the evals track and --track all want the exact value.
 for v in none acme-example/skills-evals; do
   jqset "$AG.EVALS_REPO = \"$v\""
@@ -1123,7 +1123,7 @@ assert_eq "a fleet-wide App is public when there are two owners" "$(jq -r .publi
 assert_eq "an App on one owner's repos stays private" "$(jq -r .public "$T/manifests/registry-read.manifest.json")" false
 assert_eq "settings-admin has the owner's permissions" "$(jq -c .default_permissions "$T/manifests/settings-admin.manifest.json")" \
   '{"administration":"write","actions":"write","issues":"write","metadata":"read"}'
-assert_eq "the manifest redirects to this machine, not a third-party host" "$(jq -r .redirect_url "$T/manifests/guidance-sync.manifest.json")" "http://127.0.0.1/"
+assert "the manifest redirects to this machine, not a third-party host" grep -qE '^http://127\.0\.0\.1:[0-9]+/$' <<<"$(jq -r .redirect_url "$T/manifests/guidance-sync.manifest.json")"
 assert "the form escapes the manifest into an attribute" grep -q 'name="manifest" value="{&quot;name&quot;' "$T/manifests/guidance-sync.html"
 for k in GUIDANCE_SYNC SETTINGS_ADMIN SETTINGS_READ EVAL_IMPROVE ROSTER_WRITER REGISTRY_READ; do
   assert "fleet.env records ${k}_APP_ID" grep -qE "^${k}_APP_ID=9000[0-9]{2}$" "$CFGP"
@@ -2081,7 +2081,7 @@ run bash "$B/verify.sh" --config "$CFGP" --only branches; rc=$?
 assert_eq "verify --only branches fails without it" "$rc" 1
 assert "verify points at create-repos.sh" has "$OUT" "FAIL: acme-example/skills-evals has the persistent/eval-results branch (HTTP 404; run create-repos.sh)"
 run bash "$B/status.sh" --config "$CFGP" --track evals
-assert "status leaves step 35 (create skills-evals) next while the results branch is missing" grep -q '^Next: 35 ' "$OUT"
+assert "status leaves step 35 (add skills-evals) open while the results branch is missing" grep -qE '^(next|todo) +35 ' "$OUT"
 run bash "$B/status.sh" --config "$CFGP" --track base
 assert "a missing results branch leaves the base's step 2 done" grep -qE '^done +2 ' "$OUT"
 run bash "$B/create-repos.sh" --config "$CFGP" skills-evals
@@ -2446,7 +2446,8 @@ assert "a path with a space is shell-quoted" has "$OUT" "  Run: bootstrap/apply-
 run bash -c 'cd "$1" && bash "$2/status.sh"' _ "$T/cwd-cfg" "$B"
 assert "with ./fleet.env the Run: line has no --config" has "$OUT" "  Run: bootstrap/apply-settings.sh (and"
 assert_not "nor any other line" grep -q -- '--config' "$OUT"
-assert "the evals steps that add skills-evals read as done" bash -c 'for i in 35 36 33 34 37 38 40; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
+assert "the starter and App steps of the evals track read as done" bash -c 'for i in 36 33 34; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
+assert "step 35 stays open until the settings are applied" grep -qE '^todo +35 ' "$OUT"
 assert "the optional dashboard step is labeled optional" grep -qE '^optional +32 ' "$OUT"
 assert "the optional federation step reads as done once its ids are set" grep -qE '^done +26 ' "$OUT"
 bash "$B/status.sh" --config "$CFGP" --unmark 9 >/dev/null 2>&1
@@ -2471,11 +2472,12 @@ for tr in base evals; do
 done
 run bash "$B/status.sh" --config "$CFGP" --track base
 assert "status --track base picks the next base step" grep -q '^Next: 9 ' "$OUT"
-run bash "$B/status.sh" --config "$CFGP" --track evals
-assert "status --track evals picks the next evals step" grep -q '^Next: 42 ' "$OUT"
-assert "status --track evals says the base is not done" has "$OUT" "The base track is not done yet"
-assert "the Run: line names your owner" has "$OUT" "https://github.com/acme-example/skills-evals.git"
+assert "the Run: line names your owner" has "$OUT" "acme-example/repo-settings"
 assert_not "and leaves no <you> in it" grep -qF '<you>' "$OUT"
+run bash "$B/status.sh" --config "$CFGP" --track evals
+assert "status --track evals picks the next evals step" grep -q '^Next: 41 ' "$OUT"
+assert "status --track evals says the base is not done" has "$OUT" "The base track is not done yet"
+assert "the Run: line says add-evals.sh pauses there, with this fleet.env" has "$OUT" "bootstrap/add-evals.sh --config $CFGP pauses here"
 run bash "$B/status.sh" --config "$CFGP" --track some; rc=$?
 assert_eq "status refuses an unknown track" "$rc" 1
 # The --mark hint keeps the track: run as printed after --track base, it lists
@@ -2692,13 +2694,13 @@ assert_not "the base-only config has no roster App id" grep -q '^ROSTER_WRITER_A
 jqset 'del(.repos["acme-example/skills-evals"])'
 mv "$T/remotes/$O/skills-evals.git" "$T/gone-skills-evals.git"
 # Step 9 as a pull request would do it (the example repos dropped from
-# fleet.yml, which declares no skills-evals before step 40), and an engine stand-in that logs the fleet.yml it is given and
+# fleet.yml, which declares no skills-evals before step 35), and an engine stand-in that logs the fleet.yml it is given and
 # has the real engine resolve it, with no ROSTER_WRITER_APP_ID.
 w="$T/tmp/base-rs"; git clone -q "$BOOTSTRAP_GIT_BASE/$O/repo-settings.git" "$w"
 python3 -I - "$w/repo-settings/fleet.yml" <<'PY'
 import sys, yaml
 doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
-# A base-only setup never ran evals-fleet (step 40), so fleet.yml has no skills-evals.
+# A base-only setup never ran evals-fleet (step 35), so fleet.yml has no skills-evals.
 doc["repos"] = [r for r in doc["repos"] if "example-site" not in r["name"] and not r["name"].endswith("/skills-evals")]
 yaml.safe_dump(doc, open(sys.argv[1], "w", encoding="utf-8"), sort_keys=False)
 PY
@@ -2794,8 +2796,10 @@ assert_eq "create-repos on a base-only setup exits 0" "$rc" 0
 assert "a base-only setup has nothing to create" has "$OUT" "Nothing to change"
 # The evals track still requires skills-evals, and names how to create it.
 run env ADOPT_STATE_FILE="$SB" bash "$B/status.sh" --config "$CFGB" --track evals; rc=$?
-assert "the evals track starts by creating skills-evals" grep -q '^Next: 35 ' "$OUT"
-assert "it names the missing repo" has "$OUT" "FAIL: acme-example/skills-evals exists (HTTP 404; the evals track creates it: create-repos.sh skills-evals)"
+assert "the evals track starts at the step that runs add-evals.sh" grep -q '^Next: 33 ' "$OUT"
+assert "and tells the user to run it" grep -qE '^  Run: Run bootstrap/add-evals\.sh' "$OUT"
+run bash "$B/verify.sh" --config "$CFGB" --track evals --only repos
+assert "the evals track names the missing repo" has "$OUT" "FAIL: acme-example/skills-evals exists (HTTP 404; the evals track creates it: create-repos.sh skills-evals)"
 run bash "$B/verify.sh" --config "$CFGB" --track evals --only variables; rc=$?
 assert_eq "the evals track's variables check fails without the roster App id" "$rc" 1
 assert "it names ROSTER_WRITER_APP_ID" has "$OUT" "variable ROSTER_WRITER_APP_ID: ROSTER_WRITER_APP_ID is empty in fleet.env"
@@ -2835,10 +2839,10 @@ kb tests/check-links.py "$T/kit"
 assert "check-links fails on a missing file" has "$OUT" "docs/nope.md does not exist"
 assert "check-links fails on a missing anchor" has "$OUT" "has no heading #no-such-heading"
 mk_kit
-sed -i 's/42 steps (27 base,/43 steps (27 base,/' "$T/kit/docs/before-you-start.md"
+sed -i 's/35 steps (27 base,/36 steps (27 base,/' "$T/kit/docs/before-you-start.md"
 kb tests/check-steps.py "$T/kit"; rc=$?
 assert_eq "check-steps fails on a wrong step count in before-you-start.md" "$rc" 1
-assert "check-steps names the expected counts" has "$OUT" "42 steps (27 base, 15 evals)"
+assert "check-steps names the expected counts" has "$OUT" "35 steps (27 base, 8 evals)"
 mk_kit
 jq '.steps[3].link = "docs/settings-and-apps.md#no-such-heading" | .steps[4].phase = 3 | .steps[5].check.groups = ["rulesets"]' \
   "$K/bootstrap/steps.json" > "$T/kit/bootstrap/steps.json"
@@ -2852,7 +2856,7 @@ jq '(.steps[] | select(.id == "3") | .track) = "both" | (.steps[] | select(.id =
     | (.steps[] | select(.id == "6") | .check.groups) += ["apps:roster"]
     | (.steps[] | select(.id == "33") | .check.groups) -= ["apps:roster"]
     | (.steps[] | select(.id == "35") | .check.groups) += ["regen:skills-locks"]
-    | (.steps[] | select(.id == "37") | .check.groups) -= ["environments"]
+    | (.steps[] | select(.id == "35") | .check.groups) -= ["environments"]
     | (.steps[] | select(.id == "36") | .check.files) += [{"repo": "wsl-automation", "path": "scripts/unix/install-schedule.sh"}]' \
   "$K/bootstrap/steps.json" > "$T/kit/bootstrap/steps.json"
 kb tests/check-steps.py "$T/kit"; rc=$?
@@ -2862,7 +2866,7 @@ assert "check-steps names a step with no track" has "$OUT" "step 4: track is one
 assert "check-steps names a base step checking what only evals has" has "$OUT" "step 6 (base): apps:roster checks something on the base track"
 assert "check-steps names an evals step checking what only the base has" has "$OUT" "step 35 (evals): regen:skills-locks checks something on the evals track"
 assert "check-steps names an evals need no earlier evals step checks" has "$OUT" "step 34 (evals): installs:roster needs ['evals:apps:roster']"
-assert "check-steps names an evals environment no earlier evals step creates" has "$OUT" "step 25 (evals): values:routine-fire needs ['evals:environments']"
+assert "check-steps names an evals environment no earlier evals step creates" has "$OUT" "step 35 (evals): values:routine-fire needs ['evals:environments']"
 assert "check-steps names a files entry both tracks check" has "$OUT" "no files entry is checked by a base and an evals step: ['files:wsl-automation:scripts/unix/install-schedule.sh']"
 bash "$T/kit/bootstrap/status.sh" --config "$CFGP" >"$OUT" 2>"$ERR"; rc=$?
 assert_eq "status refuses a step with an unknown track" "$rc" 1

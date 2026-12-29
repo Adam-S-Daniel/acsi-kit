@@ -147,8 +147,8 @@ secret. The scan never rereads the whole tree, so a pattern you add later
 checks only changes made after it. The `privacy-comment-alert` workflow scans issues and comments
 with the same secret and also only warns without it. `skills-evals`, on the
 evals track, is where the secret is enforced: its required `test` job scans
-every tracked file and fails closed without it, so step 35 stores it there
-right after creating the repo. `set-secrets.sh` stores it
+every tracked file and fails closed without it, so `add-evals.sh` stores it
+there right after creating the repo. `set-secrets.sh` stores it
 in `acsi-agentskills`, `_agent-guidance`, `repo-settings` and
 `wsl-automation`, and in `skills-evals` once that repo exists. For another repo, run
 `gh secret set PRIVACY_DENYLIST --repo <you>/<repo> < <file>`.

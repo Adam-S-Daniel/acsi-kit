@@ -32,7 +32,10 @@
 #      section's size, and that repo's CI checks them) and drops the
 #      registry's skills_waivers.yml entries for skills not in this copy
 #      (the census fails on a waiver that matches nothing);
-#   2e. re-pins, with lib/repin.py, each sha256 that names a file of the same
+#   2e. for skills-evals, names your _agent-guidance default branch's commit in
+#      .github/workflows/scheduled-run-health.yml and starts its schedule
+#      (lib/run_health.sh; the edit regenerate.sh run-health-sha makes);
+#   2f. re-pins, with lib/repin.py, each sha256 that names a file of the same
 #      tree, because step 2 changed that file's bytes (the digest of the
 #      bundled fleet-memory.sh in agent-skills' scripts/cloud-env-setup.sh,
 #      and the one docs/codex-cloud.md pins in agent-guidance). It stays the
@@ -62,6 +65,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/common.sh"
 # shellcheck source=lib/pr.sh
 . "$HERE/lib/pr.sh"
+# shellcheck source=lib/run_health.sh
+. "$HERE/lib/run_health.sh"
 
 FORCE=0 MISSING_ONLY=0
 parse_common_args "$@"
@@ -147,6 +152,20 @@ fi
 # skills this copy does not have (its conformance census fails a stale one).
 python3 -I "$HERE/lib/staged_generated.py" "$W/stage" --repo-name "${REPO#*/}" \
   || die "could not refresh the starter's generated values (see above)"
+# skills-evals' first pull request carries its pin of your _agent-guidance and
+# the daily schedule that waits for it, the same edit regenerate.sh
+# run-health-sha makes, so no second pull request is needed. Without a readable
+# _agent-guidance the placeholder stays, and that task fills it in later.
+if [ "$NAME" = "$EVALS_REPO" ] && [ -f "$W/stage/$RH" ]; then
+  if GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 "$GIT_BASE/$CFG_OWNER/_agent-guidance.git" "$W/ag" 2>"$BOOT_WORK/err" \
+      && [ -f "$W/ag/.github/workflows/scheduled-run-health-reusable.yml" ] \
+      && AG_SHA=$(git -C "$W/ag" rev-parse HEAD); then
+    edit_run_health "$W/stage"
+    log "pinned $RH to $CFG_OWNER/_agent-guidance at ${AG_SHA:0:12}"
+  else
+    warn "could not read $CFG_OWNER/_agent-guidance's scheduled-run-health reusable workflow, so $RH keeps its placeholder; once this is merged, run bootstrap/regenerate.sh$(config_arg) run-health-sha"
+  fi
+fi
 # Last of the steps that change the staged tree: a pin is the digest of the
 # file as every step above left it.
 python3 -I "$HERE/lib/repin.py" "$W/stage" \
