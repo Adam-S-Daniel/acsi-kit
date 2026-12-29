@@ -118,7 +118,9 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
      each value copied from the answer (`resolved` is `null` when the row has none), one to
      `$REFRESH_WORK/threads_changed_1.json`, the other to `threads_changed_2.json`.
    - Call `list_threads` with `limit: 1` and no filter for the full listing's `total`, then run
-     `python3 -I dashboard/refresh/threads_from_transcripts.py --changed "$REFRESH_WORK/threads_changed_1.json" "$REFRESH_WORK/threads_changed_2.json" --listed <the first total> --total <the second>`.
+     `python3 -I dashboard/refresh/threads_from_transcripts.py --changed "$REFRESH_WORK/threads_changed_1.json" "$REFRESH_WORK/threads_changed_2.json" --listed <the first total> --total <the second>`,
+     with `--partial` at the end when that unfiltered answer has `"complete": false`: its `total` then
+     leaves out the threads started longest ago, so the helper takes it as a floor and keeps the stored rows.
      It writes nothing unless both counts match and the two copies are identical (a working
      thread's activity time may differ by up to 10 minutes). When they differ, or a thread
      started between the calls, both workers copy again; never edit one copy to match the other.
@@ -251,17 +253,36 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
    pace, so it goes days without a run on purpose, and its row carries no `expect_every_hours`
    (step 10 keeps it that way).
 
+   **A run stopped on purpose** reads as failed or abandoned, and would be sent again every week
+   until the task runs again. Record it in `$DASHBOARD_HOME/config/cancelled_runs.json` (optional;
+   shape in `config.example/`), a list with one entry per run:
+   `{"trigger_id": "<the task>", "session_id": "<that run's last_run.session_id>", "fired_at":
+   "<that run's last_run.fired_at>", "reason": "<why it was stopped>", "link": "<https link to the
+   evidence>"}`. Copy the session id and the fire time from `inputs/run_watch.json`; the session
+   id's `cse_` and `session_` forms both match. The fire time is required because a task may reuse
+   one session for every run, so the two ids alone would also hide its later failures. Add an entry
+   only when there is evidence that someone stopped that run, never because its status is
+   `ABANDONED`: a run nobody cancelled can end that way too. The entry leaves out `run-failed` for
+   that one run; a later failed run of the task, and every other task, is still reported. It adds no
+   `no-recent-completion` line in place of the one it leaves out until the stopped run is itself
+   over twice the cadence old; a task whose last completed run is that old is still reported.
+
    With `RUN-WATCH: <n>` above 0 (n is the number of lines to send) the main session sends
    `$REFRESH_WORK/run_watch.txt` to the coordinator and runs `run_watch.py --mark`
    (`dashboard/tasks/refresh.md`, step 6). Findings:
    - `unwatched-task` and `unregistered-task`: the registry and the input disagree, as above. This
      step never adds or changes a row; the line goes to the coordinator like any other.
    - `run-failed`: the last run's status, bucket or failure reason says it failed.
+   - `bad-cancelled-run`: an entry of `config/cancelled_runs.json` lacks a `trigger_id`,
+     `session_id`, `fired_at`, `reason` or https `link`, or the file does not parse. It is ignored, so the failed
+     run it meant to record is still reported.
    - `run-short`: a run with no error status that ended under half the task's own shortest earlier
      completed run, so a task whose runs often end quickly does not report each one; a heuristic.
    - `context-over` and `context-near`: the run started above its compact point, or within 15% of it.
    - `no-recent-completion`: no completed run for twice the cadence, the build's "Late" rule; a run
-     still in flight counts only once it has been in flight that long.
+     still in flight counts only once it has been in flight that long. While such a run is within
+     that time, an older completion is not reported when the newest earlier run on record
+     completed and was fired in the last 48 h: the history holds one reading a day, not every run.
    - `unknown-context`: up to two lines, each naming its tasks: one for tasks whose last run's start
      size was not read, one for tasks with a start size and no compact point (with that size, what
      the record showed in its place, and your `context_note`). On 2026-12-20 four of eleven tasks
@@ -299,7 +320,9 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
    `ESCALATE: <n>` in the run's result line. It reads `inputs/half_built_issues.json` for alarms
    that are unworked: open, labeled `agent-ready`, with none of `agent-working`, `agent-blocked`,
    `needs-owner` or `on-hold`, and either the queue-stall alarm itself (`Cross-check failed:
-   agent-ready-issue-unworked`) or 3 or more days old at the file's `checked_at`. Such alarms sit
+   agent-ready-issue-unworked`) or 3 or more days old at the file's `checked_at`. An open issue
+   labeled `needs-thread` counts from its first day: the weekly fleet health audit uses it for
+   findings no worker takes, and that audit cannot reach the coordinator itself. The others sit
    in the Fleet worker's own queue, so when that queue stalls nobody reads them (2026-12-09 to
    2026-12-11). With n above 0 it writes the coordinator's message to `$REFRESH_WORK/escalate.txt`;
    the main session sends it, then runs `stale_alarms.py --mark`, which records the alarms in
@@ -554,6 +577,7 @@ source holds them:
 | `snapshots.json` `cleanup` | A fixed list agreed once. Only items marked `waiting_on_you` are read, into the waiting list; the page has no cleanup table |
 | `snapshots.json` `waiting_manual` | Asks that exist only in a conversation. Each drops automatically once its link reads closed or merged in `link_states.json` |
 | `routines.json` | Each routine's plain-English `what`, `schedule` and `note`, and its `added` date (`YYYY-MM-DD`): a routine with `expect_every_hours` that has never run reads Late once twice that interval has passed since it. An optional `repos` list (`owner/name`) is the attached repositories the task's spec expects; the Routines table shows counts of missing and extra ones (health reads Check when they differ) and changes no task. Last run, next run, result and health are read. The run watch (Refresh, step 5a) reads this file as the list of scheduled tasks to watch and reports a task with no row here; a task fired on demand (`source.cron` `""`) carries `expect_every_hours` only when a workflow fires it on a fixed cadence that nothing holds back |
+| `cancelled_runs.json` (optional) | Runs stopped on purpose, so the run watch (Refresh, step 5a) does not send them as failed. Nothing a read returns says a person stopped a run |
 | `roster.json` | Plain-English `why` per model and the models just dropped. The list itself is read from `evals/roster.yml` |
 | `site.json` | Owner names, the project's thread link prefix, its channel id, title overrides, and the repos the refresh reads: `run_console_repos`, `loop_pr_repos`, `environment_review_repos`, `extra_workflows`, and `standing_yes_log` (the path of the standing-yes log, read by `refresh/copy_standing_yes.py`) |
 

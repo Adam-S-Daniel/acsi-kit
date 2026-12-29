@@ -736,3 +736,14 @@ test/issues/test_issue_fair_checks_reports_and_tools.py::WatcherAndOrchestrator:
 test/issues/test_issue_reset_window_fixtures.py::PartialSupersede
 test/issues/test_issue_reset_window_fixtures.py::ReasonsKeptInRepo
 test/issues/test_issue_fixture_checks_can_run.py::NewlyScoreableFixturesAcceptCorrectWork
+# Re-pin round 43: classes of new modules that play fixtures the starter
+# leaves out. The library items' classes are copied there first
+# (library_fixtures.py). LogBuiltFromArtifacts reads post-failure-comment, and
+# CallLogsAreNotClutter also reads a fixture of a section the kit does not ship.
+test/issues/test_issue_1549_guidance_fixtures.py::BranchMergedByGit
+test/issues/test_issue_1549_guidance_fixtures.py::CodeownersCensus
+test/issues/test_issue_1549_guidance_fixtures.py::ManifestCleanup
+test/issues/test_issue_fair_checks_round_two.py::SignalGuards
+test/issues/test_issue_fair_checks_round_two.py::ContradictingReport
+test/issues/test_issue_fair_checks_round_two.py::LogBuiltFromArtifacts
+test/issues/test_issue_checks_read_scripts_and_commits.py::CallLogsAreNotClutter

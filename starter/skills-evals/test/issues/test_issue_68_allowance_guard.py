@@ -63,6 +63,7 @@ import budget  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
 import run_eval  # noqa: E402
 from arm_test_env import install_arm_test_environment  # noqa: E402
+from one_table import hold_one_table  # noqa: E402
 
 REGISTRY_URL = "https://github.com/example-adopter/acsi-agentskills"
 LIMITS = {"weekly_cap": 0.30, "per_run_cap": 0.03, "per_run_overrun": 0.005,
@@ -223,6 +224,7 @@ class OwnCostStopTests(unittest.TestCase):
             "account_above")
 
     def test_telemetry_sums_the_run_s_recorded_and_queued_call_costs(self):
+        hold_one_table(self)
         # A role with no token counts is priced from its dollars at the
         # legacy rate ($1 a point here): $0.10 + $0.03 is 0.13 points.
         run_eval._TELEMETRY.begin(flags())
@@ -671,6 +673,7 @@ class GuardTests(unittest.TestCase):
         self.assertAlmostEqual(self.spent_of()["spent"], expected, places=12)
 
     def test_a_role_without_tokens_is_charged_its_dollars_at_the_legacy_rate(self):
+        hold_one_table(self)
         run = self.run_dir("20261019T100000Z")
         self.summary(run, "k/20261019T100000Z/with_skill/trial-1", self.priced_usage(
             {"calls": 1, "models": None, "cost_usd": 10.0}, delta=0.30))
@@ -923,7 +926,7 @@ class GuardTests(unittest.TestCase):
 
     def test_an_api_error_refuses_the_fire(self):
         def failing(now):
-            raise guard.GuardError("the workflow runs API answered 502")
+            raise guard.GuardError("the GitHub API answered 502")
         code, out, _ = self.main("check", failing)
         self.assertEqual(code, 1)
         self.assertIn("answered 502; refusing", out)
@@ -953,7 +956,8 @@ class LiveFiresTests(unittest.TestCase):
         real = guard.count_successful_fires
         return mock.patch.object(
             guard, "count_successful_fires",
-            lambda *args, **kwargs: real(*args, opener=opener, **kwargs))
+            lambda *args, **kwargs: real(*args, opener=opener, sleep=lambda s: None,
+                                         **kwargs))
 
     def test_it_counts_the_week_and_the_last_day(self):
         seen = []
@@ -976,7 +980,7 @@ class LiveFiresTests(unittest.TestCase):
             return FireCountTests.Response(b'{"total_count": 5}')
         with self.assertRaises(guard.GuardError) as caught:
             self.live(opener)
-        self.assertEqual(str(caught.exception), "the workflow runs API answered 502")
+        self.assertEqual(str(caught.exception), "the GitHub API answered 502")
         out = io.StringIO()
         with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "example-adopter/skills-evals",
                                           "GH_TOKEN": "tok"}), \
@@ -1005,7 +1009,7 @@ class FireCountTests(unittest.TestCase):
 
     def count(self, opener, repo="example-adopter/skills-evals"):
         return guard.count_successful_fires(repo, NOW - timedelta(days=7), "tok",
-                                            opener=opener)
+                                            opener=opener, sleep=lambda s: None)
 
     def test_it_asks_for_successful_fires_since_the_window_start(self):
         seen = []
@@ -1028,7 +1032,7 @@ class FireCountTests(unittest.TestCase):
                                          io.BytesIO(b"private-body-marker"))
         with self.assertRaises(guard.GuardError) as caught:
             self.count(opener)
-        self.assertEqual(str(caught.exception), "the workflow runs API answered 403")
+        self.assertEqual(str(caught.exception), "the GitHub API answered 403")
 
     def test_unreachable_and_unreadable_answers_fail_closed(self):
         def unreachable(request, timeout):
@@ -1044,6 +1048,19 @@ class FireCountTests(unittest.TestCase):
                 with self.assertRaises(guard.GuardError) as caught:
                     self.count(opener)
                 self.assertNotIn("private-body-marker", str(caught.exception))
+
+    def test_one_unreadable_answer_is_read_again(self):
+        """2026-12-28: one 200 with a bad body refused an eval fire."""
+        answers = [b'{"total_count": 4, "workfl', b'{"total_count": 4}']
+        self.assertEqual(self.count(lambda request, timeout: self.Response(answers.pop(0))), 4)
+        self.assertEqual(answers, [])
+
+    def test_a_missing_workflow_fails_closed(self):
+        def opener(request, timeout):
+            raise urllib.error.HTTPError(request.full_url, 404, "No", {}, io.BytesIO(b""))
+        with self.assertRaises(guard.GuardError) as caught:
+            self.count(opener)
+        self.assertEqual(str(caught.exception), "the GitHub API answered 404")
 
     def test_a_malformed_repository_is_refused_before_any_call(self):
         def opener(request, timeout):

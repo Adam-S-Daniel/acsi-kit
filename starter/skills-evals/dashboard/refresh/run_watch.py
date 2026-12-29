@@ -35,6 +35,15 @@ A task record shows only its last run, so each task's earlier runs also come fro
 input, $DASHBOARD_HOME/inputs/run_stream.json `routine_runs` (README step 6 of earlier refreshes),
 when that file is there. `checked_at` is the only clock.
 
+A run somebody stopped on purpose reads as failed or abandoned, and stays the task's last run until
+the task runs again. $DASHBOARD_HOME/config/cancelled_runs.json (private, optional; README step 5a)
+records such a run: [{"trigger_id", "session_id", "fired_at", "reason", "link"}]. An entry leaves
+out `run-failed` for that one run of that one task and nothing else: `fired_at` is part of the match
+because a task may reuse one session for every run. No status is excused by itself, since a run
+nobody cancelled can end `ABANDONED` too. An entry that lacks any of the five (a session id that is
+only its prefix, a time that does not parse and a link that is not https with something after it
+count as lacking) is ignored and reported (`bad-cancelled-run`), as is a file that does not parse.
+
 Cadence, in this order: the row's `expect_every_hours`; else the longest wait between two fires of
 the task's cron (the record's `cron_expression`, else the row's `source.cron`); else none. A task
 with an empty cron and no `expect_every_hours` is fired on demand and has nothing to be late
@@ -79,6 +88,10 @@ COMPACT_FRACTION = 0.8
 COMPACT_RESERVE = 20_000
 # Same rule as dashboard/build.py's "Late": no completed run for twice the task's cadence.
 STALE_FACTOR = 2
+# While a run is in flight, the earlier completed run on record excuses an old completion only if it
+# fired this recently: the refresh samples once a day, so two days is yesterday's sample with room
+# for a late refresh. An older one says nothing about the runs since.
+SAMPLE_MAX_AGE = timedelta(hours=48)
 # A cron's cadence is its longest wait between two fires in this many days from `checked_at`.
 CRON_DAYS = 366
 # A run shorter than this share of the task's own shortest earlier completed run, with at least
@@ -100,6 +113,7 @@ NAME_MAX = 60
 NOTE_MAX = 80
 NAMES_MAX = 600
 REGISTRY = "config/routines.json"
+CANCELLED = "config/cancelled_runs.json"
 
 OK_STATUS = "ROUTINE_RUN_STATUS_SUCCEEDED"
 LIVE_STATUSES = {"ROUTINE_RUN_STATUS_RUNNING", "ROUTINE_RUN_STATUS_PENDING"}
@@ -109,7 +123,7 @@ FAILURE_OK = {None, "", "ROUTINE_RUN_FAILURE_REASON_UNSPECIFIED"}
 # 5a names each one; test_issue_run_watch.py fails when the two lists and that text drift apart.
 KINDS = ("unreadable-registry", "unreadable-input", "unwatched-task", "unregistered-task", "run-failed",
          "run-short", "context-over", "context-near", "no-recent-completion", "unreadable-record",
-         "unknown-context", "unknown-cadence")
+         "unknown-context", "unknown-cadence", "bad-cancelled-run")
 RECORD_FIELDS = ("trigger_id", "name", "enabled", "cron_expression", "run_once_at", "created_kind", "last_run",
                  "recent_runs", "start_context_tokens", "autocompact_state", "context_note",
                  "compact_point_tokens", "auto_compact_window")
@@ -125,6 +139,8 @@ UNREGISTERED = (f"has a record but no row in {REGISTRY} (or a retired one); its 
                 "but it is on no list, so add or un-retire its row")
 UNREADABLE = "task record could not be read, so it was not checked"
 BAD_ROW = f"row of {REGISTRY} could not be read, so its task was not matched or has no expect_every_hours"
+BAD_CANCELLED = (f"ignored in {CANCELLED}, so it hides no failed run; an entry needs trigger_id, session_id, "
+                 "fired_at, reason and an https link")
 
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 WEEKDAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
@@ -145,6 +161,11 @@ class Row:
 
 def clean(text: object, limit: int = NAME_MAX) -> str:
     return " ".join(str(text).split())[:limit]
+
+
+def bare_session(session_id: str) -> str:
+    """A session id without its prefix: a task record says `cse_`, the session's page `session_`."""
+    return session_id.strip().removeprefix("cse_").removeprefix("session_")
 
 
 def parse_time(text: object) -> datetime:
@@ -294,8 +315,35 @@ def durations(runs: list[dict]) -> list[float]:
     return out
 
 
+def in_flight_after_a_good_sample(run: object, recent: list[dict], checked: datetime, limit: timedelta) -> bool:
+    """True when `run` is live within `limit` and the newest earlier run on record completed and
+    fired within SAMPLE_MAX_AGE of `checked`. The history holds one reading of a last run per
+    refresh, not every run, so while today's run is in flight
+    its newest completion can be a day old although the runs between them may have finished."""
+    if not isinstance(run, dict) or run["status"] not in LIVE_STATUSES:
+        return False
+    fired = parse_time(run["fired_at"])
+    if checked - fired > limit:
+        return False
+    earlier = []
+    for r in recent:
+        try:
+            at = parse_time(r.get("fired_at"))
+        except BadRecord:
+            continue
+        if at < fired:
+            earlier.append((at, r))
+    if not earlier:
+        return False
+    at, previous = max(earlier, key=lambda pair: pair[0])
+    if checked - at > SAMPLE_MAX_AGE:
+        return False
+    return previous.get("status") == OK_STATUS and bool(previous.get("finished_at"))
+
+
 def check_task(task: object, checked: datetime, history: dict[str, list[dict]] | None = None,
-               row: Row | None = None, registry_read: bool = True) -> list[dict]:
+               row: Row | None = None, registry_read: bool = True,
+               cancelled: frozenset[tuple[str, str, datetime]] = frozenset()) -> list[dict]:
     """The findings for one task record. Raises BadRecord."""
     if not isinstance(task, dict):
         raise BadRecord("task entry is not an object")
@@ -315,6 +363,7 @@ def check_task(task: object, checked: datetime, history: dict[str, list[dict]] |
     seen = {r.get("fired_at") for r in recent}
     recent = [*recent, *(r for r in (history or {}).get(tid, []) if r.get("fired_at") not in seen)]
     fired = None
+    stopped = False  # the last run is one recorded as cancelled on purpose
     if run is not None:
         if not isinstance(run, dict) or not isinstance(run.get("status"), str):
             raise BadRecord("last_run has no status")
@@ -324,8 +373,10 @@ def check_task(task: object, checked: datetime, history: dict[str, list[dict]] |
         bucket = run.get("status_bucket")
         reason = run.get("failure_reason")
         if status != OK_STATUS and status not in LIVE_STATUSES or bucket == "failed" or reason not in FAILURE_OK:
-            found.append(finding(tid, name, "run-failed", f"last run {status.removeprefix('ROUTINE_RUN_STATUS_')}"
-                                 f" ({reason or 'no reason'}), fired {run['fired_at']}", run_id))
+            stopped = (tid, bare_session(str(run.get("session_id") or "")), fired) in cancelled
+            if not stopped:
+                found.append(finding(tid, name, "run-failed", f"last run {status.removeprefix('ROUTINE_RUN_STATUS_')}"
+                                     f" ({reason or 'no reason'}), fired {run['fired_at']}", run_id))
         elif status == OK_STATUS and run.get("finished_at"):
             length = (parse_time(run["finished_at"]) - fired).total_seconds()
             earlier = durations([r for r in recent if r.get("fired_at") != run["fired_at"]])
@@ -362,7 +413,7 @@ def check_task(task: object, checked: datetime, history: dict[str, list[dict]] |
     limit = timedelta(hours=STALE_FACTOR * expect)
     if completed:
         last = max(completed)
-        if checked - last > limit:
+        if checked - last > limit and not in_flight_after_a_good_sample(run, recent, checked, limit):
             found.append(finding(tid, name, "no-recent-completion", f"last completed run ended {last:%Y-%m-%dT%H:%MZ}, "
                                  f"over {every} ago", last.strftime("%Y-%m-%dT%H:%M:%SZ")))
     elif run is None:
@@ -373,13 +424,16 @@ def check_task(task: object, checked: datetime, history: dict[str, list[dict]] |
         if checked - fired > limit:
             found.append(finding(tid, name, "no-recent-completion", f"last run, fired {run['fired_at']}, has not "
                                  f"finished {every} later", run_id))
-    elif not any(f["kind"] == "run-failed" for f in found):  # a failed run is already one line
+    # A failed run is already one line. A run recorded as cancelled gets no line in its place until
+    # it is itself older than the limit: then the task is overdue.
+    elif not any(f["kind"] == "run-failed" for f in found) and not (stopped and checked - fired <= limit):
         found.append(finding(tid, name, "no-recent-completion", "no completed run in the history read", "none"))
     return found
 
 
 def evaluate(doc: object, history: dict[str, list[dict]] | None = None,
-             rows: dict[str, Row] | None = None) -> tuple[datetime, list[dict]]:
+             rows: dict[str, Row] | None = None,
+             cancelled: frozenset[tuple[str, str, datetime]] = frozenset()) -> tuple[datetime, list[dict]]:
     """All findings for one input document, coverage first. `rows` is the registry by trigger id, or
     None when it could not be read. Raises BadRecord when the document itself is unusable."""
     if not isinstance(doc, dict) or not isinstance(doc.get("tasks"), list):
@@ -401,7 +455,7 @@ def evaluate(doc: object, history: dict[str, list[dict]] | None = None,
         if row is None and isinstance(task, dict) and one_off(task):
             continue
         try:
-            found.extend(check_task(task, checked, history, row, rows is not None))
+            found.extend(check_task(task, checked, history, row, rows is not None, cancelled))
         except BadRecord as e:
             found.append(finding(tid or f"entry {i}", f"{label} ({e})", "unreadable-record", UNREADABLE, str(e), True))
             continue
@@ -442,6 +496,42 @@ def load_registry(path: Path) -> tuple[dict[str, Row], list[str]]:
         cron = src.get("cron")
         rows[tid] = Row(tid, name, expect, cron if isinstance(cron, str) else None)
     return rows, bad
+
+
+def load_cancelled(path: Path) -> tuple[frozenset[tuple[str, str, datetime]], list[str]]:
+    """The deliberately cancelled runs as (trigger id, bare session id, fire time), and the entries
+    ignored. No file is no entries. Raises OSError, ValueError or RecursionError (nested too deeply)
+    for a file that cannot be read as a list."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return frozenset(), []
+    doc = json.loads(text)
+    if not isinstance(doc, list):
+        raise BadRecord("the file is not a list of entries")
+    runs: set[tuple[str, str, datetime]] = set()
+    bad: list[str] = []
+    for i, entry in enumerate(doc):
+        if not isinstance(entry, dict):
+            bad.append(f"entry {i} (not an object)")
+            continue
+        values = {k: v.strip() if isinstance(v := entry.get(k), str) else ""
+                  for k in ("trigger_id", "session_id", "fired_at", "reason", "link")}
+        session = bare_session(values["session_id"])
+        if not session:
+            values["session_id"] = ""
+        try:
+            fired = parse_time(values["fired_at"])
+        except (BadRecord, OverflowError):
+            values["fired_at"] = ""
+        if not (values["link"].startswith("https://") and values["link"].removeprefix("https://").strip("/")):
+            values["link"] = ""
+        missing = [k for k, v in values.items() if not v]
+        if missing:
+            bad.append(f"entry {i} (no {', '.join(missing)})")
+            continue
+        runs.add((values["trigger_id"], session, fired))
+    return frozenset(runs), bad
 
 
 def load_history(path: Path) -> dict[str, list[dict]]:
@@ -536,10 +626,17 @@ def main(argv: list[str]) -> None:
         found = [finding("*", REGISTRY, "unreadable-registry", f"the registry could not be read ({type(e).__name__}), "
                          "so it is not known which tasks have no record, and no row gave a cadence; the records "
                          "were still checked for failed runs and context", "file")]
+    try:
+        cancelled, bad_entries = load_cancelled(home / CANCELLED)
+        found += [finding("*", text, "bad-cancelled-run", BAD_CANCELLED, text, True) for text in bad_entries]
+    except (OSError, ValueError, RecursionError) as e:
+        cancelled = frozenset()
+        found.append(finding("*", CANCELLED, "bad-cancelled-run", f"the file could not be read "
+                             f"({type(e).__name__}), so no run was treated as cancelled", "file"))
     path = home / "inputs" / "run_watch.json"
     try:
         checked, checks = evaluate(json.loads(path.read_text(encoding="utf-8")),
-                                   load_history(home / "inputs" / "run_stream.json"), rows)
+                                   load_history(home / "inputs" / "run_stream.json"), rows, cancelled)
     except (OSError, ValueError) as e:
         checked = datetime.now(timezone.utc)
         checks = [finding("*", path.name, "unreadable-input", f"the input could not be read ({type(e).__name__}), "

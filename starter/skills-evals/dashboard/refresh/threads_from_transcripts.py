@@ -4,7 +4,7 @@ this session's transcripts, or, in a session that saves none, from its changed r
 
 usage: threads_from_transcripts.py --since <ISO time> [--root <dir>]
        threads_from_transcripts.py --window
-       threads_from_transcripts.py --changed <copy 1> <copy 2> --listed <n> --total <n>
+       threads_from_transcripts.py --changed <copy 1> <copy 2> --listed <n> --total <n> [--partial]
 
 Reads every *.jsonl under --root (default ~/.claude/projects: the main
 session's transcript and its subagents'), takes each list_threads result whose
@@ -27,6 +27,13 @@ list_threads and copy the rows on their own, and the copies must be identical.
 The one difference allowed is the activity time of a thread both copies call
 working, up to COPY_GAP apart, since it moves between the two calls. Otherwise
 nothing is written.
+
+A listing may answer `"complete": false`: it read only the most recently started
+threads, so its `total` leaves out older ones (2026-12-29: it said 512 while the
+stored and changed rows made 518, and the refresh stopped). `--partial` says the
+unfiltered answer had that mark. Its `total` is then a floor, not an exact count,
+and stored rows are kept: rows short of it still stop. The transcript form sees
+the mark for itself and lays what was listed over the stored rows.
 """
 import datetime
 import glob
@@ -174,7 +181,7 @@ def agree(one: dict[str, dict], two: dict[str, dict]) -> dict[str, dict]:
     return out
 
 
-def merge(paths: list[str], listed: int, total: int) -> None:
+def merge(paths: list[str], listed: int, total: int, partial: bool = False) -> None:
     if os.path.realpath(paths[0]) == os.path.realpath(paths[1]):
         sys.exit("STOP: --changed got the same file twice; pass each worker's own copy.")
     rows = stored()
@@ -182,28 +189,29 @@ def merge(paths: list[str], listed: int, total: int) -> None:
     changed = agree(*(read_copy(p, listed, since) for p in paths))
     new = len(set(changed) - set(rows))
     rows.update(changed)
-    if len(rows) != total:
+    if len(rows) < total or (len(rows) > total and not partial):
         sys.exit(f"STOP: stored and changed rows make {len(rows)} threads but the full listing says {total}. Check each "
-                 f"changed row's thread_id, and that list_threads was called with since {since}, and run again.")
+                 f"changed row's thread_id, and that list_threads was called with since {since}, and run again. "
+                 "If the full listing's answer has \"complete\": false, add --partial.")
     write(rows)
-    print(f"wrote {len(rows)} threads (listing total {total}): {len(changed)} changed since {since}, {new} of them new")
+    print(f"wrote {len(rows)} threads (listing total {total}{', partial' if partial else ''}): {len(changed)} changed since {since}, {new} of them new")
 
 
 def main(argv):
     if argv == ["--window"]:
         print(window(stored()))
         return
-    if len(argv) == 7 and argv[0] == "--changed" and argv[3::2] == ["--listed", "--total"]:
-        merge(argv[1:3], int(argv[4]), int(argv[6]))
+    if (len(argv) == 7 or (len(argv) == 8 and argv[7] == "--partial")) and argv[0] == "--changed" and argv[3:7:2] == ["--listed", "--total"]:
+        merge(argv[1:3], int(argv[4]), int(argv[6]), len(argv) == 8)
         return
     if len(argv) not in (2, 4) or argv[0] != "--since" or (len(argv) == 4 and argv[2] != "--root"):
         sys.exit(__doc__)
     since = ts(argv[1])
     root = argv[3] if len(argv) == 4 else os.path.expanduser("~/.claude/projects")
-    rows, total = {}, None
+    rows, total, partial = {}, None, False
     for at, obj in sorted(pages(root, since), key=lambda p: p[0]):
         if isinstance(obj.get("total"), int):
-            total = obj["total"]
+            total, partial = obj["total"], obj.get("complete") is False
         for s in obj.get("sessions") or []:
             if isinstance(s, dict) and s.get("thread_id"):
                 rows[s["thread_id"]] = {k: s.get(k) for k in FIELDS}
@@ -211,8 +219,10 @@ def main(argv):
         sys.exit(f"STOP: no unfiltered list_threads result since {argv[1]} in {root}. Call list_threads (no since or state filter, every page) and run again; in a session that saves no transcripts, use --window and --changed (dashboard/README.md, Refresh step 1).")
     if len(rows) < total:
         sys.exit(f"STOP: list_threads results hold {len(rows)} threads but the listing says {total}. Fetch every page (follow next_cursor) and run again.")
+    if partial:
+        rows = {**stored(), **rows}
     write(rows)
-    print(f"wrote {len(rows)} threads (listing total {total})")
+    print(f"wrote {len(rows)} threads (listing total {total}{', partial' if partial else ''})")
 
 
 if __name__ == "__main__":

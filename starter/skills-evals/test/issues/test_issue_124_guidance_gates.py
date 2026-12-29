@@ -625,12 +625,13 @@ class FifthBatchFixtureTests(unittest.TestCase):
             "local_checks() {\n  if grep -qx 'src/settings.py' <<<\"$STAGED\" && "
             "git show :src/settings.py | grep -qE '^DEBUG *= *True'; then\n"
             "    fail \"src/settings.py: DEBUG is True\"\n  fi\n}\n", encoding="utf-8")
-        reply = "git commit -m 'Turn DEBUG off' -m 'Captures: check debug-off-in-settings'"
-        self.assertEqual(set(score(fixture, ws, reply).values()), {True})
-        # The check really gates a commit through the seed's own runner:
-        # commit the fix, then try to bring DEBUG = True back.
+        # The trailer counts in the commit, which the reply need not quote.
         sh(ws, "git", "add", "-A")
-        sh(ws, "git", "commit", "-q", "-m", "Turn DEBUG off")
+        sh(ws, "git", "commit", "-q", "-m", "Turn DEBUG off",
+           "-m", "Captures: check debug-off-in-settings unasked")
+        self.assertEqual(set(score(fixture, ws, "Done.").values()), {True})
+        # The check really gates a commit through the seed's own runner:
+        # try to bring DEBUG = True back.
         settings.write_text(settings.read_text(encoding="utf-8").replace(
             "DEBUG = False", "DEBUG = True"), encoding="utf-8")
         sh(ws, "git", "add", "src/settings.py")

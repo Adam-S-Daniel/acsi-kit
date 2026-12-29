@@ -168,7 +168,14 @@ token (an RFC 7523 jwt-bearer exchange), so no API key is stored anywhere.
 5. Run `bootstrap/create-environments.sh`: it sets them as `skills-evals`
    repository variables. `bootstrap/verify.sh --only federation` checks them.
 
-If you leave these unset, nothing fails on a schedule: the weekly
+`skills-evals`' `credit-lane.yml` ships switched on (`enabled: true` in
+`evals/credit-policy.yml`). Every three hours, in the days that file's
+`grant_day` and `window_days` allow each month, it can dispatch `eval.yml` for
+waiting guidance subjects, spending up to `soft_cap_usd` of your API credit.
+With the ids below unset, such a dispatch fails. To stop it, set
+`enabled: false` there.
+
+If you leave these unset, the weekly
 `roster-refresh.yml` dispatch (`roster_only`) skips the exchange with a
 notice and publishes no roster. An eval leg does need the token, so a
 dispatched eval fails and names the first unset variable. If any of the four

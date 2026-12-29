@@ -51,7 +51,7 @@ installation (Settings, Applications, Configure).
    to `.github/workflows/kit-update.yml` in `_agent-guidance`, in a pull request.
 2. The repo uses an `actions.lock`, so add the two actions the file uses and
    regenerate it: the lines `'actions/checkout@v7.0.1'` and
-   `'actions/create-github-app-token@v3.4.0'` under a new
+   `'actions/create-github-app-token@v3.5.0'` under a new
    `'.github/workflows/kit-update.yml':` key, then `gh actions-lock --no-narrow`.
    The tags in the lockfile must match the ones in the file: if your other
    workflows lock an older tag of either action, change the file's `uses:`

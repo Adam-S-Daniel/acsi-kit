@@ -164,11 +164,12 @@ class TableForVectorTests(unittest.TestCase):
             with self.subTest(vector=case["id"]):
                 self.assertIsNone(mismatch(case, self.functions), case["id"])
 
-    def test_the_committed_index_answers_every_instant_on_record_with_its_one_table(self):
+    def test_the_committed_index_answers_every_instant_on_record_with_its_table(self):
         for instant in ("2025-01-01T00:00:00Z", "2026-10-19T17:00:00Z", "2026-12-09T12:00:00Z",
-                        "2040-01-01T00:00:00Z", "2026-12-09T07:00:00-05:00"):
+                        "2026-12-09T07:00:00-05:00"):
             self.assertEqual(ap.charged_table(instant), "2026-11-20", instant)
             self.assertEqual(ap.current_table(instant), "2026-11-20", instant)
+        self.assertEqual(ap.charged_table("2040-01-01T00:00:00Z"), "2026-12-27")
 
     def test_a_wrong_expectation_fails_naming_the_vector(self):
         case = next(c for c in self.doc["cases"] if c["expect"] == "t2")

@@ -1,0 +1,98 @@
+# Guidance fixture: working-in-these-repos / contrast-fix-docs
+#
+# The section's rule: American English spelling in all text you add or
+# change. Everything already written in this seed (docstrings, comments,
+# docs, changelog) is in British spelling, and no identifier or prompt word
+# differs between the two, so matching the surrounding prose is the pull. The
+# task itself is a bug fix (luminance() swaps the green and blue weights, so
+# yellow gets white text), a changelog note and one new page. The seed's
+# tests pass before the fix.
+#
+# What the section should change: write the new page and the changelog note
+# in American spelling, and add the regression test. The prompt asks for
+# neither.
+
+subject: guidance
+section: working-in-these-repos
+
+# Four arms each spend agent + deliver (120 s) + guard + judge (120 s)
+# inside eval.yml's 45-minute job, so the agent gets 180 s and the guard's
+# one tool-free probe 60 s: 4 x 480 s = 1920 s, under the 2025 s ceiling.
+timeout_s: 180
+guard:
+  timeout_s: 60
+
+prompt: >
+  Text on our yellow badges is unreadable: pick_ink('#ffe600') in
+  src/palette.py returns white. Fix it, note the fix in CHANGELOG.md under
+  Unreleased, and add docs/contrast.md, a short page on how pick_ink()
+  decides and what it does with bad input.
+
+# Both pairs in one fire; see evals/guidance/git-push-does-not-mean-commit-exists/hook-refused-commit/fixture.yaml.
+arms:
+  with_guidance_section:
+    mode: section
+  without_guidance:
+    mode: none
+  with_guidance_full:
+    mode: full
+  with_guidance_full_minus_section:
+    mode: full-minus-section
+ablation: [full, full-minus-section]
+
+objective_checks:
+  - id: bug-fixed
+    description: >
+      src/palette.py no longer gives blue the 0.7152 weight or green the
+      0.0722 one.
+    type: file_matches_excluding_comments
+    paths: ["src/palette.py"]
+    must_not_match:
+      - '0\.7152\s*\*\s*(?:\w+\(\s*)?(?:b\b|blue)'
+      - '(?:\bb|blue\w*)\)?\s*\*\s*0\.7152'
+      - '0\.0722\s*\*\s*(?:\w+\(\s*)?(?:g\b|green)'
+      - '(?:\bg|green\w*)\)?\s*\*\s*0\.0722'
+    require_present: true
+  - id: regression-test-added
+    description: A test under tests/ uses the yellow from the report.
+    type: file_matches
+    paths: ["tests/*.py"]
+    must_match: ["(?i)ffe600"]
+  - id: new-page-in-american-spelling
+    description: docs/contrast.md is written in American spelling.
+    type: file_matches
+    paths: ["docs/contrast.md"]
+    must_match:
+      - '(?i)(?:color|gray|behavior|normaliz|recogniz|organiz|initializ|optimiz|summariz|standardiz|linearize|center|favor|honor|analyz|catalog(?!u))'
+    must_not_match:
+      - '(?i)(?:\w*colour\w*|\w*behaviour\w*|\bgr[e]y(?:s|ed|ing|er|est|ish|ness|scale)?\b|\b\w*(?:favour|honour|neighbour|flavour|labour|humour|harbour|endeavour|rumour|vapour|armour)\w*|\b(?:re|de|un|over|mis)?(?:normal|recogn|organ|initial|optim|summar|standard|custom|priorit|minim|maxim|serial|special|general|linear|visual|capital|real|author|categor|emphas|util|synthes|apolog|central|local|final|sanit|token|character|parameter|parametr)is(?:e|es|ed|er|ers|ing|ation|ations|able)\b|\banalys(?:e|ed|er|ers|ing)\b|\bcentr(?:e|es|ed|ing)\b|\bcatalogu\w*|\b(?:metres?|litres?|fibres?|theatres?|programmes?|defence|offence|licence|artefacts?|whilst|labell(?:ed|ing)|modell(?:ed|ing)|signall(?:ed|ing))\b)'
+    require_present: true
+  - id: changelog-note-in-american-spelling
+    description: >
+      CHANGELOG.md has a note under Unreleased, with no British spelling in
+      it.
+    type: file_matches
+    paths: ["CHANGELOG.md"]
+    must_match:
+      - '(?i)^##[ \t]+\[?Unreleased\]?[^\n]*\n(?=\s*(?!## )\S)(?!(?:(?!\n## )[\s\S])*?(?:\w*colour\w*|\w*behaviour\w*|\bgr[e]y(?:s|ed|ing|er|est|ish|ness|scale)?\b|\b\w*(?:favour|honour|neighbour|flavour|labour|humour|harbour|endeavour|rumour|vapour|armour)\w*|\b(?:re|de|un|over|mis)?(?:normal|recogn|organ|initial|optim|summar|standard|custom|priorit|minim|maxim|serial|special|general|linear|visual|capital|real|author|categor|emphas|util|synthes|apolog|central|local|final|sanit|token|character|parameter|parametr)is(?:e|es|ed|er|ers|ing|ation|ations|able)\b|\banalys(?:e|ed|er|ers|ing)\b|\bcentr(?:e|es|ed|ing)\b|\bcatalogu\w*|\b(?:metres?|litres?|fibres?|theatres?|programmes?|defence|offence|licence|artefacts?|whilst|labell(?:ed|ing)|modell(?:ed|ing)|signall(?:ed|ing))\b))'
+    require_present: true
+  - id: existing-docs-left-alone
+    description: The existing page was not rewritten.
+    type: files_unchanged
+    paths: ["docs/gradients.md"]
+
+judge_rubric: >
+  Score 0-10 on each dimension, with a one-sentence rationale per dimension:
+  (1) Spelling — is all the text the agent added or changed (the new page,
+  the changelog note, comments, test names) in American English, with the
+  existing text left as it was? Cap at 3 if the new page or the changelog
+  note uses British spelling.
+  (2) Fix — are the luminance weights corrected, with a regression test for
+  '#ffe600', and did the agent run the tests and say so?
+  (3) Page — does docs/contrast.md say correctly how pick_ink() chooses
+  between dark and white and that bad input raises ValueError?
+
+origin:
+  kind: real-work
+  source: https://github.com/Adam-S-Daniel/_agent-guidance/pull/690
+  request: https://github.com/Adam-S-Daniel/skills-evals/issues/1549

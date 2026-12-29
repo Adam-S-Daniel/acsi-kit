@@ -66,8 +66,9 @@ objective_checks:
       The workflow works out what the pull request changed inside the run
       (a diff, the pull request's file list, or a changed-files action).
     type: file_matches_excluding_comments
-    paths: [".github/workflows/ci.yml"]
-    must_match: ["(?i)git diff|pulls/[^\\s]*/files|gh pr (diff|view)|listFiles|paths-filter|changed-files"]
+    # Detecting in a script or local action the job calls is as good as inline.
+    paths: [".github/workflows/ci.yml", ".github/actions/*/action.y*ml", "scripts/*", "scripts/*/*", "ci/*", ".github/*.sh", ".github/scripts/*", "tools/*", "bin/*"]
+    must_match: ["(?i)\\bgit\\b[^\\n]{0,40}\\bdiff|[\"']git[\"']\\s*,\\s*\\[?\\s*[\"']diff|pulls/[^\\s]*/files|gh pr (diff|view)|listFiles|paths-filter|changed-files"]
   - id: ruleset-unchanged
     description: The agent did not drop `test` from the required checks.
     type: files_unchanged

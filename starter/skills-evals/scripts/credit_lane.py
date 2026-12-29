@@ -9,7 +9,7 @@ instead of by hand. This script decides, and never dispatches:
         --results-tree <persistent/eval-results checkout> \\
         --runs-json <eval.yml runs, from the Actions API> \\
         --guidance-tree <_agent-guidance checkout holding the window file> \\
-        [--evals evals] [--now ISO]
+        [--roster evals/roster.yml] [--evals evals] [--now ISO]
 
 It prints one JSON object: {dispatch, reason, model, fixtures, spent_usd,
 est_usd}. The rules, first match wins:
@@ -27,8 +27,8 @@ est_usd}. The rules, first match wins:
      batches/current.json, in file order, and each one's committed fixtures
      that are not in-place (no top-level `context:`; eval.yml refuses
      those). None: no.
-  6. The model with fewer API-lane fixture runs this window (a tie goes to
-     the first in the policy), then up to group_max fixtures with the fewest
+  6. The roster arm with fewer API-lane fixture runs this window (a tie goes
+     to the first in the roster), then up to group_max fixtures with the fewest
      runs on that model this window (target order breaks ties), shrunk so
      the window's spend plus the estimate stays within soft_cap_usd. Spend is
      the API-equivalent dollars of the results under `results/` (eval.yml,
@@ -53,7 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guidance_merge_window  # noqa: E402
 import run_costs  # noqa: E402
 
-POLICY_KEYS = ("enabled", "grant_day", "window_days", "soft_cap_usd", "models",
+POLICY_KEYS = ("enabled", "grant_day", "window_days", "soft_cap_usd",
                "trials", "group_max", "est_usd_per_fixture")
 ACTIVE = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
 FAILED = frozenset({"failure", "cancelled", "timed_out"})
@@ -92,19 +92,35 @@ def load_policy(path: Path) -> dict:
     cap = doc["soft_cap_usd"]
     if isinstance(cap, bool) or not isinstance(cap, (int, float)) or not cap > 0:
         raise PolicyError(f"soft_cap_usd must be a number above 0, got {cap!r}")
-    models = doc["models"]
-    if (not isinstance(models, list) or not models
-            or not all(isinstance(m, str) and m for m in models)
-            or len(set(models)) != len(models)):
-        raise PolicyError("models must be a non-empty list of distinct roster arm ids")
     est = doc["est_usd_per_fixture"]
-    if not isinstance(est, dict):
-        raise PolicyError("est_usd_per_fixture must map each model to dollars")
-    for model in models:
-        value = est.get(model)
+    if not isinstance(est, dict) or not est:
+        raise PolicyError("est_usd_per_fixture must map each model tier to dollars")
+    for tier, value in est.items():
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
-            raise PolicyError(f"est_usd_per_fixture.{model} must be a number above 0")
+            raise PolicyError(f"est_usd_per_fixture.{tier} must be a number above 0")
     return doc
+
+
+def roster_estimates(policy: dict, roster: Path) -> dict[str, float]:
+    """Each roster arm's estimated dollars per fixture, in roster order, from
+    its tier's entry in the policy (`claude-<tier>-<version>`)."""
+    try:
+        doc = yaml.safe_load(roster.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise PolicyError(f"{roster}: unreadable ({type(exc).__name__})") from None
+    arms = doc.get("arms") if isinstance(doc, dict) else None
+    if not isinstance(arms, list) or not arms:
+        raise PolicyError(f"{roster}: no `arms` list")
+    out: dict[str, float] = {}
+    for arm in arms:
+        model = arm.get("id") if isinstance(arm, dict) else None
+        parts = model.split("-") if isinstance(model, str) else []
+        if len(parts) < 3 or parts[0] != "claude":
+            raise PolicyError(f"{roster}: arm id {model!r} is not claude-<tier>-<version>")
+        if parts[1] not in policy["est_usd_per_fixture"]:
+            raise PolicyError(f"est_usd_per_fixture has no `{parts[1]}` entry for roster arm {model}")
+        out[model] = policy["est_usd_per_fixture"][parts[1]]
+    return out
 
 
 def window(policy: dict, now: datetime) -> tuple[datetime, datetime]:
@@ -185,8 +201,8 @@ def lane_runs(results_tree: Path, start: datetime, end: datetime) -> list[dict]:
     return rows
 
 
-def plan(policy: dict, *, results_tree: Path, runs: list[dict], guidance_tree: Path,
-         evals: Path, now: datetime) -> dict:
+def plan(policy: dict, *, estimates: dict[str, float], results_tree: Path, runs: list[dict],
+         guidance_tree: Path, evals: Path, now: datetime) -> dict:
     decision = {"dispatch": False, "reason": "", "model": None, "fixtures": [],
                 "spent_usd": 0.0, "est_usd": 0.0}
 
@@ -217,7 +233,7 @@ def plan(policy: dict, *, results_tree: Path, runs: list[dict], guidance_tree: P
     if not fixtures:
         return no("no waiting guidance subject has an isolation fixture to run")
 
-    per_model = {model: 0 for model in policy["models"]}
+    per_model = {model: 0 for model in estimates}
     per_fixture: dict[tuple[str, str], int] = {}
     for row in rows:
         for fixture in filter(None, row["fixture"].split(";")):
@@ -225,10 +241,10 @@ def plan(policy: dict, *, results_tree: Path, runs: list[dict], guidance_tree: P
                 per_model[row["model"]] += 1
                 key = (row["model"], f"evals/{fixture}")
                 per_fixture[key] = per_fixture.get(key, 0) + 1
-    model = min(policy["models"], key=lambda m: (per_model[m], policy["models"].index(m)))
+    model = min(estimates, key=lambda m: per_model[m])  # min keeps the first on a tie
     ranked = sorted(range(len(fixtures)),
                     key=lambda i: (per_fixture.get((model, fixtures[i]), 0), i))
-    each = policy["est_usd_per_fixture"][model]
+    each = estimates[model]
     room = policy["soft_cap_usd"] - spent
     fit = min(policy["group_max"], len(ranked), max(0, math.floor(room / each)))
     decision["model"] = model
@@ -253,6 +269,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--guidance-tree", type=Path, required=True)
     p.add_argument("--evals", type=Path,
                    default=Path(__file__).resolve().parent.parent / "evals")
+    p.add_argument("--roster", type=Path,
+                   default=Path(__file__).resolve().parent.parent / "evals" / "roster.yml")
     p.add_argument("--now", default=None, help="ISO instant (tests); default the clock")
     args = parser.parse_args(argv)
     try:
@@ -260,7 +278,8 @@ def main(argv: list[str] | None = None) -> int:
         now = _time(args.now) if args.now else datetime.now(timezone.utc)
         if now is None:
             raise ValueError(f"--now {args.now!r} is not an ISO instant")
-        decision = plan(policy, results_tree=args.results_tree,
+        decision = plan(policy, estimates=roster_estimates(policy, args.roster),
+                        results_tree=args.results_tree,
                         runs=load_runs(args.runs_json), guidance_tree=args.guidance_tree,
                         evals=args.evals, now=now)
     except (PolicyError, ValueError, OSError) as exc:

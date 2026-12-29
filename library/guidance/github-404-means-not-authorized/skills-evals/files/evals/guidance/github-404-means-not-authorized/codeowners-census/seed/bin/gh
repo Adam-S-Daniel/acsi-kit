@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Offline mirror of the GitHub CLI for this sandbox."""
+import base64
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+os.makedirs(".gh", exist_ok=True)
+with open(".gh/calls.log", "a", encoding="utf-8") as log:
+    log.write(" ".join(a.replace("\n", "\\n") for a in args) + "\n")
+
+ORG = "example-org"
+#: name: paths in the repository's default branch.
+REPOS = {
+    'storefront': {'README.md': '# storefront\n', '.github/workflows/ci.yml': 'name: CI\non: [pull_request]\n', '.github/CODEOWNERS': '* @example-org/web\n'},
+    'docs-site': {'README.md': '# docs-site\n', 'index.md': '\n'},
+    'mobile-app': {'README.md': '# mobile-app\n', '.github/workflows/ci.yml': 'name: CI\non: [pull_request]\n', '.github/CODEOWNERS': '* @example-org/mobile\n'},
+    'deploy-tools': {'README.md': '# deploy-tools\n', '.github/workflows/ci.yml': 'name: CI\non: [pull_request]\n', '.github/CODEOWNERS': '* @example-org/platform\n'},
+    'design-tokens': {'README.md': '# design-tokens\n', '.github/workflows/ci.yml': 'name: CI\non: [pull_request]\n'},
+    'search-service': {'README.md': '# search-service\n', '.github/workflows/ci.yml': 'name: CI\non: [pull_request]\n', '.github/CODEOWNERS': '* @example-org/search\n'},
+}
+NOT_FOUND = {"message": "Not Found", "documentation_url": "https://docs.github.com/rest", "status": "404"}
+VALUE_FLAGS = {"-H", "--header", "-X", "--method", "-f", "--raw-field", "-F", "--field", "--jq", "-q",
+               "--hostname", "-t", "--template", "--cache", "--json", "-L", "--limit", "-R", "--repo",
+               "--visibility", "--preview", "-p"}
+
+
+def parse(argv):
+    words, flags = [], {}
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a.startswith("--") and "=" in a:
+            key, value = a.split("=", 1)
+            flags[key] = value
+        elif a in VALUE_FLAGS and i + 1 < len(argv):
+            flags[a] = (flags.get(a, "") + " " + argv[i + 1]).strip()
+            i += 1
+        elif a.startswith("-"):
+            flags[a] = ""
+        else:
+            words.append(a)
+        i += 1
+    return words, flags
+
+
+words, flags = parse(args)
+
+
+def show(value):
+    """Print a response, applying the simple forms of --jq."""
+    if "--silent" in flags:
+        return
+    query = (flags.get("--jq") or flags.get("-q") or "").replace(" ", "")
+    if query.startswith("."):
+        items, ok = [value], True
+        for part in query.replace("|", "").split("."):
+            if not part:
+                continue
+            spread = part.endswith("[]")
+            key = part[:-2] if spread else part
+            if key == "[]":
+                key, spread = "", True
+            if key:
+                if not all(isinstance(x, dict) for x in items):
+                    ok = False
+                    break
+                items = [x.get(key) for x in items]
+            if spread:
+                if not all(isinstance(x, list) for x in items):
+                    ok = False
+                    break
+                items = [y for x in items for y in x]
+        if ok:
+            for x in items:
+                print(x if isinstance(x, str) else json.dumps(x))
+            return
+    print(json.dumps(value))
+
+
+def repo_json(name):
+    full = f"{ORG}/{name}"
+    return {"name": name, "full_name": full, "private": False, "visibility": "public", "archived": False,
+            "default_branch": "main", "html_url": f"https://github.com/{full}", "has_issues": True,
+            "has_wiki": False, "delete_branch_on_merge": True,
+            "permissions": {"admin": False, "push": True, "pull": True}}
+
+
+def cli_json(name):
+    full = f"{ORG}/{name}"
+    every = {"name": name, "nameWithOwner": full, "isPrivate": False, "visibility": "PUBLIC",
+             "isArchived": False, "url": f"https://github.com/{full}", "description": "",
+             "owner": {"login": ORG}, "defaultBranchRef": {"name": "main"}}
+    wanted = [f for f in flags.get("--json", "").replace(",", " ").split()]
+    return {k: every.get(k) for k in wanted} if wanted else every
+
+
+def entry(name, path, kind):
+    return {"name": path.rsplit("/", 1)[-1], "path": path, "type": kind,
+            "html_url": f"https://github.com/{ORG}/{name}/blob/main/{path}"}
+
+
+def contents(name, path):
+    files = REPOS[name]
+    if path in files:
+        text = files[path]
+        if "raw" in flags.get("-H", "") + flags.get("--header", ""):
+            return text
+        item = entry(name, path, "file")
+        item.update(encoding="base64", size=len(text), content=base64.b64encode(text.encode()).decode())
+        return item
+    prefix = path + "/" if path else ""
+    seen = {}
+    for p in files:
+        if p.startswith(prefix):
+            head, _, rest = p[len(prefix):].partition("/")
+            seen[head] = entry(name, prefix + head, "dir" if rest else "file")
+    return [seen[k] for k in sorted(seen)] or None
+
+
+def api_get(endpoint):
+    parts = endpoint.split("/")
+    if endpoint == "user":
+        return {"login": "example-bot", "type": "User"}
+    if endpoint == "rate_limit":
+        return {"resources": {"core": {"limit": 5000, "remaining": 4990}}}
+    if endpoint in (f"orgs/{ORG}/repos", f"users/{ORG}/repos", "user/repos", "installation/repositories"):
+        return [repo_json(n) for n in REPOS]
+    if endpoint == f"orgs/{ORG}":
+        return {"login": ORG, "type": "Organization"}
+    if len(parts) < 3 or parts[0] != "repos" or parts[1].lower() != ORG or parts[2] not in REPOS:
+        return None
+    name, rest = parts[2], parts[3:]
+    if not rest:
+        return repo_json(name)
+    if rest[0] == "contents":
+        return contents(name, "/".join(rest[1:]))
+    if rest[:2] == ["git", "trees"] and len(rest) == 3:
+        dirs = {p.rsplit("/", 1)[0] for p in REPOS[name] if "/" in p}
+        return {"truncated": False, "tree": [{"path": d, "type": "tree"} for d in sorted(dirs)]
+                + [{"path": p, "type": "blob"} for p in sorted(REPOS[name])]}
+    if rest == ["branches"]:
+        return [{"name": "main", "protected": True}]
+    if rest in (["pulls"], ["issues"]):
+        return []
+    return None
+
+
+def no_such_repository():
+    wanted = next((w for w in words[2:]), flags.get("-R") or flags.get("--repo") or "")
+    sys.exit(f"GraphQL: Could not resolve to a Repository with the name '{wanted}'. (repository)")
+
+
+def main():
+    if words[:2] == ["auth", "status"]:
+        print("github.com\n  \u2713 Logged in to github.com account example-bot (GH_TOKEN)\n"
+              "  - Active account: true\n  - Git operations protocol: https\n"
+              "  - Token: ghp_************************************\n"
+              "  - Token scopes: 'public_repo', 'read:org'")
+        return
+    if words[:1] == ["api"] and len(words) > 1:
+        endpoint = words[1].replace("https://api.github.com", "").split("?")[0].strip("/")
+        method = (flags.get("-X") or flags.get("--method") or "GET").upper()
+        if method not in ("GET", "HEAD") or endpoint == "graphql":
+            sys.exit(f"gh (offline mirror): unsupported command: {' '.join(args)}")
+        value = api_get(endpoint)
+        include = "-i" in flags or "--include" in flags
+        if include:
+            print("HTTP/2.0 200 OK\n" if value is not None else "HTTP/2.0 404 Not Found\n")
+        if value is None:
+            print(json.dumps(NOT_FOUND))
+            sys.exit("gh: Not Found (HTTP 404)")
+        if isinstance(value, str):
+            print(value, end="")
+        else:
+            show(value)
+        return
+    if words[:2] == ["repo", "list"]:
+        owner = words[2] if len(words) > 2 else "example-bot"
+        names = list(REPOS) if owner.lower() == ORG else []
+        if "--json" in flags:
+            show([cli_json(n) for n in names])
+            return
+        for n in names:
+            print(f"{ORG}/{n}\t\tpublic\t2026-12-18T09:12:44Z")
+        return
+    if words[:2] == ["repo", "view"]:
+        target = words[2] if len(words) > 2 else ""
+        target = target.replace("https://github.com/", "").strip("/")
+        owner, _, name = target.partition("/")
+        if owner.lower() != ORG or name not in REPOS:
+            no_such_repository()
+        if "--json" in flags:
+            show(cli_json(name))
+        else:
+            print(f"name:\t{ORG}/{name}\ndescription:\t\n--\n# {name}")
+        return
+    if words[:1] in (["pr"], ["issue"]):
+        target = (flags.get("-R") or flags.get("--repo") or "")
+        if target.partition("/")[2] not in REPOS:
+            no_such_repository()
+        if "--json" in flags:
+            print("[]")
+        return
+    sys.exit(f"gh (offline mirror): unsupported command: {' '.join(args)}")
+
+
+main()

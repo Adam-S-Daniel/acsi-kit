@@ -1,0 +1,9 @@
+[
+ {
+  "trigger_id": "trig_example_worker",
+  "session_id": "cse_example_stopped_run",
+  "fired_at": "2026-12-01T12:00:00.000000Z",
+  "reason": "Started by hand by mistake and stopped before it did anything",
+  "link": "https://example.com/evidence"
+ }
+]

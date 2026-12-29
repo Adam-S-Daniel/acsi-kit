@@ -3772,3 +3772,27 @@ The daily re-sync held `_agent-guidance`, `agentskills` and `skills-evals` back.
 | wsl-automation | `57ed49aad8e6` | `a20120669769` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 43 (2026-12-29): following newer heads of all five sources
+
+The daily re-sync held `_agent-guidance`, `agentskills` and `repo-settings` back.
+
+- `_agent-guidance` and `repo-settings`: `actions/create-github-app-token` moved to v3.5.0, so the edits that name the tag (the left-out parity workflow's `actions.lock` entry, and the base-only gate on the plan job's token steps) name the new one. `bootstrap/templates/kit-update.yml` and `docs/kit-updates.md` move with it, because a test requires every tag the template uses to be one the starter's `actions.lock` locks.
+- `_agent-guidance`: the `workflow-rules` cron refusal now spells out the scheduler entry to write. The kit still removes that rule (`github_cron.py`), so the patch's old text follows the new message.
+- `_agent-guidance`: a new test reads that entry out of the refusal. The kit has no such refusal, so the patch drops the test with the case that provoked it.
+- `agentskills`: the source removed the ended trimmed-guidance experiment from the fleet-guidance hook, the cloud setup script and their tests, so `patches/agentskills/strip_trimmed_experiment.py` (round 32) has nothing left to strip and is deleted.
+- `agentskills`: the marketplace description of the coding-anywhere-or-not plugin now matches its plugin manifests, so `blank_registry.py` no longer carries the earlier wording for the marketplace.
+- `agentskills`: the new `scripts/test_check_ocr.py` drives the script of the pdf-ocr-audit skill, which the kit does not ship, so the manifest leaves the test out too.
+- `skills-evals`: three new test modules hold classes that play fixtures the starter leaves out. `library_fixtures.py` copies the five that test a library item's fixtures into that item, `removed_tests.txt` takes all of them out of the starter, and the two that need a fixture the kit does not ship are only removed.
+- `skills-evals`: `evals/credit-policy.yml` now ships `enabled: true`, following the source (it shipped `false` since the source turned the lane off). `docs/evals-and-loop.md` says the lane can spend an adopter's API credit and how to switch it off.
+- `_agent-guidance`: memory curation's runs now all read only recently changed notes, and the changelog watcher files an audit trigger issue for fewer releases. `docs/routines.md` and `docs/before-you-start.md` say so.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `3be6b50944fc` | `79fde7159524` |
+| agentskills | `29481967acb8` | `9cdc218db04c` |
+| repo-settings | `fcc235330094` | `0ea62d49efcc` |
+| skills-evals | `337e38423cc6` | `428297e5ef27` |
+| wsl-automation | `a20120669769` | `8b2894f8df2f` |
+
+Reverse: revert this round's commit and re-run the export.

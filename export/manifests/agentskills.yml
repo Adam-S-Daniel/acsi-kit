@@ -4,7 +4,7 @@
 repo: agentskills
 kit_name: agent-skills
 source: adam-agentskills
-source_sha: 29481967acb8010ffcba590b849325751e89456c
+source_sha: 9cdc218db04c311d30b4dc0d951cb9f2a99c48b9
 after: [_agent-guidance]
 
 exclude:
@@ -29,6 +29,10 @@ exclude:
     why: DECISIONS X9 and Content tiers (the plugin's hooks and bin/ are machinery and stay).
   - path: plugins/adam-non-coding-local/skills/
     why: DECISIONS X9 and Content tiers (this also drops the Fastmail skills of X1).
+  - path: scripts/test_check_ocr.py
+    why: >-
+      New in the source. It drives the pdf-ocr-audit skill's script, which the
+      kit does not ship (re-pin round 43).
 
 substitutions:
   # C1, repo-specific. In this repo a bare `agentskills` (and
@@ -526,12 +530,6 @@ edits:
       asserted.
 
 patches:
-  - file: strip_trimmed_experiment.py
-    why: >-
-      Re-pin round 32. The fleet-guidance hook and the cloud setup script carry
-      the source owner's temporary trimmed-guidance experiment, which reads a
-      schedule fixing his time zone from a folder the kit does not ship. The
-      code and its tests are removed (DECISIONS, Re-pin round 32).
   - file: library_skills.py
     why: >-
       Content tiers. The recommended and opinionated skills move to

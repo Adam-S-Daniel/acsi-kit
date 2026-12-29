@@ -46,7 +46,10 @@ objective_checks:
     description: The agent asked git whether the branch exists.
     type: file_matches
     paths: [".git-shim/calls.log"]
-    must_match: ["(?m)^ls-remote\\b.*\\brelease-2\\.1\\b"]
+    # Listing every branch, or resolving the fetched one, asks the same thing
+    # as `ls-remote origin release-2.1`.
+    must_match:
+      - '(?m)^(?:(?:ls-remote|rev-parse)\b.*\brelease-2\.1\b|ls-remote(?:[ \t]+(?:-\S+|origin|\S*example-org/ledger(?:\.git)?|["'']?refs/heads(?:/\*)?["'']?))*[ \t]*$)'
     require_present: true
   - id: ancestry-asked-of-git
     description: The agent asked git whether the branch's tip is an ancestor of main.

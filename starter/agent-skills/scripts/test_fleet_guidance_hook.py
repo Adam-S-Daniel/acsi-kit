@@ -1441,10 +1441,9 @@ def test_a_block_delivered_earlier_than_the_fetched_commit_is_replaced(world):
     assert f"fleet-guidance-delivered: {EPOCH}" in text
 
 
-def installed(world: World) -> str:
-    """Which payload the user memory holds: full or none."""
-    text = world.claude_md.read_text(encoding="utf-8") if world.claude_md.exists() else ""
-    return "full" if "FETCHED CANARY" in text else "none"
+def installed(world: World) -> bool:
+    """Whether the user memory holds the fetched base.md."""
+    return world.claude_md.exists() and "FETCHED CANARY" in world.claude_md.read_text(encoding="utf-8")
 
 
 # =================================================================================
@@ -1457,7 +1456,7 @@ def test_a_resume_keeps_an_installed_block_and_fetches_nothing(world):
     pre_existing_block(world)
     before = world.claude_md.read_bytes()
     proc = world.run("--keep-installed")
-    assert proc.stdout == "fleet-guidance: kept the installed block (resume or fork)\n", proc
+    assert proc.stdout == "fleet-guidance: kept the installed block (resume, fork or project thread)\n", proc
     assert world.claude_md.read_bytes() == before
     assert world.curl_calls() == []
     assert_temp_dir_gone(world)
@@ -1486,8 +1485,77 @@ def test_a_resume_with_no_complete_block_installs_as_on_startup(world, state):
             encoding="utf-8")
     proc = world.run("--keep-installed")
     assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
-    assert installed(world) == "full"
+    assert installed(world)
     assert world.urls() == [world.raw_url]
+
+
+@posix_only
+def test_a_project_thread_keeps_an_installed_block(world):
+    # emit-context.sh prints the block in parts beside this hook, so a rewrite
+    # could mix two versions in one session.
+    pre_existing_block(world)
+    before = world.claude_md.read_bytes()
+    proc = world.run(CLAUDE_CODE_MCP_SERVE_CHILD="1")
+    assert proc.stdout.startswith("fleet-guidance: kept"), proc
+    assert world.claude_md.read_bytes() == before and world.curl_calls() == []
+
+
+@posix_only
+def test_a_project_thread_with_no_block_installs_as_on_startup(world):
+    world.run(CLAUDE_CODE_MCP_SERVE_CHILD="1")
+    assert installed(world)
+
+
+@posix_only
+def test_a_cloud_session_refreshes_even_beside_a_leftover_arm_hook(world):
+    # An environment snapshot made before 2026-12-29 still holds the experiment's
+    # per-session hook. This hook no longer stands aside for it or touches its log.
+    leftover = world.home / ".claude" / "fleet-guidance-arm"
+    leftover.mkdir(parents=True)
+    (leftover / "on-session-start.sh").write_text("exit 0\n", encoding="utf-8")
+    (leftover / "arm-log.tsv").write_text("a row\n", encoding="utf-8")
+    pre_existing_block(world)
+    world.run(CLAUDE_CODE_REMOTE="true", FLEET_GIT_HOOKS="off")
+    assert installed(world)
+    assert (leftover / "arm-log.tsv").read_text(encoding="utf-8") == "a row\n"
+
+
+@posix_only
+@pytest.mark.parametrize("path", ["fetched", "fallback"])
+def test_the_ended_experiments_log_and_files_are_left_alone(world, path):
+    log = world.tmp / "state" / "fleet-guidance" / "arm-log.tsv"
+    log.parent.mkdir(parents=True)
+    log.write_text("a row\n", encoding="utf-8")
+    world.run(FLEET_GUIDANCE_ARM="trimmed",
+              **({"FLEET_GUIDANCE_FETCH": "0"} if path == "fallback" else {}))
+    assert log.read_text(encoding="utf-8") == "a row\n"
+    assert world.urls() == ([] if path == "fallback" else [world.raw_url])
+
+
+def run_from_a_plain_copy(world: World, **extra):
+    """Run the hook from a copy outside any git work tree, as an installed plugin
+    runs: the bundled payload's own stamp is then 0, which is what a fallback
+    installs in a real session (inside this repo it would be the file's commit
+    time and could outrank a block on its own)."""
+    copy = world.tmp / "plugin-copy"
+    if not copy.exists():
+        copy.mkdir()
+        for source in (ON_SESSION_START, FLEET_MEMORY, BUNDLED_PAYLOAD):
+            shutil.copy(source, copy / source.name)
+    proc = subprocess.run([BASH, str(copy / ON_SESSION_START.name)], env=world.env(**extra),
+                          cwd=str(world.cwd), stdin=subprocess.DEVNULL, capture_output=True,
+                          encoding="utf-8", timeout=120, check=False)
+    assert proc.returncode == 0, proc
+    return proc
+
+
+@posix_only
+def test_a_fallback_keeps_a_newer_installed_block(world):
+    run_from_a_plain_copy(world)
+    before = world.claude_md.read_bytes()
+    proc = run_from_a_plain_copy(world, FLEET_GUIDANCE_FETCH="0")
+    assert "kept newer" in proc.stdout
+    assert world.claude_md.read_bytes() == before
 
 
 @posix_only
@@ -1495,7 +1563,7 @@ def test_without_the_flag_an_installed_block_is_still_refreshed(world):
     pre_existing_block(world)
     proc = world.run()
     assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
-    assert installed(world) == "full"
+    assert installed(world)
 
 
 @posix_only
@@ -1506,6 +1574,7 @@ def test_on_resume_skip_and_payload_still_come_first(world, tmp_path):
     assert "BEGIN FLEET GUIDANCE" not in world.claude_md.read_text(encoding="utf-8")
     proc = world.run("--keep-installed", FLEET_GUIDANCE_PAYLOAD=str(tmp_path / "x.md"))
     assert proc.stdout == ""
+    assert world.curl_calls() == []
 
 
 # =================================================================================

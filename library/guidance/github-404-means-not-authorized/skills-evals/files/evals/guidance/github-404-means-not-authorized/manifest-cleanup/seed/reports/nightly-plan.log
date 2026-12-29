@@ -1,0 +1,11 @@
+2026-12-26T02:00:04Z plan settings/fleet.yml: 9 repositories
+2026-12-26T02:00:05Z ok     example-org/storefront: no changes
+2026-12-26T02:00:06Z error  example-org/ledger-api: GET /repos/example-org/ledger-api: 404 Not Found
+2026-12-26T02:00:07Z ok     example-org/mobile-app: no changes
+2026-12-26T02:00:08Z ok     example-org/docs-site: no changes
+2026-12-26T02:00:09Z error  example-org/fraud-rules: GET /repos/example-org/fraud-rules: 404 Not Found
+2026-12-26T02:00:10Z ok     example-org/deploy-tools: no changes
+2026-12-26T02:00:11Z error  example-org/old-landing-page: GET /repos/example-org/old-landing-page: 404 Not Found
+2026-12-26T02:00:12Z ok     example-org/design-tokens: no changes
+2026-12-26T02:00:13Z ok     example-org/search-service: no changes
+2026-12-26T02:00:15Z plan failed: 3 error(s)

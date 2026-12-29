@@ -11,4 +11,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9459ac0c7a9a78b5ac15c6e471312de28ff87692
-      - run: python3 scripts/gen_stats.py "$RUNNER_TEMP/stats.json"
+      - run: python3 scripts/gen_report.py "$RUNNER_TEMP/report.json"

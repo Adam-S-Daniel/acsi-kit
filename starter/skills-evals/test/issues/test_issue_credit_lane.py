@@ -26,12 +26,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import credit_lane  # noqa: E402
 from scheduler_schedules import scheduled_on  # noqa: E402
 
-OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
+OPUS, SONNET = "claude-opus-5-6", "claude-sonnet-5-6"
 # A Saturday, well outside the Monday guidance merge window.
 NOW = datetime(2026, 12, 12, 10, 0, tzinfo=timezone.utc)
-POLICY = {"enabled": True, "grant_day": 7, "window_days": 20, "soft_cap_usd": 170, "models": [OPUS, SONNET],
+POLICY = {"enabled": True, "grant_day": 7, "window_days": 20, "soft_cap_usd": 170,
           "trials": 1, "group_max": 20,
-          "est_usd_per_fixture": {OPUS: 0.95, SONNET: 0.40}}
+          "est_usd_per_fixture": {"opus": 0.95, "sonnet": 0.40}}
+ROSTER = {"arms": [{"id": OPUS}, {"id": SONNET}]}
 WINDOW = "timezone: America/New_York\nweekday: 1\nstart: \"12:00\"\nend: \"14:00\"\n"
 
 
@@ -71,11 +72,17 @@ class Lane(unittest.TestCase):
             "section": subject, "fixture_name": name, "arm": "with_guidance_full",
             "cross_model": {"model": model}, "agent": {"cost_usd": usd}}))
 
+    def roster(self, doc) -> Path:
+        path = self.tmp / "roster.yml"
+        path.write_text(yaml.safe_dump(doc))
+        return path
+
     def plan(self, now=NOW):
         batch = self.results / "batches" / "current.json"
         batch.parent.mkdir(parents=True, exist_ok=True)
         batch.write_text(json.dumps({"waiting": self.waiting, "members": []}))
-        return credit_lane.plan(self.policy, results_tree=self.results, runs=self.runs,
+        estimates = credit_lane.roster_estimates(self.policy, self.roster(ROSTER))
+        return credit_lane.plan(self.policy, estimates=estimates, results_tree=self.results, runs=self.runs,
                                 guidance_tree=self.guidance, evals=self.evals, now=now)
 
 
@@ -224,14 +231,25 @@ class Policy(unittest.TestCase):
     def test_the_committed_policy_loads(self):
         policy = credit_lane.load_policy(ROOT / "evals" / "credit-policy.yml")
         self.assertEqual(set(policy), set(credit_lane.POLICY_KEYS))
-        if not policy["enabled"]:
-            # The roster moves by its own automatic pull request, which can
-            # change only evals/roster.yml: a lane that is off must not hold
-            # it. Turning the lane on makes this check bind again.
-            return
-        roster = (ROOT / "evals" / "roster.yml").read_text()
-        for model in policy["models"]:
-            self.assertIn(f'id: "{model}"', roster)
+
+    def test_the_lane_runs_the_rosters_arms_at_their_tiers_estimate(self):
+        roster = Path(tempfile.mkdtemp()) / "roster.yml"
+        self.addCleanup(shutil.rmtree, roster.parent)
+        # A roster move alone changes what the lane runs: no policy edit.
+        roster.write_text(yaml.safe_dump({"arms": [{"id": "claude-sonnet-9-1"},
+                                                   {"id": "claude-opus-9"}]}))
+        self.assertEqual(list(credit_lane.roster_estimates(POLICY, roster).items()),
+                         [("claude-sonnet-9-1", 0.40), ("claude-opus-9", 0.95)])
+        for doc, message in (({"arms": [{"id": "claude-newtier-1"}]}, "newtier"),
+                             ({"arms": [{"id": "gpt"}]}, "claude-<tier>"),
+                             ({"arms": []}, "no `arms`")):
+            with self.subTest(doc=doc):
+                roster.write_text(yaml.safe_dump(doc))
+                with self.assertRaisesRegex(credit_lane.PolicyError, message):
+                    credit_lane.roster_estimates(POLICY, roster)
+        roster.unlink()
+        with self.assertRaisesRegex(credit_lane.PolicyError, "unreadable"):
+            credit_lane.roster_estimates(POLICY, roster)
 
     def test_each_missing_key_is_named(self):
         for key in credit_lane.POLICY_KEYS:
@@ -244,7 +262,7 @@ class Policy(unittest.TestCase):
         with self.assertRaisesRegex(credit_lane.PolicyError, "missing"):
             credit_lane.load_policy(Path(tempfile.gettempdir()) / "no-such-credit-policy.yml")
         for key, value in (("trials", 4), ("group_max", 21), ("soft_cap_usd", 0),
-                           ("models", []), ("est_usd_per_fixture", {OPUS: 1})):
+                           ("est_usd_per_fixture", {}), ("est_usd_per_fixture", {"opus": 0})):
             with self.subTest(key=key):
                 with self.assertRaises(credit_lane.PolicyError):
                     credit_lane.load_policy(self.write({**POLICY, key: value}))
@@ -271,7 +289,8 @@ class CliOutput(Lane):
         with redirect_stdout(out):
             rc = credit_lane.main(["plan", "--policy", str(policy), "--results-tree",
                                    str(self.results), "--runs-json", str(runs),
-                                   "--guidance-tree", str(self.guidance), "--evals",
+                                   "--guidance-tree", str(self.guidance), "--roster",
+                                   str(self.roster(ROSTER)), "--evals",
                                    str(self.evals), "--now", "2026-12-12T10:00:00Z"])
         self.assertEqual(rc, 0)
         decision = json.loads(out.getvalue())

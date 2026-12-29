@@ -159,14 +159,14 @@ class ExplorerSpendTests(unittest.TestCase):
         with_table = self.spend()
         legacy = json.loads(json.dumps(self.file))
         for w in legacy["weeks"]:
-            self.assertEqual(w["table"], spend_weeks.allowance_points.table()["id"])
+            self.assertEqual(w["table"], spend_weeks.allowance_points.charged_table("2026-11-01T00:00:00Z"))
             del w["table"]
         write(self.t.tree / "spend" / "weekly.json", legacy)
         self.assertEqual(self.spend(), with_table)
-        self.assertEqual({w["table"] for w in with_table["weeks"]}, {spend_weeks.allowance_points.table()["id"]})
+        self.assertEqual({w["table"] for w in with_table["weeks"]}, {spend_weeks.allowance_points.charged_table("2026-11-01T00:00:00Z")})
         # Without a clock the file's rows pass through, and a legacy row is named the same way.
         self.assertEqual(self.spend(now=None), pub.build_spend(self.t.tree, True))
-        self.assertEqual({w["table"] for w in self.spend(now=None)["weeks"]}, {spend_weeks.allowance_points.table()["id"]})
+        self.assertEqual({w["table"] for w in self.spend(now=None)["weeks"]}, {spend_weeks.allowance_points.charged_table("2026-11-01T00:00:00Z")})
 
     def test_the_files_other_columns_are_kept(self):
         got = self.by_week(self.spend())
@@ -198,7 +198,7 @@ class ExplorerSpendTests(unittest.TestCase):
         for k in ("scheduled_usd", "scheduled_points", "thread_spend_usd", "plan_meter_points"):
             self.assertIsNone(current[k], k)
         self.assertEqual(current["plan"], "Max 20x")
-        self.assertEqual(current["table"], spend_weeks.allowance_points.table()["id"])
+        self.assertEqual(current["table"], spend_weeks.allowance_points.charged_table("2026-11-01T00:00:00Z"))
         self.assertEqual([w["week"] for w in self.spend()["weeks"]], ["2026-11-02", "2026-10-26", "2026-10-19"])
         # A file that has it is not given a second copy.
         write(self.t.tree / "spend" / "weekly.json", self.file)
@@ -439,7 +439,7 @@ class LockedWeekRefreshTests(unittest.TestCase):
         locked = {w["week"] for w in doc["weeks"] if "locked_at" in w}
         self.assertEqual(locked, {"2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"})
         self.assertEqual({w["locked_at"] for w in doc["weeks"] if "locked_at" in w}, {"2026-12-16T12:00:00Z"})
-        self.assertEqual({w["table"] for w in doc["weeks"]}, {spend_weeks.allowance_points.table()["id"]})
+        self.assertEqual({w["table"] for w in doc["weeks"]}, {spend_weeks.allowance_points.charged_table("2026-11-01T00:00:00Z")})
 
     def test_a_degraded_refresh_locks_nothing_and_the_next_healthy_one_does(self):
         """No session cost samples, no fire ledger or no routine-results/ means the columns a lock would

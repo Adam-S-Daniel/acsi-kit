@@ -79,6 +79,22 @@ class StaleAlarms(unittest.TestCase):
                             item(2, 0, labels=("agent-ready", label), finding_id=STALL)])
                 self.assertEqual(self.count(), "ESCALATE: 0")
 
+    def test_a_needs_thread_finding_escalates_at_once_in_its_own_list(self):
+        labels = ("needs-thread", "half-built-or-broken")
+        self.write([item(1, 0, labels=labels), item(2, 1), item(3, 4)])
+        self.assertEqual(self.count(), "ESCALATE: 2")
+        queued, threads = self.escalate.read_text().split("labeled needs-thread", 1)
+        self.assertIn("example/repo#3 ", queued)
+        self.assertNotIn("example/repo#1 ", queued)
+        self.assertIn("example/repo#1 ", threads)
+        self.write([item(1, 9, labels=(*labels, "agent-working")), item(2, 9, state="closed", labels=labels)])
+        self.assertEqual(self.count(), "ESCALATE: 0")
+
+    def test_a_needs_thread_finding_alone_says_nothing_of_a_stalled_queue(self):
+        self.write([item(1, 0, labels=("needs-thread",))])
+        self.count()
+        self.assertNotIn("stalled", self.escalate.read_text())
+
     def test_closed_or_unlabeled_alarms_are_out(self):
         self.write([item(1, 9, state="closed"), item(2, 9, labels=("half-built-or-broken",))])
         self.assertEqual(self.count(), "ESCALATE: 0")

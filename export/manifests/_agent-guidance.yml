@@ -6,7 +6,7 @@
 repo: _agent-guidance
 kit_name: agent-guidance
 source: _agent-guidance
-source_sha: 3be6b50944fce75a1a91a05280c69356aed1c807
+source_sha: 79fde71595240ebc4a684a12b45f920090a07d85
 
 exclude:
   - path: docs/reference/adopt-the-whole-system.md
@@ -201,7 +201,7 @@ edits:
     old: |2
           '.github/workflows/health-reusable-parity.yml':
               - 'actions/checkout@v7.0.1'
-              - 'actions/create-github-app-token@v3.4.0'
+              - 'actions/create-github-app-token@v3.5.0'
               - 'actions/setup-node@v7.2.0'
     new: ""
     why: >-

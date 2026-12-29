@@ -284,6 +284,8 @@ class LoopMembership(unittest.TestCase):
         none at the legacy rate; with neither, it has no points, never a guess."""
         sys.path.insert(0, str(ROOT / "harness"))
         import allowance_points
+        from one_table import hold_one_table
+        hold_one_table(self)
         models = {"claude-sonnet-5-5": {"input_tokens": 62, "output_tokens": 20502,
                                         "cache_read_input_tokens": 6889628,
                                         "cache_creation_input_tokens": 239884, "cost_usd": 1.85}}

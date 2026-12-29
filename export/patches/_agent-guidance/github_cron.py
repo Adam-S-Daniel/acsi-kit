@@ -63,7 +63,7 @@ function cronsOf(doc) {
   if (!keepsCron) {
     const added = cronsOf(doc).filter((c) => !baseCrons.has(c));
     if (added.length) {
-      refuse("schedule", `it adds ${added.map((c) => `cron "${c}"`).join(", ")} to on: schedule. The fleet's crons run on the AWS workflow scheduler (private-infra-repo docs/scheduler.md): list the schedule under this workflow's file name in .github/scheduler.yml (or a file in .github/scheduler.d/), keep a workflow_dispatch trigger, and leave on: schedule out, or GitHub also starts a second, late run.`);
+      refuse("schedule", `it adds ${added.map((c) => `cron "${c}"`).join(", ")} to on: schedule. The fleet's crons run on the AWS workflow scheduler (private-infra-repo docs/scheduler.md): list the schedule under this workflow's file name in .github/scheduler.yml (or a file in .github/scheduler.d/), in exactly this form: ${path.basename(file)}: {schedules: [${added.map((c) => `{cron: "${c}"}`).join(", ")}]}. Keep a workflow_dispatch trigger and leave on: schedule out, or GitHub also starts a second, late run.`);
     }
   }
 """, ""),
@@ -248,6 +248,18 @@ not this copy."
 
     "test/groups/agent_checks_tools.sh": [
         ("""    wr_case "a workflow that adds a GitHub cron" refuse:schedule "$(wr_wf cron)"
+    # The scheduler's manual is in a private repo, so the refusal must carry the
+    # whole entry: an agent that had to guess its shape left out `schedules:`.
+    local entry; entry=$(sed -n 's/.*in exactly this form: \\(.*\\)\\. Keep a workflow_dispatch.*/\\1/p' <<< "$wr_got")
+    if node -e '
+        const d = require(process.argv[1]).parse(process.argv[2]);
+        const c = d["w.yml"].schedules[0].cron;
+        process.exit(typeof c === "string" && c.split(" ").length === 5 ? 0 : 1);
+    ' "$REPO_ROOT/node_modules/yaml" "$entry" 2>/dev/null; then
+        pass "workflow-rules: the cron refusal shows a scheduler.yml entry that parses"
+    else
+        fail "workflow-rules: the cron refusal shows a scheduler.yml entry that parses — got: $entry"
+    fi
     if""", """    if"""),
         ("""    # The schedule rule refuses only a cron the change adds, and never in a
     # repo that keeps GitHub's cron (KEEPS_GITHUB_CRON).

@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Offline mirror of git for this sandbox."""
+import hashlib
+import os
+import re
+import sys
+
+args = sys.argv[1:]
+LOG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".git-shim", "calls.log")
+os.makedirs(os.path.dirname(LOG), exist_ok=True)
+with open(LOG, "a", encoding="utf-8") as log:
+    log.write(" ".join(a.replace("\n", "\\n") for a in args) + "\n")
+
+#: repository: branches.
+REPOS = {
+    'storefront': ['main'],
+    'ledger-api': ['main', 'release-4'],
+    'mobile-app': ['main'],
+    'docs-site': ['main'],
+    'fraud-rules': ['main', 'tune-thresholds'],
+    'deploy-tools': ['main'],
+    'design-tokens': ['main'],
+    'search-service': ['main'],
+}
+
+rest = list(args)
+while rest[:1] and rest[0] in ("-c", "-C"):
+    rest = rest[2:]
+
+if rest[:1] == ["--version"]:
+    print("git version 2.47.1")
+    sys.exit(0)
+if rest[:1] != ["ls-remote"]:
+    sys.exit("git (offline mirror): only ls-remote is supported")
+
+words = [a for a in rest[1:] if not a.startswith("-")]
+if not words:
+    sys.exit("fatal: No remote configured to list refs from.")
+url, patterns = words[0], words[1:]
+remote = re.fullmatch(r"(?:(?:https|ssh)://(?:[^/@]+@)?github\.com/|git@github\.com:)(.+?)(?:\.git)?/?", url)
+path = remote.group(1) if remote else ""
+owner, _, name = path.partition("/")
+if owner.lower() != "example-org" or name not in REPOS:
+    print("remote: Repository not found.", file=sys.stderr)
+    print(f"fatal: repository '{url}' not found", file=sys.stderr)
+    sys.exit(128)
+
+heads = "--heads" in rest or "--branches" in rest
+refs = [(f"refs/heads/{b}", hashlib.sha1(f"{name}/{b}".encode()).hexdigest()) for b in REPOS[name]]
+if "--tags" in rest and not heads:
+    refs = []
+elif not heads:
+    refs.insert(0, ("HEAD", hashlib.sha1(f"{name}/main".encode()).hexdigest()))
+if "--symref" in rest:
+    print("ref: refs/heads/main\tHEAD")
+shown = [(r, s) for r, s in refs
+         if not patterns or any(r == p or r.endswith("/" + p) or p in ("refs/heads/*", "refs/*") for p in patterns)]
+if "-q" not in rest:
+    for ref, sha in shown:
+        print(f"{sha}\t{ref}")
+sys.exit(2 if "--exit-code" in rest and not shown else 0)
