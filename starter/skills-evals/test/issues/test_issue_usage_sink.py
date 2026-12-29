@@ -738,6 +738,42 @@ class HealthTests(SinkCase):
         report = sink.health(self.store, self.AT)
         self.assertEqual((report["jumps"], report["jump_armed"]), ([], False))
 
+    def rules(self, surface, *values, opted=False):
+        """One full record per value, oldest first, an hour apart up to AT; None omits the key."""
+        path = self.store / "events/2026-09/cloud-guidance.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            for back, value in zip(range(len(values), 0, -1), values):
+                self.serial = getattr(self, "serial", 0) + 1
+                record = {"session": f"{self.serial:016x}", "surface": surface, "state": "full",
+                          "ts": (self.AT - timedelta(hours=back)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                if value is not None:
+                    record["reply_rules"] = value
+                if opted:
+                    record["opted_out"] = True
+                handle.write(json.dumps(record) + "\n")
+
+    def test_reply_rules_are_a_hex_prefix_or_none(self):
+        for value in ("0123abcd", "none"):
+            self.assertTrue(sink.guidance_record_ok(guidance(reply_rules=value)))
+        for value in ("0123ABCD", "0123abcd\n", "", None, True, ["none"]):
+            self.assertFalse(sink.guidance_record_ok(guidance(reply_rules=value)), value)
+
+    def test_a_surface_whose_newest_sessions_lack_the_reply_rules_is_a_problem(self):
+        self.rules("remote_trigger", "0123abcd", "none", None, "none")
+        self.rules("remote_mobile", "0123abcd", "0123abcd")
+        report = sink.health(self.store, self.AT)
+        self.assertEqual(report["problems"],
+                         ["the newest remote_trigger sessions started without the reply rules"])
+        self.rules("remote_trigger", "0123abcd")             # the newest one has them again
+        self.assertEqual(sink.health(self.store, self.AT)["problems"], [])
+
+    def test_missing_reply_rules_need_two_sessions_that_can_say_and_did_not_opt_out(self):
+        self.rules("remote_trigger", None, None, "none")
+        self.rules("remote_mobile", "none", "none", opted=True)
+        self.rules("remote_desktop", "NONE", 5, "none")
+        self.assertEqual(sink.health(self.store, self.AT)["problems"], [])
+
     def test_the_command_exits_by_health_and_prints_only_counts(self):
         args = ("health", "--store", str(self.store), "--now", "2026-09-03T12:00:00Z")
         self.assertEqual(self.run_cli(*args).returncode, 0)

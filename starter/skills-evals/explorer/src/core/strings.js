@@ -109,9 +109,10 @@ function buildStrings(you) {
   aloneShown: 'Shown because the section is close to removal: if it still helps on its own, it gets shortened or merged instead of removed.',
   tried: (n, when) => n + (n === 1 ? ' trial' : ' trials') + ' in all, the last on ' + when + '.',
   notTried: 'No trials in the last ' + WINDOW_WEEKS + ' weeks.',
+  nextAsked: 'Next eval run: asked for, waiting for its eval.',
   nextQueued: (n, kind) => 'Next eval run: ' + ordinal(n) + ' ' + kind + ' in line for the next round of eval runs.',
   nextDue: (when) => 'Next eval run: a re-check due ' + when + '.',
-  nextCell: { queued: (n) => ordinal(n) + ' in line', due: (d) => 'Re-check ' + d, none: 'None planned', unscheduled: 'Not scheduled', removing: 'None, being removed' },
+  nextCell: { asked: 'Asked for', queued: (n) => ordinal(n) + ' in line', due: (d) => 'Re-check ' + d, none: 'None planned', unscheduled: 'Not scheduled', removing: 'None, being removed' },
   /* What happened to a subject whose official decision is to remove it, by
      `removal.state` (scripts/explorer_data.py `removal_of`); `link` is the
      words on the link to the pull request or issue. */
@@ -668,11 +669,56 @@ function buildStrings(you) {
 };
 }
 
+/* The strings that differ while evals run only when asked for (the document's
+   `eval_mode`), over `base`, one voice's strings. */
+function onDemandStrings(base, you) {
+  const obj = you ? 'you' : 'the owner';
+  const none = 'No eval planned: evals run only when asked for.';
+  const asked = 'Evals run only when asked for';
+  const swap = (rows, term, text) => rows.map((r) => (r[0] === term ? [term, text] : r));
+  const intro = base.introSkills.slice();
+  intro[0] = intro[0].replace('and the improvement loop then evaluates and revises it.', 'and an eval of it runs only when someone asks for one.');
+  return {
+    onDemand: true,
+    introSkills: intro,
+    glossary: swap(swap(base.glossary, 'Improvement loop', 'The automated system that runs these evals when they are asked for, keeps the changes that measurably help, and removes what doesn\'t. ' + (you ? 'You set' : 'The owner sets') + ' its thresholds and budget; day to day, it runs without ' + obj + '.'),
+      'Trending toward removal', 'Recent eval runs score below the eval runs before them, or the target stopped beating the arm without it. ' + asked + ', and an eval result removes a target only when its eval was asked for.'),
+    nextNone: none,
+    nextUnscheduled: none,
+    nextCell: Object.assign({}, base.nextCell, { unscheduled: base.nextCell.none }),
+    stakesHigh: (reason) => 'High stakes: ' + reason + '. It is evaluated first after a new model, and otherwise when asked for.',
+    spreadOn: (n) => (n === 1 ? 'One section' : n + ' sections') + ' still on the eval schedule',
+    spreadOff: (n) => (n === 1 ? 'One section' : n + ' sections') + ' off the eval schedule',
+    pairCaption: base.pairCaption.replace('The loop evaluates a different mix of tasks each week', 'Each week with eval runs covers a different mix of tasks'),
+    trendingNote: 'Expected: these targets scored worse in recent eval runs. ' + asked + ', and an eval result removes a target only when its eval was asked for. Nothing is needed from ' + obj + '.',
+    settledNote: 'Already decided: a fall against a target\'s own earlier eval runs cannot reverse a verdict. ' + asked + ', so no re-check is planned. Nothing is needed from ' + obj + '.',
+    trendingCols: Object.assign({}, base.trendingCols, { recheck: 'Next eval' }),
+    lessonWaiting: Object.assign({}, base.lessonWaiting, { 'skill-edit': 'Waiting: the loop revises a skill only when someone asks for a rewrite' }),
+    loopStages: base.loopStages.map((s) => (s[0] === 'Eval' ? [s[0], s[1] + ' An eval runs only when asked for.'] : s)),
+    fqNote: 'When an eval someone asked for finds a target too easy to measure, the loop asks for harder evals, ideally rebuilt from real work. Each request is followed to the evals that ran.'
+  };
+}
+
 export const STRINGS = {};
+let voice = 'owner';
+let onDemand = false;
+function build() {
+  for (const k of Object.keys(STRINGS)) delete STRINGS[k];
+  Object.assign(STRINGS, buildStrings(voice === 'you'));
+  if (onDemand) Object.assign(STRINGS, onDemandStrings(STRINGS, voice === 'you'));
+  useGlossVoice(voice, onDemand);
+}
 /* Switch every string to one voice: 'owner' (public, the default) or 'you'. */
 export function useVoice(v) {
-  for (const k of Object.keys(STRINGS)) delete STRINGS[k];
-  Object.assign(STRINGS, buildStrings(v === 'you'));
-  useGlossVoice(v);
+  voice = v;
+  build();
+}
+/* Word the page for `doc`'s eval mode; a document without `eval_mode` reads
+   as continuous. */
+export function useEvalMode(doc) {
+  const on = !!doc && doc.eval_mode === 'on-demand';
+  if (on === onDemand) return;
+  onDemand = on;
+  build();
 }
 useVoice('owner');

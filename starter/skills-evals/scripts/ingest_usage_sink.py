@@ -71,8 +71,8 @@ anything under `drop/`, with any key, date part and content. So:
     value ASCII and in the shape the setup script builds it, `ts` near
     LastModified like the others; a guidance record
     must pass `guidance_record_ok`: every key the hook's phase 1 uploads
-    (GUIDANCE_KEYS, plus the optional `listing`, `full` or `truncated`, which
-    is stored), each value in the shape the hook builds it. Up to
+    (GUIDANCE_KEYS, plus the optional `listing`, `full` or `truncated`, and
+    `reply_rules`, 8 hex or `none`, which are stored), each value in the shape the hook builds it. Up to
     MAX_UNKNOWN_FIELDS other keys are ignored and never stored, so a field
     the hook adds later costs that field and not the record. The hook's local copy of a record carries one more key, `uploaded`; the line
     it uploads does not. A record with `uploaded` (true, false or null) is
@@ -204,6 +204,9 @@ JUMP_WINDOW = timedelta(days=7)
 JUMP_MIN_RISE = 0.25
 JUMP_MIN_STUB = 10
 JUMP_MIN_BASE = 20
+#: The reply rules (acsi-agentskills ADR 0023) are missing on a surface when its
+#: newest REPLY_RULES_RUN sessions in the last JUMP_WINDOW all started without.
+REPLY_RULES_RUN = 2
 #: A record's `ts` must lie within this window around its object's LastModified.
 MAX_BEFORE = timedelta(hours=48)
 MAX_AFTER = timedelta(minutes=10)
@@ -246,7 +249,7 @@ LISTING_STATES = ("full", "truncated")
 #: not a failed delivery. The hook omits the key otherwise; only `true` is valid.
 OPTED_OUT_KEY = "opted_out"
 #: The keys stored beside GUIDANCE_KEYS when present.
-OPTIONAL_GUIDANCE_KEYS = frozenset({LISTING_KEY, OPTED_OUT_KEY})
+OPTIONAL_GUIDANCE_KEYS = frozenset({LISTING_KEY, OPTED_OUT_KEY, census.REPLY_RULES_KEY})
 #: A record carrying more unknown keys than this is not a newer hook's.
 MAX_UNKNOWN_FIELDS = 8
 #: The transcript's `entrypoint` (remote_projects, remote_trigger, cli, ...).
@@ -316,6 +319,9 @@ def guidance_record_ok(record, modified: datetime | None = None) -> bool:
                                       and record[LISTING_KEY] in LISTING_STATES):
         return False
     if OPTED_OUT_KEY in record and record[OPTED_OUT_KEY] is not True:
+        return False
+    if census.REPLY_RULES_KEY in record and not _ascii_match(
+            census.REPLY_RULES_RE, record[census.REPLY_RULES_KEY]):
         return False
     ts, state, expected = record["ts"], record["state"], record["check_expected"]
     sources, dropped = record["sources"], record["sources_dropped"]
@@ -847,8 +853,48 @@ def health(store, now: datetime) -> dict:
     if armed:
         problems.extend(f"the stub-only share of {surface} sessions jumped"
                         for surface in sorted(jumps))
+    without = reply_rules_missing(store, now)
+    problems.extend(f"the newest {surface} sessions started without the reply rules"
+                    for surface in without)
     return {"partial": partial, "sessions": len(sessions), "covered": covered,
-            "jumps": sorted(jumps), "jump_armed": armed, "problems": problems}
+            "jumps": sorted(jumps), "jump_armed": armed, "reply_rules_missing": without,
+            "problems": problems}
+
+
+def _first_records(store: Path, start: datetime, now: datetime) -> dict:
+    """{session: (time, record)}, each session at its earliest cloud guidance
+    record in [start, now). READ-ONLY."""
+    first: dict = {}
+    for path in sorted(store.glob(f"{census.EVENTS_DIR}/*/{census.CLOUD_GUIDANCE_FILE}")):
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+            continue
+        for record in census._jsonl_dicts(path):
+            when = census.parse_ts(record.get("ts")) if isinstance(record.get("ts"), str) else None
+            if when is None or not isinstance(record.get("session"), str):
+                continue
+            when = when.astimezone(timezone.utc)
+            if start <= when < now and (record["session"] not in first
+                                        or when < first[record["session"]][0]):
+                first[record["session"]] = (when, record)
+    return first
+
+
+def reply_rules_missing(store, now: datetime) -> list:
+    """The surfaces whose newest REPLY_RULES_RUN sessions in the last
+    JUMP_WINDOW all say `reply_rules: "none"`: the plugin hook that prints the
+    rules about replies to the owner did not reach them. A session without the
+    key (an older hook, or one that opted out) says nothing and is skipped, so
+    nothing is raised before the hook that writes the key is live, and a surface
+    clears itself at its first session with the rules."""
+    seen: dict = {}
+    for when, record in _first_records(Path(store), now - JUMP_WINDOW, now).values():
+        surface, rules = record.get("surface"), record.get(census.REPLY_RULES_KEY)
+        if record.get(OPTED_OUT_KEY) is not True and _ascii_match(SURFACE_RE, surface) \
+                and _ascii_match(census.REPLY_RULES_RE, rules):
+            seen.setdefault(surface, []).append((when, rules))
+    return sorted(surface for surface, found in seen.items() if len(found) >= REPLY_RULES_RUN
+                  and all(rules == census.REPLY_RULES_NONE
+                          for _, rules in sorted(found)[-REPLY_RULES_RUN:]))
 
 
 def stub_only_jumps(store, now: datetime) -> tuple:
@@ -866,19 +912,8 @@ def stub_only_jumps(store, now: datetime) -> tuple:
     (`armed`): until then the eval runner's own volume swings would read as
     jumps. A session counts once, at its earliest record; a surface that is not
     a SURFACE_RE string is skipped."""
-    store, start, middle = Path(store), now - 2 * JUMP_WINDOW, now - JUMP_WINDOW
-    first: dict = {}
-    for path in sorted(store.glob(f"{census.EVENTS_DIR}/*/{census.CLOUD_GUIDANCE_FILE}")):
-        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
-            continue
-        for record in census._jsonl_dicts(path):
-            when = census.parse_ts(record.get("ts")) if isinstance(record.get("ts"), str) else None
-            if when is None or not isinstance(record.get("session"), str):
-                continue
-            when = when.astimezone(timezone.utc)
-            if start <= when < now and (record["session"] not in first
-                                        or when < first[record["session"]][0]):
-                first[record["session"]] = (when, record)
+    middle = now - JUMP_WINDOW
+    first = _first_records(Path(store), now - 2 * JUMP_WINDOW, now)
     armed = any(r.get(OPTED_OUT_KEY) is True for _, r in first.values())
     counts: dict = {}
     for when, record in first.values():
@@ -931,7 +966,8 @@ def main(argv=None) -> int:
         print(f"usage-sink health: {report['partial']} objects with dropped records, "
               f"{report['covered']} of {report['sessions']} active sessions have a "
               f"guidance record; stub-only jumps: {len(report['jumps'])}"
-              + ("" if report["jump_armed"] else " (not raised until records carry opted_out)"))
+              + ("" if report["jump_armed"] else " (not raised until records carry opted_out)")
+              + f"; surfaces without the reply rules: {len(report['reply_rules_missing'])}")
         for problem in report["problems"]:
             print(f"::error::usage-sink health: {problem}")
         return 1 if report["problems"] else 0

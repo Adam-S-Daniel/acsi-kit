@@ -4,7 +4,7 @@ name: Count target arrivals
 # ISO week from their source repositories' git history
 # (scripts/target_arrivals.py, sources in evals/target-sources.yml and
 # harness/registries.yml), and publishes arrivals/targets.json on
-# persistent/eval-results for scripts/forecast_catch_up.py `--arrivals`.
+# persistent/eval-results.
 # The owner, 2026-11-15: the arrival rate must come from data, never a hand count.
 #
 # * Triggers: daily and by hand. No pull_request or push trigger, so no path

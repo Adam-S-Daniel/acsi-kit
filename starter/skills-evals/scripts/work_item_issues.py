@@ -154,7 +154,13 @@ LOST_ATTEMPT = "lost-attempt"
 #: and `half-built-or-broken`. Until then they carried no label, so nothing
 #: picked them up (36 empty routine runs on 2026-12-11 had no actor).
 FAILURE_KINDS = ("fixture-broken", "routine-outage")
-KINDS = (*FAILURE_KINDS, LOST_ATTEMPT, *READY_KINDS)
+#: Some weeks after a new Opus or Sonnet (evals/on-demand.yml,
+#: `compare_after_days`): compare how often the guidance was followed before
+#: and after it. The counts come from the owner's laptop, so it is filed
+#: `needs-thread`, once per model, and never closed by the sweep.
+COMPARISON = "new-model-comparison"
+THREAD_LABEL = "needs-thread"
+KINDS = (*FAILURE_KINDS, LOST_ATTEMPT, COMPARISON, *READY_KINDS)
 _MARKER = re.compile(r"<!-- skills-evals:(" + "|".join(KINDS) + r"):(\S+) -->")
 #: The label the fleet worker's issue pass works (agent-issue-worker.md).
 READY_LABEL = "agent-ready"
@@ -170,6 +176,7 @@ LABELS = {
     "needs-fixtures": ("1d76db", "Fixture request: a subject needs more fixtures"),
     "needs-harder-fixtures": ("5319e7", "Fixture request: a subject needs a fixture it fails"),
     TRIGGER_NEED: ("fbca04", "Fixture request: a skill needs a trigger eval set"),
+    THREAD_LABEL: ("c5def5", "Needs a project thread: the fleet worker cannot do it"),
     "half-built-or-broken": ("d93f0b", "Something the loop built is half-done or broken"),
 }
 _SKILL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
@@ -203,6 +210,12 @@ def key_of(item: dict) -> str:
         if not isinstance(skill, str) or not _SKILL.fullmatch(skill):
             raise ValueError(f"a {item['kind']} item has no valid skill")
         return skill
+    if item.get("kind") == COMPARISON:
+        model, seated = item.get("model"), item.get("seated")
+        if not isinstance(model, str) or not _MODEL.fullmatch(model) \
+                or not isinstance(seated, str) or not _START.fullmatch(seated):
+            raise ValueError(f"a {COMPARISON} item has no valid model and seating")
+        return model
     if item.get("kind") == LOST_ATTEMPT:
         run = item.get("fire_run")
         subject = item.get("subject")
@@ -396,6 +409,23 @@ def body_of(item: dict, key: str, run_url: str | None) -> tuple:
                  "", "The sweep closes this issue once the attempt is a week old. Closed "
                  "sooner by a person, it is not filed again.",
                  "", "The rule: `scripts/improve_outcomes.py`, LOST (skills-evals#1221)."]
+    elif item["kind"] == COMPARISON:
+        title = f"Compare how {key} follows the guidance with the model before it"
+        lines = [marker(COMPARISON, key), "",
+                 f"`{key}` took its place on the eval roster {item['seated']}. Count how often "
+                 "the guidance was followed in real sessions before and after that time.",
+                 "", "What to do:",
+                 "- on the owner's laptop, run the rule counter in acsi-agentskills-private "
+                 "(`analysis/rule-counter/`) over the weeks on each side of the seating, "
+                 "each model's sessions alone;",
+                 "- compare each rule's followed and broken counts, and say which "
+                 "differences the number of sessions can support;",
+                 "- a rule followed clearly less often on the new model is a reason to ask "
+                 "for an eval of its section (`evals/requests.yml`), not to change anything "
+                 "by itself.",
+                 "", "Post the comparison here and close the issue. It is filed once per model.",
+                 "", "The rule: `evals/on-demand.yml` and "
+                 "`docs/decisions/0020-evals-run-only-when-needed.md`."]
     elif item["kind"] == "fixture-broken":
         title = f"Fixture broken: {item['fixture']} on {item['model']}"
         lines = [marker("fixture-broken", key), "",
@@ -499,6 +529,8 @@ def labels_of(action: dict) -> list:
         return [READY_LABEL, "half-built-or-broken"]
     if action["action"] == "create-issue" and action["kind"] == LOST_ATTEMPT:
         return ["half-built-or-broken"]
+    if action["action"] == "create-issue" and action["kind"] == COMPARISON:
+        return [THREAD_LABEL]
     if action["action"] == "add-label":
         return [action["kind"]]
     if action["action"] == "add-ready-label":
@@ -600,11 +632,12 @@ def plan(items: dict, issues: list, run_url: str | None) -> list:
         found = existing.get((kind, key))
         action = {"kind": kind, "key": key, "issue": found["number"] if found else None,
                   "action": "none", "reason": "the open issue stands"}
-        if not found and kind == LOST_ATTEMPT and (kind, key) in closed:
+        if not found and kind in (LOST_ATTEMPT, COMPARISON) and (kind, key) in closed:
             # One lost attempt is one issue: a person who closed it inside
-            # the report window has seen it (skills-evals#1221).
+            # the report window has seen it (skills-evals#1221). So is one
+            # model's comparison.
             action.update(issue=closed[(kind, key)]["number"],
-                          reason="its issue was closed; one lost attempt files once")
+                          reason="its issue was closed; it is filed only once")
         elif not found:
             title, body = body_of(item, key, run_url)
             action.update(action="create-issue", reason="no open issue",
@@ -632,6 +665,10 @@ def plan(items: dict, issues: list, run_url: str | None) -> list:
         if kind == "routine-outage" and items["routine_down"]:
             actions.append({"kind": kind, "key": key, "issue": found["number"],
                             "action": "none", "reason": "the routine is still down"})
+            continue
+        if kind == COMPARISON:
+            actions.append({"kind": kind, "key": key, "issue": found["number"],
+                            "action": "none", "reason": "it waits for its comparison"})
             continue
         if (kind, key) in withheld:
             actions.append({"kind": kind, "key": key, "issue": found["number"],

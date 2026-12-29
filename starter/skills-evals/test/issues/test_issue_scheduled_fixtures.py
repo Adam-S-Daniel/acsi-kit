@@ -662,8 +662,11 @@ class WeeklyRoutineCallerTests(unittest.TestCase):
         # fires costing less than their estimate left (the owner, 2026-10-31); a
         # three-hourly cron for it never started. The group keeps two sweeps
         # from planning the same cells at once, and it is not a required
-        # check.
+        # check. A push of the request list, the roster or the switch starts
+        # a sweep at once (2026-12-29, docs/decisions/0020).
         self.assertEqual(trigger, {
+            "push": {"branches": ["main"],
+                     "paths": ["evals/requests.yml", "evals/roster.yml", "evals/on-demand.yml"]},
             "schedule": [{"cron": "0 7 * * 2"}],
             "workflow_run": {"workflows": ["Ingest routine eval results",
                                            "Scheduled-run health audit"],
@@ -697,7 +700,8 @@ class WeeklyRoutineCallerTests(unittest.TestCase):
                          {"matrix": "${{ steps.plan.outputs.matrix }}",
                           "count": "${{ steps.plan.outputs.count }}",
                           "batch_started": "${{ steps.plan.outputs.batch_started }}",
-                          "sweep_started": "${{ steps.sweep.outputs.started }}"})
+                          "sweep_started": "${{ steps.sweep.outputs.started }}",
+                          "idle": "${{ steps.switch.outputs.idle }}"})
         self.assertEqual(jobs["dispatch"]["strategy"],
                          {"fail-fast": False, "max-parallel": 1,
                           "matrix": "${{ fromJSON(needs.plan.outputs.matrix) }}"})

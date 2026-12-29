@@ -5,6 +5,14 @@
 
 Generated from the policy files in [`evals/`](../evals/). **Edit the YAMLs, not this page**, then run `python3 scripts/build_rules.py`; CI fails when this page or [`rules.json`](rules.json) is stale. Anywhere else, link here instead of restating a number: `scripts/check_rule_restatements.py` fails on a restated value that disagrees.
 
+## When evals run
+
+The mode is [`mode`](../evals/on-demand.yml#L16) `on-demand` ([ADR 0020](decisions/0020-evals-run-only-when-needed.md)).
+
+Nothing starts an eval by itself. One runs for a skill or guidance section with an open request in [`requests.yml`](../evals/requests.yml), which lapses after 28 days ([`request_days`](../evals/on-demand.yml#L25)), or in one batch after a new Opus or Sonnet. Evals may use at most 5 points of the weekly allowance in an account week ([`weekly_points`](../evals/on-demand.yml#L22)), and at most 15 ([`new_model.raised_points`](../evals/on-demand.yml#L39)) in a new model's one week: the week it was seated in, or the next one with fewer than 4 days left ([`new_model.min_days_left`](../evals/on-demand.yml#L42)). The monthly API credit has first call on a requested section for 2 days ([`credit_first_days`](../evals/on-demand.yml#L30)).
+
+**The rules below still decide every verdict**, but in this mode a verdict on evals removes, or asks to shorten, only a subject with an open request; nothing is re-checked on a timer; and the scope pass only unschedules the fixtures of deleted skills. The removal of unused skills needs no request.
+
 ## Skills and guidance sections
 
 A skill and a guidance section are judged the same way, each from its own block of [`gate-policy.yml`](../evals/gate-policy.yml); where the blocks differ, both values are shown. Each eval fire runs one fixture on one model with and without the subject: a *pair*. A *cell* is one fixture on one model; its gain per pair is D = with − without (share of checks passed).

@@ -52,7 +52,9 @@ and nothing to close it: on 2026-11-28 every such issue was on a cell the
 verdict did not rest on, which the planner no longer runs. So a decided
 subject keeps no regression issue; the explorer lists its fall as "Score
 fell, verdict stands". A missing or unreadable document decides nothing,
-and the lifecycle above runs as if it were absent.
+and the lifecycle above runs as if it were absent. While evals run only when
+asked for (evals/on-demand.yml) no re-check is planned, and the closing
+comment says so. Without new runs, STALE REGRESSIONS closes the rest.
 
 REMOVED SUBJECTS (2026-12-08). A removed skill has no explorer entry, so the
 decided rule never reached it: #997 (debug-github-workflows, removed
@@ -105,6 +107,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import compute_gates  # noqa: E402
 import delivery  # noqa: E402
+import on_demand  # noqa: E402
 import regression  # noqa: E402
 import retire_skill  # noqa: E402
 import run_eval  # noqa: E402
@@ -360,15 +363,23 @@ def removed_comment(subject: str, ident: str, as_of: str) -> str:
             "issue.")
 
 
-def decided_comment(subject: str, ident: str, verdict: str, as_of: str) -> str:
+def decided_comment(subject: str, ident: str, verdict: str, as_of: str,
+                    asked_only: bool = False) -> str:
     """The comment that closes a decided subject's regression issue."""
     noun = "skill" if subject == "skill" else "guidance section"
+    if asked_only:
+        rerun = ("and evals run only when asked for (`evals/requests.yml`), so no "
+                 f"re-check is planned ([rules]({RULES_URL})). ")
+        listed = "under \"Score fell, verdict stands\"."
+    else:
+        rerun = f"and the loop reruns it at the subject's re-check ([rules]({RULES_URL})). "
+        listed = "under \"Score fell, verdict stands\" with the next re-check."
     return (f"As of {as_of} the loop has decided the {noun} `{ident}` (verdict "
             f"`{verdict}`). A regression compares one cell's newest runs with its own "
             "earlier ones and cannot reverse a verdict: only the keep-or-remove test can, "
-            f"and the loop reruns it at the subject's re-check ([rules]({RULES_URL})). "
+            + rerun +
             "Nothing here needs anyone, so this issue closes. The explorer lists the fall "
-            "under \"Score fell, verdict stands\" with the next re-check.")
+            + listed)
 
 
 def newest_run(rows: list) -> str:
@@ -400,11 +411,13 @@ def stale_comment(subject: str, ident: str, rows: list, as_of: str) -> str:
 
 
 def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url,
-         decided: dict | None = None, removed: set | None = None) -> list:
+         decided: dict | None = None, removed: set | None = None,
+         asked_only: bool = False) -> list:
     """One action per (subject, id) in the document, in order, then one per
     removed subject the document does not have whose issue is open.
     `decided` is decided_subjects' map (DECIDED SUBJECTS), `removed`
-    removed_subjects' set (REMOVED SUBJECTS)."""
+    removed_subjects' set (REMOVED SUBJECTS). `asked_only` words the closing
+    comment for on-demand mode (evals/on-demand.yml): no re-check is planned."""
     decided = decided or {}
     removed = removed or set()
     actions = []
@@ -435,7 +448,8 @@ def plan(doc: dict, issues: list, registries: dict, guidance_dir, git, run_url,
                     action.update(action="close-issue",
                                   reason=f"the loop decided it ({settled})",
                                   close_reason="not planned",
-                                  comment=decided_comment(subject, ident, settled, doc["as_of"]))
+                                  comment=decided_comment(subject, ident, settled, doc["as_of"],
+                                                          asked_only))
                 else:
                     action["reason"] = f"the loop decided it ({settled})"
             elif verdict in regression.BAD and is_stale(rows, doc["as_of"], days):
@@ -527,14 +541,18 @@ def main(argv: list | None = None, *, gh=retire_skill.default_gh, git=default_gi
         index = compute_gates.build_index(args.results_tree, args.evals_dir, as_of)
         doc = regression.compute(index, sorted(arm_ids), policies, as_of)
         text = json.dumps(doc, indent=2, sort_keys=True, allow_nan=False) + "\n"
-    except (regression.RegressionPolicyError, ValueError, OSError, RecursionError) as exc:
+        root = args.evals_dir.parent
+        asked_only = (root / on_demand.POLICY).is_file() and on_demand.load_policy(root).on
+    except (regression.RegressionPolicyError, on_demand.OnDemandError, ValueError, OSError,
+            RecursionError) as exc:
         print(f"regression_issue: {exc}", file=sys.stderr)
         return 2
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(text, encoding="utf-8")
     try:
         actions = plan(doc, fetch_issues(gh), registries, args.guidance, git, args.run_url,
-                       decided_subjects(args.verdicts), removed_subjects(args.verdicts))
+                       decided_subjects(args.verdicts), removed_subjects(args.verdicts),
+                       asked_only)
     except retire_skill.RetireError as exc:
         print(f"regression_issue: {exc}", file=sys.stderr)
         return 1

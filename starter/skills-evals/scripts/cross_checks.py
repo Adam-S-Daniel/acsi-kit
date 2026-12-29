@@ -48,6 +48,14 @@ ADR), a task-difficulty finding the gate already owns. Accepted limit: such a
 task WITH a setup step still fails; the detail names the path so the reader
 can tell which case it is.
 
+EVALS ONLY WHEN NEEDED (2026-12-29, docs/decisions/0020). While
+evals/on-demand.yml says on-demand, no new run may ever replace an old
+reading, so two parameters apply then and are ignored in continuous mode.
+`quiet_after_days` (on `arm_errors` and `missing_evidence`): a finding whose
+newest run is older than this passes. `on_demand: requested` (on `nonzero`
+items): only an item whose skill has an open request (evals/requests.yml) is
+owed a time, since nothing else will be measured.
+
 A check reads `pass`, `fail` or `unknown` (a source could not be read, so
 nothing is filed or closed). One issue per check id in skills-evals, labeled
 `agent-ready` and `half-built-or-broken`, carries the line
@@ -84,6 +92,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import compute_gates  # noqa: E402
 import copy_alert_issues  # noqa: E402
+import on_demand  # noqa: E402
 import retire_skill  # noqa: E402
 import work_item_issues  # noqa: E402
 
@@ -147,6 +156,10 @@ class Env:
                  digest=None):
         self.doc, self.results, self.gh, self.now = doc, results, gh, now
         self.evals = evals if evals is not None else compute_gates.REPO_ROOT / "evals"
+        # {(kind, subject)} with an open request while evals run only when
+        # needed; None in continuous mode, or without evals/on-demand.yml.
+        self.asked = (on_demand.requested(self.evals.parent, now)
+                      if (self.evals.parent / on_demand.POLICY).is_file() else None)
         self.digest = digest or compute_gates.run_eval.fixture_digest
         self._rows: dict = {}
         self._digests: dict = {}
@@ -375,6 +388,14 @@ def _item_rows(spec: dict, env: Env) -> list:
     return out
 
 
+def quiet(check: dict, env: Env, newest: dt.datetime) -> bool:
+    """Whether on-demand mode leaves a finding alone: its newest run is older
+    than the check's `quiet_after_days`."""
+    days = check.get("quiet_after_days")
+    return env.asked is not None and days is not None \
+        and newest < env.now - dt.timedelta(days=float(days))
+
+
 def run_nonzero(check: dict, env: Env) -> Result:
     limit = env.now - dt.timedelta(days=float(check["days"]))
     if "timestamps" in check:
@@ -392,7 +413,9 @@ def run_nonzero(check: dict, env: Env) -> Result:
         if isinstance(entry, dict) and isinstance(entry.get(counted["key"]), str):
             owners[entry[counted["key"]]] = [parse_time(t) for t in select(entry, counted["times"])]
     waiting = sorted(key for key, when in newest.items()
-                     if when <= limit and key in owners and not any(t >= when for t in owners[key]))
+                     if when <= limit and key in owners and not any(t >= when for t in owners[key])
+                     and (env.asked is None or check.get("on_demand") != "requested"
+                          or ("skill", key) in env.asked))
     return Result("pass" if not waiting else "fail",
                   f"{len(waiting)} wait more than {check['days']:g} days with nothing counted "
                   f"since: {_words(waiting)}")
@@ -506,7 +529,8 @@ def missing_evidence(check: dict, env: Env) -> Result:
             continue  # too few current runs to tell
         roles = {r[1] for r in window}
         common = set.intersection(*(r[2] for r in window))
-        if roles == {"with", "without"} and common:
+        if roles == {"with", "without"} and common \
+                and not quiet(check, env, max(r[0] for r in window)):
             failing.append(f"{label} ({', '.join(sorted(common))})")
     return Result("pass" if not failing else "fail",
                   f"{len(failing)} fixtures miss the same evidence file in every arm of "
@@ -538,6 +562,8 @@ def run_no_repeat(check: dict, env: Env) -> Result:
         types = {arms[0]} if types is None else types & {arms[0]}
     if not types:
         return Result("pass", "the newest runs carry different errors")
+    if quiet(check, env, stamp_of(runs[-1][0])):
+        return Result("pass", "no run newer than the errors is due, and they are old")
     span = (stamp_of(runs[-1][0]) - stamp_of(runs[0][0])).total_seconds() / 86400
     repeated = sorted(types)[0]
     return Result("fail" if span >= days else "pass",
@@ -613,6 +639,10 @@ def load_checks(path: Path) -> list:
             _need(isinstance(field, dt.date) or bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(field))),
                   cid, "caught.date and since are YYYY-MM-DD dates")
         kind = check["kind"]
+        age = check.get("quiet_after_days")
+        _need(age is None or (isinstance(age, (int, float)) and not isinstance(age, bool)
+                              and age > 0), cid, "quiet_after_days is a number above 0")
+        _need(check.get("on_demand") in (None, "requested"), cid, "on_demand is `requested`")
         if kind == "agree":
             for side in ("left", "right"):
                 _spec_ok(check.get(side), cid)
@@ -835,10 +865,11 @@ def main(argv: list | None = None, *, gh=retire_skill.default_gh, out=sys.stdout
     except (CheckError, OSError, ValueError, UnicodeDecodeError, RecursionError) as exc:
         print(f"cross_checks: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
-    env = Env(doc, args.results, gh, now)
     try:
+        env = Env(doc, args.results, gh, now)
         results = {c["id"]: evaluate(c, env) for c in checks}
-    except (CheckError, KeyError, TypeError, ValueError, re.error) as exc:
+    except (CheckError, on_demand.OnDemandError, KeyError, TypeError, ValueError,
+            re.error) as exc:
         print(f"cross_checks: {type(exc).__name__} while evaluating a check", file=sys.stderr)
         return 2
     for check in checks:

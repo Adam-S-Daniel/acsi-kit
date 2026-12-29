@@ -23,6 +23,10 @@ name: Fixture supply
 # scaffold_real_work.py `pick`, routine-eval-fire.yml's scaffold mode and
 # routine-scaffold-gate.yml are kept, unchanged.
 #
+# While evals/on-demand.yml's mode is on-demand (docs/decisions/0020) and
+# `on_demand.py idle` says nothing is asked for, the job stops after that
+# check: nothing is promoted, contextualized or re-pinned.
+#
 # Daily, one job:
 #
 # * `promote` lands a `draft: true` fixture on the weekly schedule once it
@@ -92,6 +96,8 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
+          # Full history: on_demand.py idle dates each roster model.
+          fetch-depth: 0
           persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
@@ -99,7 +105,14 @@ jobs:
           python-version: "3.12"
       - name: Install PyYAML
         run: python3 -m pip install pyyaml==6.0.3
+      # evals/on-demand.yml: nothing is supplied while nobody asked for an
+      # eval (no open request, no recent new model). Every later step waits
+      # on this.
+      - name: Read the on-demand switch
+        id: switch
+        run: python3 scripts/on_demand.py idle
       - name: Check out persistent/eval-results (the ingested runs)
+        if: steps.switch.outputs.idle == 'false'
         uses: actions/checkout@v7.0.1
         with:
           ref: persistent/eval-results
@@ -112,6 +125,7 @@ jobs:
             coverage
       # As of the results commit's committer time, as compute_gates reads it.
       - name: Promote drafts that ran cleanly
+        if: steps.switch.outputs.idle == 'false'
         id: promote
         run: |
           set -euo pipefail
@@ -122,6 +136,7 @@ jobs:
       # Full history: a lock names its registry at an older commit, and the
       # guidance pin is searched for in _agent-guidance's history.
       - name: Check out _agent-guidance
+        if: steps.switch.outputs.idle == 'false'
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/_agent-guidance
@@ -129,6 +144,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check out acsi-agentskills
+        if: steps.switch.outputs.idle == 'false'
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/acsi-agentskills
@@ -136,6 +152,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check out wsl-automation
+        if: steps.switch.outputs.idle == 'false'
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/wsl-automation
@@ -143,6 +160,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check out repo-settings
+        if: steps.switch.outputs.idle == 'false'
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/repo-settings
@@ -150,6 +168,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Give drafted fixtures a context and schedule them
+        if: steps.switch.outputs.idle == 'false'
         id: contextualize
         run: |
           set -euo pipefail
@@ -163,6 +182,7 @@ jobs:
             --as-of "$as_of" --apply > "$RUNNER_TEMP/contextualize.out"
           cat "$RUNNER_TEMP/contextualize.out" >> "$GITHUB_OUTPUT"
       - name: Re-pin drifted fixtures whose evidence is not in use
+        if: steps.switch.outputs.idle == 'false'
         id: repin
         run: |
           set -euo pipefail
@@ -223,7 +243,7 @@ jobs:
           done
       - name: Mint the roster App token
         id: app-token
-        if: steps.promote.outputs.count != '0' || steps.contextualize.outputs.count != '0' || steps.repin.outputs.count != '0'
+        if: steps.switch.outputs.idle == 'false' && (steps.promote.outputs.count != '0' || steps.contextualize.outputs.count != '0' || steps.repin.outputs.count != '0')
         continue-on-error: true
         uses: actions/create-github-app-token@v3.4.0
         with:
@@ -234,7 +254,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Open the promotion pull request and turn on auto-merge
-        if: steps.promote.outputs.count != '0' || steps.contextualize.outputs.count != '0' || steps.repin.outputs.count != '0'
+        if: steps.switch.outputs.idle == 'false' && (steps.promote.outputs.count != '0' || steps.contextualize.outputs.count != '0' || steps.repin.outputs.count != '0')
         env:
           GH_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}

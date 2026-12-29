@@ -58,10 +58,9 @@ bash bootstrap/status.sh
 
 Add `--track base` to see only the steps without evals.
 [docs/quick-start.md](docs/quick-start.md) lists every step. Hands-on setup
-takes one to two days, mostly in the browser. With evals, the loop's first
-merged improvement comes one to two weeks later, because it waits on the
-eval budget rather than on you ([what it
-costs](docs/before-you-start.md#what-it-costs)).
+takes one to two days, mostly in the browser. With evals, nothing is
+measured until you ask for it or a new model arrives ([when evals
+run](docs/evals-and-loop.md#when-evals-run)).
 
 ## Update your copy of the kit
 

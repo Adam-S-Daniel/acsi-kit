@@ -1,8 +1,7 @@
 # Where each kind of target (git hooks, skills, guidance sections) is
 # defined, read by scripts/target_arrivals.py to count how many of each were
 # added and removed per ISO week from git history. target-arrivals.yml
-# publishes the count as arrivals/targets.json on persistent/eval-results,
-# and scripts/forecast_catch_up.py takes its arrival rates from that file.
+# publishes the count as arrivals/targets.json on persistent/eval-results.
 #
 # This file is the one list of the repositories counted. Skills are not
 # listed here: every registry in harness/registries.yml (name, url, layout,

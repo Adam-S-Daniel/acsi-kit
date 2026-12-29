@@ -1233,6 +1233,12 @@ def cloud_guidance_tally(root, now: datetime, weeks: int = DEFAULT_WEEKS) -> dic
 # per surface and a fixed entrypoint enum, never a version id.
 
 VERSION_RE = re.compile(r"[0-9a-f]{8}", re.ASCII)
+#: The guidance-load record's optional `reply_rules`: 8 hex of the rules about
+#: replies to the owner the session was given at its start (printed by the
+#: acsi-anything-anywhere plugin, acsi-agentskills ADR 0023), or `none`.
+REPLY_RULES_KEY = "reply_rules"
+REPLY_RULES_NONE = "none"
+REPLY_RULES_RE = re.compile(r"[0-9a-f]{8}|none", re.ASCII)
 #: The transcript entrypoints named; any other value publishes as `other`, a
 #: record with none as `unknown`.
 ENTRYPOINTS = ("cli", "claude-desktop", "sdk-cli", "local-agent", "remote_projects",
@@ -1255,8 +1261,9 @@ def default_guidance_records() -> str:
 
 def version_record(when: datetime, surface: str, record: dict) -> dict | None:
     """One session's version facts from a guidance-load record: {when,
-    surface, name (entrypoint enum), version}; None unless it is a full
-    session with a well-formed version."""
+    surface, name (entrypoint enum), version, reply_rules (8 hex, `none`, or
+    None when the record cannot say)}; None unless it is a full session with a
+    well-formed version."""
     version = record.get("guidance_version")
     if record.get("state") != GUIDANCE_FULL or not isinstance(version, str) \
             or not VERSION_RE.fullmatch(version):
@@ -1264,7 +1271,10 @@ def version_record(when: datetime, surface: str, record: dict) -> dict | None:
     entry = record.get("surface")
     name = (ENTRYPOINT_UNKNOWN if entry is None else
             entry if isinstance(entry, str) and entry in ENTRYPOINTS else ENTRYPOINT_OTHER)
-    return {"when": when, "surface": surface, "name": name, "version": version}
+    rules = record.get(REPLY_RULES_KEY)
+    return {"when": when, "surface": surface, "name": name, "version": version,
+            "reply_rules": rules if isinstance(rules, str) and REPLY_RULES_RE.fullmatch(rules)
+            else None}
 
 
 def local_version_records(paths: Iterable[str | Path], now: datetime,
@@ -1324,6 +1334,14 @@ def version_report(records: list, now: datetime, current: str | None = None) -> 
     left out of the rows and of `newest`: never an alert on a guess. With an
     explicit `current` that no record shows, every other version is `older`.
 
+    What a session loads is base.md plus the reply rules the plugin prints, so
+    without an explicit `current` the two together are the version. A machine
+    whose plugin stopped updating then reads `older` even when its base.md is
+    current (2026-12-29: Windows sat three releases behind). Against a current
+    version with reply rules, a session given none is `older`; one whose record
+    cannot say is left out when its base.md is current. A cloud session given
+    none never votes: `ingest_usage_sink.py health` reports those.
+
     Returns {"rows": {(week, surface, name, outcome): n}, "changed_at",
     "surfaces": [{surface, name, newest}]}, where `newest` reads each surface
     and entrypoint's newest full session of the last seven days. An `older`
@@ -1331,7 +1349,10 @@ def version_report(records: list, now: datetime, current: str | None = None) -> 
     has been idle since before the change, and had nothing newer to load."""
     records = [r for r in records if r is not None]
     if current is None:
-        cloud = [r for r in records if r["surface"] == skill_usage.SURFACE_CLOUD]
+        records = [{**r, "version": (r["version"], r.get("reply_rules"))}
+                   for r in records]
+        cloud = [r for r in records if r["surface"] == skill_usage.SURFACE_CLOUD
+                 and r["version"][1] != REPLY_RULES_NONE]
         newest_cloud = max((r["when"] for r in cloud), default=None)
         votes: dict = {}
         for r in cloud:
@@ -1351,9 +1372,14 @@ def version_report(records: list, now: datetime, current: str | None = None) -> 
     cloud_current = [r["when"] for r in records
                      if r["version"] == current and r["surface"] == skill_usage.SURFACE_CLOUD]
 
-    def outcome_of(version: str) -> str | None:
+    def outcome_of(version: str | tuple) -> str | None:
         if version == current:
             return "current"
+        if isinstance(current, tuple) and version[0] == current[0]:
+            if current[1] in (None, REPLY_RULES_NONE) or version[1] is None:
+                return None
+            if version[1] == REPLY_RULES_NONE:
+                return "older"
         if not seen:
             return "older"
         if first_seen[version] >= min(seen):

@@ -367,11 +367,14 @@ def version_issue_text(alerts: list, generated_at: str, run_url: str | None) -> 
         _VERSION_MARKER, "",
         f"base.md has been at its current version since {changed} UTC, and the newest "
         "full-guidance session of the last 7 days on each of these surfaces still loaded "
-        "an older version:", "", *listed, "",
+        "an older version, or not the current rules about replies to the owner:", "", *listed, "",
         f"Checked {generated_at} UTC (scripts/explorer_data.py, `guidance_versions`).", "",
         "Recommendation: fix: for a local surface, check that the machine's guidance "
         "installer (the plugin's SessionStart hook, `fleet-memory.sh`) ran and wrote the "
-        "current user memory; for the cloud, check the environment's setup script and "
+        "current user memory, and that its `acsi-anything-anywhere` plugin, which "
+        "prints the reply rules, is the newest version (`claude plugin marketplace update "
+        "acsi-agentskills`, then `claude plugin update "
+        "acsi-anything-anywhere@acsi-agentskills`); for the cloud, check the environment's setup script and "
         "`skills-bootstrap` hook. The census row is `kind: guidance-version` in "
         "`usage/weekly-local.json`.", "",
         "This issue closes itself once every surface's newest session loads the current "

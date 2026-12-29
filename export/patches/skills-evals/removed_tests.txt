@@ -747,3 +747,22 @@ test/issues/test_issue_fair_checks_round_two.py::SignalGuards
 test/issues/test_issue_fair_checks_round_two.py::ContradictingReport
 test/issues/test_issue_fair_checks_round_two.py::LogBuiltFromArtifacts
 test/issues/test_issue_checks_read_scripts_and_commits.py::CallLogsAreNotClutter
+# Evals only when needed (2026-12-29): tests of the diagnose issues, the
+# catch-up forecast and the weekly eval scope review, which the kit leaves out
+# (limited_evals.py).
+test/issues/test_issue_account_week.py::GoldenReplay::test_with_resets_over_every_gap_the_readings_can_have
+test/issues/test_issue_account_week.py::GoldenReplay::test_the_pace_hold_replay_for_every_end_instant
+test/issues/test_issue_account_week.py::GoldenReplay::test_a_manual_reset_week_is_left_out_of_the_replay_in_both
+test/issues/test_issue_account_week.py::GoldenReplay::test_the_first_eval_pace_week
+test/issues/test_issue_eval_routine_cost.py::ForecastTests
+test/issues/test_issue_half_rate_period.py::ForecastTests
+test/issues/test_issue_partial_reset.py::PartialResetTests::test_only_use_past_what_it_left_counts
+test/issues/test_issue_pricing_modes.py::GuardModesTests::test_the_forecast_prices_every_run_at_the_current_table
+test/issues/test_issue_loop_status.py::BasisWindowTests::test_collect_runs_the_forecast_once_per_window
+test/issues/test_issue_loop_status.py::BasisWindowTests::test_a_failed_window_keeps_the_previous_forecast
+test/issues/test_issue_judgment_sweep_text.py::TextTests::test_pair_usd_says_the_judge_is_not_in_the_cost
+test/issues/test_issue_on_demand_switches.py::WorkflowGateTests::test_diagnose_triggers_touches_no_issue_in_on_demand_mode
+test/issues/test_issue_on_demand_switches.py::ForecastTests::test_collect_computes_none
+test/issues/test_issue_on_demand_switches.py::RoutineTests
+test/issues/test_issue_eval_routine_cost.py::LoopStatusTests::test_the_forecast_reruns_every_15_minutes_by_default
+test/issues/test_issue_loop_status.py::ForecastTests::test_the_loop_jobs_input_carries_only_their_points

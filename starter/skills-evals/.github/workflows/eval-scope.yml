@@ -21,6 +21,10 @@ name: Scope the evals
 # pushed: the next run tries again. The roster App's own open one that
 # conflicts with main is closed and made again (#1503).
 #
+# While evals/on-demand.yml's mode is on-demand (docs/decisions/0020), the plan
+# is made with `--only-removed`: a fixture whose skill is gone is unscheduled
+# and put back when the skill returns; no other rule pauses or resumes.
+#
 # No push or pull_request trigger, so no `paths:` filter; no concurrency group
 # (a second run finds the first's open pull request and stands down). The App
 # key is read only by the mint step of `propose`.
@@ -66,6 +70,11 @@ jobs:
           python-version: "3.12"
       - name: Install PyYAML
         run: python3 -m pip install pyyaml==6.0.3
+      # evals/on-demand.yml: while evals run only when needed, only the
+      # `removed` rule acts; rows paused by the other rules stay paused.
+      - name: Read the on-demand switch
+        id: switch
+        run: python3 scripts/on_demand.py mode
       - name: Check out persistent/eval-results (data)
         uses: actions/checkout@v7.0.1
         with:
@@ -97,10 +106,16 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Plan the scope changes
         id: plan
+        env:
+          CONTINUOUS: ${{ steps.switch.outputs.continuous }}
         run: |
           set -euo pipefail
+          only=()
+          if [ "$CONTINUOUS" != true ]; then
+            only=(--only-removed)
+          fi
           now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          python3 scripts/eval_scope.py plan --repo-root . \
+          python3 scripts/eval_scope.py plan --repo-root . "${only[@]}" \
             --explorer eval-results-branch/explorer/latest.json \
             --usage eval-results-branch/usage/weekly-local.json \
             --registry-layout ctx/acsi-agentskills/scripts/plugin_layout.json \

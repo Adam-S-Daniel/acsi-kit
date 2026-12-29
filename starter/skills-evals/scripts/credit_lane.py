@@ -21,12 +21,16 @@ est_usd}. The rules, first match wins:
      or the window file unreadable (fail closed): no.
   3. Any eval.yml run not yet completed: no, one dispatch at a time.
   4. Any eval.yml workflow_dispatch run created in this window that ended
-     failure, cancelled or timed_out: no, for the rest of the window. The
+     failure, cancelled or timed_out, a roster-only refresh excepted: no, for the rest of the window. The
      reason names the run; its failure-watch issue alerts.
-  5. Targets: the guidance subjects waiting in the results tree's
-     batches/current.json, in file order, and each one's committed fixtures
-     that are not in-place (no top-level `context:`; eval.yml refuses
-     those). None: no.
+  5. Targets, each one's committed fixtures that are not in-place (no
+     top-level `context:`; eval.yml refuses those). None: no. While evals run
+     only when needed (evals/on-demand.yml): the guidance sections with an
+     open request (evals/requests.yml) and no verdict yet, oldest request
+     first, then, in a new model's own week, the high-stakes sections it has
+     not settled, on that model alone; the verdicts are the published
+     explorer/latest.json's. In continuous mode: the guidance subjects
+     waiting in the results tree's batches/current.json, in file order.
   6. The roster arm with fewer API-lane fixture runs this window (a tie goes
      to the first in the roster), then up to group_max fixtures with the fewest
      runs on that model this window (target order breaks ties), shrunk so
@@ -51,10 +55,14 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guidance_merge_window  # noqa: E402
+import on_demand  # noqa: E402
 import run_costs  # noqa: E402
 
 POLICY_KEYS = ("enabled", "grant_day", "window_days", "soft_cap_usd",
                "trials", "group_max", "est_usd_per_fixture")
+#: The title eval.yml gives a dispatch that only refreshes the roster: it runs
+#: no eval, so its failure does not stop the lane.
+ROSTER_ONLY_TITLE = "Roster refresh only"
 ACTIVE = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
 FAILED = frozenset({"failure", "cancelled", "timed_out"})
 
@@ -152,7 +160,8 @@ def blocking_run(runs: list[dict], start: datetime, now: datetime) -> str | None
             return f"eval.yml run {run.get('id')} is {run.get('status')}: one dispatch at a time"
     for run in runs:
         created = _time(run.get("created_at"))
-        if (run.get("event") == "workflow_dispatch" and run.get("conclusion") in FAILED
+        if (run.get("display_title") != ROSTER_ONLY_TITLE
+                and run.get("event") == "workflow_dispatch" and run.get("conclusion") in FAILED
                 and created is not None and start <= created <= now):
             link = run.get("html_url") or f"run {run.get('id')}"
             return (f"eval.yml dispatch {link} ended {run['conclusion']}: "
@@ -160,9 +169,67 @@ def blocking_run(runs: list[dict], start: datetime, now: datetime) -> str | None
     return None
 
 
+def isolation_fixtures(evals: Path, subject: str) -> list[str]:
+    """`subject`'s committed isolation fixtures, `evals/guidance/<subject>/<name>`."""
+    out: list[str] = []
+    for path in sorted((evals / "guidance" / subject).glob("*/fixture.yaml")):
+        try:
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            continue
+        if isinstance(doc, dict) and "context" not in doc:
+            out.append(f"evals/guidance/{subject}/{path.parent.name}")
+    return out
+
+
+def asked_targets(results_tree: Path, evals: Path, roster: list[str],
+                  now: datetime) -> dict[str, list[str]] | None:
+    """{fixture: the roster models it may run on}, best first, while evals run
+    only when needed (module docstring, rule 5); None in continuous mode."""
+    root = evals.parent
+    policy = on_demand.load_policy(root)
+    if not policy.on:
+        return None
+    doc = json.loads((results_tree / "explorer" / "latest.json").read_text(encoding="utf-8"))
+    try:
+        published = {s["id"]: s for s in doc["guidance"]["sections"]}
+    except (KeyError, TypeError) as exc:
+        raise ValueError("explorer/latest.json: no guidance sections") from exc
+    out: dict[str, list[str]] = {}
+    asked = on_demand.open_requests(on_demand.load_requests(root), policy, now)
+    for request in sorted(asked, key=lambda r: (r.asked_on, r.subject)):
+        section = published.get(request.subject)
+        if request.kind == "guidance" and section is not None \
+                and section.get("verdict") in (None, "insufficient"):
+            status = {(c.get("task"), c.get("model")): c.get("status") for c in
+                      (section.get("confidence") or {}).get("cells") or []}
+            for fixture in isolation_fixtures(evals, request.subject):
+                task = fixture.rsplit("/", 1)[1]
+                models = [m for m in roster if status.get((task, m), "open") == "open"]
+                if models:
+                    out[fixture] = models
+    for new in on_demand.new_models(policy, root):
+        if not new.in_week(now) or new.model not in roster:
+            continue
+        for name, section in published.items():
+            if (section.get("stakes") or {}).get("level") != "high":
+                continue
+            cells = {c["task"]: c["status"] for c in
+                     (section.get("confidence") or {}).get("cells") or []
+                     if c.get("model") == new.model}
+            if "keeps" in cells.values():
+                continue
+            for fixture in isolation_fixtures(evals, name):
+                if cells.get(fixture.rsplit("/", 1)[1], "open") == "open":
+                    models = out.setdefault(fixture, [])
+                    if new.model not in models:
+                        models.append(new.model)
+    return out
+
+
 def targets(results_tree: Path, evals: Path) -> list[str]:
-    """Committed isolation fixtures (`evals/guidance/<subject>/<name>`) of the
-    waiting guidance subjects, in batch order."""
+    """Committed isolation fixtures of the waiting guidance subjects, in batch
+    order (continuous mode)."""
     batch = json.loads((results_tree / "batches" / "current.json").read_text(encoding="utf-8"))
     waiting = batch.get("waiting") if isinstance(batch, dict) else None
     if not isinstance(waiting, list):
@@ -174,15 +241,7 @@ def targets(results_tree: Path, evals: Path) -> list[str]:
         subject = entry.get("subject")
         if not isinstance(subject, str) or not subject or "/" in subject or subject.startswith("."):
             continue
-        for path in sorted((evals / "guidance" / subject).glob("*/fixture.yaml")):
-            try:
-                doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-            except (OSError, UnicodeDecodeError, yaml.YAMLError):
-                continue
-            if isinstance(doc, dict) and "context" not in doc:
-                fixture = f"evals/guidance/{subject}/{path.parent.name}"
-                if fixture not in out:
-                    out.append(fixture)
+        out.extend(f for f in isolation_fixtures(evals, subject) if f not in out)
     return out
 
 
@@ -229,8 +288,10 @@ def plan(policy: dict, *, estimates: dict[str, float], results_tree: Path, runs:
     rows = lane_runs(results_tree, start, end)
     spent = sum(row["total_usd"] for row in rows)
     decision["spent_usd"] = spent
-    fixtures = targets(results_tree, evals)
-    if not fixtures:
+    asked = asked_targets(results_tree, evals, list(estimates), now)
+    if asked is None:
+        asked = {fixture: list(estimates) for fixture in targets(results_tree, evals)}
+    if not asked:
         return no("no waiting guidance subject has an isolation fixture to run")
 
     per_model = {model: 0 for model in estimates}
@@ -241,7 +302,10 @@ def plan(policy: dict, *, estimates: dict[str, float], results_tree: Path, runs:
                 per_model[row["model"]] += 1
                 key = (row["model"], f"evals/{fixture}")
                 per_fixture[key] = per_fixture.get(key, 0) + 1
-    model = min(estimates, key=lambda m: per_model[m])  # min keeps the first on a tie
+    wanted = {model for models in asked.values() for model in models}
+    model = min((m for m in estimates if m in wanted),
+                key=lambda m: per_model[m])  # min keeps the first on a tie
+    fixtures = [fixture for fixture, models in asked.items() if model in models]
     ranked = sorted(range(len(fixtures)),
                     key=lambda i: (per_fixture.get((model, fixtures[i]), 0), i))
     each = estimates[model]
@@ -282,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
                         results_tree=args.results_tree,
                         runs=load_runs(args.runs_json), guidance_tree=args.guidance_tree,
                         evals=args.evals, now=now)
-    except (PolicyError, ValueError, OSError) as exc:
+    except (PolicyError, on_demand.OnDemandError, ValueError, OSError) as exc:
         print(f"credit_lane: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(decision, sort_keys=True))

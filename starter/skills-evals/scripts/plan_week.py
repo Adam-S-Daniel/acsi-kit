@@ -2036,7 +2036,11 @@ def eval_items(ctx: dict, now: datetime) -> tuple:
                   and not c.get("provisional_keep")}
     bands = {band: [] for band in BANDS}
     work = []
+    asked = asked_subjects(ctx)
     for cell in ctx["cells"]:
+        if asked is not None and (_of(cell) not in asked
+                                  or _of(cell) in ctx["on_demand"]["credit_first"]):
+            continue  # EVALS ONLY WHEN NEEDED: safety and re-checks included
         if not cell.get("schedulable", True):
             continue  # an isolation, null-pin or private cell enters no band, safety included
         stakes = cell.get("stakes", "normal")
@@ -2183,6 +2187,8 @@ def eval_items(ctx: dict, now: datetime) -> tuple:
             if cell.get("section"):
                 ahead["section"] = cell["section"]
             work.append(ahead)
+    bands["near"].extend(new_model_items(
+        ctx, {(i["fixture"], i["model"]) for items in bands.values() for i in items}))
     # No fixture names: an outage is the routine's, not any fixture's, and
     # the step summary counts work items by kind.
     outages = [{"kind": "routine-outage", "change_type": None, "route": "issue",
@@ -2758,6 +2764,8 @@ def improve_items(ctx: dict, now: datetime) -> tuple:
             reasons.append("zero use: no recorded use in the census window")
         if not reasons and skill["pause"]:
             reasons.append(skill["pause"])
+        if not_asked(ctx, ("skill", name)):
+            reasons.append(NOT_ASKED)
         status[name] = {"eligible": not reasons, "reasons": reasons, "headroom": headroom,
                         "fixtures": skill["fixtures"], "targets": len(evidence["targets"])}
         candidates.append({"subject": "skill", "name": name, "use": weights.get(name, neutral),
@@ -2782,6 +2790,8 @@ def improve_items(ctx: dict, now: datetime) -> tuple:
             reasons.append("its eval-coverage.yml row is skipped or missing")
         if not reasons and info.get("pause"):
             reasons.append(info["pause"])
+        if not_asked(ctx, ("guidance", section)):
+            reasons.append(NOT_ASKED)
         gstatus[section] = {"eligible": not reasons, "reasons": reasons, "headroom": headroom,
                             "fixtures": info["fixtures"]}
         candidates.append({"subject": "guidance", "name": section,
@@ -2884,6 +2894,95 @@ def improve_items(ctx: dict, now: datetime) -> tuple:
 
 
 FIXTURE_REQUESTS = ("needs-fixtures", "needs-harder-fixtures")
+
+
+# ---------------------------------------------------------------------------
+# EVALS ONLY WHEN NEEDED (the owner, 2026-12-29; docs/decisions/0020).
+
+#: Why a subject nobody asked about gets no improvement run in on-demand mode.
+NOT_ASKED = "evals run only when asked for"
+#: The new-model batch's stages, first to last: the leading term of a fire's
+#: order in the `near` band, ahead of every other rank there.
+NEW_MODEL_STAGES = {"setup": -5, "high-stakes": -4, "skill": -3}
+
+
+def not_asked(ctx: dict, subject: tuple) -> bool:
+    """Whether on-demand mode leaves `subject` without an improvement run:
+    only an open request to rewrite it asks for one."""
+    asked = ctx.get("on_demand")
+    return asked is not None and asked["requests"].get(subject) != "rewrite"
+
+
+def _of(cell: dict) -> tuple:
+    return ("guidance", cell["section"]) if cell.get("section") else ("skill", cell["skill"])
+
+
+def asked_subjects(ctx: dict) -> set | None:
+    """{(kind, subject)} the eval bands may measure: those with an open
+    request, and those a recent new model's own cell shows no benefit for,
+    which finish a full eval inside the ordinary limit. None in continuous
+    mode (every subject)."""
+    asked = ctx.get("on_demand")
+    if asked is None:
+        return None
+    recent = {m["model"] for m in asked["new_models"]}
+    return set(asked["requests"]) | {_of(c) for c in ctx["cells"]
+                                     if c["model"] in recent and c["class"] == "no-benefit"}
+
+
+def new_model_items(ctx: dict, taken: set) -> list:
+    """The one capped batch after a new Opus or Sonnet, as `near` fires on
+    that model alone, leaving out the (fixture, model) cells in `taken`.
+
+    First the policy's `setup_fixture`, once, whatever week it is: nothing
+    else runs on the model until that run has landed. Then, in the model's
+    own raised week only, every high-stakes subject it has not decided, a
+    subject kept on other models included; and, once no high-stakes cell is
+    left to fire, the most used skills, `skills_at_a_time` of them, each until
+    it is decided. A subject is decided on the model by one benefit, or when
+    none of its cells there can still move."""
+    asked = ctx.get("on_demand")
+    if asked is None:
+        return []
+    items = []
+    for new in asked["new_models"]:
+        cells = [c for c in ctx["cells"] if c["model"] == new["model"]
+                 and c.get("schedulable", True) and c.get("stakes", "normal") != "none"
+                 and c.get("empty_fires", 0) < BROKEN_AFTER_FIRES]
+
+        def add(stage: str, cell: dict, *order, new=new) -> None:
+            if not cell.get("pending") and (cell["fixture"], cell["model"]) not in taken:
+                items.append({**eval_item(cell, ctx), "band": "near", "new_model": stage,
+                              "order": (NEW_MODEL_STAGES[stage], *order)})
+        setup = [c for c in cells if c["fixture"] == asked["setup_fixture"]]
+        if setup and setup[0]["with_runs"] == 0:
+            add("setup", setup[0])
+            continue
+        if not new["in_week"]:
+            continue
+        subjects: dict = {}
+        for cell in cells:
+            subjects.setdefault(_of(cell), []).append(cell)
+        still = {}
+        for subject, own in subjects.items():
+            movable = [c for c in own if c["class"] in OPEN_CELL_CLASSES
+                       and c.get("at_cap") is not True]
+            if movable and not any(c["class"] == "benefit" for c in own):
+                still[subject] = movable
+        high = {s: own for s, own in still.items()
+                if any(c.get("stakes") == "high" for c in own)}
+        stage, chosen = "high-stakes", sorted(high)
+        if not chosen:
+            weights = ctx.get("skill_weights") or {}
+            used = [s for s in still if s[0] == "skill" and (weights.get(s[1]) or 0) > 0]
+            stage = "skill"
+            chosen = sorted(used, key=lambda s: (-weights[s[1]], s[1]))[:asked["skills_at_a_time"]]
+        for place, subject in enumerate(chosen):
+            if subject[0] == "guidance" and new["credit_first"]:
+                continue  # the API credit has first call on it
+            for cell in still[subject]:
+                add(stage, cell, place, min(cell["with_runs"], cell["without_runs"]))
+    return items
 
 
 def _all_parked_at_ceiling(cells: list) -> bool:
@@ -3118,6 +3217,8 @@ def trigger_items(ctx: dict, improve_skills=frozenset(), trim_skills=frozenset()
         owner = retirement_owner(ctx, name)
         if owner:
             reasons.append(owner)
+        if ctx.get("on_demand") is not None:
+            reasons.append(NOT_ASKED)
         path = f"evals/{name}/{TRIGGER_SET}"
         if not reasons and not info["trigger_set"]:
             work.append({"kind": "needs-trigger-set", "change_type": "fixture",
@@ -3188,6 +3289,8 @@ def trim_items(ctx: dict) -> tuple:
                 reasons.append(owner)
         if isinstance(chars, int) and chars <= TRIM_MAX_CHARS:
             reasons.append("already within the cap")
+        if ctx.get("on_demand") is not None:
+            reasons.append(NOT_ASKED)
         if not reasons and skill["pause"]:
             reasons.append(skill["pause"])
         plugin = info.get("plugin")
@@ -3469,6 +3572,10 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
     improve, needs, status, guidance_status, ranking = improve_items(ctx, now)
     # THE FIXTURE THROTTLE (skills-evals#1046): new fixtures for subjects
     # with no verdict yet wait; see `throttle_fixture_work`.
+    if ctx.get("on_demand") is not None:
+        # New sample tasks only for something about to be cut or rewritten.
+        needs = [n for n in needs if (("guidance", n["section"]) if n.get("section")
+                                      else ("skill", n["skill"])) in ctx["on_demand"]["requests"]]
     needs, throttled = throttle_fixture_work(ctx, needs)
     # DESCRIPTION TRIMS: a skill with a trim fire gets no ordinary or
     # trigger-only improve fire (each writes `eval-improve/<skill>`).
@@ -3489,6 +3596,9 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
     bands["bare"].extend(bare_items(ctx))
     down = bool(ctx.get("routine_down"))
     probes = probe_items(bands, ctx) if down else None
+    if probes is not None and ctx.get("on_demand") is not None:
+        # A probe is an eval too: only one that was wanted anyway.
+        probes = [i for i in probes if i["band"] != "probe"]
     # With no schedulable eval cell at all there is nothing to probe with,
     # and holding the queue would idle it until a delivery that cannot
     # come: plan normally (`probe_only` False says so).
@@ -3587,7 +3697,11 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
             # Trims first (a fixed chore), then trigger items just before
             # improve's.
             "work": trim_work(trim_status, chosen, capped,
-                              bool((improve_state or {}).get("pace_hold"))) + triggers + needs + work,
+                              bool((improve_state or {}).get("pace_hold"))) + triggers + needs + work
+            + [{"kind": "new-model-comparison", "change_type": None, "route": "issue",
+                "model": new["model"], "seated": new["seated"]}
+               for new in (ctx.get("on_demand") or {}).get("new_models", [])
+               if new["compare_due"]],
             "fixture_throttle": throttled,
             "skills": status, "guidance": guidance_status, "improve_ranking": ranking,
             # THE TRIGGER LANE: every judged skill, the only ones whose
@@ -3597,6 +3711,8 @@ def build_plan(ctx: dict, now: datetime, max_fires: int = 30) -> dict:
             # trimmed (its waiver removed) or rejected.
             "trims": trim_status, "trims_unread": trims_unread,
             "hook_candidates": hooks, "real_work": ctx.get("real_work", []),
+            # EVALS ONLY WHEN NEEDED: None in continuous mode.
+            "on_demand": on_demand_status(ctx),
             # An eval leg sends no skill and no section, and only a
             # guidance-improve leg a section: the fire workflow refuses them
             # in any other mode.
@@ -4763,6 +4879,10 @@ def gather(args, now: datetime) -> dict:
                           improve_started=guard.improve_starts(evidence["fire_runs"], now, since),
                           eval_started=guard.eval_fire_starts(evidence["fire_runs"], now, since),
                           improve_by_kind=by_kind, improve_in_flight=in_flight)
+    if args.on_demand is not None:
+        state = guard.apply_on_demand(state, args.on_demand, args.results_tree, limits, now,
+                                      evidence["fire_runs"])
+    on_demand = on_demand_context(args.on_demand, state, now)
     print(guard.describe(state))
     skills = skill_contexts(evals_dir, args.results_tree,
                             compute_gates.parse_as_of(args.as_of), registries,
@@ -4786,7 +4906,8 @@ def gather(args, now: datetime) -> dict:
                 "cap", "improve_charge", "improve_by_kind", "improve_in_flight",
                 "pace_hold", "improve_exception")},
             # REPEATS: only while the account's own meter alone bounds evals.
-            "repeats": state["cap_exception"],
+            "repeats": state["cap_exception"] and on_demand is None,
+            "on_demand": on_demand,
             # One eval fire may go only to bring a newer reading.
             "refresh": guard.fits(state, "eval") < 1 and guard.refresh(state),
             "points_per_usd": at_rate_share(points_per_usd(
@@ -4827,7 +4948,7 @@ def gather(args, now: datetime) -> dict:
                                            now, private_skills(evals_dir)),
             "skill_edit_lessons": lesson_evidence.skill_evidence(args.lessons, "skill-edit"),
             # THE BATCH: only with --batch-policy (the weekly workflow's).
-            **batch_inputs(args, registries, limits, now, state["cap"]),
+            **batch_inputs(args, registries, limits, now, state["cap"], on_demand is None),
             "private_skills": private_skills(evals_dir)}, state)
 
 
@@ -4849,14 +4970,16 @@ def under_cap_exception(ctx: dict, state: dict) -> dict:
 
 
 def batch_inputs(args, registries: dict, limits: dict, now: datetime,
-                 cap: float | None = None) -> dict:
+                 cap: float | None = None, batched: bool = True) -> dict:
     """THE BATCH's ctx keys: the policy and the previous record, and what a
     new batch is sized and fitted with (the owner's 2026-11-03 decision): the
     measured addition rates, the period's budget (`weekly_cap` x the
     period's weeks, the guard's cap less the loop reserve when
     `cap` is given) and each roster model's measured cost per pair. All None
-    without --batch-policy."""
-    policy = load_batch_policy(args.batch_policy) if args.batch_policy is not None else None
+    without --batch-policy, or while evals run only when needed (`batched`
+    False)."""
+    policy = load_batch_policy(args.batch_policy) \
+        if batched and args.batch_policy is not None else None
     if policy is None:
         return {"batch_policy": None, "previous_batch": None, "batch_rates": None,
                 "batch_budget": None, "batch_pair_costs": None, "fixture_allowance": None}
@@ -4895,6 +5018,17 @@ def summary_lines(plan: dict) -> list:
     """Public-safe lines: counts, bands, public skill and fixture names."""
     lines = [f"### Weekly plan: {len(plan['fires'])} fire(s), room "
              f"{plan['room'] * 100:.1f} points", ""]
+    asked = plan.get("on_demand")
+    if asked:
+        lines += [f"Evals only when needed: {asked['used'] * 100:.1f} of this week's "
+                  f"{asked['limit'] * 100:g} points used; asked for: "
+                  + (", ".join(f"{r['subject']} ({r['purpose']})" for r in asked["requests"])
+                     or "nothing"), ""]
+        for new in asked["new_models"]:
+            lines += [f"New model {new['model']}, seated {new['seated']}, its week from "
+                      f"{new['week']}: setup run {'landed' if new['setup_landed'] else 'not in yet'}"
+                      + ("" if new["priced"] else
+                         "; NO MEASURED PRICE yet, so its use is charged from dollars"), ""]
     if plan.get("paused"):
         lines += [f"Eval pause: {plan['paused']}.", ""]
     for fire in plan["fires"]:
@@ -5339,6 +5473,76 @@ def guidance_headroom(section: str, tree: Path, evals_dir: Path, guidance_dir: P
     return True, f"section {section}: train headroom {headroom:.3f}"
 
 
+def on_demand_status(ctx: dict) -> dict | None:
+    """What the plan document says of on-demand mode: the week's limit and
+    use, the open requests, and each recent new model with its raised week and
+    whether the setup run landed with a price of its own."""
+    asked = ctx.get("on_demand")
+    if asked is None:
+        return None
+    return {"limit": asked["limit"], "used": asked["used"],
+            "requests": [{"kind": kind, "subject": subject, "purpose": purpose}
+                         for (kind, subject), purpose in sorted(asked["requests"].items())],
+            "new_models": [
+                {**new, "setup_landed": any(
+                    c["with_runs"] > 0 for c in ctx["cells"] if c["model"] == new["model"]
+                    and c["fixture"] == asked["setup_fixture"])}
+                for new in asked["new_models"]]}
+
+
+def priced(model: str, now: datetime) -> bool:
+    """Whether the usage weights in force price `model`; one they do not is
+    charged from its dollars, which never undercharges."""
+    points = guard.allowance_points
+    return points.entry_points(model, {"output": 1000},
+                               table_id=points.current_table(now)) is not None
+
+
+def credit_open(root: Path, now: datetime) -> bool:
+    """Whether the monthly API-credit lane may run evals now: its policy's
+    switch and window (scripts/credit_lane.py)."""
+    import credit_lane  # noqa: PLC0415 - it imports on_demand
+    try:
+        policy = credit_lane.load_policy(root / "evals" / "credit-policy.yml")
+    except credit_lane.PolicyError as exc:
+        raise PlanError("the credit policy is unreadable") from exc
+    start, end = credit_lane.window(policy, now)
+    return bool(policy["enabled"]) and start <= now < end
+
+
+def on_demand_context(root: Path | None, state: dict, now: datetime) -> dict | None:
+    """ctx["on_demand"] from `root`'s evals/on-demand.yml, evals/requests.yml
+    and the roster's history, or None with no `--on-demand` or in continuous
+    mode. `state` is the guard's, already under the limit."""
+    if root is None:
+        return None
+    import on_demand  # noqa: PLC0415 - it imports this module
+    try:
+        policy = on_demand.load_policy(root)
+        if not policy.on:
+            return None
+        requests = on_demand.open_requests(on_demand.load_requests(root), policy, now)
+        models = on_demand.recent_models(policy, on_demand.new_models(policy, root), now)
+        credit = credit_open(root, now)
+    except on_demand.OnDemandError as exc:
+        raise PlanError(str(exc)) from exc
+    return {"limit": state["on_demand"]["limit"], "used": state["on_demand"]["used"],
+            "requests": {(r.kind, r.subject): r.purpose for r in requests},
+            # The sections the monthly API credit has first call on for now.
+            "credit_first": {(r.kind, r.subject) for r in requests
+                             if r.kind == "guidance" and credit
+                             and now < on_demand.credit_first_until(r, policy)},
+            "new_models": [{"model": m.model, "seated": _iso(m.seated), "week": _iso(m.week),
+                            "in_week": m.in_week(now),
+                            "credit_first": credit and now < max(m.seated, m.week)
+                            + timedelta(days=policy.credit_first_days),
+                            "compare_due": now - m.seated >= timedelta(
+                                days=policy.new_model.compare_after_days),
+                            "priced": priced(m.model, now)} for m in models],
+            "setup_fixture": policy.new_model.setup_fixture,
+            "skills_at_a_time": policy.new_model.skills_at_a_time}
+
+
 def hold_for_eval_pause(plan: dict, guidance: Path | None, now: datetime) -> dict:
     """THE EVAL PAUSE (the owner, 2026-11-13; ADR 0017's addendum): inside
     _agent-guidance's weekly guidance merge window a sweep plans no fire, so
@@ -5385,6 +5589,9 @@ def main(argv: list | None = None) -> int:
                    help="the improve ranking alone (public-safe), as JSON")
     p.add_argument("--batch-policy", type=Path, default=None,
                    help="evals/batch-policy.yml: plan within the two-week batch")
+    p.add_argument("--on-demand", type=Path, default=None, metavar="ROOT",
+                   help="a full checkout of this repository: plan evals only as its "
+                        "evals/on-demand.yml and evals/requests.yml allow")
     p.add_argument("--batch-out", type=Path, default=None,
                    help="the batch record, written only when this plan started it")
     sub.add_parser("validate-fire")

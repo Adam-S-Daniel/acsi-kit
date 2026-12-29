@@ -50,12 +50,6 @@ class TextTests(unittest.TestCase):
         text = (ROOT / "evals" / "budget.yml").read_text(encoding="utf-8")
         self.assertNotIn("0.0003 at the rate below", text)
 
-    def test_pair_usd_says_the_judge_is_not_in_the_cost(self):
-        # H4: the docstring said "judge included"; a cell's cost_usd is the
-        # arms' agent cost (harness/gates.py sums agent.cost_usd).
-        text = docstring(ROOT / "scripts" / "forecast_catch_up.py", "pair_usd")
-        self.assertNotIn("judge included", text)
-        self.assertIn("agent cost", text)
 
     def test_the_improve_fallback_says_why_it_mixes_both_kinds(self):
         # H1: the fallback mean mixes skill and guidance runs; matching each

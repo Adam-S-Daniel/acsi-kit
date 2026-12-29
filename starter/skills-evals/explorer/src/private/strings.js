@@ -47,6 +47,9 @@ export const P = {
   allowancePace: 'Use is above the weekly cap, but the guard still reports room, so new evals keep running.',
   allowanceAccount: (used, stop, carried) => 'Whole account this week: ' + used + ' points' + (carried ? ', including ' + carried + ' points from before a reset that is not on the loop\'s calendar' : '') + ', stop line ' + stop + ' points.',
   allowanceRoom: (room, res) => 'Room for new evals now: about ' + room + ' points. Each eval reserves ' + res + '.',
+  /* While evals run only when asked for (the document's `eval_mode`). */
+  allowancePaceOnDemand: 'Use is above the weekly cap, but the guard still reports room.',
+  allowanceRoomOnDemand: (res) => 'Evals run only when asked for, inside a weekly limit of their own (evals/on-demand.yml). Each eval reserves ' + res + ' points.',
   allowanceReading: (when, resets, reset) => 'Account reading taken ' + when + '; the account week resets ' + resets + ' (' + reset + ').',
   routinesHeading: 'Routine health',
   routinesLine: (ok, due, att, fresh) => ok + ' of ' + due + ' routines healthy; ' + att + ' late, failing or to check' + (fresh ? '; ' + fresh + ' not run yet, so on time does not apply' : '') + '.',

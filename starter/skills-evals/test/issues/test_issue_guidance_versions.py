@@ -51,8 +51,9 @@ def local_line(session, when, surface="cli", version=CURRENT, state="full", remo
             "guidance_version": version}
 
 
-def seen(when, surface, name, version):
-    return {"when": when, "surface": surface, "name": name, "version": version}
+def seen(when, surface, name, version, rules=None):
+    return {"when": when, "surface": surface, "name": name, "version": version,
+            "reply_rules": rules}
 
 
 class LocalRecordTests(unittest.TestCase):
@@ -213,6 +214,32 @@ class ReportTests(unittest.TestCase):
         records = [seen(at(1), "local", "cli", OLD)]
         self.assertIsNone(census.version_report(records, NOW))
         report = census.version_report(records, NOW, OLD)
+        self.assertEqual(report["surfaces"][0]["newest"], "current")
+
+    def newest_local(self, *local, cloud=("aaaaaaaa", "aaaaaaaa")):
+        """{entrypoint: newest} for local sessions (name, days ago, rules) on
+        the current base.md, beside a cloud on `cloud` rules since at(3)."""
+        records = [seen(at(3 - n), "cloud", "remote_trigger", CURRENT, rules)
+                   for n, rules in enumerate(cloud)]
+        records += [seen(at(days), "local", name, CURRENT, rules) for name, days, rules in local]
+        report = census.version_report(records, NOW)
+        return {s["name"]: s["newest"] for s in report["surfaces"] if s["surface"] == "local"}
+
+    def test_reply_rules_a_stuck_plugin_prints_or_lacks_read_older(self):
+        """2026-12-29: Windows had the current base.md and a plugin three
+        releases behind, which printed no reply rules."""
+        self.assertEqual(self.newest_local(("cli", 0.5, "aaaaaaaa"), ("claude-desktop", 0.5, "none"),
+                                           ("sdk-cli", 6, "bbbbbbbb"), ("sdk-cli", 0.5, "bbbbbbbb")),
+                         {"cli": "current", "claude-desktop": "older", "sdk-cli": "older"})
+
+    def test_a_record_that_cannot_say_or_a_cloud_without_rules_is_no_alert(self):
+        self.assertEqual(self.newest_local(("cli", 0.5, None)), {})
+        self.assertEqual(self.newest_local(("cli", 0.5, "none"), cloud=(None, None)), {})
+        self.assertEqual(self.newest_local(("cli", 0.5, "aaaaaaaa"),
+                                           cloud=("aaaaaaaa", "none", "none")), {"cli": "current"})
+
+    def test_an_override_compares_base_md_alone(self):
+        report = census.version_report([seen(at(1), "local", "cli", CURRENT, "none")], NOW, CURRENT)
         self.assertEqual(report["surfaces"][0]["newest"], "current")
 
     def test_a_session_older_than_a_week_does_not_set_newest(self):

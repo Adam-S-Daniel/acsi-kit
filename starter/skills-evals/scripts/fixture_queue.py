@@ -73,7 +73,9 @@ health audit's vocabulary (_agent-guidance docs/routines/fleet-health-audit.md):
       fixture of a guidance section whose _agent-guidance eval-coverage.yml
       row is `skipped` (`--guidance`, plan_week.guidance_skipped): the weekly
       plan holds those out of scope (plan_week.scope_holds), so no run is
-      the design, not a fault. An unreadable manifest holds nothing.
+      the design, not a fault. An unreadable manifest holds nothing. While
+      evals run only when needed (evals/on-demand.yml), only a fixture whose
+      subject's open request is older than that wait: nothing else is run.
 
       Not while the allowance guard is refusing every fire (`pace_hold`,
       allowance_guard.py "Pace hold": the account is ahead of its weekly pace,
@@ -123,6 +125,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compute_gates  # noqa: E402
 import explorer_data  # noqa: E402
 import fixture_pr_gate  # noqa: E402
+import on_demand  # noqa: E402
 import plan_week  # noqa: E402
 import retire_skill  # noqa: E402
 import work_item_issues  # noqa: E402
@@ -357,11 +360,13 @@ def pace_held(tree: Path, budget: Path, now: datetime) -> bool:
 
 def build_report(issues: list, pulls: list, fixtures: list, runs: dict, by_run: dict,
                  tree: Path, now: datetime, held: frozenset = frozenset(),
-                 paced: frozenset | None = None) -> dict:
+                 paced: frozenset | None = None, asked: dict | None = None) -> dict:
     """The report (module docstring). `fixtures` is `origin_fixtures`',
     `runs` and `by_run` `fixture_runs`' result; `now` is a UTC datetime;
     `held` the guidance section ids the weekly plan holds out of scope;
-    `paced` the fixture paths waiting on the guard's pace hold (None: none)."""
+    `paced` the fixture paths waiting on the guard's pace hold (None: none);
+    `asked` `asked_since`'s {subject: day asked} while evals run only when
+    needed (None: every fixture is due a run)."""
     stamp = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     requests = requests_of(issues)
     linked = pulls_of(pulls, {r["issue"] for r in requests})
@@ -403,7 +408,8 @@ def build_report(issues: list, pulls: list, fixtures: list, runs: dict, by_run: 
         section = fixture["subject"].split("/", 1)[1] \
             if fixture["subject"].startswith("guidance/") else None
         if row["runs"] == 0 and _older(fixture["added_at"], now, UNUSED_FIXTURE_DAYS) \
-                and section not in held and not waiting:
+                and section not in held and not waiting \
+                and (asked is None or _asked_long_ago(asked, fixture["subject"], now)):
             findings.append(finding("unused-fixture", slug(fixture["path"]), fixture["subject"],
                                     f"{REPO_URL}/tree/main/{fixture['path']}"))
     merged = {n for n, (row, _s) in seen_prs.items() if row["state"] == "merged"}
@@ -421,6 +427,26 @@ def build_report(issues: list, pulls: list, fixtures: list, runs: dict, by_run: 
     return {"schema": SCHEMA, "generated_at": stamp, "requests": requests,
             "fixtures": out_fixtures, "totals": totals,
             "findings": sorted(findings, key=lambda f: f["finding_id"])}
+
+
+def _asked_long_ago(asked: dict, subject: str, now: datetime) -> bool:
+    """Whether an open request for `subject` is older than the unused-fixture
+    wait, so an eval that was asked for has had time to run it."""
+    day = asked.get(subject)
+    return day is not None and (now.date() - day).days > UNUSED_FIXTURE_DAYS
+
+
+def asked_since(repo: Path, now: datetime) -> dict | None:
+    """{fixture subject: day asked} of the open requests (evals/requests.yml)
+    while `repo`'s evals/on-demand.yml says evals run only when needed; None in
+    continuous mode, or in a checkout without that file."""
+    if not (repo / on_demand.POLICY).is_file():
+        return None
+    policy = on_demand.load_policy(repo)
+    if not policy.on:
+        return None
+    return {("guidance/" if r.kind == "guidance" else "") + r.subject: r.asked_on
+            for r in on_demand.open_requests(on_demand.load_requests(repo), policy, now)}
 
 
 def slug(path: str) -> str:
@@ -607,9 +633,11 @@ def report_main(args) -> int:
         paced = scheduled_paths(args.repo) \
             if pace_held(args.results_tree, budget, now.astimezone(timezone.utc)) else None
         report = build_report(issues, pulls, origin_fixtures(args.repo), runs, by_run,
-                              args.results_tree, now, held, paced)
+                              args.results_tree, now, held, paced,
+                              asked_since(args.repo, now.astimezone(timezone.utc)))
         text = json.dumps(report, indent=1, sort_keys=True, allow_nan=False) + "\n"
-    except (QueueError, ValueError, OSError, KeyError, TypeError) as exc:
+    except (QueueError, on_demand.OnDemandError, ValueError, OSError, KeyError,
+            TypeError) as exc:
         print(f"fixture_queue: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     args.out.parent.mkdir(parents=True, exist_ok=True)

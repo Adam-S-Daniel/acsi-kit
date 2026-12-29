@@ -6,6 +6,9 @@
   ([#1180](https://github.com/Adam-S-Daniel/skills-evals/pull/1180)) replaced
   the extrapolated current week.
 
+This repository starts without the forecast (ADR 0020), so the files named
+below are not here. The record is kept for its reasoning.
+
 ## Context
 
 `scripts/forecast_catch_up.py` measures each rate it takes from past data

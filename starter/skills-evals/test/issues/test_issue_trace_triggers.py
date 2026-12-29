@@ -376,7 +376,7 @@ class ShippedMap(unittest.TestCase):
         self.assertEqual(list(self.config["parts"]), [f"p{i}" for i in range(1, 8)])
         self.assertEqual(self.config["parts"]["p5"]["name"], "Verdicts through to action")
         self.assertEqual(self.config["start_date"], dt.date(2026, 12, 29))
-        self.assertEqual(self.config["max_per_week"], 2)
+        self.assertEqual(self.config["max_per_week"], 1)
         self.assertEqual(self.config["cross_check_repeat"], 2)
         self.assertEqual(self.config["min_days_between_traces"], 28)
 

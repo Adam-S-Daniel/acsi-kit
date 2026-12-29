@@ -43,6 +43,13 @@ class Lane(unittest.TestCase):
         self.results = self.tmp / "results"
         self.evals = self.tmp / "evals"
         self.guidance = self.tmp / "guidance"
+        self.evals.mkdir()
+        for name in ("on-demand.yml", "budget.yml"):
+            shutil.copy(ROOT / "evals" / name, self.evals / name)
+        # The batch's waiting list feeds the lane in continuous mode; what it
+        # does while evals run only when needed is test_issue_on_demand.py's.
+        switch = self.evals / "on-demand.yml"
+        switch.write_text(switch.read_text().replace("\nmode: on-demand\n", "\nmode: continuous\n"))
         (self.guidance / "scripts").mkdir(parents=True)
         (self.guidance / "scripts" / "base-md-merge-window.yml").write_text(WINDOW)
         self.waiting = [{"kind": "skill", "subject": "some-skill"},
@@ -156,6 +163,16 @@ class RunRules(Lane):
             {"id": 3, "status": "completed", "conclusion": "success",
              "event": "workflow_dispatch", "created_at": "2026-12-08T01:00:00Z"}]
         self.assertTrue(self.plan()["dispatch"])
+
+    def test_a_failed_roster_refresh_does_not_stop_it(self):
+        run = {"id": 1, "status": "completed", "conclusion": "failure",
+               "event": "workflow_dispatch", "created_at": "2026-12-08T01:00:00Z"}
+        self.runs = [{**run, "display_title": credit_lane.ROSTER_ONLY_TITLE}]
+        self.assertTrue(self.plan()["dispatch"])
+        self.runs = [{**run, "display_title": "Real eval"}]
+        self.assertFalse(self.plan()["dispatch"])
+        text = (ROOT / ".github" / "workflows" / "eval.yml").read_text(encoding="utf-8")
+        self.assertIn(credit_lane.ROSTER_ONLY_TITLE, yaml.safe_load(text)["run-name"])
 
 
 class Selection(Lane):

@@ -2,8 +2,7 @@
 """How many targets (git hooks, skills, guidance sections) were added and
 removed each ISO week, counted from each source repository's git history, and
 how many of the added ones are eval-eligible now. The owner, 2026-11-15: the
-arrival rate the catch-up forecast uses must come from data, never a hand
-count.
+arrival rate must come from data, never a hand count.
 
     target_arrivals.py repos --config evals/target-sources.yml
         One line per repository to clone, `owner/name<TAB>public|private`.
@@ -14,8 +13,7 @@ count.
 `build` reads DIR/<owner>__<name>, a full-history (never shallow) clone of
 each repository; `--filter=blob:none` is enough, and only a private
 registry's trees are read (no blob of a private repository). target-arrivals.yml
-publishes the result as `arrivals/targets.json` on persistent/eval-results,
-and scripts/forecast_catch_up.py `--arrivals` reads it.
+publishes the result as `arrivals/targets.json` on persistent/eval-results.
 
 THE SOURCES. evals/target-sources.yml lists the git hook and guidance
 sources; skills come from every registry in harness/registries.yml (its

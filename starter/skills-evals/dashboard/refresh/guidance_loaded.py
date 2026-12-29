@@ -7,9 +7,14 @@ installed on the container's disk as before and no thread read it, for a day, wi
 had stopped too. The daily refresh is a new project thread, so it can tell. The session passes the
 check value it was given; this helper compares it with the one installed on the disk.
 
-Usage: python3 -I dashboard/refresh/guidance_loaded.py <the 8-hex value the session was given, or none>
+The rules about replies to the owner come separately, printed at session start by a hook of the
+acsi-anything-anywhere plugin (acsi-agentskills ADR 0023). The session says whether it was given them.
+A project's coordinator is the same kind of session, so this stands in for it too.
 
-Prints `GUIDANCE: 0` when they match. Otherwise it prints `GUIDANCE: 1` and writes one line for the
+Usage: python3 -I dashboard/refresh/guidance_loaded.py <the 8-hex value the session was given, or none> \
+           <yes|no: whether the session was given the reply rules>
+
+Prints `GUIDANCE: 0` when the values match and the reply rules came. Otherwise it prints `GUIDANCE: 1` and writes one line for the
 coordinator to $REFRESH_WORK/guidance_loaded.txt (default /tmp/dashboard-refresh); a stale copy of that
 file is removed on a match. It never prints the installed value, which would let a session report a
 value it was not given. Exits 2 on an argument that is neither form.
@@ -21,6 +26,12 @@ from pathlib import Path
 
 VALUE = re.compile(r"[0-9a-f]{8}")
 CHECK_LINE = re.compile(r"^fleet-guidance check value: ([0-9a-f]{8})\r?$", re.MULTILINE)
+
+NO_REPLY_RULES = (
+    "Today's dashboard refresh thread started without the rules about replies to the owner, which the "
+    "acsi-anything-anywhere plugin prints at session start. Background: "
+    "https://github.com/example-adopter/acsi-agentskills/blob/main/docs/decisions/"
+    "0023-deliver-the-fleet-guidance-from-a-plugin-hook-that-fetches-it.md")
 
 
 def installed_value(home: Path):
@@ -48,18 +59,22 @@ def fault(given: str, installed):
 
 
 def main(argv) -> int:
-    if len(argv) != 2 or not (argv[1] == "none" or VALUE.fullmatch(argv[1])):
-        print("usage: guidance_loaded.py <8-hex check value|none>", file=sys.stderr)
+    if len(argv) != 3 or not (argv[1] == "none" or VALUE.fullmatch(argv[1])) or argv[2] not in ("yes", "no"):
+        print("usage: guidance_loaded.py <8-hex check value|none> <yes|no>", file=sys.stderr)
         return 2
     out = Path(os.environ.get("REFRESH_WORK") or "/tmp/dashboard-refresh") / "guidance_loaded.txt"
+    faults = []
     line = fault(argv[1], installed_value(Path(os.environ["HOME"])))
-    if line is None:
+    if line is not None:
+        faults.append(f"{line} Background: https://github.com/Adam-S-Daniel/_agent-guidance/issues/854")
+    if argv[2] == "no":
+        faults.append(NO_REPLY_RULES)
+    if not faults:
         out.unlink(missing_ok=True)
         print("GUIDANCE: 0")
         return 0
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(f"{line} Other new project threads are likely the same. Background: "
-                   "https://github.com/Adam-S-Daniel/_agent-guidance/issues/854\n", encoding="utf-8")
+    out.write_text(f"{' '.join(faults)} Other new project threads are likely the same.\n", encoding="utf-8")
     print("GUIDANCE: 1")
     return 0
 

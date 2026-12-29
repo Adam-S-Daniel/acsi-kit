@@ -1520,10 +1520,9 @@ class WorkflowTests(unittest.TestCase):
                                                 "issues": "read", "pull-requests": "read"})
         self.assertEqual(publish["permissions"], {"contents": "write"})
         self.assertEqual(sorted(self.doc["jobs"]), ["build", "copy-alerts", "cross-checks",
-                                                    "diagnose-triggers", "publish",
+                                                    "publish",
                                                     "queue-alerts", "trace-triggers"])
-        for name in ("queue-alerts", "copy-alerts", "cross-checks", "diagnose-triggers",
-                     "trace-triggers"):
+        for name in ("queue-alerts", "copy-alerts", "cross-checks", "trace-triggers"):
             self.assertEqual(self.doc["jobs"][name]["permissions"],
                              {"contents": "read", "issues": "write"})
         self.assertEqual(publish["needs"], "build")

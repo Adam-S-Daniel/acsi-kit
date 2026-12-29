@@ -88,10 +88,12 @@ output small: no README reads, no listings, no `add_repo` other than the first.
    (skills-evals#1310 and #1311) sat unread until the owner noticed 46 open issues on
    2026-12-11.
    In the same Bash call as the first of these helpers (or on its own when both counts are 0), run
-   `python3 -I dashboard/refresh/guidance_loaded.py <value>` with the same exports. `<value>` is the
+   `python3 -I dashboard/refresh/guidance_loaded.py <value> <yes|no>` with the same exports. `<value>` is the
    8-character value of the `fleet-guidance check value:` line this session was given when it started,
    or `none` if it was given none. Answer from what you were given and never look the value up: the
-   helper compares it with the installed file, and a value read from there would hide the fault. When it prints
+   helper compares it with the installed file, and a value read from there would hide the fault. The second word is
+   `yes` when hook output in this session's context, not this file, opened with "Fleet guidance for
+   replies to the user" (it arrives after the first tool calls, not at the very start), else `no`. When it prints
    `GUIDANCE: 1`, send `$REFRESH_WORK/guidance_loaded.txt` to the coordinator with
    `message_coordinator` (one call); with 0, do nothing. Why: from 2026-12-23 new project threads
    ran without the fleet guidance for a day and nothing said so, because the hooks that record a

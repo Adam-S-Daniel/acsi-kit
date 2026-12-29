@@ -297,6 +297,7 @@ import improve_outcomes  # noqa: E402
 import lesson_evidence  # noqa: E402
 import mine_sessions  # noqa: E402
 import model_usage_census  # noqa: E402
+import on_demand  # noqa: E402
 import plan_week  # noqa: E402
 import regression  # noqa: E402  (harness/, via compute_gates)
 import removal_policy  # noqa: E402  (harness/, via compute_gates)
@@ -700,24 +701,33 @@ def _dead_check_alerts(kind_subject: str, name: str, verdict: dict) -> list:
 
 
 def build_alerts(gates_doc: dict, regressions: dict | None, issues: dict,
-                 skill_names: set, section_ids: set, cells: list = ()) -> list:
+                 skill_names: set, section_ids: set, cells: list = (),
+                 asked: set | None = None) -> list:
     """Retire verdicts, regression rows and held scheduled cells, about listed
     subjects only. A held cell (plan_week.eval_cells) of a listed skill is a
-    `not-schedulable` alert with its reason; a private cell is never one."""
+    `not-schedulable` alert with its reason; a private cell is never one.
+    `asked` is `on_demand_view`'s: a retire verdict nobody asked for is not
+    called due, since nothing is removed on it."""
+    def due(kind: str, name: str, ordinary: str) -> str:
+        if asked is None or (kind, name) in asked:
+            return f"and is due for {ordinary}"
+        return "but nothing is removed on it, since no eval of it was asked for"
+
     alerts = []
     for name, verdict in sorted(gates_doc["skills"].items()):
         if verdict["verdict"] == "retire" and name in skill_names:
             alerts.append({"kind": "retire", "subject": "skill", "name": name,
                            "text": f"{name} has a retire verdict ({_cell_classes(verdict)}) "
-                                   f"and is due for retirement: {verdict['reason']}. "
+                                   f"{due('skill', name, 'retirement')}: {verdict['reason']}. "
                                    f"{RULES_LINK}", "url": None})
             alerts.extend(_dead_check_alerts("skill", name, verdict))
     for name, verdict in sorted((gates_doc.get("guidance") or {}).items()):
         if verdict["verdict"] == "retire" and name in section_ids:
             alerts.append({"kind": "retire", "subject": "guidance", "name": name,
                            "text": f"The guidance section {name} has a retire verdict "
-                                   f"({_cell_classes(verdict)}) and is due for "
-                                   f"retirement: {verdict['reason']}. {RULES_LINK}", "url": None})
+                                   f"({_cell_classes(verdict)}) "
+                                   f"{due('guidance', name, 'retirement')}: "
+                                   f"{verdict['reason']}. {RULES_LINK}", "url": None})
     for row in (regressions or {}).get("rows") or []:
         if not isinstance(row, dict) or row.get("verdict") not in ("regressed", "lost-delta"):
             continue
@@ -2105,6 +2115,43 @@ def test_queue(cells: list, model_weights: dict, now,
     return out
 
 
+def on_demand_view(evals_dir: Path, now: datetime) -> tuple:
+    """(`eval_mode`, the {(kind, name)} with an open request) from
+    `evals_dir`'s on-demand.yml and requests.yml: the second is None in
+    continuous mode, and both are None without the policy file."""
+    root = evals_dir.parent
+    if not (root / on_demand.POLICY).is_file():
+        return None, None
+    asked = on_demand.requested(root, now)
+    return ("continuous" if asked is None else "on-demand"), asked
+
+
+def asked_queue(queue: dict, asked: set) -> dict:
+    """`test_queue`'s result while evals run only when needed: no place in
+    line and no re-check. A subject with an open request reads `band`
+    "asked" (waiting for its eval); every other one has nothing planned."""
+    out = {key: {"position": None, "band": None, "due": None, "scheduled": row["scheduled"]}
+           for key, row in queue.items()}
+    for key in asked:
+        row = out.setdefault(key, {"position": None, "band": None, "due": None,
+                                   "scheduled": False})
+        row["band"] = "asked"
+    return out
+
+
+#: The removal states in which only the daily bot would act next, on the
+#: verdict alone.
+VERDICT_ONLY = ("queued", "waiting-turn")
+
+
+def unasked_removal(kind: str, name: str, removal: dict, asked: set | None) -> bool:
+    """Whether on-demand mode leaves `removal` to nobody: it waits on the
+    verdict alone and no eval of the subject was asked for, so
+    `retire_skill.asked_only` never acts on it."""
+    return asked is not None and (kind, name) not in asked \
+        and removal["state"] in VERDICT_ONLY
+
+
 def renumber(subjects: list) -> None:
     """Number the queued subjects of one list 1, 2, ... in queue order (in
     place), so a place in line counts only subjects the page lists: an
@@ -2624,6 +2671,9 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
             batch = None  # the planner stops on it; the page shows the unbatched queue
         queue = test_queue(cells, plan_week.model_weights(tree, gates_doc["roster_models"]), now,
                            gates_doc.get("guidance_policy"), batch)
+    eval_mode, asked = on_demand_view(evals_dir, now)
+    if asked is not None:
+        queue = asked_queue(queue, asked)
     counts, usage_window = usage_counts(tree)
     use_by = use_by_inputs(registries, tree)
     unqueued = {"position": None, "band": None, "due": None, "scheduled": False}
@@ -2671,7 +2721,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
 
     for subject in skills:
         removal = removal_of("skill", subject["name"], subject["verdict"], removal_state, paced)
-        if removal:
+        if removal and not unasked_removal("skill", subject["name"], removal, asked):
             subject["removal"] = removal
     removed_list = removed_skills(registries)
     mark_removed(skills, removed_list, registries)
@@ -2705,7 +2755,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
 
     for subject in sections:
         removal = removal_of("guidance", subject["id"], subject["verdict"], removal_state, paced)
-        if removal:
+        if removal and not unasked_removal("guidance", subject["id"], removal, asked):
             subject["removal"] = removal
     without_test(sections)
     renumber(sections)
@@ -2715,7 +2765,8 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
     except (OSError, ValueError):
         regressions = None
     alerts = build_alerts(gates_doc, regressions if isinstance(regressions, dict) else None,
-                          issues or {}, {s["name"] for s in skills}, {s["id"] for s in sections}, cells)
+                          issues or {}, {s["name"] for s in skills}, {s["id"] for s in sections}, cells,
+                          asked)
     alerts += copy_alerts
     version_summary, version_alerts = guidance_versions(tree, now)
     alerts += version_alerts
@@ -2768,7 +2819,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
                                                       wall_clock or datetime.now(timezone.utc))
     stamps = [r["at"] for s in (*skills, *sections) for r in s["runs"]]
     policy = gates_doc["policy"]
-    return {
+    doc = {
         "schema_version": SCHEMA_VERSION,
         "generated_at": iso(compact),
         "newest_run": max(stamps, default=None),
@@ -2796,6 +2847,9 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
         "account": explorer_public.build_account(tree, spend),
         # The account week (evals/account-week.yml): the page labels spend weeks from it.
         "calendar": account_week.document()}
+    if eval_mode is not None:
+        doc["eval_mode"] = eval_mode
+    return doc
 
 
 def finish(doc: dict, public_repos: frozenset | None = None) -> str:
@@ -3146,7 +3200,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"explorer_data: refusing to publish: {exc}", file=sys.stderr)
         return 2
     except (gates.GatePolicyError, ValueError, OSError, KeyError, RecursionError,
-            yaml.YAMLError, context_mod.ContextError) as exc:
+            yaml.YAMLError, context_mod.ContextError, on_demand.OnDemandError) as exc:
         print(f"explorer_data: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     args.out.parent.mkdir(parents=True, exist_ok=True)

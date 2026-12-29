@@ -186,7 +186,12 @@ A cloud session's Stop hook in `_agent-guidance`
 branch: `v`, `kind` `guidance-load`, `session` (a sha256 prefix, never the id),
 `ts`, `state`, `check_expected`, `check_reported`, `registry_sha` (always null:
 the bootstrap's install record names no commit, so a per-source install record
-is a follow-up issue), `cli`, `repos` and `guidance_version`.
+is a follow-up issue), `cli`, `repos` and `guidance_version`. An optional
+`reply_rules` is 8 hex of the rules about replies to the owner that the
+session was given at its start, or `none`. `ingest_usage_sink.py health` fails
+when a cloud surface's newest two sessions were given none, and the
+`guidance-version` rows count a session with old or no reply rules as `older`,
+so a machine whose plugin stopped updating raises the explorer's alert.
 `scripts/publish_usage_census.sh` fetches that branch before the census and
 passes the checkout as `--cloud-guidance DIR`. The census reads every
 `events/*/cloud-guidance.jsonl` under it, read-only (it never writes a cloud

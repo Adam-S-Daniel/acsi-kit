@@ -9,8 +9,10 @@ guidance sections and acts on the numbers:
   with and without the subject (a skill or guidance section), scores each
   arm with scripted checks (`harness/scorers/objective.py`) and a judge
   model (`harness/scorers/judge.py`), and writes a summary.
-- `evals/` holds the fixtures and these policy files: `budget.yml` (the
-  allowance cap), `scheduled.yml` (which fixtures run on the weekly plan),
+- `evals/` holds the fixtures and these policy files: `on-demand.yml` (when
+  evals run, and the weekly limits), `requests.yml` (the skills and sections
+  you asked about), `budget.yml` (the allowance cap), `scheduled.yml` (which
+  fixtures an eval may use),
   `roster.yml` and `roster-policy.yml` (which models), `gate-policy.yml`
   (keeping and retiring), `removal-policy.yml` and `scope-policy.yml`
   (unused skills and paused evals), and `improve-policy.yml` (whether
@@ -119,8 +121,8 @@ scenarios, and test-only fixtures under `test/fixtures/`. The second covers
 the core skills and guidance sections (`evals/<skill>/`,
 `evals/guidance/<section>/`).
 
-`evals/scheduled.yml` starts with a row for each core item's fixture, so the
-weekly plan has something to run. `bootstrap/add-content.sh` adds each
+`evals/scheduled.yml` starts with a row for each core item's fixture, so an
+eval you ask for has something to run. `bootstrap/add-content.sh` adds each
 optional item's fixtures and rows along with the item ([choosing optional
 content](skills.md#choosing-optional-content)). For your next skill, write a
 fixture under `evals/<skill>/<name>/`, run it locally
@@ -129,7 +131,8 @@ see the [README's "Running"](../starter/skills-evals/README.md#running)),
 and add it to `scheduled.yml` in a pull request. An improve fire needs four
 fixtures for its skill.
 
-The loop also asks for fixtures. The weekly plan files `needs-fixtures` and
+The loop also asks for fixtures, for a skill or section you
+[asked about](#asking-for-an-eval). The plan files `needs-fixtures` and
 `needs-harder-fixtures` issues, the fleet worker builds each fixture from
 real merged work in your fleet, and a draft joins the schedule after two
 clean ingested runs (`routine-fixture-supply.yml`, daily). An older lane
@@ -167,7 +170,7 @@ full workflow table.
 
 Other loop pull requests come from workflows rather than a routine branch:
 `retire-skill/<skill>` and `retire-guidance/<section>` removals,
-`eval-scope/<run id>` (evals paused or resumed),
+`eval-scope/<run id>` (a removed skill's fixtures taken off the schedule),
 `fixture-promotion/<run id>`, and the `roster/proposal` roster change.
 
 ## Workload identity federation
@@ -199,11 +202,13 @@ token (an RFC 7523 jwt-bearer exchange), so no API key is stored anywhere.
 `skills-evals`' `credit-lane.yml` ships switched on (`enabled: true` in
 `evals/credit-policy.yml`). Every three hours, in the days that file's
 `grant_day` and `window_days` allow each month, it can dispatch `eval.yml` for
-waiting guidance subjects, spending up to `soft_cap_usd` of your API credit.
+waiting guidance subjects, spending up to `soft_cap_usd` of your API credit. It dispatches only the
+guidance sections you asked about, plus the high-stakes ones in a new
+model's week, and the credit pays before your plan's allowance does.
 With the ids below unset, such a dispatch fails. To stop it, set
 `enabled: false` there.
 
-If you leave these unset, the weekly
+If you leave these unset, the daily
 `roster-refresh.yml` dispatch (`roster_only`) skips the exchange with a
 notice and publishes no roster. An eval leg does need the token, so a
 dispatched eval fails and names the first unset variable. If any of the four
@@ -211,58 +216,103 @@ is set, the workflow checks each value's shape before the exchange and names
 any variable that is missing or malformed. A failed exchange logs only its
 HTTP status and error type, never the response body.
 
+## When evals run
+
+Evals run only when their answer would change something you are about to do
+(`skills-evals`' [ADR
+0020](../starter/skills-evals/docs/decisions/0020-evals-run-only-when-needed.md)).
+`evals/on-demand.yml` ships with `mode: on-demand`, so nothing starts an eval
+by itself except these two:
+
+1. **You ask.** A skill or guidance section you are about to cut or rewrite
+   gets a row in `evals/requests.yml`.
+2. **A new Opus or Sonnet joins the roster.** It gets one capped batch: a
+   check that evals work on it, then the high-stakes items
+   (`evals/stakes.yml`), then your most used skills until the limit. The
+   models your roster starts with are not new, so setting up evals starts no
+   batch. The first roster refresh can seat a newer model than the kit
+   shipped, and that one gets its batch.
+
+### Asking for an eval
+
+Add a row in a pull request on `skills-evals`:
+
+```yaml
+requests:
+  - skill: my-skill            # or `section: <id>`, one of the two
+    purpose: removal           # or `rewrite`, which also allows one improvement run
+    asked_on: "2027-01-15"
+    reason: one line, public
+    link: https://github.com/<you>/skills-evals/issues/1
+```
+
+The next Tuesday plan runs its evals. To start sooner, run
+`routine-eval-weekly.yml` by hand. A request lapses after `request_days` (28).
+Delete the row once you have decided.
+
+### The older, continuous way
+
+`mode: continuous` in the same file measures everything all the time: the
+two-week batch, routine re-checks, automatic improvement runs, and pausing
+and resuming fixtures. Evals may then use the whole `weekly_cap`. The kit
+leaves out three parts of it: the catch-up forecast, the diagnose issues, and
+the weekly eval scope review.
+
 ## The budget
 
-`evals/budget.yml` caps all automated evals at 30% of the weekly allowance
-and one run at 0.01 plus a 0.0005 overrun, and it stops a run when the
-account meter reads 80%. Each run is charged from its token counts, and the
-budget is in points of your own plan's week: skills-evals scales every
-estimate by the `claude_plan` the kit sets, so a Pro or Max 5x budget needs
-no rate of its own ([which plan](before-you-start.md#which-plan)). Three layers enforce
-the budget: the in-run stop in the harness, the pre-fire check
-(`scripts/allowance_guard.py`, which refuses a fire that won't fit or when
-it can't read the GitHub API), and the weekly plan, which spends only the
-room left. [What it costs](before-you-start.md#what-it-costs) turns these
-numbers into calendar time.
+Evals may use 5 points of the weekly allowance in an ordinary week
+(`weekly_points` in `evals/on-demand.yml`) and 15 in a new model's one week
+(`raised_points`). A point is 1% of your own plan's week.
+
+Above both limits, `evals/budget.yml` caps the whole loop, the Loop worker
+included, at 30% of the weekly allowance and one run at 0.01 plus a 0.0005
+overrun, and it stops a run when the account meter reads 80%. Each run is
+charged from its token counts: skills-evals scales every estimate by the
+`claude_plan` the kit sets, so a Pro or Max 5x budget needs no rate of its
+own ([which plan](before-you-start.md#which-plan)). Three layers enforce the
+limits: the in-run stop in the harness, the pre-fire check
+(`scripts/allowance_guard.py`, which refuses a fire that won't fit or when it
+can't read the GitHub API), and the plan, which spends only the room left.
+[What it costs](before-you-start.md#what-it-costs) turns these numbers into
+runs.
 
 An improve fire is charged about twelve eval fires at their measured mean
 (`IMPROVE_FIRE_UNITS` in `scripts/allowance_guard.py`), or that many full
-reservations before any run is measured. The improve cap allows at least one
-fire of each kind a week, so an improve fire can go in the first week. If
-one is refused later in a week, the cap's share is usually used up.
+reservations before any run is measured. So a requested rewrite's one
+improvement run waits until some evals have been measured. On Pro it costs
+more than an ordinary week's 5 points: raise `weekly_points` to 12 in a pull
+request for that week, then put it back.
 
 ## The loop
 
-- **The weekly plan** (`routine-eval-weekly.yml`) runs Tuesdays at 07:00
-  UTC, and again after every ingest to spend any room a finished run freed.
-  `plan_week.py` computes the retirement verdicts, then plans eval and
-  improve fires within the room left, in this order: skills with a removal
-  open, missing evidence, cells near a decision, the guidance sections
-  nearest a verdict, improvements ranked by expected value per allowance
-  point, and re-checks. It dispatches them one at a time.
+- **The plan** (`routine-eval-weekly.yml`) runs Tuesdays at 07:00 UTC, and
+  again after every ingest to spend any room a finished run freed.
+  `plan_week.py` computes the retirement verdicts, then plans the evals you
+  asked for and a new model's batch, within the room left. With neither
+  waiting, it plans nothing. It dispatches the fires one at a time.
 - **The usage census** from your machine
   ([machines](machine.md#scheduled-jobs-wsl-automation)) feeds the rest:
-  which models the roster runs (`roster-refresh.yml`, Mondays), which skills
-  the plan favors, and which skills nobody uses. Without a current census,
-  the roster falls back to the newest model per tier, and nothing is paused
+  which models the roster runs (`roster-refresh.yml`, daily), which skills
+  a new model's batch takes first, and which skills nobody uses. Without a
+  current census, the roster falls back to the newest model per tier, and nothing is paused
   or removed for lack of use.
-- **Improve:** an improve fire runs the skill-creator loop on one skill
+- **Improve:** a request with `purpose: rewrite` allows one improve fire. It runs the skill-creator loop on one skill
   against a fixed holdout, and an accepted candidate becomes a pull request.
   With `improve-policy.yml`'s `improve_merge_mode: auto`, the pull request
   is marked ready with auto-merge on. With `draft`, it waits for you. Even
   on `auto`, a change the registry's plugin runtime review would hold opens
   as a draft, and one that would fail the one-way-door check opens an issue
   instead.
-- **Pause:** `eval-scope.yml` runs daily and after every ingest. It pauses
-  the scheduled fixtures of a skill with no recorded use, a fixture the bare
-  model already passes, and a removed skill. It can also resume them. Either
-  change is an `eval-scope/<run id>` pull request that merges on its own.
+- **Removed skills:** `eval-scope.yml`, daily and after every ingest, takes a
+  removed skill's fixtures off the schedule, and puts them back if the skill
+  returns. The change is an `eval-scope/<run id>` pull request that merges on
+  its own.
 - **Retire:** every day, `skill-coverage.yml` computes each skill's verdict.
-  A `retire` verdict gets a removal pull request (`retirement_mode: auto`)
+  A `retire` verdict on a skill or section you asked about gets a removal pull request (`retirement_mode: auto`)
   or an issue. The pull request merges only after a fresh-context agent
   reviews it and writes `Adversarial-review: pass` into its body. Any other
   result leaves it open for you. A skill nobody has used is removed the same
-  way. The generated
+  way, with no request. The generated
   [`docs/rules.md`](../starter/skills-evals/docs/rules.md) says when a
   verdict is `retire`, when an unused skill goes, and which removals file an
   issue instead, for you or for the fleet worker. The core items in
@@ -290,4 +340,4 @@ To review each one first, set `improve_merge_mode: draft` in
 `persistent/eval-results` in `skills-evals` holds every ingested run, the
 verdicts, the coverage census, and the usage census your machine publishes.
 A deletion-only ruleset protects the branch, so it is never deleted. The
-weekly plan's ranking is that run's `improve-ranking` artifact.
+plan's ranking is that run's `improve-ranking` artifact.

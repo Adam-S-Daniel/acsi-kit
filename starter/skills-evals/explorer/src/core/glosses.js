@@ -41,10 +41,10 @@ function buildGlosses(you) {
 }
 export const GLOSSES = {};
 export const TERMS = {};
-export function useGlossVoice(v) {
+export function useGlossVoice(v, onDemand) {
   for (const k of Object.keys(GLOSSES)) delete GLOSSES[k];
   Object.assign(GLOSSES, buildGlosses(v === 'you'));
-  if (typeof useTermVoice === 'function') useTermVoice(v);
+  if (typeof useTermVoice === 'function') useTermVoice(v, onDemand);
 }
 useGlossVoice('owner');
 export const GLOSS_MISSING = 'A plain-language description of this section has not been written yet.';
@@ -80,8 +80,13 @@ function buildTerms(you) {
   blockedHooks: { label: 'Blocked', text: 'A check refused a commit or push (in a local git hook on a computer), or failed a pull request check in CI.' }
   };
 }
-export function useTermVoice(v) {
+/* The terms that differ while evals run only when asked for. */
+const ON_DEMAND_TERMS = {
+  skill: { label: 'Skill', text: 'A page of instructions Claude reads before a certain kind of task. An eval of it runs only when someone asks for one, and the loop keeps, revises or removes it by the results.' },
+  trending: { label: 'Trending toward removal', text: 'Recent eval runs score below the eval runs before them, or the target stopped beating the arm without it. Evals run only when asked for, and an eval result removes a target only when its eval was asked for.' }
+};
+export function useTermVoice(v, onDemand) {
   for (const k of Object.keys(TERMS)) delete TERMS[k];
-  Object.assign(TERMS, buildTerms(v === 'you'));
+  Object.assign(TERMS, buildTerms(v === 'you'), onDemand ? ON_DEMAND_TERMS : null);
 }
 useTermVoice('owner');

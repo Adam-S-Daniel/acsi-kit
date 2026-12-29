@@ -472,7 +472,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(on["workflow_run"], {"workflows": ["Site sync"], "types": ["completed"]})
         cron = on["schedule"][0]["cron"]
         minute, rest = cron.split(" ", 1)
-        self.assertEqual(rest, "* * * *")
+        self.assertEqual(rest, "*/6 * * *")
         self.assertEqual(int(minute) % 2, 1, "an odd minute, off the hour")
 
     def test_site_sync_is_named_by_the_workflow_it_watches(self):

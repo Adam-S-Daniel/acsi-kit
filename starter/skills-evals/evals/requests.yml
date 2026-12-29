@@ -1,0 +1,16 @@
+# EVALS ASKED FOR (docs/decisions/0020). While evals/on-demand.yml's mode is
+# on-demand, only a subject listed here gets an eval outside a new model's
+# batch, and only a subject listed here can be removed on an eval verdict. Add
+# a row when something with real use is about to be cut or rewritten. New
+# sample tasks are written only for a listed subject too.
+#
+#   - skill: <name>            # or `section: <id>`, exactly one of the two
+#     purpose: removal         # or `rewrite`, which also allows its one
+#                              # improvement run
+#     asked_on: "2026-12-29"
+#     reason: one line, public
+#     link: https://...        # where it was asked for
+#
+# A row lapses `request_days` after `asked_on` (evals/on-demand.yml); delete it
+# once decided.
+requests: []
