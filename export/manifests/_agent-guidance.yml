@@ -104,6 +104,20 @@ edits:
   # ---- C4: the workflow table drops the parity workflow's row
   - path: AGENTS.md
     old: |
+      Where the table says "schedule", the cron is in
+      `.github/scheduler.yml` or a file in
+      `.github/scheduler.d/`, and the fleet's workflow scheduler starts the workflow
+      through its `workflow_dispatch` trigger. No workflow here has `on: schedule`,
+      and `agent-checks` refuses a cron added there.
+
+      | Workflow | Runs on | Salient-path handling | Required |
+    new: |
+      | Workflow | Runs on | Salient-path handling | Required |
+    why: >-
+      The starter's workflows keep their own crons (export/schedules.py), so a
+      paragraph that says no workflow has one is wrong there (issue 231)
+  - path: AGENTS.md
+    old: |
       | `health-reusable-parity.yml` | `pull_request` with `paths:` (`scheduled-run-health-reusable.yml`, itself, `scripts/check-health-reusable-parity.js`), daily schedule | `on.paths` | No: with `on.paths` it would be missing, not skipped, on every other PR and block the merge |
     new: ""
     why: >-

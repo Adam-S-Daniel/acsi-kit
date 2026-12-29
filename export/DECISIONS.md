@@ -3849,6 +3849,7 @@ Reverse: revert this change. No export output depends on it.
 
 - A model in the first version of `evals/roster.yml` is not new. The source dates a new model by its first commit, so an adopter's first merge would have started a 15-point batch on both models.
 - `new_model.setup_fixture` is a core fixture. The source's belongs to `writing-adrs`, an optional item that may not be installed.
+- `_agent-guidance`'s `AGENTS.md` loses its paragraph on the workflow scheduler: the starter's workflows keep their own crons (issue 231).
 - `export/plan_shares.py` models the two eval limits instead of the whole weekly cap.
 
 `agentskills` stays at its pin: its newer head adds a skill (`pinning-github-actions`) that has no tier yet and a hook that prints the owner's reply rules, and neither belongs in this change. For the same reason the fixtures of that skill are left out of `skills-evals`.

@@ -158,12 +158,6 @@ on `pull_request` or `push` filters on its salient paths or says why not;
 a change, so they have no path filter. The required contexts on `main` are
 `test` (the `ci.yml` aggregator) and `agent-checks`.
 
-Where the table says "schedule", the cron is in
-`.github/scheduler.yml` or a file in
-`.github/scheduler.d/`, and the fleet's workflow scheduler starts the workflow
-through its `workflow_dispatch` trigger. No workflow here has `on: schedule`,
-and `agent-checks` refuses a cron added there.
-
 | Workflow | Runs on | Salient-path handling | Required |
 | --- | --- | --- | --- |
 | `ci.yml` | `pull_request`, push to `main` | Broad trigger; each `suite` shard and `checks` decide from `scripts/ci-scope.sh` and the job still reports success | `test` (aggregator) |
