@@ -21,16 +21,32 @@
 The kit has two tracks. The **base** (`/adopt`) uses five repos and covers
 the fleet guidance and its sync, the skills registries, repo settings as
 code, the git-hook checks, each machine's install, and the routines that
-keep guidance and memory current. **Evals** (`/adopt-evals`, now or later)
+keep guidance and memory current. **Evals** (`/adopt-evals`, usually later)
 add a sixth repo, `skills-evals`, along with the eval runner routine, its
 secrets, three more Apps, and the weekly loop that spends part of your
 plan's allowance on evals.
 
-Without evals, nothing measures, improves, or retires your skills and
-guidance automatically. A change to a skill or rule is only as good as your
-own review, and one that stops helping stays until you notice. The advice to
-get Max and the eval budget below apply to evals. The base's routines still
-draw on your plan's allowance, like any session.
+**Start without evals.** Add them once you have skills or guidance worth
+protecting: ones you use often, where a bad edit or a wrong removal would
+cost you real work. A new setup has little of its own to measure yet, and
+waiting puts off about a third of the setup steps. Nothing is lost by
+waiting, because adding evals later undoes no base step.
+
+These come only with the evals track, so they wait too:
+
+- evals of a skill or guidance section, and the edits and removals they
+  lead to;
+- removal of skills nobody uses, which needs the usage census;
+- lessons mined from your sessions on your machine, and the Loop worker that
+  turns lessons into agent-checks and hook proposals into checks.
+
+The base still has the git-hook checks it ships with, and memory curation and
+promotion, which turn facts from Claude's memory into pull requests. Until
+you add evals, a change to a skill or rule is only as good as your own
+review, and one that stops helping stays until you notice.
+
+The advice to get Max and the eval budget below apply to evals. The base's
+routines still draw on your plan's allowance, like any session.
 
 ## What it costs
 
@@ -231,8 +247,9 @@ this page" means every routine and scheduled task in [routines](routines.md).
   refresh off. [Article lift](routines.md#article-lift) is off by default:
   `create-environments.sh` sets `ARTICLE_WATCH_FEED_URL` to `none`, so each
   hourly run is skipped with a notice. Leave it that way.
-- **Start with the base track only.** Add evals (`/adopt-evals`) after a
-  week of watching the meter. At the worst end the base routines take 9% of
+- **Start with the base track only**, as on [every
+  plan](#with-or-without-evals). On Pro, also watch the meter for a week
+  before you add evals (`/adopt-evals`). At the worst end the base routines take 9% of
   a Pro week and evals another 30%.
 - **What Pro changes about pace.** A weekly fleet worker takes at most three
   `agent-ready` issues a week, so press **Run now** on its routine when you

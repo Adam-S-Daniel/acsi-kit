@@ -34,12 +34,15 @@ against its memory and settings docs.)
 The [`/adopt` skill](.claude/skills/adopt/SKILL.md) checks where your
 account stands, explains the next step, and runs each script with you, dry
 run first. It sets up the base: guidance, the skills registries, repo
-settings, git hooks, and your machines. The [`/adopt-evals`
-skill](.claude/skills/adopt-evals/SKILL.md) adds evals, now or later. From a
-fresh start it runs the base first, so one command can set up everything.
-Without evals, nothing measures, improves, or retires your skills and
-guidance automatically ([with or without
-evals](docs/before-you-start.md#with-or-without-evals)).
+settings, git hooks, and your machines.
+
+**Start with `/adopt` alone, without evals.** Add them with the
+[`/adopt-evals` skill](.claude/skills/adopt-evals/SKILL.md) once you have
+skills or guidance worth protecting. Until then, nothing measures, improves,
+or retires your skills and guidance automatically ([with or without
+evals](docs/before-you-start.md#with-or-without-evals) lists what waits). If
+you already know you want evals, `/adopt-evals` runs the base first from a
+fresh start, so one command can set up everything.
 
 ## Without Claude
 
