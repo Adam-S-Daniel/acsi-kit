@@ -119,7 +119,23 @@ to them, comment on them, or open pull requests on them.
    The kit's CI runs every starter suite as the required `starter-suites`
    check, so a red suite blocks the merge. For each starter whose source
    moved, run that starter's own tests where it has a runner (see
-   `run-all-tests.sh`). PowerShell (Pester) cannot run in a cloud
+   `run-all-tests.sh`). A cloud session lacks two things those suites need,
+   and without them hundreds of tests fail for the machine and not the
+   change. Install both first, in one folder outside the clone:
+
+   ```bash
+   T=$(mktemp -d); python3 -m venv "$T"
+   "$T/bin/pip" install -q -r starter/repo-settings/requirements-dev.txt
+   "$T/bin/pip" install -q -r starter/agent-skills/requirements-dev.txt
+   V=$(sed -n 's/^ *YQ_VERSION: *//p' .github/workflows/ci.yml | head -1)
+   GOBIN="$T/bin" go install "github.com/mikefarah/yq/v4@$V"
+   export PATH="$T/bin:$PATH"
+   ```
+
+   Then `python3 export/run_suites.py --kit-name <starter> --known-failures
+   starter/known-failures.txt` passes or names a new failure. A failure that
+   `origin/main` has too is still a defect: name each such test in the pull
+   request, not only their number. PowerShell (Pester) cannot run in a cloud
    session: if a held source changed any `.ps1` file the kit ships, say so
    in the pull request so the owner runs Pester on Windows.
 8. **Commit and push.** Commit as the owner's GitHub noreply address

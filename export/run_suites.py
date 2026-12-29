@@ -174,6 +174,11 @@ def run_one(kit_name: str, suite: dict, keep: bool, known: dict | None = None,
             owners: str = "invented") -> tuple[bool, str, str, list]:
     src = export.STARTER / kit_name
     tmp = Path(tempfile.mkdtemp(prefix=f"kit-suite-{kit_name}-"))
+    if os.geteuid() == 0:
+        # mkdtemp's folder is closed to other users, and a suite run as root
+        # drops to `nobody` for its file permission tests: that user has to
+        # reach the tree, or the tests fail for the folder and not the code.
+        tmp.chmod(0o755)
     work = tmp / kit_name
     log_lines = []
     try:

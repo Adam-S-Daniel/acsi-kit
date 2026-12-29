@@ -16,14 +16,6 @@
 # Measured 2026-10-29 in a claude.ai cloud container, as root, without
 # bubblewrap. Remove an entry once it passes where you run the tests.
 
-# _agent-guidance: three codex_cloud tests check that a file made unreadable
-# or unwritable with chmod is refused, and root reads and writes it anyway.
-# The group exits 1 without a failed assertion of its own; these are its
-# unittest failures. Run as a normal user, they pass.
-agent-guidance FAIL: test_codex_cloud.CodexCloudDeliveryTests.test_invalid_override_is_refused_instead_of_falling_back (kind='unreadable')
-agent-guidance FAIL: test_codex_cloud.CodexCloudDeliveryTests.test_unreadable_destination_is_refused_without_overwrite
-agent-guidance FAIL: test_codex_cloud.CodexCloudDeliveryTests.test_unwritable_destination_is_refused
-
 # skills-evals: these 67 fail the same way on the unmodified source repo at
 # its exported commit, run in the same container (the same 67 ids), so they
 # are not caused by the export. Three environment causes, each traced:

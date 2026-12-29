@@ -168,6 +168,16 @@ def test_a_failed_setup_probe_stops_the_setup_even_when_a_command_follows_it(tmp
     assert "SUITE RAN" not in log
 
 
+@pytest.mark.parametrize("uid, mode", [(0, "755"), (1000, "700")])
+def test_only_a_root_run_opens_the_copy_to_other_users(tmp_path, monkeypatch, uid, mode):
+    _fake_tree(tmp_path, monkeypatch, "a")
+    monkeypatch.setattr(run_suites.os, "geteuid", lambda: uid)
+    monkeypatch.setattr(run_suites, "pid_namespace_prefix", lambda: [])
+    ok, _, log, _ = run_suites.run_one("a", {"command": "stat -c 'MODE %a' .."}, keep=False)
+    assert ok
+    assert f"MODE {mode}\n" in log
+
+
 def _fake_tree(tmp_path, monkeypatch, name):
     (tmp_path / name).mkdir()
     (tmp_path / name / "f.txt").write_text("x")
