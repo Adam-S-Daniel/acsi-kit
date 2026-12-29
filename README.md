@@ -115,7 +115,7 @@ that already ran them:
 - Step 2 (the repos): `create-repos.sh` now also creates a `ci` label, so
   step 2 shows as not done until you run `bash bootstrap/create-repos.sh`
   again (it skips what exists).
-- Steps 8 and 37 (the repository variables): run
+- Steps 8 and 35 (the repository variables): run
   `bash bootstrap/create-environments.sh` again. It sets
   `LOOP_WORKER_EVERY_HOURS` to your plan's value (replacing one you set by
   hand), adds `EVALS_REPO` to the `acsi-agentskills` registry, and writes
@@ -158,13 +158,14 @@ that already ran them:
   `copy-starter.sh` is still open, step 0 shows as not done again; set
   `TIME_ZONE` in your `fleet.env` (the update names it as a new key and
   shows the same reason).
-- Step 35 (creating `skills-evals`, on the evals track): it now also stores
-  the privacy list in `skills-evals`. If you created it before, run
-  `bash bootstrap/set-secrets.sh --only privacy --denylist ~/.config/privacy-denylist.txt`
-  again; it stores only the copy that is missing.
+- Step 35 (adding `skills-evals`, on the evals track): one command,
+  `bash bootstrap/add-evals.sh`, now does the scripted evals steps, so the
+  evals track has 8 steps instead of 15. If you added evals before, or
+  stopped partway, run it once: it skips what is done and does the rest,
+  such as storing the privacy list in `skills-evals`.
 - Step 30 (memory curation): both of its tasks are now daily, and it also has
   you create a third, [Memory promotion](docs/routines.md#memory-promotion).
-  Steps 11 and 40 now also change the attached-repos list in
+  Steps 11 and 35 now also change the attached-repos list in
   `_agent-guidance`'s `docs/routines/fleet-worker.md`; bring that list in
   step with `repos.yml` `cron_coverage.fleet` when you take the newer spec.
 - Step 22 (the machine jobs): `~/.config/wsl-automation/settings.env` now

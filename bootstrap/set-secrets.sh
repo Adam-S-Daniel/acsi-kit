@@ -21,7 +21,7 @@
 # the first starter pull request anyway, so the scan reads every starter
 # file the pull requests add. skills-evals' required `test` job scans
 # with it and fails closed without it, so the evals track stores it there
-# once the repo exists (step 35: run --only privacy again); while
+# once the repo exists (add-evals.sh runs --only privacy again); while
 # skills-evals does not exist, its entry is skipped with one line. It is a file OUTSIDE every
 # repo, one regular expression per line, matched in any letter case (your real
 # name, emails, hosts and private ids); blank lines and lines that start with #

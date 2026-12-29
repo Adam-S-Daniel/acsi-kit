@@ -33,6 +33,8 @@ GH_STUB_LOGIN (default acme-example); with -i it also sends the header
 X-OAuth-Scopes: $GH_STUB_SCOPES (default "repo, workflow"; "none" sends no
 such header, like a fine-grained token); --jq .login or --jq .id prints just
 the login or its id (the id users/<login> gives).
+repos/<r>/pulls lists the "prs" entries of a branch (see the code for how a
+test makes one merge or close after some reads).
 Errors look like gh's: a JSON body on stdout, "gh: ... (HTTP n)" on
 stderr, exit 1.
 """
@@ -200,6 +202,24 @@ def api(args):
         if method == "PATCH":
             r.update(body)
             return out(repo_view(r))
+    # A branch's pull requests, newest first. An entry with "after" turns into
+    # "then" (merged or closed) once that many reads have passed; merging adds
+    # its "adds" paths to the repo's files, as the default branch would.
+    if rest == "/pulls" and method == "GET":
+        head = re.search(r"[?&]head=[^:&]+:([^&]+)", pos[0])
+        found = []
+        for p in st["prs"].get(full, []):
+            if head and p["head"] != head.group(1):
+                continue
+            if p["state"] == "open" and "after" in p:
+                if p["after"] <= 0:
+                    p["state"] = p["then"]
+                    for f in p.get("adds", []) if p["then"] == "merged" else []:
+                        r.setdefault("files", {})[f] = True
+                p["after"] -= 1
+            found.append({"state": "open" if p["state"] == "open" else "closed", "html_url": p["url"],
+                          "merged_at": "2026-01-01T00:00:00Z" if p["state"] == "merged" else None})
+        return out(found[::-1])
     if rest == "/commits":
         return out([{"sha": "abc"}]) if r["has_commits"] else err(409, "Git Repository is empty.")
     if rest == "/contents/README.md" and method == "PUT":

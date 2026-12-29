@@ -38,45 +38,72 @@ For the full account, read its
 
 The base never creates `skills-evals`. Only the evals track needs it, and on
 a base-only account its scheduled workflows would run with no routine to
-fire. `/adopt-evals` adds it before any other evals step, using the same
-scripts as the base, which include the repo once it exists:
+fire. One command adds it, once the base is done:
 
-1. `bootstrap/create-repos.sh skills-evals`: the repo, its labels and its
-   `persistent/eval-results` branch (step 35).
-2. `bootstrap/copy-starter.sh starter/skills-evals <you>/skills-evals`, then
-   review and merge (step 36).
-3. The three eval Apps, `eval-improve`, `roster` and `registry-read`
-   (`create-apps.sh`, step 33), and their installations, with `skills-evals`
-   added to the three base Apps' installations (step 34).
-4. The Loop worker routine and its `LOOP_WORKER_FIRE_URL` and
-   `LOOP_WORKER_FIRE_BEARER` on `_agent-guidance` (step 41), before the next
-   step flips `EVALS_REPO`: from then on a scheduled Loop worker fire needs
-   both ([routines](routines.md#fleet-worker)).
-5. `bootstrap/create-environments.sh` again: the `routine-fire` environment,
-   `repo-settings`' `ROSTER_WRITER_APP_ID`, and `_agent-guidance`'s
-   `EVALS_REPO`, which flips from `none` to `<you>/skills-evals` (step 37).
-6. `bootstrap/regenerate.sh run-health-sha` and
-   `bootstrap/regenerate.sh actions-lock` again, for `skills-evals`' copies
-   (step 38).
-7. `bootstrap/regenerate.sh evals-fleet`, then merge what it opens in
-   `repo-settings` and `_agent-guidance` (step 40). The starter's `fleet.yml` declares only the
+```bash
+bash bootstrap/add-evals.sh
+```
+
+It runs the same scripts as the base, which include the repo once it exists.
+It asks for what only you have, waits while you merge, and never merges for
+you. Every stage skips what is done, so after a failure or Ctrl-C, run it
+again. `--dry-run` shows what it would do, `--denylist <path>` names your
+privacy list (default `~/.config/privacy-denylist.txt`), and `--no-machine`
+leaves this computer alone.
+
+**What it pauses for**
+
+- The three eval Apps, `eval-improve`, `roster` and `registry-read`: click
+  Create for each in the browser, install them, and add `skills-evals` to the
+  three base Apps' installations.
+- The [Loop worker](routines.md#fleet-worker) routine's fire URL and bearer.
+- The four [federation ids](#workload-identity-federation). This is optional.
+  Press Enter to skip.
+- The [eval runner](routines.md#the-eval-runner) routine's bearer and trigger
+  id.
+- Three merges: the `skills-evals` starter pull request, then one pull
+  request each in `repo-settings` and `_agent-guidance`.
+
+**What it does**
+
+1. `create-repos.sh skills-evals`: the repo, its labels and its
+   `persistent/eval-results` branch.
+2. `set-secrets.sh --only privacy`: `skills-evals`' required `test` job fails
+   closed without the list.
+3. `copy-starter.sh starter/skills-evals`: the starter pull request. It
+   already names your `_agent-guidance` commit in
+   `scheduled-run-health.yml`, with the daily schedule.
+4. `create-apps.sh` for the three eval Apps.
+5. It stores `LOOP_WORKER_FIRE_URL` and `LOOP_WORKER_FIRE_BEARER` on
+   `_agent-guidance` before the next flip of `EVALS_REPO`. From then on a
+   scheduled Loop worker fire needs both.
+6. Once the starter is merged, `create-environments.sh`: the `routine-fire`
+   environment, `repo-settings`' `ROSTER_WRITER_APP_ID`, and
+   `_agent-guidance`'s `EVALS_REPO`, which flips from `none` to
+   `<you>/skills-evals`.
+7. `set-secrets.sh --only routine-fire`.
+8. `regenerate.sh run-health-sha` and `actions-lock` for `skills-evals`, only
+   if their checks fail. If they do, there is one more pull request to merge.
+9. `regenerate.sh evals-fleet`. The starter's `fleet.yml` declares only the
    base repos. The `skills-evals` element waits in
-   `repo-settings/fleet.evals.yml`, which nothing applies. The task parses
-   both files, appends that element to `fleet.yml`'s `repos:` list (leaving
-   it alone if `fleet.yml` already declares it), and deletes the fragment,
-   so a second run opens nothing. The same task opens a second pull
-   request, in `_agent-guidance`: it adds `skills-evals` to `repos.yml`
-   `cron_coverage.fleet`, the list of repos the Dependabot health check,
-   the fleet worker and the prompt-audit sweep cover. The starter's list
-   leaves the name out, because that health check fails on a repo neither
-   owner has. If a day passes between step 35 and this one, the daily drift
-   report opens an "Unclassified for cron coverage" issue naming
-   `skills-evals`; the first report after this pull request merges closes
-   it.
-8. `bootstrap/apply-settings.sh` again, which now protects `skills-evals`
-   too (step 39).
+   `repo-settings/fleet.evals.yml`, which nothing applies. The task appends
+   that element to `fleet.yml`'s `repos:` list (leaving it alone if
+   `fleet.yml` already declares it) and deletes the fragment. In
+   `_agent-guidance` it adds `skills-evals` to `repos.yml`
+   `cron_coverage.fleet`, the list of repos the Dependabot health check, the
+   fleet worker and the prompt-audit sweep cover. The starter's list leaves
+   the name out, because that health check fails on a repo neither owner has.
+   Until that pull request merges, the daily drift report may open an
+   "Unclassified for cron coverage" issue naming `skills-evals`. The first
+   report after the merge closes it.
+10. `apply-settings.sh`, which now protects `skills-evals` too.
+11. On this computer: `SKILLS_EVALS_URL` in
+    `~/.config/wsl-automation/settings.env` goes from `none` to your
+    `skills-evals`, the session miner runs once with `--dry-run`, and on
+    Linux or macOS the session miner and usage census are scheduled
+    ([machines](machine.md#scheduled-jobs-wsl-automation)).
 
-Each of these steps' checks reads only the evals track's part
+Each evals step's check reads only the evals track's part
 (`verify.sh --track evals`), so the base steps stay done throughout. The one
 value both tracks read, `EVALS_REPO`, passes the base track as `none` or
 `<you>/skills-evals`, and the evals track only as `<you>/skills-evals`.
@@ -153,20 +180,21 @@ token (an RFC 7523 jwt-bearer exchange), so no API key is stored anywhere.
 
 1. In the Anthropic Console, create a workspace for these runs and give it a
    spend limit. That limit, not the workflow, is the hard ceiling.
-2. Create a service account with access to that workspace.
-3. Create a workload identity federation rule for that service account. It
-   should trust GitHub's issuer,
-   `https://token.actions.githubusercontent.com`, with audience
-   `https://api.anthropic.com` and subject
+2. On the Console's [Workload identity](https://platform.claude.com/keys/workload-identity)
+   page, click **Connect workload** and pick the **GitHub Actions** tile. The
+   wizard makes the issuer, a service account and the federation rule
+   together. Give the service account that workspace, and the rule the issuer
+   `https://token.actions.githubusercontent.com`, the audience
+   `https://api.anthropic.com` and the subject
    `repo:<you>/skills-evals:ref:refs/heads/main`, so only the default branch
-   gets a token. The Console's federation docs show the current screens.
-4. Put the four ids in `fleet.env`: `ANTHROPIC_FEDERATION_RULE_ID`
-   (`fdrl_...`), `ANTHROPIC_ORGANIZATION_ID` (a uuid),
-   `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_...`) and `ANTHROPIC_WORKSPACE_ID`
-   (`wrkspc_...`). They are ids, not secrets, but they name your account,
-   so they live in repository variables rather than in the workflow file.
-5. Run `bootstrap/create-environments.sh`: it sets them as `skills-evals`
-   repository variables. `bootstrap/verify.sh --only federation` checks them.
+   gets a token.
+3. Paste the four ids when `bootstrap/add-evals.sh` asks for them:
+   `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_...`), `ANTHROPIC_ORGANIZATION_ID`
+   (a uuid), `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_...`) and
+   `ANTHROPIC_WORKSPACE_ID` (`wrkspc_...`). It writes them to `fleet.env` and
+   sets them as `skills-evals` repository variables. They are ids, not
+   secrets, but they name your account, so they don't go in the workflow
+   file. `bootstrap/verify.sh --only federation` checks them.
 
 `skills-evals`' `credit-lane.yml` ships switched on (`enabled: true` in
 `evals/credit-policy.yml`). Every three hours, in the days that file's

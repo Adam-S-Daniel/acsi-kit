@@ -237,7 +237,7 @@ off", is the one list, with the reasons.
   macOS) and check each repository in it. No job has a built-in repository:
   one whose key is missing exits 2 naming it. Leave `SKILLS_EVALS_URL=none`
   as it ships: the session miner and the usage census run code from
-  `skills-evals`, so they skip and exit 0 (the evals track's step 42 turns
+  `skills-evals`, so they skip and exit 0 (the evals track's `add-evals.sh` turns
   them on). On Windows, register the tasks. On Linux or macOS there is
   nothing to schedule for the base: tell the user so and mark the step done,
   unless they use the optional waiting feed (`--jobs waiting-feed`).
