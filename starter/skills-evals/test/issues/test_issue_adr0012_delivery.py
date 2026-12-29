@@ -182,7 +182,7 @@ class Base(unittest.TestCase):
         (self.home / ".claude/.credentials.json").write_bytes(b'{"synthetic": true}')
         self.source_profile = tree(self.home / ".claude")
         self.version_log = self.root / "versions.log"
-        self.env = {"PATH": str(self.bin) + os.pathsep + os.defpath,
+        self.env = {"PATH": os.pathsep.join([str(self.bin), "/usr/local/bin", os.defpath]),
                     run_eval.SANDBOX_PROBE_SKIP_ENV: "1",
                     "HOME": str(self.home), "GIT_CONFIG_NOSYSTEM": "1",
                     "GIT_CONFIG_GLOBAL": "/dev/null",

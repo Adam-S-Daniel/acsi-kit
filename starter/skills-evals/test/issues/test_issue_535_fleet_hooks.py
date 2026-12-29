@@ -325,10 +325,11 @@ class MaterializeTests(HookBase):
             self.assertEqual(Path(current).stat().st_mode & 0o777, 0o555, current)
             for name in names:
                 self.assertEqual(Path(current, name).stat().st_mode & 0o222, 0, name)
-        with self.assertRaises(PermissionError):
-            (directory / fleet_hooks.HOOKS_SUBDIR / "agent-checks").write_bytes(b"x")
-        with self.assertRaises(PermissionError):
-            (directory / "new-file").write_bytes(b"x")
+        if os.geteuid() != 0:  # root writes past the modes checked above
+            with self.assertRaises(PermissionError):
+                (directory / fleet_hooks.HOOKS_SUBDIR / "agent-checks").write_bytes(b"x")
+            with self.assertRaises(PermissionError):
+                (directory / "new-file").write_bytes(b"x")
         self.assertEqual((directory / fleet_hooks.RECEIPT).read_text().strip(),
                          os.readlink("/proc/self/ns/net"))
 
@@ -601,13 +602,14 @@ class SandboxSettingsTests(HookBase):
                            f"/usr/bin/bash {directory}/.githooks/agent-checks-guard.sh"}]}]})
         self.assertNotIn("hooks", run_eval.arm_sandbox_settings(workspace=workspace))
         self.assertTrue(os.access(directory / ".githooks/agent-checks", os.R_OK))
-        self.assertFalse(os.access(directory / ".githooks/agent-checks", os.W_OK))
+        # The mode, not os.access: root may write whatever the mode says.
+        self.assertEqual((directory / ".githooks/agent-checks").stat().st_mode & 0o222, 0)
         modules = Path(plan_modules := self.last_plan["fleet_hooks_modules"])
         hooked = run_eval.arm_sandbox_settings(workspace=workspace, fleet_hooks_dir=directory,
                                                fleet_hooks_modules=modules)
         self.assertIn(str(modules), hooked["sandbox"]["filesystem"]["denyWrite"])
         self.assertIn(f"Edit(/{plan_modules}/**)", hooked["permissions"]["deny"])
-        self.assertFalse(os.access(modules / "node_modules", os.W_OK))
+        self.assertEqual((modules / "node_modules").stat().st_mode & 0o222, 0)
 
     def test_the_guard_runs_nothing_the_agent_planted(self):
         # A Claude Code hook runs outside the sandbox, in the workspace, with

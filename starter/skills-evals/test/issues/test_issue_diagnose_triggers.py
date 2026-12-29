@@ -106,6 +106,24 @@ class Triggers(unittest.TestCase):
                                {**entry["decisions"][0], "from": "2020-01-01", "current": False}]
         self.assertEqual(creates(run(doc([entry]))), ["alpha-parked"])
 
+    def test_no_current_cell_dates_from_the_newest_run(self):
+        # skills-evals#1296, Dec 29: subjects whose cells were all stale
+        # (current: false) never read parked, however long untested.
+        def stale(*days):
+            entry = skill("alpha", "insufficient")
+            entry["decisions"] = [{"fixture": None, "model": "m", "current": False,
+                                   "from": d, "to": d, "class": "insufficient",
+                                   "decided": None, "pair": None} for d in days]
+            return entry
+        self.assertEqual(creates(run(doc([stale("2020-01-01", OLD)]))), ["alpha-parked"])
+        # A stale cell that ran recently: not parked yet.
+        self.assertEqual(creates(run(doc([stale("2020-01-01", NEAR)]))), [])
+        # A current cell wins over stale ones, even an older stale one.
+        entry = stale("2020-01-01")
+        entry["decisions"].append({**entry["decisions"][0], "from": NEAR, "to": NEAR,
+                                   "current": True})
+        self.assertEqual(creates(run(doc([entry]))), [])
+
     def test_cannot_discriminate_fires_for_skill_and_section(self):
         got = creates(run(doc([skill("alpha", "cannot-discriminate")],
                               [section("beta-one", "cannot-discriminate")])))

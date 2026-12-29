@@ -13,11 +13,11 @@ The source's "Settings file for the Bash tasks" section stays, with the task
 health key replaced by the session miner's `LESSONS_CLONE` (the kit's miner
 reads the same file); the Install steps gain one for that settings file.
 
-AGENTS.md's repo-specific half keeps every measured lesson that still applies
-to a kept task: there is no WSL lifecycle event (with the at-logon
-measurement folded in), the post-wake transition window, the interactive
-prompt hang, ASCII-only PowerShell, the user principal, PowerShell from WSL
-and the CI shape, plus the memory curation and local trigger time notes.
+AGENTS.md's repo-specific half keeps every rule that still applies to a kept
+task. Since re-pin round 44 its background lives in `docs/agents-notes/`:
+`scheduled-tasks.md` and `ci.md` ship, the first with the same edits;
+`wsl-backup.md` and `keeper.md` are excluded (X10), so the short lifecycle and
+post-wake sections here say what those pages would have been linked for.
 The sections that only explain the backup, the keeper (the stub `.git`
 guard runs only in the keeper) or the task health publish go. A short section on the Linux and macOS schedule is added.
 
@@ -517,53 +517,53 @@ def readme(text: str, where: str) -> str:
     return text
 
 
-AGENTS_LIFECYCLE_INTRO = (
-    "An event-driven trigger (\"run a job when WSL stops\") was ruled out\n"
-    "empirically against the modern MSI WSL package. Don't re-investigate; a fixed\n"
-    "daily time is the answer.\n"
-)
+AGENTS_LIFECYCLE = """### There is no WSL lifecycle event to trigger on
 
-AGENTS_AT_LOGON = """- **An at-logon trigger is no substitute for a daily time either.** It fires
-  only on a real logon: not on unlock (that is a separate
-  `SessionStateChangeTrigger` with `StateChange=SessionUnlock`) and not on
-  resume from sleep. Measured over a multi-week window from
-  `TerminalServices-LocalSessionManager/Operational` Id 21, logons clustered
-  onto under half the days on a laptop that mostly sleeps, including one
-  stretch of nearly two weeks with none at all.
+An event-driven trigger ("run a job when WSL stops") was ruled out empirically.
+Don't re-investigate; a fixed daily time is the answer. WSL has no event log or
+provider, and its service (`WSLService`) stays running while the utility VM
+comes and goes. Re-open this only if Microsoft ships a WSL event provider. For
+cold-boot vs. resume use `Kernel-Boot` Id 27 (`0x0` full, `0x1` fast startup,
+`0x2` resume).
+
+An at-logon trigger is no substitute for a daily time either: it fires only on
+a real logon, not on unlock and not on resume from sleep.
 
 """
 
 AGENTS_TRANSITION = """### Don't trigger work inside WSL's post-wake transition window
 
-WSL is fragile for a few minutes after a boot or a resume. Both observed
-`exit -1` failures of `wsl --export` (the backup the adoption kit leaves out) hit WSL
-mid-transition: one where a scheduled wake pulled the machine out of sleep and
-the call died seconds later, and one where a `-StartWhenAvailable` catch-up
-fired a few minutes after a cold boot. The corroborating signal in the same
-window is SCM 7011 - "timeout (30000 ms) ... waiting for a transaction response
-from the WSLService service".
+WSL is fragile for a few minutes after a boot or a resume: a `wsl.exe` call can
+fail outright. The WSL-init window runs up to roughly 270 seconds after boot, so
+anything triggered off boot or logon needs a delay of ten minutes, not five.
 
-- **The WSL-init window runs up to roughly 270 seconds after boot.** Anything
-  triggered off boot or logon therefore needs a delay of ten minutes, not five;
-  five would have cleared the observed worst case by about a minute.
-- **This is why the PowerShell tasks here do not use `-StartWhenAvailable`:** a
-  catch-up at wake would land in that window. A missed run stays missed. The two
-  daily `wsl.exe` publish tasks do catch up, with restarts that outlast the
-  window (previous section). Any work that adds a boot- or resume-adjacent trigger
-  owes the same delay. (Native Linux has no such window, so the systemd timers
-  there are `Persistent=true`.)
+This is why the PowerShell tasks here do not use `-StartWhenAvailable`: a
+catch-up at wake would land in that window, so a missed run stays missed. The
+two daily `wsl.exe` publish tasks do catch up, with restarts that outlast the
+window (previous section). Any work that adds a boot- or resume-adjacent trigger
+owes the same delay. (Native Linux has no such window, so the systemd timers
+there are `Persistent=true`.)
 
 """
 
 AGENTS_CATCH_UP = """### The daily publish tasks catch up a missed run, with restarts
 
 `Usage Census Publish` and `Session Miner` set `StartWhenAvailable` (plus
+`RestartCount 3`, `RestartInterval 10 min`, which clears the post-wake window)
+([why](docs/agents-notes/scheduled-tasks.md)). The PowerShell tasks stay off it
+(below). Memory Curation and the other tasks are unchanged.
+
+"""
+
+NOTES_CATCH_UP = """## The daily publish tasks catch up a missed run, with restarts
+
+`Usage Census Publish` and `Session Miner` set `StartWhenAvailable` (plus
 `RestartCount 3`, `RestartInterval 10 min`); a laptop asleep at their minute
 otherwise skipped the day (result 2147946720, `0x800710E0`). The PowerShell
-tasks stay off it (below) because a catch-up at wake lands in the post-wake
-window; these scripts only need a working `wsl.exe`, and the restart interval
-clears that window if a catch-up lands in it. Memory Curation and the other tasks
-are unchanged.
+tasks stay off it because a catch-up at wake lands in the post-wake window;
+these scripts only need a working `wsl.exe`, and the restart interval clears
+that window if a catch-up lands in it. Memory Curation and the other tasks are
+unchanged.
 
 """
 
@@ -593,20 +593,7 @@ apart; `tests/unix-schedule.test.sh` covers the runner and all three outputs.
 
 
 def agents(text: str, where: str) -> str:
-    text = T.sub_once(
-        text,
-        "An event-driven trigger (\"run the backup when WSL stops\") was ruled out\n"
-        "empirically against the modern MSI WSL package. Don't re-investigate; the daily\n"
-        "timer is the answer.\n",
-        AGENTS_LIFECYCLE_INTRO,
-        where,
-    )
-    text = T.sub_once(
-        text,
-        "  hibernate and surface as `0x1`, never `0x0`.\n\nRe-open this only",
-        "  hibernate and surface as `0x1`, never `0x0`.\n" + AGENTS_AT_LOGON + "Re-open this only",
-        where,
-    )
+    text = replace_section(text, "### There is no WSL lifecycle event to trigger on", AGENTS_LIFECYCLE, where)
     text = replace_section(
         text, "### The three daily publish tasks catch up a missed run, with restarts", AGENTS_CATCH_UP, where
     )
@@ -625,7 +612,51 @@ def agents(text: str, where: str) -> str:
     text = replace_section(
         text, "### `wsl --export` fails on a *transitioning* WSL, not (only) a busy one", AGENTS_TRANSITION, where
     )
+    text = T.sub_once(
+        text,
+        "So `wsl-restic-backup.ps1` keeps its `Read-Host` behind `-NoPause`, the\n"
+        "registered action must always pass it, and every new script wired into a task\n"
+        "needs the same treatment (worst on",
+        "So every script wired into a task must be prompt-free when it runs unattended\n"
+        "(worst on",
+        where,
+    )
+    text = T.sub_once(
+        text,
+        "SYSTEM task runs cleanly and backs up nothing. Interactive tasks cannot run\n"
+        "before logon (expected); S4U tasks, the backup among them, run either way.\n",
+        "SYSTEM task runs cleanly and does nothing. The S4U tasks run with that user\n"
+        "principal whether or not anyone is logged on.\n",
+        where,
+    )
+    text = T.sub_once(
+        text,
+        "**The line to hand over is the installer (README step 4)**",
+        "**The line to hand over is the installer (README step 3)**",
+        where,
+    )
+    text = T.sub_once(
+        text,
+        "  `.\\scripts\\register-tasks.ps1 -BackupDir '<dir>' -ResticRepoDir '<dir>'`;\n",
+        "  `.\\scripts\\register-tasks.ps1`;\n",
+        where,
+    )
+    text = T.sub_once(
+        text,
+        "The same warning right after a restart, with `systemctl` unable to reach the\nbus,",
+        "New shells warning `XDG_RUNTIME_DIR ... is not a directory` right after a\n"
+        "restart, with `systemctl` unable to reach the bus,",
+        where,
+    )
+    text = insert_before(text, "### CI: three required checks that always run", AGENTS_UNIX, where)
+    return text
 
+
+def notes(text: str, where: str) -> str:
+    """docs/agents-notes/scheduled-tasks.md: the background the source moved out of AGENTS.md."""
+    text = replace_section(
+        text, "## The three daily publish tasks catch up a missed run, with restarts", NOTES_CATCH_UP, where
+    )
     text = T.replace_between(
         text,
         "This is why `wsl-restic-backup.ps1`, the script the registered backup task runs,\n",
@@ -650,7 +681,7 @@ def agents(text: str, where: str) -> str:
     text = T.replace_between(
         text,
         "The backup lock is not the tell:",
-        "### Keep the PowerShell sources ASCII-only",
+        "## Keep the PowerShell sources ASCII-only",
         "",
         where,
     )
@@ -671,7 +702,7 @@ def agents(text: str, where: str) -> str:
     text = T.replace_between(
         text,
         "The accepted cost of a user principal is that the interactive tasks cannot run\n",
-        "### PowerShell invoked from WSL is never elevated",
+        "## PowerShell invoked from WSL is never elevated",
         "The S4U tasks run with that user principal whether or not anyone is logged on,\n"
         "so the user principal costs nothing here.\n\n",
         where,
@@ -690,14 +721,14 @@ def agents(text: str, where: str) -> str:
         where,
     )
 
-    text = insert_before(text, "### CI: three required checks that always run", AGENTS_UNIX, where)
     return text
 
 
 def apply(root: Path, ctx) -> None:
     T.edit_file(root, "README.md", readme)
     T.edit_file(root, "AGENTS.md", agents)
-    for rel in ("README.md", "AGENTS.md"):
+    T.edit_file(root, "docs/agents-notes/scheduled-tasks.md", notes)
+    for rel in ("README.md", "AGENTS.md", "docs/agents-notes/scheduled-tasks.md", "docs/agents-notes/ci.md"):
         text = (root / rel).read_text(encoding="utf-8")
         for gone in ("restic", "Keeper", "keeper task", "the keeper", "backup.lock", "Invoke-WslBackup",
                      "wt.exe", "-BackupDir", "Test-WslActivity", "Repair-WslUserRuntime",

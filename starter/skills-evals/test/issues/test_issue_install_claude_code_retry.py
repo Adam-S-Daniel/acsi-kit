@@ -25,6 +25,18 @@ SCRIPT = REPO_ROOT / "scripts" / "install_claude_code.sh"
 BAD = "Error: claude native binary not installed."
 
 
+def put_rm_in(directory: Path) -> None:
+    """An `rm` that works in a folder a test uses as its whole PATH.
+
+    Claude Code puts a check named `rm` first on PATH that runs the next rm on
+    PATH; linked alone into the folder it would find none. This one calls rm on
+    the PATH the run started with, which keeps that check in force."""
+    path = directory / "rm"
+    path.write_text(f"#!/bin/sh\nPATH={shlex.quote(os.environ['PATH'])}\n"
+                    'export PATH\nexec rm "$@"\n', encoding="utf-8")
+    path.chmod(0o755)
+
+
 @unittest.skipUnless(shutil.which("bash") and shutil.which("timeout")
                      and shutil.which("cat") and shutil.which("chmod")
                      and shutil.which("mktemp") and shutil.which("rm"),
@@ -41,8 +53,9 @@ class InstallClaudeCodeTests(unittest.TestCase):
         fakes, tools = tmp / "fakes", tmp / "tools"
         fakes.mkdir()
         tools.mkdir()
-        for tool in ("timeout", "cat", "chmod", "mktemp", "rm"):
+        for tool in ("timeout", "cat", "chmod", "mktemp"):
             (tools / tool).symlink_to(shutil.which(tool))
+        put_rm_in(tools)
         clock, count = tmp / "clock", tmp / "count"
         npm_log, sleep_log = tmp / "npm.log", tmp / "sleep.log"
         clock.write_text("1000\n")
@@ -140,8 +153,9 @@ class InstallClaudeCodeTests(unittest.TestCase):
         (tmp / "npm").write_text("#!/bin/bash\nprintf 'E503 busy\\nextra line\\n' >&2\n"
                                  "exit 1\n")
         (tmp / "npm").chmod(0o755)
-        for t in ("timeout", "mktemp", "rm"):
+        for t in ("timeout", "mktemp"):
             (tmp / t).symlink_to(shutil.which(t))
+        put_rm_in(tmp)
         env = {"PATH": str(tmp), "SLEEP_CMD": "true", "NOW_CMD": "echo 0"}
         done = subprocess.run([shutil.which("bash"), str(SCRIPT), "2.1.290"],
                               capture_output=True, text=True, timeout=60, env=env)

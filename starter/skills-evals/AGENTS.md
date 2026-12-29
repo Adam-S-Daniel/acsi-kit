@@ -32,10 +32,9 @@ file you read; only in replies to the user.
 
 <!-- Add your repo-specific agent guidance below this line -->
 
-- **Evals programme handoff.** Read [`HANDOFF.md`](HANDOFF.md) first: the whole
-  systematic-evals effort (skills and fleet guidance, six epics), where it
-  stands, what is parked on the owner and why, and how to resume it. The live
-  operational state is HANDOFF.md's "Current state" section.
+- **Finding your way.** Read [`HANDOFF.md`](HANDOFF.md) first: what a session
+  picking this up must know. The live operational state is its "Current state"
+  section.
 
 - **Running tests in a fresh or cloud session.** Run `bash scripts/dev_setup.sh`
   first: it installs what `ci.yml`'s `test` job installs (the pip pins, the fixture
@@ -97,6 +96,13 @@ file you read; only in replies to the user.
   `harness.scorers.objective.run_checks`, only to find unfair checks (collapse
   whitespace before matching prose with a regex). Those tries do not predict
   headroom; one real run per model decides that.
+
+- **When you widen a check's regex, keep one right answer and one wrong answer
+  for each pattern**, and confirm the right one passes and the wrong one fails.
+
+- **A check for a workflow's work reads `scripts/` as well as the YAML**, since
+  agents often put the logic there. When a check reads `scripts/`, confirm the
+  seed's own scripts do not already match it.
 
 - **Two fixture pull requests that both append rows to `evals/scheduled.yml`
   conflict** once the first merges. Merge `main` into the second and keep

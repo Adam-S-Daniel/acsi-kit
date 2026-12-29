@@ -125,8 +125,12 @@ fi
 
 # Chromium for test/issues/test_issue_defbox_opaque.py. ci.yml adds
 # --with-deps (apt, needs sudo); this script never uses sudo, so a host missing
-# Chromium's system libraries gets the named prerequisite skip instead.
-python3 -m playwright install chromium
+# Chromium's system libraries gets the named prerequisite skip instead. So does
+# one whose network refuses the browser's download host, as a cloud
+# environment's allowlist can: the rest of the setup still runs.
+if ! python3 -m playwright install chromium; then
+  echo "dev_setup: Chromium was not downloaded; the tests that need it are skipped by name." >&2
+fi
 
 npm_dirs="$(real_work_dirs npm)"
 for dir in evals/browser-testing/seed explorer $npm_dirs; do

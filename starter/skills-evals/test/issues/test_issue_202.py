@@ -1339,7 +1339,8 @@ class TestRosterOnlyDispatch(unittest.TestCase):
                   + '\nprintf "%s" "$eval_note"\n')
         done = subprocess.run(["bash", "-c", script], capture_output=True,
                               text=True, timeout=30,
-                              env={"PATH": os.environ.get("PATH", ""),
+                              env={"GIT_CONFIG_NOSYSTEM": "1",
+                                   "PATH": os.environ.get("PATH", ""),
                                    "GITHUB_EVENT_PATH": str(tmp / "event.json"),
                                    # A normal run's eval step succeeded (#203
                                    # probe round 3 reads its outcome).
@@ -2125,7 +2126,8 @@ class _ProposeStepFixture(unittest.TestCase):
             # show` itself fails, so a dummy-but-hex sha is enough here.
             github_sha = probe.stdout.strip() if probe.returncode == 0 else "0" * 40
         github_sha = github_sha or ""
-        env1 = dict(env, PATH=f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
+        env1 = dict(env, GIT_CONFIG_NOSYSTEM="1",
+                   PATH=f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
                    GITHUB_OUTPUT=str(github_output), TEST_GIT_DIR=test_git_dir,
                    GITHUB_SHA=github_sha, **FIXED_GIT_DATES)
         done1 = subprocess.run(["bash", "-c", self.run_body], capture_output=True,
@@ -2145,7 +2147,8 @@ class _ProposeStepFixture(unittest.TestCase):
         # propose step above reached far enough to write any output at all;
         # missing outputs just mean empty/default env vars below.
         github_output2 = self.tmp / "github-output-2"
-        env2 = dict(env, PATH=f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
+        env2 = dict(env, GIT_CONFIG_NOSYSTEM="1",
+                   PATH=f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
                    GITHUB_OUTPUT=str(github_output2), TEST_GIT_DIR=test_git_dir,
                    GITHUB_SHA=github_sha, **FIXED_GIT_DATES)
         for key, var in self.OUTPUT_ENV.items():
@@ -2195,7 +2198,8 @@ class _ProposeStepFixture(unittest.TestCase):
         script = ("set -euo pipefail\nemit() { :; }\n" + self._mode_fragment()
                   + '\nprintf "MODE=%s\\n" "$roster_mode"\n')
         done = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
-                              timeout=30, cwd=cwd, env={"PATH": os.environ.get("PATH", "")})
+                              timeout=30, cwd=cwd, env={"GIT_CONFIG_NOSYSTEM": "1",
+                                                        "PATH": os.environ.get("PATH", "")})
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
@@ -2220,7 +2224,8 @@ class _ProposeStepFixture(unittest.TestCase):
                   + '\nprintf "COUNT=%s\\n" "$defaults_failed"'
                   + '\nprintf "NOTE=%s\\n" "$probe_note"\n')
         done = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
-                              timeout=30, env={"PATH": os.environ.get("PATH", ""),
+                              timeout=30, env={"GIT_CONFIG_NOSYSTEM": "1",
+                                               "PATH": os.environ.get("PATH", ""),
                                               "RUNNER_TEMP": str(runner)})
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
@@ -3536,7 +3541,8 @@ class TestEvalNoteBeforeTheEval(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         (tmp / "event.json").write_text(json.dumps(event or {"schedule": "x"}),
                                         encoding="utf-8")
-        env = {"PATH": os.environ.get("PATH", ""),
+        env = {"GIT_CONFIG_NOSYSTEM": "1",
+               "PATH": os.environ.get("PATH", ""),
                "GITHUB_EVENT_PATH": str(tmp / "event.json"), **(extra_env or {})}
         done = subprocess.run(["bash", "-c", "set -euo pipefail\n" + fragment
                                + '\nprintf "%s" "$eval_note"\n'],
@@ -4510,7 +4516,8 @@ class TestB1RosterPrHelper(_AutoProposeStepFixture):
         (self.tmp / "gh-auth.log").unlink(missing_ok=True)
         (self.tmp / "gitdata.log").unlink(missing_ok=True)
         (self.tmp / "body.md").unlink(missing_ok=True)
-        env = dict(base, PATH=f"{stub}{os.pathsep}{os.environ.get('PATH', '')}")
+        env = dict(base, GIT_CONFIG_NOSYSTEM="1",
+                   PATH=f"{stub}{os.pathsep}{os.environ.get('PATH', '')}")
         done = subprocess.run(["bash", "-c", self.roster_pr_run_body], capture_output=True,
                               text=True, timeout=60, env=env, cwd=self.tmp)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -4572,7 +4579,8 @@ class TestB1RosterPrHelper(_AutoProposeStepFixture):
                 "RENDERED_IDENTICAL": ""}
         base.update({k: v for k, v in env.items() if k != "PUSHED_SHA"})
         done = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
-                              timeout=30, env=dict(base, PATH=os.environ.get("PATH", "")))
+                              timeout=30, env=dict(base, GIT_CONFIG_NOSYSTEM="1",
+                                                   PATH=os.environ.get("PATH", "")))
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
@@ -4600,7 +4608,8 @@ class TestB1RosterPrHelper(_AutoProposeStepFixture):
                 "RENDERED_IDENTICAL": ""}
         base.update(env)
         done = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
-                              timeout=30, env=dict(base, PATH=os.environ.get("PATH", "")))
+                              timeout=30, env=dict(base, GIT_CONFIG_NOSYSTEM="1",
+                                                   PATH=os.environ.get("PATH", "")))
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
@@ -4787,7 +4796,8 @@ class TestB1PublishVerification(_AutoProposeStepFixture):
                   + '\nif r=$(verify_publish); then echo "VERIFY=ok"; else echo "VERIFY=$r"; fi\n')
         stub = self.tmp / "bin3"; stub.mkdir(exist_ok=True)
         gh = stub / "gh"; gh.write_text(self._gh_script(), encoding="utf-8"); gh.chmod(0o755)
-        env = {"PATH": f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
+        env = {"GIT_CONFIG_NOSYSTEM": "1",
+               "PATH": f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
                "REPO": "example/skills-evals", "RUN_ID": "1", "GH_TOKEN": "t",
                "GITHUB_TOKEN": "t", "TEST_GIT_DIR": str(work)}
         done = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
@@ -5730,7 +5740,8 @@ class TestB1Round4Disarm(unittest.TestCase):
             "exit 0\n",
             encoding="utf-8")
         gh.chmod(0o755)
-        env = {"PATH": f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
+        env = {"GIT_CONFIG_NOSYSTEM": "1",
+               "PATH": f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
                "REPO": "example/skills-evals", "GITHUB_TOKEN": "t", "GH_TOKEN": "t"}
         done = subprocess.run(["bash", "-c", self.script], capture_output=True,
                               text=True, timeout=30, env=env)
@@ -5807,7 +5818,8 @@ class TestB1Round4DisarmLookupFilters(unittest.TestCase):
             "exit 0\n",
             encoding="utf-8")
         gh.chmod(0o755)
-        env = {"PATH": f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
+        env = {"GIT_CONFIG_NOSYSTEM": "1",
+               "PATH": f"{stub}{os.pathsep}{os.environ.get('PATH', '')}",
                "REPO": "example/skills-evals", "GITHUB_TOKEN": "t", "GH_TOKEN": "t"}
         done = subprocess.run(["bash", "-c", self.script], capture_output=True,
                               text=True, timeout=30, env=env)
@@ -6012,7 +6024,8 @@ class TestN4RosterLatestJsonNewlineRoundTrip(unittest.TestCase):
                       + '\nemit_ml roster_latest_json < ' + str(computed) + '\n')
         done = subprocess.run(["bash", "-c", emit_script], capture_output=True,
                               text=True, timeout=30,
-                              env={"PATH": os.environ.get("PATH", ""),
+                              env={"GIT_CONFIG_NOSYSTEM": "1",
+                                   "PATH": os.environ.get("PATH", ""),
                                    "GITHUB_OUTPUT": str(github_output)})
         self.assertEqual(done.returncode, 0, done.stderr)
         outputs = _ProposeStepFixture._parse_github_output(github_output)
@@ -6027,7 +6040,8 @@ class TestN4RosterLatestJsonNewlineRoundTrip(unittest.TestCase):
         publish_script = self._publish_fragment()
         done2 = subprocess.run(["bash", "-c", publish_script], capture_output=True,
                                text=True, timeout=30, cwd=work,
-                               env={"PATH": os.environ.get("PATH", ""),
+                               env={"GIT_CONFIG_NOSYSTEM": "1",
+                                    "PATH": os.environ.get("PATH", ""),
                                     "ROSTER_LATEST_JSON": roster_latest_json,
                                     "GITHUB_STEP_SUMMARY": str(self.tmp / "summary")})
         self.assertEqual(done2.returncode, 0, done2.stderr)
@@ -7305,7 +7319,8 @@ class TestRound7AppPublishesTheProposal(_AutoProposeStepFixture):
                   + fragment)
         done = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
                               timeout=30, cwd=work,
-                              env={"PATH": os.environ.get("PATH", ""),
+                              env={"GIT_CONFIG_NOSYSTEM": "1",
+                                   "PATH": os.environ.get("PATH", ""),
                                    "RUNNER_TEMP": str(runner),
                                    "GITHUB_OUTPUT": str(out_file)})
         self.assertEqual(done.returncode, 0, done.stderr)

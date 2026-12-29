@@ -209,12 +209,11 @@ unshare --pid --fork --mount-proc -- bash run-all-tests.sh
 `run-all-tests.sh` runs every export's test suite, the bootstrap tests, the
 export's own tests (the leak scan, and a check that git tracks every kit
 file), and `export/export.py --check`, printing one PASS or FAIL line for
-each. `starter/known-failures.txt` is calibrated for the root form, so a few
-ids differ when you run as an ordinary user. The export check needs the
+each. The export check needs the
 source repos checked out beside the kit's repo, so a copy of the kit prints
 SKIP. Read the exit code directly, not through a pipe. The [starter
 README](starter/README.md#running-the-tests) says what each suite needs, how
-to run one on its own, and which failures are known.
+to run one on its own, and how a known failure is listed.
 
 ## License
 
