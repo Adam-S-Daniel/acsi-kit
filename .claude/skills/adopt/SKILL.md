@@ -158,11 +158,12 @@ off", is the one list, with the reasons.
 5. At the end of each sitting, name the next step and its time estimate, so
    the user knows where to start next time.
 6. When status.sh reads `Next: nothing; every required base step is done`,
-   the base is set up. Say what that gives up: nothing measures the skills
-   and guidance, or improves or retires them automatically. Then tell the
-   user that `/adopt-evals` adds evals whenever they want them, and that
-   `docs/before-you-start.md`, "With or without evals", says what it
-   costs.
+   the base is set up. Recommend stopping here for now: `/adopt-evals` adds
+   evals once the user has skills or guidance worth protecting. Say what
+   waits until then, from `docs/before-you-start.md`, "With or without
+   evals": nothing measures the skills and guidance, or improves or retires
+   them automatically, and no lessons are mined from their sessions. Its
+   "What it costs" says what evals cost.
 
 ## Steps with a catch
 
