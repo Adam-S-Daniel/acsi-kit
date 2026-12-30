@@ -55,7 +55,7 @@ leaves this computer alone.
 
 **What it pauses for**
 
-- The three eval Apps, `eval-improve`, `roster` and `registry-read`: click
+- The two eval Apps, `eval-improve` and `registry-read`: click
   Create for each in the browser, install them, and add `skills-evals` to the
   three base Apps' installations.
 - The [Loop worker](routines.md#fleet-worker) routine's fire URL and bearer.
@@ -75,7 +75,7 @@ leaves this computer alone.
 3. `copy-starter.sh starter/skills-evals`: the starter pull request. It
    already names your `_agent-guidance` commit in
    `scheduled-run-health.yml`, with the daily schedule.
-4. `create-apps.sh` for the three eval Apps.
+4. `create-apps.sh` for the two eval Apps.
 5. It stores `LOOP_WORKER_FIRE_URL` and `LOOP_WORKER_FIRE_BEARER` on
    `_agent-guidance` before the next flip of `EVALS_REPO`. From then on a
    scheduled Loop worker fire needs both.
@@ -157,7 +157,7 @@ branch without running it and acts:
 | eval results | `claude/eval-*` (files under `eval-results/`) | `routine-eval-ingest.yml` writes `routine-results/<run id>/` to `persistent/eval-results` |
 | improve | `claude/eval-improve-*` (`eval-improve/`) | `routine-improve-gate.yml` opens a pull request in `acsi-agentskills` from `eval-improve/<skill>` with the `eval-improve` App |
 | guidance improve | `claude/eval-guidance-improve-*` (`eval-guidance-improve/`) | `routine-guidance-improve-gate.yml` opens one in `_agent-guidance` |
-| scaffold (paused: nothing fires it) | `claude/scaffold-*` | `routine-scaffold-gate.yml` opens a fixtures pull request here with the `roster` App |
+| scaffold (paused: nothing fires it) | `claude/scaffold-*` | `routine-scaffold-gate.yml` opens a fixtures pull request here with the `eval-improve` App |
 | improve cost | `claude/eval-cost-*` (`improve-cost/`) | `routine-eval-ingest.yml` validates the cost record of an improve or guidance-improve run |
 | draft skill | `claude/draft-skill-*` (`draft-skill/`, `evals/`) | `routine-draft-skill-gate.yml` opens a skill pull request in `acsi-agentskills` and a fixtures one here, or a hook-proposal issue |
 | weekly spend | `claude/spend-*` (`spend/`) | `routine-eval-ingest.yml` validates `spend/weekly.json` and writes it to `persistent/eval-results`. This lane is the private dashboard refresh's (`dashboard/build.py --spend`), not the routine's; the public document carries it only with `include_spend: true` |

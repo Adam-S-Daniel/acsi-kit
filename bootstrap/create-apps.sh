@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # create-apps.sh [--config fleet.env] [--dry-run] [--out DIR] [<app>...]
 #
-# Creates the six GitHub Apps the exported workflows mint tokens from (APPS
+# Creates the five GitHub Apps the exported workflows mint tokens from (APPS
 # in lib/common.sh), with the permissions the owner's own Apps have, through
 # GitHub's App manifest flow (an App cannot be created by API alone):
 #
@@ -17,17 +17,19 @@
 #   settings-read   administration, actions, issues, metadata: read. The drift
 #                   check. Variable REPO_SETTINGS_READ_APP_CLIENT_ID, secret
 #                   REPO_SETTINGS_READ_APP_PRIVATE_KEY. Installed fleet-wide.
-#   eval-improve    contents, pull requests: write, on acsi-agentskills and
-#                   _agent-guidance. Secrets EVAL_IMPROVE_APP_CLIENT_ID and
-#                   EVAL_IMPROVE_APP_PEM in skills-evals (both secrets: the
-#                   gates check that both exist before minting).
-#   roster          contents, pull requests: write, on skills-evals. Variable
-#                   ROSTER_APP_CLIENT_ID, secret ROSTER_APP_PRIVATE_KEY. Its
-#                   App id is ROSTER_WRITER_APP_ID, a ruleset bypass actor.
+#   eval-improve    contents, pull requests: write, on acsi-agentskills,
+#                   _agent-guidance and skills-evals. Its credentials are
+#                   stored twice in skills-evals, under the names the two
+#                   groups of workflows read: secrets
+#                   EVAL_IMPROVE_APP_CLIENT_ID and EVAL_IMPROVE_APP_PEM (both
+#                   secrets: the gates check that both exist before minting),
+#                   and variable ROSTER_APP_CLIENT_ID with secret
+#                   ROSTER_APP_PRIVATE_KEY. Its App id is also
+#                   ROSTER_WRITER_APP_ID, a ruleset bypass actor.
 #   registry-read   contents: read, on acsi-agentskills-private. Variable
 #                   REGISTRY_READ_APP_CLIENT_ID, secret REGISTRY_READ_APP_PEM.
 #
-# Default: all six; name some to create only those. eval-improve, roster and
+# Default: all five; name some to create only those. eval-improve and
 # registry-read are the evals track's (their credentials live in
 # skills-evals): while skills-evals does not exist (a base-only setup), the
 # default skips them, and naming one is refused until the evals track has
@@ -228,23 +230,40 @@ install_hint() { # slug installed
   fi
 }
 
-check_existing() { # app repo id-kind:id-name key-env key-secret
-  local r=$2 idk=${3%%:*} idn=${3#*:} env=$4 sec=$5
-  if value_names "$idk" "$O/$r" -; then
+check_existing() { # app repo id-kind:id-name... key-env key-secret...
+  local r=$2 env=$4 spec idk idn sec
+  for spec in $3; do
+    idk=${spec%%:*} idn=${spec#*:}
+    value_names "$idk" "$O/$r" - || continue
     grep -qxF -- "$idn" <<<"$NAMES_OUT" || warn "$idk $idn is missing from $O/$r: copy the Client ID from the App's settings page and run: $GH $idk set $idn --repo $O/$r"
-  fi
-  if value_names secret "$O/$r" "$env"; then
+  done
+  value_names secret "$O/$r" "$env" || return 0
+  for sec in $5; do
     grep -qxF -- "$sec" <<<"$NAMES_OUT" || warn "$sec is missing from $O/$r$(where "$env"): generate a private key on the App's settings page and run: $GH secret set $sec $(env_flag "$env")--repo $O/$r < <downloaded .pem>, then delete the download"
-  fi
+  done
 }
 
-create_one() { # app perms installed repo id-kind:id-name key-env key-secret cfg-key
-  local app=$1 perms=$2 installed=$3 r=$4 idspec=$5 env=$6 sec=$7 key=$8
-  local idk=${5%%:*} idn=${5#*:} name state id slug client_id pem cfgval public=false
-  cfgval=CFG_$key
+# record_ids <id> <cfg-key>...: write the App id under each key still empty.
+record_ids() {
+  local id=$1 k v; shift
+  for k in "$@"; do
+    v=CFG_$k
+    [ -z "${!v}" ] || continue
+    if [ "$DRY_RUN" = 1 ]; then printf 'DRY-RUN: record %s=%s in %s\n' "$k" "$id" "$CONFIG_PATH"; continue; fi
+    set_config_value "$k" "$id"
+    log "recorded $k in $CONFIG_PATH"
+  done
+}
+
+create_one() { # app perms installed repo id-kind:id-name... key-env key-secret... cfg-key...
+  local app=$1 perms=$2 installed=$3 r=$4 idspec=$5 env=$6 secs=$7 spec sec
+  local -a keys; read -r -a keys <<<"$8"
+  local name state id slug client_id pem cfgval public=false
+  cfgval=CFG_${keys[0]}
   if [ -n "${!cfgval}" ]; then
     skip "$app already created (App id ${!cfgval} in fleet.env)"
-    check_existing "$app" "$r" "$idspec" "$env" "$sec"
+    record_ids "${!cfgval}" "${keys[@]}"
+    check_existing "$app" "$r" "$idspec" "$env" "$secs"
     return 0
   fi
   if [ "$env" != - ] && ! env_available "$r"; then
@@ -262,12 +281,17 @@ create_one() { # app perms installed repo id-kind:id-name key-env key-secret cfg
   log "== $app ($name$([ "$public" = true ] && echo ', public so both owners can install it'))"
   if [ "$DRY_RUN" = 1 ]; then
     # A dry run writes nothing, the manifest files included.
-    WRITES=$((WRITES + 4))
     printf 'DRY-RUN: write %s/%s.manifest.json and %s/%s.html, to open in a browser signed in as %s\n' "$OUT" "$app" "$OUT" "$app" "$O"
     printf 'DRY-RUN: %s api -X POST app-manifests/<code>/conversions\n' "$GH"
-    printf 'DRY-RUN: record %s=<App id> in %s\n' "$key" "$CONFIG_PATH"
-    printf 'DRY-RUN: %s %s set %s --repo %s   (client id on stdin)\n' "$GH" "$idk" "$idn" "$O/$r"
-    printf 'DRY-RUN: %s secret set %s %s--repo %s   (private key on stdin, never shown)\n' "$GH" "$sec" "$(env_flag "$env")" "$O/$r"
+    record_ids '<App id>' "${keys[@]}"
+    WRITES=$((WRITES + 3))
+    for spec in $idspec; do
+      WRITES=$((WRITES + 1))
+      printf 'DRY-RUN: %s %s set %s --repo %s   (client id on stdin)\n' "$GH" "${spec%%:*}" "${spec#*:}" "$O/$r"
+    done
+    for sec in $secs; do
+      printf 'DRY-RUN: %s secret set %s %s--repo %s   (private key on stdin, never shown)\n' "$GH" "$sec" "$(env_flag "$env")" "$O/$r"
+    done
     return 0
   fi
   state=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
@@ -288,13 +312,20 @@ create_one() { # app perms installed repo id-kind:id-name key-env key-secret cfg
   [[ $client_id =~ ^[A-Za-z0-9.]{1,64}$ ]] || die "the conversion response has no valid client id"
   [[ $pem == -----BEGIN* ]] || die "the conversion response has no private key"
   # Record the id first: if a later step fails, a rerun will not make a second App.
-  set_config_value "$key" "$id"
-  log "created App $slug (id $id); recorded $key in $CONFIG_PATH"
-  set_value "$idk" "$O/$r" - "$idn" < <(printf '%s' "$client_id")
-  log "stored $idn ($idk) in $O/$r"
-  set_value secret "$O/$r" "$env" "$sec" < <(printf '%s' "$pem")
+  log "created App $slug (id $id)"
+  record_ids "$id" "${keys[@]}"
+  for spec in $idspec; do
+    set_value "${spec%%:*}" "$O/$r" - "${spec#*:}" < <(printf '%s' "$client_id")
+    log "stored ${spec#*:} (${spec%%:*}) in $O/$r"
+  done
+  for sec in $secs; do
+    set_value secret "$O/$r" "$env" "$sec" < <(printf '%s' "$pem")
+    log "stored $sec (secret) in $O/$r$(where "$env")"
+  done
   pem=""
-  log "stored $sec (secret) in $O/$r$(where "$env")"
+  # copy-starter.sh wrote this App's login into the starters before it existed.
+  [ "$app" != "$LOOP_APP" ] || [ "$slug" = "$name" ] \
+    || warn "GitHub named this App $slug, not $name. The loop's checks look for pull requests by ${name}[bot]: replace that with ${slug}[bot] everywhere in $O/acsi-agentskills and $O/$EVALS_REPO, or they refuse its pull requests"
   install_hint "$slug" "$installed"
 }
 
@@ -311,5 +342,5 @@ for entry in "${APPS[@]}"; do
   fi
   create_one "$app" "$perms" "$installed" "$r" "$idspec" "$env" "$sec" "$key"
 done
-log "Then run create-environments.sh again when the quick start says so (step 8 on the base; on the evals track add-evals.sh runs it: step 35, after step 41 has set the Loop worker's fire URL, since that run flips EVALS_REPO): it copies GUIDANCE_SYNC_APP_ID (and, once the roster App exists, ROSTER_WRITER_APP_ID) into repo-settings' variables."
+log "Then run create-environments.sh again when the quick start says so (step 8 on the base; on the evals track add-evals.sh runs it: step 35, after step 41 has set the Loop worker's fire URL, since that run flips EVALS_REPO): it copies GUIDANCE_SYNC_APP_ID (and, once eval-improve exists, ROSTER_WRITER_APP_ID) into repo-settings' variables."
 finish

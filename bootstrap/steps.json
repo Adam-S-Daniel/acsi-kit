@@ -460,8 +460,8 @@
     },
     {
       "id": "33",
-      "title": "Run add-evals.sh and create the three eval GitHub Apps",
-      "run": "Run `bootstrap/add-evals.sh`. It adds evals from start to finish and pauses for what only you can do (this step and the next four). It creates `skills-evals`, opens its pull request, then runs GitHub's App manifest flow: for each of the three Apps, open the file it names in a browser and click Create",
+      "title": "Run add-evals.sh and create the two eval GitHub Apps",
+      "run": "Run `bootstrap/add-evals.sh`. It adds evals from start to finish and pauses for what only you can do (this step and the next four). It creates `skills-evals`, opens its pull request, then runs GitHub's App manifest flow: for each of the two Apps, open the file it names in a browser and click Create",
       "kind": "browser",
       "part": "settings",
       "track": "evals",
@@ -470,7 +470,6 @@
         "type": "verify",
         "groups": [
           "apps:eval-improve",
-          "apps:roster",
           "apps:registry-read"
         ]
       },
@@ -488,7 +487,6 @@
         "type": "verify",
         "groups": [
           "installs:eval-improve",
-          "installs:roster",
           "installs:registry-read",
           "installs:guidance-sync",
           "installs:settings-admin",

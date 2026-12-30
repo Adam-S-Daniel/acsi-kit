@@ -101,7 +101,7 @@ for r in "${DECLARED[@]}"; do [ "${r#*/}" != "$EVALS_REPO" ] || EVALS_DECLARED=1
 [ "$TRACK" != evals ] || [ "$EVALS_DECLARED" = 1 ] \
   || die "fleet.yml in $CFG_OWNER/repo-settings declares no $TARGET/$EVALS_REPO: run regenerate.sh evals-fleet and merge its pull request first (the evals track)"
 if [ "$TRACK" != base ] && [ "$EVALS_DECLARED" = 1 ] && [ -z "$CFG_ROSTER_WRITER_APP_ID" ]; then
-  die "ROSTER_WRITER_APP_ID empty in fleet.env: fleet.yml names the roster App as a ruleset bypass actor in $EVALS_REPO's entry and the engine refuses to plan without it. Run create-apps.sh roster first (the evals track)."
+  die "ROSTER_WRITER_APP_ID empty in fleet.env: fleet.yml names the eval-improve App as a ruleset bypass actor in $EVALS_REPO's entry and the engine refuses to plan without it. Run create-apps.sh eval-improve first (the evals track)."
 fi
 # For one track, the engine reads a copy of fleet.yml without skills-evals'
 # element (base) or with only it (evals); everything else is kept.

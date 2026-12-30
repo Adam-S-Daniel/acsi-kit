@@ -289,13 +289,13 @@ for entry in "${APPS[@]}"; do
   app_here=1; tracked "$(app_track "$app")" || app_here=0
   if [ "$app_here" = 0 ]; then { [ "$installed" = fleet ] && sel "installs:$app"; } || continue; fi
   if [ "$env" != - ] && ! env_available "$r"; then skp "$app App (its key would be in a private repo's environment on PLAN=free)"; continue; fi
-  cfg=CFG_$key
+  key=${key%% *} cfg=CFG_${key%% *}
   if [ -z "${!cfg}" ]; then fail "$app App: $key is in fleet.env (run create-apps.sh $app)"; continue; fi
   if sel "apps:$app" && [ "$app_here" = 1 ]; then
     pass "$app App: $key is in fleet.env"
     if [ "${EXISTS[$r]:-0}" = 1 ]; then
-      has_name "${idspec%%:*}" "$r" - "${idspec#*:}"
-      has_name secret "$r" "$env" "$sec"
+      for s in $idspec; do has_name "${s%%:*}" "$r" - "${s#*:}"; done
+      for s in $sec; do has_name secret "$r" "$env" "$s"; done
     fi
   fi
   sel "installs:$app" || continue

@@ -403,7 +403,8 @@ def script_set_names() -> set[str]:
         return [line.split("|") for line in out.splitlines() if line]
     names = set()
     for _app, _perms, _inst, _repo, idspec, _env, sec, _key, _opt in registry("APPS"):
-        names.update((idspec.split(":", 1)[1], sec))
+        names.update(s.split(":", 1)[1] for s in idspec.split())
+        names.update(sec.split())
     names.update(r[3] for r in registry("OTHER_VALUES"))
     names.update(r[1] for r in registry("REPO_VARIABLES"))
     return names
