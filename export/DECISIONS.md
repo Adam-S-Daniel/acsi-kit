@@ -3864,6 +3864,17 @@ Reverse: revert this change. No export output depends on it.
 
 Reverse: revert this round's commit and re-run the export.
 
+## One App writes for evals (2026-12-30)
+
+The source has two Apps with the same permissions: `skills-evals-improve` writes to the registry and `_agent-guidance`, and `skills-evals-roster` writes to `skills-evals`. The kit makes one, `eval-improve`, installed on all three (the owner, 2026-12-30, to cut the setup by two browser actions).
+
+- **No workflow changes.** `create-apps.sh` stores the one App's client id, key and id under both sets of names. Each workflow still mints a token for one repo.
+- **What it gives up.** The key in `skills-evals` can now reach three repos instead of being split two and one, and the App that opens registry pull requests is also the one that may push `roster/proposal`. Both keys already sat side by side in `skills-evals`.
+- **The loop's login is now the adopter's.** The starters looked for pull requests by `skills-evals-improve[bot]` and `<owner>-skills-evals-roster[bot]`, which no adopter's App is called, so `acsi-agentskills`' required check refused every pull request the loop opened. `copy-starter.sh` now writes `<APP_NAME_PREFIX>-eval-improve[bot]` for both (`substitute.py --loop-bot`), and `create-apps.sh` warns when GitHub gave the App another name. A setup copied before this makes the same replacement by hand in `acsi-agentskills` and `skills-evals`.
+- **A setup that already has the `roster` App keeps it.** Its id stays in `ROSTER_WRITER_APP_ID`, and nothing overwrites it.
+
+Reverse: revert this change. No export output depends on it.
+
 ## Re-pin round 46 (2026-12-30): `agentskills` to its head, without the untiered skill and reply-rules hook
 
 https://github.com/Adam-S-Daniel/acsi-kit/issues/236. Only `agentskills` moves; the other sources keep their pins.

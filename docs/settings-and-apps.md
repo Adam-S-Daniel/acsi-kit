@@ -75,7 +75,7 @@ only warns. `skills-evals`' `test` is the one required check that fails
 closed without it ([the privacy check](skills.md#the-privacy-check)).
 
 `skills-evals` also gets the `eval-scaffold` label, a ruleset on
-`roster/proposal` that only the `roster` App and a repo admin can push to,
+`roster/proposal` that only the `eval-improve` App and a repo admin can push to,
 and a workflow token that can approve pull requests, which is the only
 exception to the default above. It and `_agent-guidance` also get a
 deletion-only ruleset on `persistent/**`.
@@ -138,7 +138,7 @@ now needs, and `bash bootstrap/create-repos.sh` again adds the `ci` label
 to repos made before the kit created it.
 
 Until the evals track creates `skills-evals`, the script skips
-`routine-fire`, and `ROSTER_WRITER_APP_ID` waits for the `roster` App. The
+`routine-fire`, and `ROSTER_WRITER_APP_ID` waits for the `eval-improve` App. The
 evals track runs it again (`add-evals.sh`, step 35). On `PLAN=free`, the private
 `repo-settings` has no environments: `fleet-apply` is skipped,
 `create-apps.sh` doesn't create `settings-admin` (its key would have nowhere
@@ -151,7 +151,7 @@ approve it.** It holds a pull request that changes how a plugin runs code
 
 ## GitHub Apps
 
-The workflows mint short-lived tokens from six Apps, and nothing uses a
+The workflows mint short-lived tokens from five Apps, and nothing uses a
 personal token. `bootstrap/create-apps.sh` creates each App through GitHub's
 App manifest flow. It writes `app-manifests/<app>.html`. You open that file
 in a browser signed in as the owner and click Create. GitHub sends the browser
@@ -176,19 +176,28 @@ may hide its `?code=` part.
 | `guidance-sync` | contents, pull requests, issues, workflows: write; actions, checks, metadata: read | every fleet repo | variable `APP_CLIENT_ID` in `_agent-guidance` | secret `APP_PRIVATE_KEY` in `_agent-guidance` |
 | `settings-admin` | administration, actions, issues: write; metadata: read | every fleet repo | variable `REPO_SETTINGS_APP_CLIENT_ID` in `repo-settings` | secret `REPO_SETTINGS_APP_PRIVATE_KEY` in `fleet-apply` |
 | `settings-read` | administration, actions, issues, metadata: read | every fleet repo | variable `REPO_SETTINGS_READ_APP_CLIENT_ID` in `repo-settings` | secret `REPO_SETTINGS_READ_APP_PRIVATE_KEY` in `repo-settings` |
-| `eval-improve` | contents, pull requests: write | `acsi-agentskills`, `_agent-guidance` | secret `EVAL_IMPROVE_APP_CLIENT_ID` in `skills-evals` | secret `EVAL_IMPROVE_APP_PEM` in `skills-evals` |
-| `roster` | contents, pull requests: write | `skills-evals` | variable `ROSTER_APP_CLIENT_ID` in `skills-evals` | secret `ROSTER_APP_PRIVATE_KEY` in `skills-evals` |
+| `eval-improve` | contents, pull requests: write | `acsi-agentskills`, `_agent-guidance`, `skills-evals` | secret `EVAL_IMPROVE_APP_CLIENT_ID` and variable `ROSTER_APP_CLIENT_ID` in `skills-evals` | secrets `EVAL_IMPROVE_APP_PEM` and `ROSTER_APP_PRIVATE_KEY` in `skills-evals` |
 | `registry-read` | contents: read | `acsi-agentskills-private` | variable `REGISTRY_READ_APP_CLIENT_ID` in `skills-evals` | secret `REGISTRY_READ_APP_PEM` in `skills-evals` |
 
 `guidance-sync` is the owner's `agents-md-sync` App, used by the sync, the
 nightly drift report, the skills-lock bumper, and the Dependabot sweep.
-`roster`'s id is `ROSTER_WRITER_APP_ID`. `eval-improve`'s client id is a
-secret because its gates check that both values exist before minting a
-token. App names are `<APP_NAME_PREFIX>-<app>`.
+`eval-improve` opens every pull request the evals workflows make. The
+workflows read its credentials under two sets of names, so the script stores
+both. Each token it mints covers one repo. Its id is also
+`ROSTER_WRITER_APP_ID`. `EVAL_IMPROVE_APP_CLIENT_ID` is a secret because the
+gates check that both values exist before minting a token. A setup that
+already has a separate `roster` App keeps working, and its id stays in
+`ROSTER_WRITER_APP_ID`.
+
+App names are `<APP_NAME_PREFIX>-<app>`. Keep the name of `eval-improve` when
+you click Create: the checks accept the loop's pull requests only from
+`<APP_NAME_PREFIX>-eval-improve[bot]`, which `copy-starter.sh` wrote into
+`acsi-agentskills` and `skills-evals`. If GitHub makes you pick another name,
+`create-apps.sh` tells you what to replace.
 
 The base needs only the three fleet-wide Apps, created in step 6 (two on
 `PLAN=free`, where `create-apps.sh` skips `settings-admin`: see below).
-`eval-improve`, `roster`, and `registry-read` serve only evals and keep
+`eval-improve` and `registry-read` serve only evals and keep
 their credentials in `skills-evals`. `/adopt-evals` creates and installs
 them (`add-evals.sh`, steps 33 and 34), once `skills-evals` exists, and `create-apps.sh`
 skips them until then.
@@ -239,7 +248,7 @@ account (`gh auth switch`) and run it again with `--owner <OWNER_TWO>`.
 `skills-evals` and its `fleet.yml` element belong to the evals track. The
 starter ships that element in a fragment, `repo-settings/fleet.evals.yml`,
 which nothing applies, so `fleet.yml` alone describes the base. The first
-apply needs neither that repo nor the `roster` App's id, and
+apply needs neither that repo nor the `eval-improve` App's id, and
 `repo-settings.yml`'s `plan` job passes with only `GUIDANCE_SYNC_APP_ID`
 set. While the fragment exists, `repo-settings`' tests read it along with
 `fleet.yml`, so they cover `skills-evals`' settings either way.

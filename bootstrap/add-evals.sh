@@ -11,7 +11,7 @@
 #      ~/.config/privacy-denylist.txt)
 #   3. copy-starter.sh starter/skills-evals: the skills-evals pull request,
 #      skipped once it is merged
-#   4. create-apps.sh eval-improve roster registry-read (in the browser)
+#   4. create-apps.sh eval-improve registry-read (in the browser)
 #   5. names the base Apps to add skills-evals to (in the browser)
 #   6. the Loop worker routine: asks for its fire URL and bearer while they
 #      are not set on _agent-guidance. This is before stage 8, which flips
@@ -162,11 +162,11 @@ else
 fi
 
 # ------------------------------------------------------------------ 4, 5
-stage 4 "Create the three eval GitHub Apps"
+stage 4 "Create the two eval GitHub Apps"
 if [ "$HAVE_REPO" = 1 ] || [ "$DRY_RUN" = 0 ]; then
-  child create-apps.sh eval-improve roster registry-read
+  child create-apps.sh eval-improve registry-read
 else
-  later "create-apps.sh eval-improve roster registry-read (in the browser)"
+  later "create-apps.sh eval-improve registry-read (in the browser)"
 fi
 
 stage 5 "Add skills-evals to the base Apps"

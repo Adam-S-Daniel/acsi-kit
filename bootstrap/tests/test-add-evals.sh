@@ -148,7 +148,7 @@ assert_eq "a fresh run exits 0" "$rc" 0
 want="create-repos skills-evals
 set-secrets --only privacy --denylist $HOME/.config/privacy-denylist.txt
 copy-starter starter/skills-evals $O/skills-evals
-create-apps eval-improve roster registry-read
+create-apps eval-improve registry-read
 create-environments
 set-secrets --only routine-fire
 regenerate --track evals --check run-health-sha
@@ -223,7 +223,7 @@ assert_not "the settings are not applied" grep -q '^apply-settings' "$CALLS"
 fresh
 APPS_FAIL=7 run ""; rc=$?
 assert_eq "a child's failure stops the run" "$rc" 1
-assert "it names the stage" has "$ERR" "stage 4 (Create the three eval GitHub Apps) failed: create-apps.sh"
+assert "it names the stage" has "$ERR" "stage 4 (Create the two eval GitHub Apps) failed: create-apps.sh"
 assert "it says a rerun resumes" has "$ERR" "a rerun resumes"
 assert_eq "nothing ran after it" "$(tail -n 1 "$CALLS" | cut -d' ' -f1)" create-apps
 
@@ -240,7 +240,7 @@ assert_not "it runs no miner and schedules nothing" grep -qE '^(miner|schedule)'
 assert_not "it asks nothing" grep -qE 'fire URL|ANTHROPIC_[A-Z_]+: ' "$ERR"
 assert_eq "every script it runs is told to dry run" "$(grep -vc -- '--dry-run' "$CALLS")" 0
 assert_not "it runs no script that needs the repo" grep -qE '^(copy-starter|create-apps)' "$CALLS"
-assert "it describes those instead" has "$OUT" "DRY-RUN: create-apps.sh eval-improve roster registry-read"
+assert "it describes those instead" has "$OUT" "DRY-RUN: create-apps.sh eval-improve registry-read"
 fresh
 gh repo create "$O/skills-evals" --public >/dev/null; : > "$CALLS"
 run "" --dry-run; rc=$?

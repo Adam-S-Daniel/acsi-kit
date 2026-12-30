@@ -72,10 +72,12 @@ TREE = {r: bash(f'kit_tree {r}').strip() for r in FLEET}
 
 # (kind, name) -> set of (repo, environment); environment None = repository level
 SET_BY = {}
-for app, _perms, _inst, repo, idspec, env, sec, _key, _opt in registry("APPS"):
-    idkind, idname = idspec.split(":", 1)
-    SET_BY.setdefault(("vars" if idkind == "variable" else "secrets", idname), set()).add((repo, None))
-    SET_BY.setdefault(("secrets", sec), set()).add((repo, None if env == "-" else env))
+for app, _perms, _inst, repo, idspecs, env, secs, _key, _opt in registry("APPS"):
+    for idspec in idspecs.split():
+        idkind, idname = idspec.split(":", 1)
+        SET_BY.setdefault(("vars" if idkind == "variable" else "secrets", idname), set()).add((repo, None))
+    for sec in secs.split():
+        SET_BY.setdefault(("secrets", sec), set()).add((repo, None if env == "-" else env))
 for repo, env, kind, name, _src in registry("OTHER_VALUES"):
     SET_BY.setdefault(("vars" if kind == "variable" else "secrets", name), set()).add((repo, None if env == "-" else env))
 # A REPO_VARIABLES source of unset:none writes only a placeholder (`none`,

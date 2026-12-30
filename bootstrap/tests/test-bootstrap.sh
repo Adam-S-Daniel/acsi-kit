@@ -851,12 +851,12 @@ assert_eq "no environment is made in skills-evals" "$(jqs '.envs["acme-example/s
 assert "ROSTER_WRITER_APP_ID waits for the evals track" has "$OUT" "ROSTER_WRITER_APP_ID is empty in fleet.env (the evals track's App; /adopt-evals creates it)"
 run bash "$B/create-apps.sh" --config "$CFG" --dry-run --out "$T/manifests-base"; rc=$?
 assert_eq "create-apps dry run exits 0 without skills-evals" "$rc" 0
-for a in eval-improve roster registry-read; do
+for a in eval-improve registry-read; do
   assert "the evals App $a waits for skills-evals" has "$OUT" "skip: $a: the evals track's App"
   assert_not "no $a manifest would be written" has "$OUT" "$a.manifest.json"
 done
 assert "the base Apps would still be made" has "$OUT" "DRY-RUN: write $T/manifests-base/guidance-sync.manifest.json"
-run bash "$B/create-apps.sh" --config "$CFG" --dry-run --out "$T/manifests-base" roster; rc=$?
+run bash "$B/create-apps.sh" --config "$CFG" --dry-run --out "$T/manifests-base" eval-improve; rc=$?
 assert_eq "naming an evals App without skills-evals is refused" "$rc" 1
 assert "the refusal says to create skills-evals first" has "$ERR" "the evals track creates it first (create-repos.sh skills-evals)"
 # Before skills-evals exists, the privacy group skips it with one line.
@@ -1029,7 +1029,7 @@ assert "an extra branch policy is named, not deleted" has "$ERR" "also allows: b
 jqset '.envs["acme-example/skills-evals"]["routine-fire"].policies |= map(select(.name == "main"))'
 
 # ======================================================== create-apps.sh
-APPS=(guidance-sync settings-admin settings-read eval-improve roster registry-read)
+APPS=(guidance-sync settings-admin settings-read eval-improve registry-read)
 n=$(log_lines "$GH_LOG")
 run bash "$B/create-apps.sh" --config "$CFGP" --dry-run --out "$T/manifests"; rc=$?
 assert_eq "create-apps dry run exits 0" "$rc" 0
@@ -1048,6 +1048,13 @@ mkdir -p "$T/subst-q"; echo "Example Adopter" > "$T/subst-q/a.txt"
 run python3 -I "$B/lib/substitute.py" "$T/subst-q" --owner "$O" --name "O'Brien"; rc=$?
 assert_eq "substitute.py refuses a name with an apostrophe" "$rc" 1
 assert "substitute.py says why" has "$ERR" "no apostrophe"
+# Both of the source's loop App logins become the one App's.
+mkdir -p "$T/subst-b"; printf '%s\n' 'a = "skills-evals-improve[bot]"' 'b = "example-adopter-skills-evals-roster[bot]"' 'c = "skills-evals-improve-v2[bot]"' > "$T/subst-b/a.py"
+run python3 -I "$B/lib/substitute.py" "$T/subst-b" --owner "$O" --loop-bot "acme-eval-improve[bot]"; rc=$?
+assert_eq "substitute.py takes the loop App's login" "$rc" 0
+assert_eq "both source logins become it, and no other" "$(cat "$T/subst-b/a.py")" "$(printf '%s\n' 'a = "acme-eval-improve[bot]"' 'b = "acme-eval-improve[bot]"' 'c = "skills-evals-improve-v2[bot]"')"
+run python3 -I "$B/lib/substitute.py" "$T/subst-b" --owner "$O" --loop-bot 'x"[bot]'; rc=$?
+assert_eq "a login that is not an App's is refused" "$rc" 1
 # A name of . or .. would rename a path component or symlink target to a
 # parent folder, so both are refused (config loader and substitute.py both).
 for bad in . ..; do
@@ -1109,15 +1116,15 @@ sp2="$T/subst-p2"; rm -rf "$sp2"; mkdir -p "$sp2"; printf 'owners="example-adopt
 run python3 -I "$B/lib/substitute.py" "$sp2" --owner zeta-user --owner-two alpha-org; rc=$?
 assert_eq "substitute.py fills a two-owner tree" "$rc" 0
 assert_eq "two owners keep the pair" "$(cat "$sp2/code.sh")" "$(printf 'owners="zeta-user alpha-org"\nl=["zeta-user", "alpha-org"]')"
-printf 'not a code!\n' | run bash "$B/create-apps.sh" --config "$CFGP" --out "$T/manifests" roster; rc=$?
+printf 'not a code!\n' | run bash "$B/create-apps.sh" --config "$CFGP" --out "$T/manifests" eval-improve; rc=$?
 assert_eq "a malformed code is refused" "$rc" 1
-printf 'http://127.0.0.1/?code=abc&state=0000\n' | run bash "$B/create-apps.sh" --config "$CFGP" --out "$T/manifests" roster; rc=$?
+printf 'http://127.0.0.1/?code=abc&state=0000\n' | run bash "$B/create-apps.sh" --config "$CFGP" --out "$T/manifests" eval-improve; rc=$?
 assert_eq "a redirect URL from another run's form is refused" "$rc" 1
 assert "the state mismatch is named" has "$ERR" "does not match this run's manifest"
 
-printf 'code%s\n' 1 2 3 4 5 6 | run bash "$B/create-apps.sh" --config "$CFGP" --out "$T/manifests"; rc=$?
+printf 'code%s\n' 1 2 3 4 5 | run bash "$B/create-apps.sh" --config "$CFGP" --out "$T/manifests"; rc=$?
 assert_eq "create-apps exits 0" "$rc" 0
-assert_eq "six Apps were converted" "$(jqs '.apps | length')" 6
+assert_eq "five Apps were converted" "$(jqs '.apps | length')" 5
 for a in "${APPS[@]}"; do assert "the run writes the $a manifest form" test -f "$T/manifests/$a.html"; done
 assert_eq "a fleet-wide App is public when there are two owners" "$(jq -r .public "$T/manifests/guidance-sync.manifest.json")" true
 assert_eq "an App on one owner's repos stays private" "$(jq -r .public "$T/manifests/registry-read.manifest.json")" false
@@ -1134,22 +1141,38 @@ assert_eq "settings-admin's key is in fleet-apply" "$(jqs '.values["acme-example
 assert_eq "eval-improve's client id is a secret (its gates check both exist)" "$(jqs '.values["acme-example/skills-evals||secret"] | has("EVAL_IMPROVE_APP_CLIENT_ID") and has("EVAL_IMPROVE_APP_PEM")')" true
 assert_eq "skills-evals holds the roster and registry-read client ids as variables" \
   "$(jqs '.values["acme-example/skills-evals||variable"] | keys | join(",")')" REGISTRY_READ_APP_CLIENT_ID,ROSTER_APP_CLIENT_ID
+sv='.values["acme-example/skills-evals||'
+assert_eq "eval-improve's one client id is stored under both names" \
+  "$(jqs "$sv"'secret"].EVAL_IMPROVE_APP_CLIENT_ID')" "$(sha "$(jqs "$sv"'variable"].ROSTER_APP_CLIENT_ID')")"
+assert_eq "and its one key under both names" "$(jqs "$sv"'secret"] | .EVAL_IMPROVE_APP_PEM == .ROSTER_APP_PRIVATE_KEY and .EVAL_IMPROVE_APP_PEM != null')" true
+assert_eq "and its id under both keys" "$(sed -n 's/^ROSTER_WRITER_APP_ID=//p' "$CFGP")" "$(sed -n 's/^EVAL_IMPROVE_APP_ID=//p' "$CFGP")"
+assert "a name GitHub changed is reported, with what to replace" has "$ERR" "replace that with acme-example-app-4[bot] everywhere in acme-example/acsi-agentskills"
+assert_eq "only the App the checks look for gets that warning" "$(grep -c 'GitHub named this App' "$ERR")" 1
 assert "it prints each install link" has "$OUT" "https://github.com/apps/acme-example-app-1/installations/new"
 # The repos to pick: the kit's (here both tracks, since skills-evals exists),
 # the list verify.sh names at step 7, never fleet.yml's example repos.
 assert "it names the repos to pick for a fleet-wide App" has "$OUT" "Pick: Only select repositories: acme-example/_agent-guidance, acme-example/repo-settings, acme-example/acsi-agentskills, acme-example/acsi-agentskills-private, acme-example/skills-evals, acme-example/wsl-automation"
-assert "and an App's own repos" has "$OUT" "Pick: Only select repositories: acme-example/acsi-agentskills, acme-example/_agent-guidance"
+assert "and an App's own repos" has "$OUT" "Pick: Only select repositories: acme-example/acsi-agentskills, acme-example/_agent-guidance, acme-example/skills-evals"
 assert_not "it never sends the adopter to fleet.yml's list" grep -qE 'every repo fleet.yml|example-site' "$OUT"
 assert_not "no client id, key or secret was passed in argv" grep -qE "Iv23liExample|$PEM_MARK|$CS_MARK" "$GH_LOG"
 n=$(log_lines "$GH_LOG")
 run bash "$B/create-apps.sh" --config "$CFGP" --out "$T/manifests" </dev/null; rc=$?
 assert_eq "create-apps second run exits 0" "$rc" 0
 assert_eq "create-apps second run makes no write calls" "$(since "$n")" 0
-assert "create-apps second run says each App exists" has "$OUT" "roster already created"
+assert "create-apps second run says each App exists" has "$OUT" "eval-improve already created"
 jqset 'del(.values["acme-example/skills-evals||variable"].ROSTER_APP_CLIENT_ID)'
-run bash "$B/create-apps.sh" --config "$CFGP" --out "$T/manifests" roster </dev/null
+run bash "$B/create-apps.sh" --config "$CFGP" --out "$T/manifests" eval-improve </dev/null
 assert "a missing client id is reported with the command that fixes it" has "$ERR" "variable ROSTER_APP_CLIENT_ID is missing from acme-example/skills-evals"
 jqset '.values["acme-example/skills-evals||variable"].ROSTER_APP_CLIENT_ID = "x"'
+# An older setup with a separate roster App keeps its id; one that stopped
+# before making that App gets eval-improve's.
+CFGR="$T/fleet-two-apps.env"; sed 's/^ROSTER_WRITER_APP_ID=.*/ROSTER_WRITER_APP_ID=777/' "$CFGP" > "$CFGR"
+run bash "$B/create-apps.sh" --config "$CFGR" --out "$T/manifests" eval-improve </dev/null; rc=$?
+assert_eq "a setup with a separate roster App still passes" "$rc" 0
+assert "and keeps that App's id" grep -qx 'ROSTER_WRITER_APP_ID=777' "$CFGR"
+sed -i 's/^ROSTER_WRITER_APP_ID=.*/ROSTER_WRITER_APP_ID=/' "$CFGR"
+run bash "$B/create-apps.sh" --config "$CFGR" --out "$T/manifests" eval-improve </dev/null
+assert_eq "an empty roster id is filled with eval-improve's" "$(sed -n 's/^ROSTER_WRITER_APP_ID=//p' "$CFGR")" "$(sed -n 's/^EVAL_IMPROVE_APP_ID=//p' "$CFGP")"
 
 run bash "$B/create-environments.sh" --config "$CFGP"; rc=$?
 assert_eq "create-environments after the Apps exits 0" "$rc" 0
@@ -1217,12 +1240,12 @@ run bash "$B/set-secrets.sh" --config "$CFGP" --only privacy --rotate --dry-run 
 assert_eq "a dry run with a denylist the real run takes exits 0" "$rc" 0
 # REVIEWER and APP_NAME_PREFIX set apart from OWNER are public names too.
 { cat "$CFGP"; printf '%s\n' REVIEWER=zz-reviewer-example APP_NAME_PREFIX=zz-apps; } > "$T/private/fleet-names.env"
-printf '%s\n' 'zz-reviewer' 'zz-apps-roster' > "$T/private/names-denylist"
+printf '%s\n' 'zz-reviewer' 'zz-apps-eval-improve' > "$T/private/names-denylist"
 run bash "$B/set-secrets.sh" --config "$T/private/fleet-names.env" --only privacy --rotate --denylist "$T/private/names-denylist"; rc=$?
 assert_eq "a pattern matching REVIEWER or an App's name is refused" "$rc" 1
 assert "it names both keys" has "$ERR" "line(s) 1 (REVIEWER); 2 (APP_NAME_PREFIX)"
 assert_not "and gives no OWNER_NAME hint" has "$ERR" "match only OWNER_NAME"
-printf '%s\n' 'zz-apps-roster' > "$T/private/whole-denylist"
+printf '%s\n' 'zz-apps-eval-improve' > "$T/private/whole-denylist"
 run bash "$B/set-secrets.sh" --config "$T/private/fleet-names.env" --only privacy --rotate --denylist "$T/private/whole-denylist"; rc=$?
 assert_not "a line that matches a whole name gets no part-of-a-name hint" has "$ERR" "matches only part of a name"
 printf 'ok\n(unclosed\n' > "$T/private/bad-denylist"
@@ -1381,6 +1404,8 @@ assert "<your name> became OWNER_NAME" bash -c 'git --git-dir="$1" show starter/
 pin_in() { git --git-dir="$1" show "$2" | sed -n 's/^fleet_pin_sha256=//p'; }
 digest_in() { git --git-dir="$1" show "$2" | sha256sum | cut -d' ' -f1; }
 as="$T/remotes/$O/acsi-agentskills.git" ag="$T/remotes/$O/_agent-guidance.git"
+assert_eq "the check on the loop's pull requests expects the App create-apps.sh makes" \
+  "$(git --git-dir="$as" show starter/agent-skills:scripts/loop_prs.json | jq -r .author)" "acme-example-eval-improve[bot]"
 assert_eq "agent-skills' cloud-env-setup.sh pins the substituted bundled fleet-memory.sh" \
   "$(pin_in "$as" starter/agent-skills:scripts/cloud-env-setup.sh)" "$(digest_in "$as" starter/agent-skills:plugins/acsi-anything-anywhere/hooks/fleet-guidance/fleet-memory.sh)"
 assert_not "and that is not the digest the export wrote" test "$(pin_in "$as" starter/agent-skills:scripts/cloud-env-setup.sh)" = "$(sed -n 's/^fleet_pin_sha256=//p' "$K/starter/agent-skills/scripts/cloud-env-setup.sh")"
@@ -1947,7 +1972,7 @@ assert "another status says to retry" has "$OUT" "HTTP 502: GitHub did not answe
 # Install every App where it is needed.
 inst='[]'; i=0
 while IFS='|' read -r app _ installed _ _ _ _ key _; do
-  i=$((i + 1)); id=$(sed -n "s/^${key}=//p" "$CFGP")
+  i=$((i + 1)); id=$(sed -n "s/^${key%% *}=//p" "$CFGP")
   if [ "$installed" = fleet ]; then names=("${FLEET[@]}"); else read -r -a names <<<"$installed"; fi
   repos=$(jq -nc --arg o "$O" '$ARGS.positional | map($o + "/" + .)' --args "${names[@]}")
   inst=$(jq -c --argjson a "$id" --argjson i "$((70000 + i))" --argjson r "$repos" '. + [{id: $i, app_id: $a, account: {login: "acme-example"}, repos: $r}]' <<<"$inst")
@@ -2853,8 +2878,8 @@ assert "check-steps names the old guide's field" has "$OUT" "step 4: no fields f
 assert "check-steps names the unknown verify group" has "$OUT" "verify group 'rulesets'"
 mk_kit
 jq '(.steps[] | select(.id == "3") | .track) = "both" | (.steps[] | select(.id == "4")) |= del(.track)
-    | (.steps[] | select(.id == "6") | .check.groups) += ["apps:roster"]
-    | (.steps[] | select(.id == "33") | .check.groups) -= ["apps:roster"]
+    | (.steps[] | select(.id == "6") | .check.groups) += ["apps:eval-improve"]
+    | (.steps[] | select(.id == "33") | .check.groups) -= ["apps:eval-improve"]
     | (.steps[] | select(.id == "35") | .check.groups) += ["regen:skills-locks"]
     | (.steps[] | select(.id == "35") | .check.groups) -= ["environments"]
     | (.steps[] | select(.id == "36") | .check.files) += [{"repo": "wsl-automation", "path": "scripts/unix/install-schedule.sh"}]' \
@@ -2863,9 +2888,9 @@ kb tests/check-steps.py "$T/kit"; rc=$?
 assert_eq "check-steps fails on bad tracks" "$rc" 1
 assert "check-steps names a track that is not base or evals" has "$OUT" "step 3: track is one of ['base', 'evals']: 'both'"
 assert "check-steps names a step with no track" has "$OUT" "step 4: track is one of ['base', 'evals']: None"
-assert "check-steps names a base step checking what only evals has" has "$OUT" "step 6 (base): apps:roster checks something on the base track"
+assert "check-steps names a base step checking what only evals has" has "$OUT" "step 6 (base): apps:eval-improve checks something on the base track"
 assert "check-steps names an evals step checking what only the base has" has "$OUT" "step 35 (evals): regen:skills-locks checks something on the evals track"
-assert "check-steps names an evals need no earlier evals step checks" has "$OUT" "step 34 (evals): installs:roster needs ['evals:apps:roster']"
+assert "check-steps names an evals need no earlier evals step checks" has "$OUT" "step 34 (evals): installs:eval-improve needs ['evals:apps:eval-improve']"
 assert "check-steps names an evals environment no earlier evals step creates" has "$OUT" "step 35 (evals): values:routine-fire needs ['evals:environments']"
 assert "check-steps names a files entry both tracks check" has "$OUT" "no files entry is checked by a base and an evals step: ['files:wsl-automation:scripts/unix/install-schedule.sh']"
 bash "$T/kit/bootstrap/status.sh" --config "$CFGP" >"$OUT" 2>"$ERR"; rc=$?

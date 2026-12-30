@@ -2,7 +2,7 @@
 """substitute.py: give an exported starter tree your names, in place.
 
     substitute.py <dir> --owner LOGIN [--owner-two LOGIN] [--name NAME]
-                  [--noreply ADDRESS]
+                  [--noreply ADDRESS] [--loop-bot LOGIN]
 
 The kit's exports name invented owners (export/DECISIONS.md C2, C10, C12) so
 that each tree is a working repo whose own tests pass. This replaces every
@@ -10,6 +10,10 @@ form of them, in text files and in file and folder names, in one pass (so a
 replacement is never replaced again):
 
   0+example-adopter@users.noreply.github.com  -> ADDRESS (--noreply)
+  skills-evals-improve[bot], example-adopter-skills-evals-roster[bot]
+                                              -> LOGIN (--loop-bot): the App
+                                                 that opens the loop's pull
+                                                 requests (two in the source)
   example-adopter-two / EXAMPLE_ADOPTER_TWO / example_adopter_two
                                               -> the second owner
   example-adopter / EXAMPLE_ADOPTER / example_adopter
@@ -70,6 +74,8 @@ import sys
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 NAME = re.compile(r"[A-Za-z0-9 .-]{1,80}")   # no ': it lands in single-quoted shell and PowerShell strings
 NOREPLY = re.compile(r"[0-9]{1,12}\+[A-Za-z0-9-]{1,39}@users\.noreply\.github\.com")
+LOOP_BOT = re.compile(r"[a-z0-9][a-z0-9-]{0,60}\[bot\]")
+LOOP_BOTS = ("skills-evals-improve[bot]", "example-adopter-skills-evals-roster[bot]")
 TWO_FORMS = ("example-adopter-two", "EXAMPLE_ADOPTER_TWO", "example_adopter_two")
 LEFTOVER = re.compile(r"(?i)example[-_ ]adopter")
 
@@ -79,11 +85,13 @@ def forms(login):
     return low, re.sub(r"[-.]", "_", login.upper()), re.sub(r"[-.]", "_", low)
 
 
-def table(owner, two, name, noreply):
+def table(owner, two, name, noreply, loop_bot=""):
     o_low, o_up, o_snake = forms(owner)
     t = {}
     if noreply:
         t["0+example-adopter@users.noreply.github.com"] = noreply
+    if loop_bot:
+        t.update(dict.fromkeys(LOOP_BOTS, loop_bot))
     if two:
         t_low, t_up, t_snake = forms(two)
         t.update({"example-adopter-two": t_low, "EXAMPLE_ADOPTER_TWO": t_up, "example_adopter_two": t_snake})
@@ -311,6 +319,7 @@ def main(argv=None):
     ap.add_argument("--owner-two", default="")
     ap.add_argument("--name", default="")
     ap.add_argument("--noreply", default="")
+    ap.add_argument("--loop-bot", default="")
     a = ap.parse_args(argv)
     if not LOGIN.fullmatch(a.owner) or (a.owner_two and not LOGIN.fullmatch(a.owner_two)):
         sys.exit("ERROR: an owner must be a plain GitHub login")
@@ -321,6 +330,8 @@ def main(argv=None):
                  "would name a folder in a path)")
     if a.noreply and not NOREPLY.fullmatch(a.noreply):
         sys.exit("ERROR: --noreply must be <id>+<login>@users.noreply.github.com")
+    if a.loop_bot and not LOOP_BOT.fullmatch(a.loop_bot):
+        sys.exit("ERROR: --loop-bot must be <app slug>[bot]")
     for login in (a.owner, a.owner_two):
         if login and LEFTOVER.search(login):
             sys.exit("ERROR: a login that contains the kit's invented owner would not be told apart from it")
@@ -341,7 +352,7 @@ def main(argv=None):
         collapse_two(a.root)
         collapse_pairs(a.root)
 
-    t = table(a.owner, a.owner_two, name, a.noreply)
+    t = table(a.owner, a.owner_two, name, a.noreply, a.loop_bot)
     rx = re.compile("|".join(re.escape(k) for k in sorted(t, key=len, reverse=True)))
 
     def sub(s):

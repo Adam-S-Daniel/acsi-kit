@@ -36,7 +36,7 @@
 #
 # skills-evals is the evals track's (steps.json): while it does not exist (a
 # base-only setup), its routine-fire environment and its variables are
-# skipped, and ROSTER_WRITER_APP_ID waits for the roster App, which only
+# skipped, and ROSTER_WRITER_APP_ID waits for the eval-improve App, which only
 # /adopt-evals creates. Run this again once the evals track has created it.
 #
 # Idempotent: reads each environment and its branch policies first and writes

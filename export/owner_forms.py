@@ -234,7 +234,7 @@ def stage(tree: Path, kit_name: str, form: str, env=None) -> None:
         return
     owner, owner_two, name, noreply = FORMS[form]
     _run([str(BOOTSTRAP_LIB / "substitute.py"), str(tree), "--owner", owner, "--owner-two", owner_two,
-          "--name", name, "--noreply", noreply], env)
+          "--name", name, "--noreply", noreply, "--loop-bot", f"{owner.lower()}-eval-improve[bot]"], env)
     _run([str(BOOTSTRAP_LIB / "plan_sizing.py"), str(tree), "--plan", "pro"], env)
     _run([str(BOOTSTRAP_LIB / "time_zone.py"), str(tree), "--zone", ZONES[form]], env)
     rebuild_explorer(tree, env)
