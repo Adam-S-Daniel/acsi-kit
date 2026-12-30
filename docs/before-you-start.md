@@ -23,7 +23,7 @@ the fleet guidance and its sync, the skills registries, repo settings as
 code, the git-hook checks, each machine's install, and the routines that
 keep guidance and memory current. **Evals** (`/adopt-evals`, usually later)
 add a sixth repo, `skills-evals`, along with the eval runner routine, its
-secrets, three more Apps, and the loop that acts on what it finds. Evals run
+secrets, two more Apps, and the loop that acts on what it finds. Evals run
 only when you ask for one, or in one capped batch after a new Opus or Sonnet
 ([when evals run](evals-and-loop.md#when-evals-run)).
 
@@ -54,8 +54,8 @@ routines still draw on your plan's allowance, like any session.
 - **Hands-on setup:** the [quick start](quick-start.md)'s 35 steps (27 base,
   8 evals) come to roughly one to two days. Two of the evals steps are
   optional. Most of the time goes to the browser steps (creating and
-  installing six GitHub Apps, saving seven routines) and to reviewing six
-  starter pull requests. On GitHub Free it is five Apps, because
+  installing five GitHub Apps, saving seven routines) and to reviewing six
+  starter pull requests. On GitHub Free it is four Apps, because
   `create-apps.sh` skips `settings-admin`: its key would live in an
   environment of the private `repo-settings`, and Free has none there.
 - **Calendar time:** setting up evals starts none. When you [ask for

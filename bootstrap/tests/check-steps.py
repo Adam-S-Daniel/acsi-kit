@@ -73,7 +73,7 @@ TREE = {r: bash(f"kit_tree {r}").strip() for r in FLEET}
 APPS = bash('for e in "${APPS[@]}"; do printf "%s\\n" "${e%%|*}"; done').split()
 VALUE_GROUPS = set(bash('for e in "${OTHER_VALUES[@]}"; do IFS="|" read -r _ _ _ n _ <<<"$e"; value_group "$n"; done').split())
 TASKS = bash('printf "%s\\n" "${REGEN_TASKS[@]}"').split()
-APP_KEYS = dict(l.split("|") for l in bash('for e in "${APPS[@]}"; do IFS="|" read -r a _ _ _ _ _ _ k _ <<<"$e"; printf "%s|%s\\n" "$k" "$a"; done').split())
+APP_KEYS = dict(l.split("|") for l in bash('for e in "${APPS[@]}"; do IFS="|" read -r a _ _ _ _ _ _ k _ <<<"$e"; for x in $k; do printf "%s|%s\\n" "$x" "$a"; done; done').split())
 VAR_GROUPS = [l.split("|") for l in bash('for e in "${REPO_VARIABLES[@]}"; do IFS="|" read -r r _ s g <<<"$e"; printf "%s|%s|%s\\n" "$g" "${s#cfg:}" "$(variable_track "$r" "$s")"; done').split()]
 ENV_VALUE_GROUPS = set(bash('for e in "${OTHER_VALUES[@]}"; do IFS="|" read -r _ env _ n _ <<<"$e"; [ "$env" = - ] || value_group "$n"; done').split())
 APP_TRACK = dict(l.split("|") for l in bash('for e in "${APPS[@]}"; do printf "%s|%s\\n" "${e%%|*}" "$(app_track "${e%%|*}")"; done').split())
@@ -178,7 +178,7 @@ def needs(tr, g):
 
 
 check(f"the prerequisite registries were read: {sorted(APP_KEYS.values())}, {VAR_GROUPS}",
-      len(APP_KEYS) == len(APPS) and VAR_GROUPS and ENV_VALUE_GROUPS and set(APP_TRACK.values()) == TRACKS)
+      set(APP_KEYS.values()) == set(APPS) and VAR_GROUPS and ENV_VALUE_GROUPS and set(APP_TRACK.values()) == TRACKS)
 check("step 0 is a base step", any(s.get("id") == "0" and s.get("track") == "base" for s in STEPS))
 check("the content step is a base step",
       all(s.get("track") == "base" for s in STEPS if (s.get("check") or {}).get("record") == "content"))

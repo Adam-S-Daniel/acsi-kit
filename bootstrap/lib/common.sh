@@ -369,7 +369,7 @@ install_repos() {
   printf '%s' "$out"
 }
 # app_track <app>: an App is the evals track's when its credentials live in
-# EVALS_REPO (eval-improve, roster, registry-read).
+# EVALS_REPO (eval-improve, registry-read).
 app_track() {
   local e app r
   for e in "${APPS[@]}"; do
@@ -386,7 +386,7 @@ variable_track() {
   [ "$(repo_track "$1")" = base ] || { echo evals; return 0; }
   for e in "${APPS[@]}"; do
     IFS='|' read -r app _ _ _ _ _ _ key _ <<<"$e"
-    [ "cfg:$key" = "$2" ] && { app_track "$app"; return 0; }
+    [[ $2 == cfg:* && " $key " == *" ${2#cfg:} "* ]] && { app_track "$app"; return 0; }
   done
   echo base
 }
@@ -755,21 +755,31 @@ LABELS=(
 #                   secrets" a; widened for the Dependabot sweep, ADR 0014)
 #   settings-admin  repo-settings' admin App (README, One-time setup 1-5)
 #   settings-read   repo-settings' read-only App (One-time setup 6)
-#   eval-improve    skills-evals' improve, draft and retirement PRs (ADR 0005)
-#   roster          skills-evals' roster, scaffold and fixture PRs (ADR 0003);
-#                   fleet.yml names its id as a bypass on roster/proposal
+#   eval-improve    every pull request skills-evals' workflows open: improve,
+#                   draft and retirement ones in the registry and
+#                   _agent-guidance (ADR 0005), and roster, scaffold and
+#                   fixture ones in skills-evals (ADR 0003). The source has a
+#                   second App, "roster", for the last three, so its
+#                   credentials are stored under both sets of names and its id
+#                   is also ROSTER_WRITER_APP_ID, fleet.yml's bypass on
+#                   roster/proposal (DECISIONS, "One App writes for evals")
 #   registry-read   skills-evals' read of acsi-agentskills-private (lessons, census)
 # Format: app|permissions (JSON)|installed on ("fleet" or repos)|repo holding
 # the credentials|client id kind:name|key environment (- = repository level)|
-# key secret|config key|optional (yes|no)
+# key secret|config key|optional (yes|no). The client id, key secret and
+# config key fields may each hold several, separated by spaces: the same value
+# is stored under every one, and the first config key says the App exists.
 APPS=(
   'guidance-sync|{"contents":"write","pull_requests":"write","metadata":"read","actions":"read","checks":"read","issues":"write","workflows":"write"}|fleet|_agent-guidance|variable:APP_CLIENT_ID|-|APP_PRIVATE_KEY|GUIDANCE_SYNC_APP_ID|no'
   'settings-admin|{"administration":"write","actions":"write","issues":"write","metadata":"read"}|fleet|repo-settings|variable:REPO_SETTINGS_APP_CLIENT_ID|fleet-apply|REPO_SETTINGS_APP_PRIVATE_KEY|SETTINGS_ADMIN_APP_ID|no'
   'settings-read|{"administration":"read","actions":"read","issues":"read","metadata":"read"}|fleet|repo-settings|variable:REPO_SETTINGS_READ_APP_CLIENT_ID|-|REPO_SETTINGS_READ_APP_PRIVATE_KEY|SETTINGS_READ_APP_ID|no'
-  'eval-improve|{"contents":"write","pull_requests":"write"}|acsi-agentskills _agent-guidance|skills-evals|secret:EVAL_IMPROVE_APP_CLIENT_ID|-|EVAL_IMPROVE_APP_PEM|EVAL_IMPROVE_APP_ID|no'
-  'roster|{"contents":"write","pull_requests":"write"}|skills-evals|skills-evals|variable:ROSTER_APP_CLIENT_ID|-|ROSTER_APP_PRIVATE_KEY|ROSTER_WRITER_APP_ID|no'
+  'eval-improve|{"contents":"write","pull_requests":"write"}|acsi-agentskills _agent-guidance skills-evals|skills-evals|secret:EVAL_IMPROVE_APP_CLIENT_ID variable:ROSTER_APP_CLIENT_ID|-|EVAL_IMPROVE_APP_PEM ROSTER_APP_PRIVATE_KEY|EVAL_IMPROVE_APP_ID ROSTER_WRITER_APP_ID|no'
   'registry-read|{"contents":"read"}|acsi-agentskills-private|skills-evals|variable:REGISTRY_READ_APP_CLIENT_ID|-|REGISTRY_READ_APP_PEM|REGISTRY_READ_APP_ID|no'
 )
+
+# The App that opens the loop's pull requests. copy-starter.sh writes its login,
+# <APP_NAME_PREFIX>-<app>[bot], into the starters' checks of who opened one.
+LOOP_APP=eval-improve
 
 # The generated files regenerate.sh rebuilds (export/REGENERATE.md), in the
 # order the quick start runs them; verify.sh's regen:<task> groups.

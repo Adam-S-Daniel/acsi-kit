@@ -12,7 +12,8 @@
 #      folder names: every form of the invented owners the export wrote
 #      (example-adopter, EXAMPLE_ADOPTER, example_adopter -> OWNER;
 #      example-adopter-two and its forms -> OWNER_TWO; Example Adopter and
-#      <your name> -> OWNER_NAME), and the waiting feed's placeholder commit
+#      <your name> -> OWNER_NAME), the login of the App that opens the loop's
+#      pull requests -> <APP_NAME_PREFIX>-eval-improve[bot], and the waiting feed's placeholder commit
 #      identity 0+example-adopter@users.noreply.github.com -> your own
 #      <id>+<login>@users.noreply.github.com, the id read from GitHub. A tree
 #      that names the second owner is refused while OWNER_TWO is unset;
@@ -127,7 +128,7 @@ fi
 two=()
 [ -z "$CFG_OWNER_TWO" ] || two=(--owner-two "$CFG_OWNER_TWO")
 python3 -I "$HERE/lib/substitute.py" "$W/stage" --owner "$CFG_OWNER" "${two[@]}" \
-  --name "$CFG_OWNER_NAME" "${noreply[@]}" > "$BOOT_WORK/subst.log" \
+  --name "$CFG_OWNER_NAME" --loop-bot "$CFG_APP_NAME_PREFIX-${LOOP_APP}[bot]" "${noreply[@]}" > "$BOOT_WORK/subst.log" \
   || die "could not give the starter your names (see above)"
 log "gave the starter your names in $(grep -c '^filled: ' "$BOOT_WORK/subst.log" || true) file(s)"
 python3 -I "$HERE/lib/plan_sizing.py" "$W/stage" --plan "$CFG_CLAUDE_PLAN" \

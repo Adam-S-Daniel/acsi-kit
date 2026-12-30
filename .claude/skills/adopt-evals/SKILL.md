@@ -144,7 +144,7 @@ run `bash bootstrap/verify.sh` for the whole setup and show its result.
      by hand"). Changing either is the user's pull request, or `fleet.env`
      and `create-environments.sh` again.
 - **Steps 33 and 34** (the eval Apps and their installations):
-  `add-evals.sh` runs `create-apps.sh eval-improve roster registry-read`,
+  `add-evals.sh` runs `create-apps.sh eval-improve registry-read`,
   which catches GitHub's redirect on `127.0.0.1` when the browser is on the
   same computer. From another computer the user pastes the address-bar URL.
   Step 34 also adds `skills-evals` to the three base Apps' installations.
