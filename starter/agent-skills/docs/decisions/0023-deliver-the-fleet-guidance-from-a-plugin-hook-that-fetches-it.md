@@ -350,7 +350,11 @@ trimmed-guidance experiment's per-session draw is a `settings.json` hook, so it
 does not run in these threads: they belong to neither arm, before or after this
 change.
 
-Not covered: a project's coordinator has no container, so no hook can run for it.
+A project's coordinator is covered too: on 2026-12-29 one reported all three
+parts after a compaction (its first start was not observed). In both kinds of
+session the hook output arrives after the first tool calls, not before the first
+model step, so a check that looks only at the opening context reports it missing.
+(Corrected 2026-12-29; this said a coordinator has no container and no hook.)
 
 Considered instead: a line in the fleet stub telling the session to read the file
 (it changes every repo, depends on the model obeying, and is lost at

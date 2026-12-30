@@ -3875,6 +3875,25 @@ The source has two Apps with the same permissions: `skills-evals-improve` writes
 
 Reverse: revert this change. No export output depends on it.
 
+## Re-pin round 46 (2026-12-30): `agentskills` to its head, without the untiered skill and reply-rules hook
+
+https://github.com/Adam-S-Daniel/acsi-kit/issues/236. Only `agentskills` moves; the other sources keep their pins.
+
+The source gained two things nobody has tiered, so the kit leaves both out:
+
+- **The `pinning-github-actions` skill.** The guidance section of that name still ships. When that section moves into the skill (https://github.com/Adam-S-Daniel/_agent-guidance/issues/713), the skill has to ship as core instead.
+- **The reply-rules hook**: `emit-reply-rules.sh`, `reply-rules.md` and `test_fleet_reply_rules.py`. The rules repeat an opinionated library item and name the writing-style skill, which the kit does not ship, and as a hook they would load in every adopter's session.
+
+Edits take out what named them: the fourth SessionStart group, the counts in `test_fleet_guidance_hook.py`, the line in `AGENTS.md`, the paragraph in `docs/multi-repo-delivery.md` and ADR 0023's update section. ADR 0003 no longer says the skill superseded it, and `AGENTS.md`'s action-pin paragraph states the skill's history check and 7-day rule instead of naming it. The source's `docs/skill-impact.md` entry for the skill ships, as the entries for other left-out skills do.
+
+The pin is the source's head, not the `d173da30d573` the daily re-sync proposed (https://github.com/Adam-S-Daniel/acsi-kit/pull/223): the skill arrived after that commit, and an exclude that matches nothing stops the export.
+
+| Source | Before | After |
+|---|---|---|
+| agentskills | `d7a39390394f` | `6dfa31fb0e33` |
+
+Reverse: revert this round's commit and re-run the export.
+
 ## One command sets up the base (2026-12-30)
 
 `bootstrap/setup-base.sh` runs the base track's scripts in order, and the base track of `steps.json` has 15 steps instead of 27 (the owner, 2026-12-30, because the setup took too many actions by hand). It waits for each merge and never merges. It shares its stage helpers with `add-evals.sh` (`lib/stages.sh`). Decisions here that a plain reading of the earlier entries would not give:
