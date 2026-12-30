@@ -172,6 +172,14 @@ CES=scripts/cloud-env-setup.sh
 # only_cloud_pin: whether all that check run-health-sha just reported is the
 # pin stage 11 proposes.
 only_cloud_pin() { ! grep '^NOT DONE: ' "$BOOT_WORK/check.out" | grep -qvF " $CES: " && grep -q '^NOT DONE: ' "$BOOT_WORK/check.out"; }
+# remind_identity: once, before the first merge links. GitHub makes the merge
+# commit in the browser, under the profile's name and the account's email.
+REMINDED=0
+remind_identity() {
+  [ "$REMINDED" = 0 ] || return 0
+  REMINDED=1
+  log "Before you merge: turn on \"Keep my email addresses private\" at https://github.com/settings/emails, and make your profile's Name your OWNER_NAME handle or empty; the merge commits carry both for good."
+}
 # propose_and_wait <task>...: run each task and wait for what it opened.
 propose_and_wait() {
   local t r waits=()
@@ -184,6 +192,7 @@ propose_and_wait() {
     done < <(regen_repos "$t")
   done
   [ ${#waits[@]} -gt 0 ] || stage_die ": $* is not done and opened no pull request: run bootstrap/regenerate.sh$(config_arg) --track base --check $1. $RESUME"
+  remind_identity
   wait_for "${waits[@]}"
 }
 if [ "$DRY_RUN" = 1 ]; then
@@ -193,7 +202,7 @@ else
   for r in "${UNMERGED[@]}"; do waits+=("$r|$(branch_of "$r")|starter"); done
   # shellcheck disable=SC2034  # lib/stages.sh prints it
   WAIT_NOTE="with a merge commit (not squash or rebase), after reading them, above all .github/workflows/"
-  [ ${#waits[@]} = 0 ] || wait_for "${waits[@]}"
+  if [ ${#waits[@]} -gt 0 ]; then remind_identity; wait_for "${waits[@]}"; fi
   # skills-locks takes two rounds: the registry's lock, then its copies.
   for round in 1 2 3 4; do
     failing=()

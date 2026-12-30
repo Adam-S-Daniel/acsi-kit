@@ -121,6 +121,8 @@ sc_fresh() { # a new account, start to finish, merging with merge commits
   assert_eq "only its owner can read it" "$(stat -c %a "$s" 2>/dev/null || stat -f %Lp "$s")" 600
   assert "it names acsi-agentskills by your owner" grep -qF "github.com/$O/_agent-guidance.git" "$s"
   assert "the pull requests ask for a merge commit" has "$OUT" "with a merge commit (not squash or rebase)"
+  assert_eq "it says once, right above the first merge links, to keep the email private" \
+    "$(grep -A1 'https://github.com/settings/emails' "$OUT" | cut -c1-23)" $'Before you merge: turn \nReview and merge these '
   assert "the cloud pin's line asks for the approval" has "$OUT" "approve plugin-runtime-review"
   assert_not "skills-evals is never created" jq -e '.repos | has("acme-example/skills-evals")' "$GH_STUB_STATE"
   assert_not "it never merges" grep -qE '"pr", "merge"|/merge"' "$GH_LOG"
@@ -130,6 +132,7 @@ sc_fresh() { # a new account, start to finish, merging with merge commits
   GH_STUB_MERGE=merge setup </dev/null; rc=$?
   assert_eq "a second run exits 0" "$rc" 0
   assert_eq "it opens nothing" "$(prs)" "$before"
+  assert_not "with nothing to merge there is no reminder" has "$OUT" "https://github.com/settings/emails"
   assert_eq "it keeps the settings.env that is there" "$(cat "$s")" mine
   assert_eq "it chooses content once" "$(calls add-content)" 1
   assert_not "it creates no App or repo" grep -qE 'app-manifests|"repo", "create"' <(tail -n +"$((n + 1))" "$GH_LOG")
@@ -204,6 +207,7 @@ sc_byhand() { # a setup begun with the older steps: starters merged as exported
   assert "it names them" has "$OUT" "NOT DONE: $O/repo-settings repo-settings/fleet.yml lists example repos neither owner has: $O/example-site-platform"
   answers | setup; rc=$?
   assert_eq "setup-base picks up a setup begun by hand" "$rc" 0
+  assert "with no starter to merge, the reminder comes with the first pull request" has "$OUT" "https://github.com/settings/emails"
   assert "it drops the example repos in a pull request" grep -qF regenerate/example-repos <<<"$(prs)"
   assert_eq "it copies no starter again" "$(jqs '[.prs[][] | select(.head | startswith("starter/"))] | length')" 5
   assert_not "fleet.yml named no example repo when it was applied" grep -qE '^ *- name: .*example-site' "$W/applied.yml"

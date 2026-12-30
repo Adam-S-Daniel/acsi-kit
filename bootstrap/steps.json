@@ -17,7 +17,7 @@
     {
       "id": "1",
       "title": "Run setup-base.sh",
-      "run": "Write your privacy denylist at `~/.config/privacy-denylist.txt` (docs/skills.md, \"The privacy check\", has a sample), then run `bootstrap/setup-base.sh`. It sets up the base from start to finish and pauses for what only you can do (the next steps). If it stops, run it again: it resumes. It adds the recommended optional content first; pass `--items none`, or the ids you want, to choose otherwise (`--dry-run` shows what it would do and changes nothing)",
+      "run": "Write your privacy denylist at `~/.config/privacy-denylist.txt` (docs/skills.md, \"The privacy check\", has a sample). On GitHub, turn on \"Keep my email addresses private\" (Settings, Emails: https://github.com/settings/emails) and make Name in Settings, Public profile your `OWNER_NAME` handle or leave it empty: GitHub puts both on the merge commits it makes for you, for good. Then run `bootstrap/setup-base.sh`. It sets up the base from start to finish and pauses for what only you can do (the next steps). If it stops, run it again: it resumes. It adds the recommended optional content first; pass `--items none`, or the ids you want, to choose otherwise (`--dry-run` shows what it would do and changes nothing)",
       "kind": "manual",
       "part": "settings",
       "track": "base",

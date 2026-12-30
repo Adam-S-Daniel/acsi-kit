@@ -99,6 +99,11 @@ off", is the one list, with the reasons.
 5. Ask whether `~/.config/privacy-denylist.txt` exists. If not, have the user
    write it in their own editor, one regular expression per line, never in
    this chat (`docs/skills.md`, "The privacy check", has a sample).
+   In the same step, have them do the two GitHub settings that section
+   names: "Keep my email addresses private" on, at
+   https://github.com/settings/emails, and the profile's Name set to the
+   `OWNER_NAME` handle or left empty. The merge commits they make in the
+   browser carry both for good.
 6. Do "The content step" below, then have the user run `setup-base.sh` (next
    section).
 
