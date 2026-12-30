@@ -169,7 +169,7 @@ sc_resume() { # it stops at each kind of point and goes on
   # stub's state) holds the fifo open: the fifo's end is when all of it is gone.
   mkfifo "$W/alive"; cat "$W/alive" >/dev/null & alive=$!
   ( exec bash "$KIT/bootstrap/setup-base.sh" --config "$CFG" ) </dev/null >"$OUT" 2>"$ERR" 9>"$W/alive" & pid=$!
-  for _ in $(seq 600); do grep -q 'Review and merge these' "$OUT" 2>/dev/null && [ "$(jqs '[.prs[]?[]?] | length')" = 5 ] && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+  for _ in $(seq 600); do grep -q '^  https://.*/wsl-automation/pull/1$' "$OUT" 2>/dev/null && [ "$(jqs '[.prs[]?[]?] | length')" = 5 ] && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
   assert "it waits with the links printed" has "$OUT" "https://github.com/$O/wsl-automation/pull/1"
   if [[ $pid =~ ^[0-9]+$ ]] && [ "$pid" -gt 1 ]; then kill "$pid"; wait "$pid" 2>/dev/null; fi
   wait "$alive"

@@ -2889,7 +2889,7 @@ assert "check-steps names the broken anchor" has "$OUT" "has no heading #no-such
 assert "check-steps names the old guide's field" has "$OUT" "step 4: no fields from the old guide"
 assert "check-steps names the unknown verify group" has "$OUT" "verify group 'rulesets'"
 mk_kit
-jq '(.steps[] | select(.id == "1") | .track) = "both" | (.steps[] | select(.id == "4")) |= del(.track)
+jq '(.steps[] | select(.id == "1") | .track) = "both" | (.steps[] | select(.id == "16")) |= del(.track)
     | (.steps[] | select(.id == "6") | .check.groups) += ["apps:eval-improve"]
     | (.steps[] | select(.id == "33") | .check.groups) -= ["apps:eval-improve"]
     | (.steps[] | select(.id == "35") | .check.groups) += ["regen:skills-locks"]
@@ -2899,7 +2899,7 @@ jq '(.steps[] | select(.id == "1") | .track) = "both" | (.steps[] | select(.id =
 kb tests/check-steps.py "$T/kit"; rc=$?
 assert_eq "check-steps fails on bad tracks" "$rc" 1
 assert "check-steps names a track that is not base or evals" has "$OUT" "step 1: track is one of ['base', 'evals']: 'both'"
-assert "check-steps names a step with no track" has "$OUT" "step 4: track is one of ['base', 'evals']: None"
+assert "check-steps names a step with no track" has "$OUT" "step 16: track is one of ['base', 'evals']: None"
 assert "check-steps names a base step checking what only evals has" has "$OUT" "step 6 (base): apps:eval-improve checks something on the base track"
 assert "check-steps names an evals step checking what only the base has" has "$OUT" "step 35 (evals): regen:skills-locks checks something on the evals track"
 assert "check-steps names an evals need no earlier evals step checks" has "$OUT" "step 34 (evals): installs:eval-improve needs ['evals:apps:eval-improve']"
