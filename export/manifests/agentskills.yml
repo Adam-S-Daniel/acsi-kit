@@ -4,7 +4,7 @@
 repo: agentskills
 kit_name: agent-skills
 source: adam-agentskills
-source_sha: d7a39390394f1e3cfa6294095f2dcddd66e93a0e
+source_sha: 6dfa31fb0e33a18d7ee185f4439b34fb508427ad
 after: [_agent-guidance]
 
 exclude:
@@ -25,6 +25,18 @@ exclude:
     why: New in the source since the round 31 pin and not yet tiered, so not shipped until the owner tiers it (re-pin round 32, as fan-out-triage was).
   - path: plugins/adam-coding-anywhere/skills/red-ci-adamdaniel-ai/
     why: Content tiers (not shipped). New in the source; it diagnoses CI on the source owner's own platform site, like the platform skills of X4.
+  - path: plugins/adam-coding-anywhere/skills/pinning-github-actions/
+    why: New in the source and not yet tiered, so not shipped until the owner tiers it (issue 236, as fan-out-triage was). The guidance section of that name still ships.
+  - path: plugins/adam-anything-anywhere/hooks/fleet-guidance/emit-reply-rules.sh
+    why: >-
+      Not yet tiered, so not shipped (issue 236). The hook would load the
+      source owner's reply rules in every adopter's session.
+  - path: plugins/adam-anything-anywhere/hooks/fleet-guidance/reply-rules.md
+    why: >-
+      The text that hook prints: it repeats an opinionated library item and
+      names a writing-style skill the kit does not ship (issue 236).
+  - path: scripts/test_fleet_reply_rules.py
+    why: It tests the left-out hook (issue 236).
   - path: plugins/adam-coding-local/skills/
     why: DECISIONS X9 and Content tiers (the plugin's hooks and bin/ are machinery and stay).
   - path: plugins/adam-non-coding-local/skills/
@@ -410,6 +422,111 @@ edits:
         workflow_dispatch:
           inputs:
     why: 'kit departure: base-only track. The caller ships at a placeholder sha that only regenerate.sh (step 16) replaces, so its daily run failed from the starter merge until then; the schedule now arrives with the pin, in the same pull request.'
+
+  # ---- Re-pin round 46: the untiered reply-rules hook and pinning skill (issue 236)
+  - path: plugins/adam-anything-anywhere/hooks/claude-code.json
+    old: |-
+      ,
+            {
+              "matcher": "startup|clear|compact",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "/usr/bin/env bash \"${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/emit-reply-rules.sh\"",
+                  "timeout": 10
+                }
+              ]
+            }
+    new: ""
+    why: The reply rules are not tiered (issue 236), so nothing may name the left-out hook. This drops the fourth SessionStart group, which runs it.
+  - path: AGENTS.md
+    old: |2
+        `reply-rules.md` has no upstream: edit it here.
+    new: ""
+    why: The reply rules are not tiered (issue 236), so nothing may name the left-out hook.
+  - path: scripts/test_fleet_guidance_hook.py
+    old: |2
+          # group prints the block (test_fleet_guidance_context.py) and the fourth the
+          # reply rules (test_fleet_reply_rules.py).
+          assert [g["matcher"] for g in groups] == [
+              "startup", "resume|fork", "startup|clear|compact", "startup|clear|compact"]
+    new: |2
+          # group prints the block (test_fleet_guidance_context.py).
+          assert [g["matcher"] for g in groups] == ["startup", "resume|fork", "startup|clear|compact"]
+    why: The reply rules are not tiered (issue 236), so nothing may name the left-out hook. Three groups again.
+  - path: scripts/test_fleet_guidance_hook.py
+    old: "(\"startup\", [0, 2, 3]), (\"resume\", [1]), (\"fork\", [1]), (\"clear\", [2, 3]), (\"compact\", [2, 3])])"
+    new: "(\"startup\", [0, 2]), (\"resume\", [1]), (\"fork\", [1]), (\"clear\", [2]), (\"compact\", [2])])"
+    why: The reply rules are not tiered (issue 236), so nothing may name the left-out hook. The group each session source reaches.
+  - path: scripts/test_fleet_guidance_hook.py
+    old: |
+      reported (all six
+    new: |
+      reported (all five
+    why: The reply rules are not tiered (issue 236), so nothing may name the left-out hook. One SessionStart command fewer.
+  - path: scripts/test_fleet_guidance_hook.py
+    old: |
+      _bare_bash_hooks(bare) == 6
+    new: |
+      _bare_bash_hooks(bare) == 5
+    why: The reply rules are not tiered (issue 236), so nothing may name the left-out hook. One SessionStart command fewer.
+  - path: docs/multi-repo-delivery.md
+    old: |+
+      The rules about replies to the owner travel separately: the plugin's
+      `emit-reply-rules.sh` prints them at session start (ADR 0023, "reply rules go to
+      the main session only"), and the setup script does not install them. **Codex never
+      gets them from the plugin**, because that hook is registered for Claude Code
+      alone. Codex has them only while `base.md` still carries its own copy, which
+      [_agent-guidance#890](https://github.com/Adam-S-Daniel/_agent-guidance/pull/890)
+      removes. The same goes for a Claude Code session the plugin does not reach, and
+      for subagents.
+
+    new: ""
+    why: The reply rules are not tiered (issue 236), so nothing may name the left-out hook.
+  - path: docs/decisions/0023-deliver-the-fleet-guidance-from-a-plugin-hook-that-fetches-it.md
+    old: |+
+      ## Update 2026-12-29: reply rules go to the main session only
+
+      Rules about replies to the owner (link anything you name, give paste text in
+      full, use `adam-writing-style`) sat in `base.md`, so every subagent that loads
+      user memory carried about 1 KB of rules for replies it never writes
+      ([_agent-guidance#710](https://github.com/Adam-S-Daniel/_agent-guidance/issues/710)).
+      A skill does not fit: a reply rule applies on almost every turn.
+
+      `emit-reply-rules.sh` prints them from `reply-rules.md` on `startup`, `clear`
+      and `compact`. A SessionStart hook's output goes to the session that started,
+      not to its subagents.
+
+      - **`reply-rules.md` is the only copy**, edited here. A copy in
+        `_agent-guidance` would need a fetch or a drift check for text that rarely
+        changes. The cost: each edit waits on the plugin runtime review and needs a
+        version bump.
+      - **Codex loses these rules.** Codex support is best effort, and a hook in
+        `hooks/hooks.json` would bring a trust prompt (ADR 0017). It keeps them until
+        `base.md` drops the text
+        ([_agent-guidance#890](https://github.com/Adam-S-Daniel/_agent-guidance/pull/890)).
+      - **A session without this plugin gets none of them.** `base.md` reaches a few
+        such sessions through the cloud setup script.
+      - **Order:** this ships before `base.md` drops the text. In between, a session
+        carries the rules twice, which is harmless.
+      - **Checked on 2026-12-29, plugin 1.4.8:** the rules reached a project thread, a
+        scheduled task, a regular cloud session, a coordinator (after a compaction) and
+        the laptop's WSL and Windows sessions. Windows had stayed on 1.4.5 with
+        marketplace auto-update on, and got them only after a manual `claude plugin
+        marketplace update` and `claude plugin update`.
+
+    new: ""
+    why: The reply rules are not tiered (issue 236), so nothing may name the left-out hook.
+  - path: docs/decisions/0003-retire-the-sha-pinning-skill.md
+    old: |
+      - **Status:** Accepted (superseded in part by [0004](0004-drop-the-version-comment-from-sha-pins.md), and in part by the skill `adam-coding-anywhere:pinning-github-actions`, [#286](https://github.com/Adam-S-Daniel/adam-agentskills/pull/286), on the owner's decision in [_agent-guidance#713](https://github.com/Adam-S-Daniel/_agent-guidance/issues/713), which also removes the managed guidance's section)
+    new: |
+      - **Status:** Accepted (superseded in part by [0004](0004-drop-the-version-comment-from-sha-pins.md))
+    why: The skill is not tiered (issue 236) and not shipped, and the kit's guidance keeps its pinning section, so the ADR must not say either was replaced.
+  - path: AGENTS.md
+    old: "then run the skill's history check on every entry it changed that you keep, and the 7-day rule on any third-party one (`/adam-coding-anywhere:pinning-github-actions`); review the diff."
+    new: "then check that every commit it changed that you keep is in that action's own default-branch history (`gh api repos/<owner>/<repo>/compare/<sha>...<head>` says `ahead` or `identical`), and wait out the 7 days on any third-party one; review the diff."
+    why: The pinning skill is not tiered (issue 236) and not shipped, so the sentence states its two checks instead of naming it.
 
 # DECISIONS X9 and Content tiers: the plugins ship with the four core skills
 # (see each patch's docstring).
