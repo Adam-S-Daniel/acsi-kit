@@ -78,8 +78,9 @@ one of three tiers, listed in
 The optional items live in [`library/`](../library/README.md), each with
 everything it needs: the skill folder, section text, or check code, plus its
 eval fixtures, weekly schedule rows, eval-coverage row, impact-log entry,
-and tests. Step 1 of the quick start adds your choices to your copy of
-`starter/`, before any tree is copied to GitHub:
+and tests. Step 1 of the quick start, `setup-base.sh`, adds the recommended
+items to your copy of `starter/` before any tree is copied to GitHub. To
+choose otherwise, pass it `--items`, or run this first:
 
 ```bash
 bash bootstrap/add-content.sh --items recommended --dry-run    # what would change
@@ -137,7 +138,7 @@ branch name, and the pull request's title and body. The list is the
 repository secret `PRIVACY_DENYLIST`, never a file in a repo. The scan
 prints only the place and the pattern's number, never the match.
 
-Step 3 stores the secret, and it stays a required step: on the base track
+`setup-base.sh` stores the secret, and it stays required: on the base track
 this scan is the only check in CI that reads the list on every pull request.
 On your machine, the pre-push `privacy` check and the write-marker hook read
 a local copy ([guidance](guidance.md)). A missing secret does not block

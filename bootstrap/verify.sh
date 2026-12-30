@@ -43,7 +43,7 @@
 #                   PROMPT_AUDIT_SWEEP_FIRE_URL and PROMPT_AUDIT_SWEEP_FIRE_BEARER
 #   repos-yml       every name in _agent-guidance's repos.yml cron_coverage.fleet
 #                   and skills_bootstrap.repos is a repo one of the owners has
-#                   (step 11: the starter lists the example repos, and an
+#                   (step 20: the starter lists the example repos, and an
 #                   _agent-guidance from an older kit may list skills-evals on a
 #                   setup that has none; a name neither owner has fails
 #                   dependabot-config-health.yml every day). Parsed with PyYAML
@@ -351,7 +351,7 @@ if { sel fleet-worker || sel prompt-audit; } && tracked base && [ "${EXISTS[_age
   else fail "$O/_agent-guidance variables readable (HTTP $GH_HTTP)"; fi
 fi
 
-# _agent-guidance's repos.yml (step 11): the repos the audits expect and the
+# _agent-guidance's repos.yml (step 20): the repos the audits expect and the
 # hook goes to must exist under one of the owners.
 if sel repos-yml && tracked base && [ "${EXISTS[_agent-guidance]:-0}" = 1 ]; then
   if ! gh_read "repos/$O/_agent-guidance/contents/repos.yml"; then
@@ -396,7 +396,7 @@ PY
       elif [ "$n" = "$EVALS_REPO" ]; then
         fail "$O/_agent-guidance repos.yml $list names $n, which neither owner has, or gh cannot see (HTTP 404): remove that line in a pull request (the evals track's regenerate.sh evals-fleet adds it back once $n exists)"
       else
-        fail "$O/_agent-guidance repos.yml $list names $n, which neither owner has, or gh cannot see (HTTP 404): remove it in a pull request (step 11)"
+        fail "$O/_agent-guidance repos.yml $list names $n, which neither owner has, or gh cannot see (HTTP 404): setup-base.sh removes it (regenerate.sh example-repos), or remove it in a pull request"
       fi
     done < "$BOOT_WORK/repos-yml.names"
     [ "$missing" = 1 ] || pass "$O/_agent-guidance repos.yml names only repos you have (cron_coverage.fleet, skills_bootstrap.repos)"

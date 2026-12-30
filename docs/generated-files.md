@@ -10,57 +10,64 @@ tooling and proposes the result as a pull request on `regenerate/<task>`.
 `--check` reads your default branches and says whether the task is done
 (this is what `status.sh` asks), `--dry-run` changes nothing, and
 `--track base` or `--track evals` limits a task to one track's repos. The
-tasks are `skills-locks`, `hook-pin`, `run-health-sha`, `codex-pin`,
-`actions-lock`, and, for evals, `evals-fleet`, which merges
+tasks are `example-repos`, `skills-locks`, `hook-pin`, `run-health-sha`,
+`codex-pin`, `actions-lock`, and, for evals, `evals-fleet`, which merges
 `fleet.evals.yml` into `fleet.yml` ([the first
 apply](settings-and-apps.md#the-first-apply)) and adds `skills-evals` to
-`_agent-guidance`'s coverage list. Run these steps after you
-merge the starter pull requests and before the first settings apply.
+`_agent-guidance`'s coverage list.
+
+For the base, [`setup-base.sh`](settings-and-apps.md#one-command-sets-up-the-base)
+runs these tasks with `--starters`, which adds each edit to the repo's starter
+pull request instead of opening one. Two stay out: `acsi-agentskills`'
+`fleet_pin_commit`, which gets its own pull request after the merge, and its
+`actions.lock`, which is checked after the merge and gets a pull request only
+if the check fails.
 
 This table shows every item in `REGENERATE.md` and the quick start step that
 handles it:
 
 | Repo | Item | Step |
 |---|---|---|
-| `_agent-guidance` | `skills.lock` | 14 |
-| `_agent-guidance` | `repos.yml` `skills_bootstrap.ref` | 15 |
-| `_agent-guidance` | `.github/workflows/actions.lock` | 18 |
-| `repo-settings` | `.github/workflows/scheduled-run-health.yml` | 16 |
-| `repo-settings` | `skills.lock` | 14 |
-| `repo-settings` | `.github/workflows/actions.lock` | 18 |
-| `repo-settings` | GitHub App ids | 8, 35 |
-| `repo-settings` | `repo-settings/fleet.yml`'s repo list | 9 |
+| `_agent-guidance` | `skills.lock` | 4 |
+| `_agent-guidance` | `repos.yml` `skills_bootstrap.ref` | 4 |
+| `_agent-guidance` | `.github/workflows/actions.lock` | 4 |
+| `repo-settings` | `.github/workflows/scheduled-run-health.yml` | 4 |
+| `repo-settings` | `skills.lock` | 4 |
+| `repo-settings` | `.github/workflows/actions.lock` | 4 |
+| `repo-settings` | GitHub App ids | 6, 35 |
+| `repo-settings` | `repo-settings/fleet.yml`'s repo list | 4 |
 | `repo-settings` | `repo-settings/fleet.evals.yml` | 35 |
-| `wsl-automation` | `.github/workflows/scheduled-run-health.yml` | 16 |
-| `wsl-automation` | `skills.lock` | 14 |
-| `wsl-automation` | `.github/workflows/actions.lock` | 18 |
+| `wsl-automation` | `.github/workflows/scheduled-run-health.yml` | 4 |
+| `wsl-automation` | `skills.lock` | 4 |
+| `wsl-automation` | `.github/workflows/actions.lock` | 4 |
 | `wsl-automation` | The Codex Cloud bootstrap pin | 17 |
-| `wsl-automation` | The waiting feed's commit identity | 13 |
+| `wsl-automation` | The waiting feed's commit identity | 4 |
 | `wsl-automation` | The Bash tasks' settings | 22 |
-| `wsl-automation` | The waiting feed's repository | 2, 22 |
+| `wsl-automation` | The waiting feed's repository | 22 |
 | `skills-evals` | `.github/workflows/scheduled-run-health.yml` | 35 |
 | `skills-evals` | `.github/workflows/actions.lock` | 35 |
 | `skills-evals` | The routine trigger id | 24, 35 |
 | `skills-evals` | `.github/workflows/eval.yml` | 36 |
-| `acsi-agentskills` | `skills.lock` | 14 |
-| `acsi-agentskills-private` | `skills.lock` | 14 |
-| `acsi-agentskills` | `.github/workflows/scheduled-run-health.yml` | 16 |
-| `acsi-agentskills-private` | `.github/workflows/scheduled-run-health.yml` | 16 |
-| `acsi-agentskills` | `.github/workflows/actions.lock` | 18 |
-| `acsi-agentskills-private` | `.github/workflows/actions.lock` | 18 |
-| `acsi-agentskills` | `<your name>` | 12 |
-| `acsi-agentskills-private` | `<your name>` | 12 |
+| `acsi-agentskills` | `skills.lock` | 4 |
+| `acsi-agentskills-private` | `skills.lock` | 4 |
+| `acsi-agentskills` | `.github/workflows/scheduled-run-health.yml` | 4 |
+| `acsi-agentskills-private` | `.github/workflows/scheduled-run-health.yml` | 4 |
+| `acsi-agentskills` | `.github/workflows/actions.lock` | 20 |
+| `acsi-agentskills-private` | `.github/workflows/actions.lock` | 4 |
+| `acsi-agentskills` | `<your name>` | 4 |
+| `acsi-agentskills-private` | `<your name>` | 4 |
 | `acsi-agentskills` | `scripts/cloud-env-setup.sh` `fleet_pin_commit` | 16 |
-| `acsi-agentskills` | `.github/workflows/ci.yml`'s eval-protection gate checkout | 16 |
+| `acsi-agentskills` | `.github/workflows/ci.yml`'s eval-protection gate checkout | 4 |
 
 `REGENERATE.md` puts the two registries under one heading, but
-`acsi-agentskills-private` has no `scheduled-run-health.yml`, so step 16
-does nothing there. Step 2 creates the waiting feed's repository only with
-`--with-optional`.
+`acsi-agentskills-private` has no `scheduled-run-health.yml`, so there is
+nothing to pin there. The waiting feed's repository is optional:
+`create-repos.sh --with-optional` creates it.
 
 ## The skills locks
 
-`bash bootstrap/regenerate.sh skills-locks`, twice:
+`setup-base.sh` does all of this in the starter pull requests. To run
+`bash bootstrap/regenerate.sh skills-locks` yourself, run it twice:
 
 1. The first run finds forty zeros still pinned in `acsi-agentskills`'
    `skills.lock` and proposes the output of the registry's generator
@@ -74,7 +81,7 @@ does nothing there. Step 2 creates the waiting feed's repository only with
 
 Your registry starts with the core skills and the optional ones you added in
 step 1, so each lock names those. The exported consumer locks name the
-source registry's longer list until this step replaces them. After that,
+source registry's longer list until this task replaces them. After that,
 `skills-lock-bump.yml` in `_agent-guidance` keeps the consumers current,
 four times a day and whenever the registry changes.
 
@@ -96,15 +103,16 @@ then on.
 `acsi-agentskills`, and `wsl-automation` calls `_agent-guidance`'s reusable
 workflow. A cross-repo reusable workflow needs a full sha, and the export
 ships forty zeros. `bash bootstrap/regenerate.sh run-health-sha` writes your
-`_agent-guidance` default branch's commit into each repo that exists: the
-three base repos in step 16. `skills-evals`' first pull request already
+`_agent-guidance` default branch's commit into each repo that exists. The
+three base repos get it in their starter pull requests. `skills-evals`' first pull request already
 carries it (`copy-starter.sh` writes it, step 36).
 
-In `acsi-agentskills` the same pull request sets that commit in two more
-places, which the export ships naming a commit of the source owner's
+In `acsi-agentskills` the task sets that commit in two more places, which the export ships naming a commit of the source owner's
 `_agent-guidance` that yours doesn't have:
 
-- `fleet_pin_commit` in `scripts/cloud-env-setup.sh`. A cloud session
+- `fleet_pin_commit` in `scripts/cloud-env-setup.sh`, in a pull request of
+  its own after the starters are merged (step 16,
+  [why](settings-and-apps.md#one-command-sets-up-the-base)). A cloud session
   downloads the fleet-guidance installer (`.claude/hooks/fleet-memory.sh`)
   from your `_agent-guidance` at that commit and checks it against
   `fleet_pin_sha256` on the next line. Until the commit is yours, the
@@ -125,7 +133,7 @@ request, and run the task again.
 
 `--check` reports each part on its own line. Any commit of your
 `_agent-guidance` counts as done, not only the newest, so a later bump of
-either pin doesn't turn the step back to not done. To bump one later, use
+either pin doesn't turn its step back to not done. To bump one later, use
 the commands in the comments above `fleet_pin_commit`.
 
 ## The Codex Cloud pin
@@ -144,7 +152,9 @@ pins, and both ship as placeholders that fail closed:
 `acsi-agentskills` HEAD and its hook's sha256, and the second to your
 `_agent-guidance` HEAD and the installer's sha256 there. It then runs the
 script's own test with the new pins and proposes the change. `--check`
-reports each pin on its own line. Skip the step if you do not use Codex.
+reports each pin on its own line. `setup-base.sh` makes this pin in
+`wsl-automation`'s starter pull request. The step is optional: skip it if you
+do not use Codex.
 
 `_agent-guidance`'s `docs/codex-cloud.md` shows the same guidance pin in a
 block you paste into a Codex Cloud environment by hand. No task edits it: its
@@ -165,7 +175,7 @@ bash bootstrap/regenerate.sh actions-lock
 ```
 
 This runs `gh actions-lock --no-narrow` in each repo and proposes any
-change. `skills-evals` joins once it exists, when `add-evals.sh` checks it
+change. `setup-base.sh` installs the extension and runs it. `skills-evals` joins once it exists, when `add-evals.sh` checks it
 (step 35).
 `--check` runs `gh actions-lock --verify`. Review an `actions.lock` diff as
 you would a sha pin.
@@ -197,12 +207,14 @@ The owner's fleet includes a site platform and two sites. So
 `example-site-a`, and `<OWNER_TWO>/example-site-b`, and `_agent-guidance`'s
 `repos.yml` lists them under `cron_coverage.fleet` and
 `skills_bootstrap.repos`, as does the attached-repos list in its
-`docs/routines/fleet-worker.md`. Unless you have those repos, remove them in a
-pull request on each repo before the first apply: the three
+`docs/routines/fleet-worker.md`. `setup-base.sh` removes the ones no owner of
+yours has from the starter pull requests. By hand, `bash
+bootstrap/regenerate.sh example-repos` does the same in a pull request on each
+repo. It removes the three
 `manage: ["labels", "secrets"]` rows in `fleet.yml`, the three names in
 each of the two lists in `repos.yml`, and the three lines in
-`fleet-worker.md`'s list, in the same pull request as `repos.yml`, because a
-test holds that list to `cron_coverage.fleet`. The tests read those files, so none of
+`fleet-worker.md`'s list, the last in the same pull request as `repos.yml`,
+because a test holds that list to `cron_coverage.fleet`. The tests read those files, so none of
 them needs an edit; they pass with the example repos or without them, and
 with one owner or two.
 `apply-settings.sh` refuses while `fleet.yml` names a repo that doesn't exist,
@@ -213,11 +225,11 @@ Add your own consumers the same way later.
 such repo, and `dependabot-config-health.yml` fails every day while that
 list names a repo neither owner has, which is also why the example names
 have to go. When you add evals, `bootstrap/regenerate.sh evals-fleet` (step
-40) adds `skills-evals` to the list, and to the one in `fleet-worker.md`, in a
+35) adds `skills-evals` to the list, and to the one in `fleet-worker.md`, in a
 pull request. If your
 `_agent-guidance` came from an older copy of the kit and still lists
-`skills-evals` without having the repo, remove that line. Step 11's check,
-`bash bootstrap/verify.sh --only repos-yml`, reads both lists on your
+`skills-evals` without having the repo, remove that line.
+`bash bootstrap/verify.sh --only repos-yml`, part of step 20's check, reads both lists on your
 default branch and names each repo neither owner has, the example repos and
 such a `skills-evals` line alike, so the step reads done only once they are
 gone.

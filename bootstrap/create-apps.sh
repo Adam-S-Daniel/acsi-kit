@@ -226,7 +226,7 @@ install_hint() { # slug installed
   log "  Pick: Only select repositories: $(install_repos "$2" "$([ "$EVALS_HERE" = 1 ] && echo all || echo base)")"
   if [ "$2" = fleet ]; then
     log "  Add a repo of your own here when you add it to fleet.yml or repos.yml later."
-    [ "$TWO_OWNERS" = 0 ] || log "  Then sign in as $CFG_OWNER_TWO and install it there too, on the repos of $CFG_OWNER_TWO's you want in the fleet: the kit creates none there, so they are your choice (not the example repos fleet.yml lists until step 9)."
+    [ "$TWO_OWNERS" = 0 ] || log "  Then sign in as $CFG_OWNER_TWO and install it there too, on the repos of $CFG_OWNER_TWO's you want in the fleet: the kit creates none there, so they are your choice (not the example repos the starter's fleet.yml lists)."
   fi
 }
 
@@ -342,5 +342,5 @@ for entry in "${APPS[@]}"; do
   fi
   create_one "$app" "$perms" "$installed" "$r" "$idspec" "$env" "$sec" "$key"
 done
-log "Then run create-environments.sh again when the quick start says so (step 8 on the base; on the evals track add-evals.sh runs it: step 35, after step 41 has set the Loop worker's fire URL, since that run flips EVALS_REPO): it copies GUIDANCE_SYNC_APP_ID (and, once eval-improve exists, ROSTER_WRITER_APP_ID) into repo-settings' variables."
+log "Then run create-environments.sh again (setup-base.sh does it on the base; on the evals track add-evals.sh does: step 35, after step 41 has set the Loop worker's fire URL, since that run flips EVALS_REPO): it copies GUIDANCE_SYNC_APP_ID (and, once eval-improve exists, ROSTER_WRITER_APP_ID) into repo-settings' variables."
 finish

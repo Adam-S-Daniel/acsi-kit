@@ -33,6 +33,14 @@ GH_STUB_LOGIN (default acme-example); with -i it also sends the header
 X-OAuth-Scopes: $GH_STUB_SCOPES (default "repo, workflow"; "none" sends no
 such header, like a fine-grained token); --jq .login or --jq .id prints just
 the login or its id (the id users/<login> gives).
+GH_STUB_MERGE=merge|squash (with GH_STUB_GIT_REMOTES) is an owner who merges
+every pull request `gh pr create` opened: after two reads of its branch it is
+merged that way in the bare repo; a merged branch is deleted, a squashed one
+is kept (GitHub keeps it by default), so its commits are there and not in
+main's history. With
+GH_STUB_GIT_REMOTES, `gh repo create` makes the bare repo and the first README
+commit lands in it. `gh extension install` makes `gh actions-lock` available
+under GH_STUB_NO_ACTIONS_LOCK=1.
 repos/<r>/pulls lists the "prs" entries of a branch (see the code for how a
 test makes one merge or close after some reads).
 Errors look like gh's: a JSON body on stdout, "gh: ... (HTTP n)" on
@@ -96,6 +104,25 @@ def new_repo(full, visibility, readme):
         "fork": {"approval_policy": "first_time_contributors"},
         "labels": [{"name": "bug"}, {"name": "enhancement"}],
     }
+
+
+def bare_git(full, *args, stdin=None):
+    """git in the test's bare repo for `full`; its stdout."""
+    import subprocess
+    who = {f"GIT_{a}_{b}": v for a in ("AUTHOR", "COMMITTER") for b, v in (("NAME", "stub"), ("EMAIL", "noreply@github.com"))}
+    return subprocess.run(["git", f"--git-dir={os.environ['GH_STUB_GIT_REMOTES']}/{full}.git", *args], input=stdin,
+                          capture_output=True, text=True, check=True, env={**os.environ, **who}).stdout.strip()
+
+
+def git_merge(full, branch, how):
+    """Merge `branch` into main in the bare repo as GitHub would; delete it after a merge commit."""
+    tree = bare_git(full, "merge-tree", "--write-tree", "main", branch)
+    parents = ["-p", bare_git(full, "rev-parse", "main")]
+    if how == "merge":
+        parents += ["-p", bare_git(full, "rev-parse", branch)]
+    bare_git(full, "update-ref", "refs/heads/main", bare_git(full, "commit-tree", tree, *parents, "-m", f"{how} {branch}"))
+    if how == "merge":
+        bare_git(full, "update-ref", "-d", f"refs/heads/{branch}")
 
 
 def repo_view(r):
@@ -214,6 +241,8 @@ def api(args):
             if p["state"] == "open" and "after" in p:
                 if p["after"] <= 0:
                     p["state"] = p["then"]
+                    if p.get("how"):
+                        git_merge(full, p["head"], p["how"])
                     for f in p.get("adds", []) if p["then"] == "merged" else []:
                         r.setdefault("files", {})[f] = True
                 p["after"] -= 1
@@ -223,6 +252,10 @@ def api(args):
     if rest == "/commits":
         return out([{"sha": "abc"}]) if r["has_commits"] else err(409, "Git Repository is empty.")
     if rest == "/contents/README.md" and method == "PUT":
+        if os.environ.get("GH_STUB_GIT_REMOTES") and not r["has_commits"]:
+            blob = bare_git(full, "hash-object", "-w", "--stdin", stdin=base64.b64decode(body["content"]).decode("utf-8"))
+            tree = bare_git(full, "mktree", stdin=f"100644 blob {blob}\tREADME.md\n")
+            bare_git(full, "update-ref", "refs/heads/main", bare_git(full, "commit-tree", tree, "-m", "README"))
         r["has_commits"] = True
         r["readme"] = base64.b64decode(body["content"]).decode("utf-8")
         r["readme_author"], r["readme_committer"] = body.get("author"), body.get("committer")
@@ -465,6 +498,8 @@ def pr(args):
         sys.stdin.read()
         p = {"head": opt(args, "--head"), "base": opt(args, "--base"), "state": "open",
              "url": f"https://github.com/{repo}/pull/{len(prs) + 1}"}
+        if os.environ.get("GH_STUB_MERGE"):
+            p.update({"after": 2, "then": "merged", "how": os.environ["GH_STUB_MERGE"]})
         prs.append(p)
         save()
         print(p["url"])
@@ -485,6 +520,9 @@ elif cmd == "repo" and argv[1] == "create":
     if full in st["repos"]:
         err(422, "Name already exists")
     new_repo(full, vis, "--add-readme" in argv)
+    if os.environ.get("GH_STUB_GIT_REMOTES"):
+        import subprocess
+        subprocess.run(["git", "init", "-q", "--bare", f"{os.environ['GH_STUB_GIT_REMOTES']}/{full}.git"], check=True)
     save()
     print(f"https://github.com/{full}")
 elif cmd in ("variable", "secret"):
@@ -494,8 +532,11 @@ elif cmd == "pr":
 elif cmd == "auth" and argv[1:2] == ["status"]:
     print("  - Token: gho_STUBTOKENMARKER", file=sys.stderr)
     sys.exit(0 if os.environ.get("GH_STUB_AUTH", "1") != "0" else 1)
+elif argv[:3] == ["extension", "install", "github/gh-actions-lock"]:
+    st["actions_lock"] = True
+    save()
 elif cmd == "actions-lock":
-    if os.environ.get("GH_STUB_NO_ACTIONS_LOCK") == "1":
+    if os.environ.get("GH_STUB_NO_ACTIONS_LOCK") == "1" and not st.get("actions_lock"):
         print("unknown command \"actions-lock\" for \"gh\"", file=sys.stderr)
         sys.exit(1)
     if "--no-narrow" in argv and os.environ.get("GH_STUB_ACTIONS_LOCK_LINE"):

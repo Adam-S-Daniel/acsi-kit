@@ -173,7 +173,7 @@ if [ "$CONFIG_OK" = 1 ] && [ -z "$CFG_TIME_ZONE" ]; then
     done
     if [ -n "$COPY_PENDING" ]; then
       unset "STEP_DONE[$id]"
-      DETAIL[$id]="$(time_zone_required_message) (the copy steps (${COPY_PENDING# }) run copy-starter.sh, which refuses without it)"
+      DETAIL[$id]="$(time_zone_required_message) (the starter copies of step${COPY_PENDING} run copy-starter.sh, which refuses without it)"
     fi
   done
 fi
@@ -219,7 +219,7 @@ run_text=${RUN[$NEXT]}
 [ "$CONFIG_OK" = 0 ] || run_text=${run_text//<you>/$CFG_OWNER}
 log "  Run: $(with_config_arg "$run_text")"
 log "  Read: ${LINK[$NEXT]}"
-case $NEXT in 0|1|2) log "  Before step 2: bash bootstrap/preflight.sh$(config_arg) checks the tools and the gh sign-in these scripts need." ;; esac
+case $NEXT in 0|1) log "  Before step 1: bash bootstrap/preflight.sh$(config_arg) checks the tools and the gh sign-in these scripts need." ;; esac
 if [ -n "${DETAIL[$NEXT]:-}" ]; then
   log "  Not done yet:"
   printf '%s\n' "${DETAIL[$NEXT]}" | sed 's/^/    /'

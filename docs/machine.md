@@ -14,6 +14,9 @@ bash bootstrap/install-machine.sh             # add --dry-run to see it first
 bash bootstrap/install-machine.sh --with-codex  # also wire Codex, if ~/.codex exists
 ```
 
+`setup-base.sh` runs it on the machine you run that on, so these commands are
+for your other ones.
+
 It clones your `acsi-agentskills` and `_agent-guidance` into the `REPOS_DIR`
 from `fleet.env`, or fast-forwards them when the clone is clean and on its
 default branch. It refuses a clone whose `origin` is not your repo, then
@@ -165,7 +168,8 @@ you are logged out.
 repository, so a job whose key is missing exits 2 and names it. Before you
 register the jobs, copy the repo's `config/settings.env.example` to
 `~/.config/wsl-automation/settings.env`, in the distro or on Linux or macOS.
-`copy-starter.sh` has already put your owner in it. It ships
+On the machine you ran it on, `setup-base.sh` has written that file unless it
+existed; check it. `copy-starter.sh` has already put your owner in it. It ships
 `SKILLS_EVALS_URL=none`: the usage census and the session miner run code
 from `skills-evals`, so without it they log that they skipped and exit 0.
 `bootstrap/add-evals.sh` (quick start step 35) sets it to your

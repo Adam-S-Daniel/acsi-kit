@@ -9,7 +9,7 @@
 # sits where the scripts want it, and whether git's own identity would put a
 # real name or a private email into public history (a WARN). It installs
 # nothing, makes no write call to GitHub and writes nothing outside its own
-# temp dir. Run it before step 2.
+# temp dir. setup-base.sh runs it first.
 #
 # Prints one line per check, PASS, FAIL, WARN or SKIP, and under every FAIL
 # and WARN an indented "fix:" line with the command for your OS (macOS:
@@ -342,7 +342,7 @@ check_actions_lock() {
   if "$GH" actions-lock --help >/dev/null 2>&1; then
     pass "the gh actions-lock extension is installed"
   else
-    warn_ "the gh actions-lock extension is not installed (step 18, regenerate.sh actions-lock)"
+    warn_ "the gh actions-lock extension is not installed (setup-base.sh installs it; regenerate.sh actions-lock needs it)"
     fix "gh extension install github/gh-actions-lock"
   fi
 }

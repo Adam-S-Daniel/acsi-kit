@@ -40,7 +40,7 @@ When `CLAUDE_PLAN` is `pro`, say the Pro value when you reach each of these
 steps. `docs/before-you-start.md`, "On Pro: what to set, and what to leave
 off", is the one list, with the reasons.
 
-- **Step 5** (`create-environments.sh`): it sets `FLEET_WORKER_EVERY_HOURS`
+- **Step 1** (`setup-base.sh`): it sets `FLEET_WORKER_EVERY_HOURS`
   to 168, so the fleet worker fires weekly. Nothing to choose.
 - **Steps 1 and 21** (optional content, each machine): on Pro the context
   a session carries matters most, so read out the table in
@@ -89,13 +89,45 @@ off", is the one list, with the reasons.
    `OWNER`, `OWNER_TWO` (the same login when they have one account), `PLAN` and
    `CLAUDE_PLAN` (pro, max5x or ultra; `docs/before-you-start.md`, "Which
    plan"). `docs/before-you-start.md` explains each key and the costs; say
-   the costs out loud before step 2. No step needs a paid GitHub plan: a
+   the costs out loud before step 1. No step needs a paid GitHub plan: a
    user on GitHub Free sets `PLAN=free`, and the scripts skip what Free
    lacks. Never tell a user to upgrade GitHub to continue.
 4. Run `bash bootstrap/preflight.sh` (with `--config <path>` if needed). It
    checks the tools the scripts need and that `gh` is signed in as `OWNER`
    with the `workflow` scope. Read every FAIL and WARN to the user with its
-   fix line, and do not start step 2 while a FAIL remains.
+   fix line, and do not run `setup-base.sh` while a FAIL remains.
+5. Ask whether `~/.config/privacy-denylist.txt` exists. If not, have the user
+   write it in their own editor, one regular expression per line, never in
+   this chat (`docs/skills.md`, "The privacy check", has a sample).
+6. Do "The content step" below, then have the user run `setup-base.sh` (next
+   section).
+
+## The one command
+
+`bootstrap/setup-base.sh` does the base's scripted work
+(`docs/settings-and-apps.md`, "One command sets up the base"). Run
+`bash bootstrap/setup-base.sh --dry-run` yourself first and show the user
+what it would do. Then have the user run `bash bootstrap/setup-base.sh` in
+their own terminal, never in this session: it asks for secrets on hidden
+prompts and waits for them. Never collect a bearer, a key or the denylist's
+lines here. Add `--config <path>` if needed, and `--with-codex` if they use
+Codex. Before they run it, say that it applies `fleet.yml` after the merges,
+and from then on every change to a default branch needs a pull request.
+
+While it runs, help with what it pauses for, and read where things stand with
+`status.sh`:
+
+- **The Apps** (steps 6 and 7): the user clicks Create in the browser, then
+  opens each install link it prints. It does not wait for the installs, so
+  have them install before merging.
+- **The five starter pull requests** (step 4): review them as below. The user
+  merges each with a merge commit, never a squash or a rebase.
+- **The cloud guidance pin** (step 16): one more pull request, in
+  `acsi-agentskills`. The user approves `plugin-runtime-review` and merges.
+- **The routines** (steps 27 and 28): see "Steps with a catch".
+
+It never merges. It resumes, so after a failure or Ctrl-C the user runs it
+again. It also picks up a setup begun by hand.
 
 ## Each turn
 
@@ -107,6 +139,8 @@ off", is the one list, with the reasons.
    its `Read:` line (a heading in `docs/`). Say how long it takes and what
    kind of step it is.
 3. Do the step by its kind:
+      - A step `setup-base.sh` does (its `Run:` line says so) is that command's
+     work: have the user run it again, as above.
    - **script**: run its command with `--dry-run` first and show the user
      the planned writes. Ask before the real run. Run it, then run
      `bash bootstrap/status.sh --track base` again and show the result;
@@ -116,19 +150,20 @@ off", is the one list, with the reasons.
      GitHub redirects to; `set-secrets.sh` a hidden value or a file) runs in
      the user's own terminal: show the dry run, give the exact command, and
      check afterward.
-   - **A step that opens pull requests** (`copy-starter.sh`,
-     `regenerate.sh <task>`): after the run, give each pull request's URL
+   - **A step that opens pull requests** (`setup-base.sh`,
+     `regenerate.sh <task>`): when they are open, give each pull request's URL
      and review only what differs from what the kit ships, never whole
      files. A `regenerate.sh` pull request is its own small diff. For a
      starter pull request, compare its branch with the kit's
      `starter/<tree>` (`git diff --no-index --stat`, then the changed
-     lines), which should show only your names, time zone, plan sizes and
-     pins. Never read the workflow files whole: the base starters hold over
+     lines), which should show only the user's names, time zone, plan sizes,
+     pins and the example repos gone. Never
+     read the workflow files whole: the base starters hold over
      400 KB of them, and reading them can use up a Pro plan's 5-hour
      window. Tell the user that this is how you reviewed it, and what
      changed. The user merges. `docs/settings-and-apps.md`, "Merging the
-     starter pull requests", lists the check failures to expect before
-     step 20; anything else is a finding to look into, not to wave through.
+     starter pull requests", lists the check failures to
+     expect; anything else is a finding to look into, not to wave through.
    - **browser**: give the exact page and what to do there (the `Run:` line
      and the docs section; `docs/routines.md` has every routine's settings
      and prompt word for word, with `<you>` to replace). Wait for the user.
@@ -169,20 +204,22 @@ off", is the one list, with the reasons.
 
 - **Step 1** (choose optional content) has its own flow: "The content
   step" below.
-- **Step 20** (`apply-settings.sh`) turns on the rulesets. With two owners,
-  the second owner's apply needs `gh` signed in as that account:
-  `bash bootstrap/apply-settings.sh --owner <OWNER_TWO>`. Before it, say
-  that from then on every change to a default branch needs a pull request.
-- **Steps 14 to 18** (`regenerate.sh`) need the starter pull requests
-  merged first; `regenerate.sh --check <task>` says what is still to do.
-  `skills-locks` runs twice: once for the registry, then for the rest.
+- **Step 20** is done when `setup-base.sh` has finished its work, the settings
+  apply included. With two owners, the second owner's apply needs `gh` signed
+  in as that account:
+  `bash bootstrap/apply-settings.sh --owner <OWNER_TWO>`.
+- **Generated files** (steps 4, 16 and 17): `regenerate.sh --check <task>`
+  says what is still to do. `setup-base.sh` puts the base ones in the starter
+  pull requests. Only if a check fails after the merges and the script does
+  not fix it, run `regenerate.sh <task>`, dry run first.
 - **Steps 27 to 30** (the routines): a new routine includes every connector
   the account has connected, so have the user remove each one its table in
   `docs/routines.md` doesn't name. Where a spec says the environment
   `My Whitelist`, any environment with the allowlist works. An API trigger
-  shows its token once: have the user store it right away with the commands
-  in `bootstrap/README.md`, "Variables and secrets set by hand", in their
-  own terminal, never pasted into this session.
+  shows its token once: have the user paste it right away at
+  `setup-base.sh`'s hidden prompt, or store it with the commands in
+  `bootstrap/README.md`, "Variables and secrets set by hand", in their own
+  terminal, never pasted into this session.
 - **Step 27** (the Fleet worker): one task only, the maintenance role, with
   `FLEET_WORKER_FIRE_URL` and `FLEET_WORKER_FIRE_BEARER`. Do not create the Loop
   worker or set `LOOP_WORKER_*`: it serves the eval loop, and the evals track
@@ -197,17 +234,13 @@ off", is the one list, with the reasons.
   (`verify.sh --only prompt-audit`), on `PROMPT_AUDIT_SWEEP_FIRE_URL` and
   `PROMPT_AUDIT_SWEEP_FIRE_BEARER`: it is a `verify` step, never marked.
 - **Step 17** (the Codex Cloud pin) is optional: status.sh labels it
-  `optional` and never makes it the next step. Ask whether the user runs
-  Codex. If not, skip it; if so, run it like any other script step.
+  `optional` and never makes it the next step. `setup-base.sh` makes the pin.
+  If status.sh shows it not done, ask whether the user runs Codex. If not,
+  skip it; if so, run it like any other script step.
 - **Expected red runs** are listed once, in `docs/settings-and-apps.md`
-  ("Merging the starter pull requests"): the push `plan` from merging
-  `repo-settings`' starter (step 4) until step 6, `skills-lock-bump.yml`
-  from step 10 until step 12, and the daily
-  `dependabot-config-health.yml` from step 10 until step 11 drops the
-  example repos' names. Everything else that
-  waits for a later step skips with a "not set up yet" notice; any other
-  failure email is real: read the run with the user, and name the step
-  that ends a listed one.
+  ("Merging the starter pull requests"). Everything else that waits for a
+  later step skips with a "not set up yet" notice; any other failure email is
+  real: read the run with the user.
 - **Step 30** (memory curation and promotion) has three tasks. Every account
   creates Memory promotion, a daily routine at claude.ai/code/routines with
   its settings and prompt in `docs/routines.md`, "Memory promotion". It turns
@@ -224,17 +257,17 @@ off", is the one list, with the reasons.
   prompt from `docs/routines.md`. On Linux or WSL, give the cron,
   systemd or launchd line instead: the desktop app there would curate the
   wrong `~/.claude`.
-- **The base never creates `skills-evals`.** Step 2 creates the other five
-  repos and step 6 the three fleet-wide Apps. Steps 5, 16, and 18 leave
-  `skills-evals` out while it doesn't exist, and step 20 applies a
-  `fleet.yml` that doesn't declare it yet. Every check runs on the base
+- **The base never creates `skills-evals`.** `setup-base.sh` creates the
+  other five repos and the three fleet-wide Apps, leaves `skills-evals` out
+  while it doesn't exist, and applies a `fleet.yml` that doesn't declare it
+  yet. Every check runs on the base
   track (`status.sh --track base` passes it to `verify.sh`), so none asks
   for that repo. Don't create it here, even if a script mentions it, because
   `/adopt-evals` does that.
 - **Step 22** (machine jobs): before registering anything, have the user
-  copy `config/settings.env.example` to
-  `~/.config/wsl-automation/settings.env` in the distro (or on Linux or
-  macOS) and check each repository in it. No job has a built-in repository:
+  check each repository in `~/.config/wsl-automation/settings.env` in the
+  distro (or on Linux or macOS). `setup-base.sh` writes it on its machine; on
+  another, copy `config/settings.env.example` there. No job has a built-in repository:
   one whose key is missing exits 2 naming it. Leave `SKILLS_EVALS_URL=none`
   as it ships: the session miner and the usage census run code from
   `skills-evals`, so they skip and exit 0 (the evals track's `add-evals.sh` turns
@@ -244,8 +277,10 @@ off", is the one list, with the reasons.
 
 ## The content step
 
-Step 1 picks the optional skills, guidance rules and git hooks before any
-starter tree is copied to GitHub. `bootstrap/content-catalog.json` lists
+This picks the optional skills, guidance rules and git hooks of step 1,
+before `setup-base.sh` copies any starter tree to GitHub. `setup-base.sh`
+adds the recommended ones itself only when no choice is recorded.
+`bootstrap/content-catalog.json` lists
 every item: its `id`, `kind`, `tier`, `title`, `short` (the sentence shown
 with a choice), `source_link` (its file in the kit) and, for an opinionated
 item, `details` and `clashes`. Read it first, and keep the choices made so
@@ -262,7 +297,8 @@ content means more of the plan's limits spent per turn. Read the table in
 `docs/machine.md`, "What every session carries", and give its bytes: the
 core guidance, each optional set, and the skills. Never count them
 yourself; the table is computed from the kit's files. Say too that the
-installer of step 21 turns off the user's claude.ai account skills in
+installer (step 21, which `setup-base.sh` runs) turns off the user's
+claude.ai account skills in
 terminals (`syncClaudeAiSkills: false`, Anthropic's document skills
 included) and shell lines in skills (`disableSkillShellExecution: true`),
 and that `FLEET_GUIDANCE_SKIP=1` on a machine leaves the guidance out there.
@@ -304,8 +340,8 @@ a second option.
    `bash bootstrap/add-content.sh --items <comma-separated ids> --dry-run`
    (or `--items none` when nothing was picked) and show its summary: the
    files it would add or change in each starter folder. Then run it without
-   `--dry-run`. It records the choices, which closes step 1; run
-   `bash bootstrap/status.sh` to show it.
+   `--dry-run`. It records the choices, which `status.sh` reads as step 1 done; `setup-base.sh`
+   still has to run.
 
 Without AskUserQuestion (Codex, another harness, a subagent), ask the same
 questions as plain numbered lists, one list per question, and let the user

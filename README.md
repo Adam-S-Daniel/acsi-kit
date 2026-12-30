@@ -34,7 +34,8 @@ against its memory and settings docs.)
 The [`/adopt` skill](.claude/skills/adopt/SKILL.md) checks where your
 account stands, explains the next step, and runs each script with you, dry
 run first. It sets up the base: guidance, the skills registries, repo
-settings, git hooks, and your machines.
+settings, git hooks, and your machines. For the base it has you run one
+command, `bootstrap/setup-base.sh`, and helps with what that pauses for.
 
 **Start with `/adopt` alone, without evals.** Add them with the
 [`/adopt-evals` skill](.claude/skills/adopt-evals/SKILL.md) once you have
@@ -53,8 +54,12 @@ and what to run next.
 ```bash
 cp bootstrap/fleet.env.example fleet.env   # fill in OWNER, OWNER_TWO, PLAN, CLAUDE_PLAN, TIME_ZONE
 bash bootstrap/preflight.sh
+bash bootstrap/setup-base.sh   # the base, in one command; write the denylist first
 bash bootstrap/status.sh
 ```
+
+[One command sets up the base](docs/settings-and-apps.md#one-command-sets-up-the-base)
+says what it does, what it waits for, and what the denylist is.
 
 Add `--track base` to see only the steps without evals.
 [docs/quick-start.md](docs/quick-start.md) lists every step. Hands-on setup
@@ -111,10 +116,12 @@ It also lists new `fleet.env` keys; a key only a later script needs, such as
 it and does not stop the update. These steps changed recently for a setup
 that already ran them:
 
-- Step 2 (the repos): `create-repos.sh` now also creates a `ci` label, so
-  step 2 shows as not done until you run `bash bootstrap/create-repos.sh`
+- A setup begun by hand: `bash bootstrap/setup-base.sh` picks up from there
+  ([what it does](docs/settings-and-apps.md#one-command-sets-up-the-base)).
+- Step 20 (the repos): `create-repos.sh` now also creates a `ci` label, so
+  step 20 shows as not done until you run `bash bootstrap/create-repos.sh`
   again (it skips what exists).
-- Steps 8 and 35 (the repository variables): run
+- Steps 20 and 35 (the repository variables): run
   `bash bootstrap/create-environments.sh` again. It sets
   `LOOP_WORKER_EVERY_HOURS` to your plan's value (replacing one you set by
   hand), adds `EVALS_REPO` to the `acsi-agentskills` registry, and writes
@@ -125,11 +132,11 @@ that already ran them:
   `bash bootstrap/status.sh --mark 7` (and `--mark 34`).
 - Step 27 (the fleet worker routine): done only when `_agent-guidance` has
   both `FLEET_WORKER_FIRE_URL` (not `none`) and `FLEET_WORKER_FIRE_BEARER`.
-- Step 3 (the privacy denylist): `set-secrets.sh --only privacy` now stores
+- Step 20 (the privacy denylist): `set-secrets.sh --only privacy` now stores
   it in four repos (the registry, `_agent-guidance`, `repo-settings`,
-  `wsl-automation`), so a setup that stored it before shows step 3 as not
-  done again. Run step 3 again; it skips the repo that already has it.
-- Step 3, and your own commits: the kit's own commits (`create-repos.sh`,
+  `wsl-automation`), so a setup that stored it before shows step 20 as not
+  done again. Run that script again; it skips the repo that already has it.
+- Your own commits: the kit's own commits (`create-repos.sh`,
   `copy-starter.sh`, `regenerate.sh`) now use `OWNER_NAME` and your GitHub
   noreply address, not git's own `user.name` and `user.email` or GitHub's
   record of your account. Commit in these repos under the same identity,
@@ -140,8 +147,8 @@ that already ran them:
   read it (`bash bootstrap/install-machine.sh` warns while it is missing).
   Commits already made keep the identity they were made with: a starter or
   regenerate pull request the kit opened before and you have not merged
-  keeps it too, so close it, delete its branch and run its step again.
-- Steps 12 and 20 (the registry's `privacy` job): the `acsi-agentskills`
+  keeps it too, so close it, delete its branch and run its script again.
+- Steps 4 and 20 (the registry's `privacy` job): the `acsi-agentskills`
   starter no longer has its own `privacy` CI job, and `fleet.yml` no longer
   requires it; each repo's `agent-checks` scans for personal data instead
   ([the privacy check](docs/skills.md#the-privacy-check)). If you copied
@@ -149,7 +156,7 @@ that already ran them:
   `privacy` from `acsi-agentskills`' `required_status_checks` in your
   `repo-settings/fleet.yml` and apply it: on `PLAN=paid`, approve the
   `fleet-apply` deployment its merge starts; on `PLAN=free`, run
-  `bash bootstrap/apply-settings.sh` (step 20). Only then take the newer
+  `bash bootstrap/apply-settings.sh`. Only then take the newer
   starter's `.github/workflows/ci.yml` into your registry (`copy-starter.sh`,
   below). In the other order, the registry's pull requests wait on a
   `privacy` check that nothing reports.
@@ -164,7 +171,7 @@ that already ran them:
   such as storing the privacy list in `skills-evals`.
 - Step 30 (memory curation): both of its tasks are now daily, and it also has
   you create a third, [Memory promotion](docs/routines.md#memory-promotion).
-  Steps 11 and 35 now also change the attached-repos list in
+  The `example-repos` task and step 35 also change the attached-repos list in
   `_agent-guidance`'s `docs/routines/fleet-worker.md`; bring that list in
   step with `repos.yml` `cron_coverage.fleet` when you take the newer spec.
 - Step 22 (the machine jobs): `~/.config/wsl-automation/settings.env` now

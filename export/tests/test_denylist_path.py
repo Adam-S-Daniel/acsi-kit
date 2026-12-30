@@ -1,13 +1,13 @@
-"""Step 3 stores the denylist from the file the machine's own checks read.
+"""The setup stores the denylist from the file the machine's own checks read.
 
 The pre-push `privacy` check and the write-marker hook read
 `~/.config/privacy-denylist.txt` when `PRIVACY_DENYLIST_FILE` is unset, and
-the session miner defaults to it too. A step 3 example that keeps the list
+the session miner defaults to it too. An example that keeps the list
 anywhere else leaves those checks without it. These tests read the default
 from the shipped checker's AST (`DEFAULT_FILE` in the agent-checks template's
 privacy-denylist.py), then hold to it the `--denylist` argument of the
 `set-secrets.sh` command in docs/skills.md's code blocks (parsed with
-markdown-it-py) and in step 3's run text (an inline code span).
+markdown-it-py) and in step 1's run text (an inline code span).
 
 Run: python3 -m pytest export/tests/test_denylist_path.py -q
 """
@@ -53,7 +53,7 @@ def test_the_checker_default_is_the_config_path():
     assert default_path() == "~/.config/privacy-denylist.txt"
 
 
-def test_the_step_3_example_on_the_page_uses_it():
+def test_the_example_on_the_page_uses_it():
     tokens = MarkdownIt("commonmark").parse((KIT / "docs/skills.md").read_text(encoding="utf-8"))
     lines = [ln for t in tokens if t.type == "fence" for ln in t.content.splitlines()]
     found = denylist_args(lines)
@@ -61,9 +61,12 @@ def test_the_step_3_example_on_the_page_uses_it():
     assert set(found) == {default_path()}
 
 
-def test_step_3_run_text_uses_it():
+def test_step_1_run_text_and_setup_base_use_it():
     steps = json.loads((KIT / "bootstrap/steps.json").read_text(encoding="utf-8"))["steps"]
-    step = next(s for s in steps if s["id"] == "3")
+    step = next(s for s in steps if s["id"] == "1")
     inline = MarkdownIt("commonmark").parseInline(step["run"])
     spans = [c.content for t in inline for c in (t.children or []) if c.type == "code_inline"]
-    assert denylist_args(spans) == [default_path()]
+    assert "bootstrap/setup-base.sh" in spans
+    assert [x for x in spans if x.endswith("denylist.txt")] == [default_path()]
+    script = (KIT / "bootstrap/setup-base.sh").read_text(encoding="utf-8")
+    assert "DENYLIST=${DENYLIST:-" + default_path().replace("~", "$HOME") + "}\n" in script

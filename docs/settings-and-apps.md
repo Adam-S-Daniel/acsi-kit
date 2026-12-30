@@ -1,5 +1,54 @@
 # Settings, environments and Apps
 
+## One command sets up the base
+
+Fill in `fleet.env`, write your [privacy
+denylist](skills.md#the-privacy-check), and run this in your own terminal,
+because it asks for secrets at hidden prompts:
+
+```bash
+bash bootstrap/setup-base.sh --dry-run   # what it would do
+bash bootstrap/setup-base.sh
+```
+
+It sets up the base, without evals, by running the other scripts in order:
+
+1. Checks this computer, `TIME_ZONE` and the denylist (stage 1).
+2. Adds the optional content once, the recommended items unless you pass
+   `--items` (stage 2).
+3. Creates the five repos, stores the denylist, and creates the environments
+   and variables (stages 3 to 5).
+4. Creates the base Apps in your browser and prints their install links
+   (stages 6 and 7). Install them before you merge.
+5. Opens one starter pull request per repo, already pinned to each other and
+   without the example repos (stage 8).
+6. Waits for you to merge them, checks the pins, and applies `fleet.yml`,
+   which protects every repo (stages 9 and 10).
+7. Opens the cloud guidance pin pull request and waits for it (stage 11).
+8. Sets up this computer, unless you pass `--no-machine` (stage 12).
+9. Asks for the Fleet worker and prompt-audit routines' fire URLs and bearers
+   (Enter leaves them for later), and lists what is left for you (stages 13
+   and 14).
+
+It never merges a pull request. Every stage skips what is done, so after a
+failure or Ctrl-C, run it again and it resumes. A setup you began by hand can
+run it too, and it picks up from there. Each script it runs still works
+alone.
+
+**Merge the five starter pull requests with a merge commit.** They pin commits
+of each other's branches, and only a merge commit keeps those commits. The
+repos the script creates allow nothing else; a repo that already existed keeps
+its own settings. If you squash or rebase one, the pins name commits no
+default branch has. Their checks fail, and the script opens a separate
+`regenerate/<task>` pull request and waits for it.
+
+**The cloud guidance pin is a separate pull request.** It sets
+`fleet_pin_commit` in `acsi-agentskills`, the `_agent-guidance` commit cloud
+sessions install the guidance from. That needs your approval in the
+`plugin-runtime-review` environment, and a repo's first pull request can't run
+that gate: it runs on `pull_request_target`, which uses the base branch's
+workflow.
+
 ## The six repos
 
 The kit exports six repos. Under `OWNER`, `bootstrap/create-repos.sh`
@@ -69,7 +118,7 @@ actually publish:
 | `acsi-agentskills-private` | `agent-checks` |
 
 Each repo's `agent-checks` also runs the privacy scan with the
-`PRIVACY_DENYLIST` secret (step 3) and only warns where the secret is
+`PRIVACY_DENYLIST` secret and only warns where the secret is
 missing. `acsi-agentskills-private`'s passes no secret, so there it always
 only warns. `skills-evals`' `test` is the one required check that fails
 closed without it ([the privacy check](skills.md#the-privacy-check)).
@@ -216,13 +265,13 @@ prints for a missing key.
 ## Installing the Apps
 
 Installing happens in the browser. Open each
-`https://github.com/apps/<slug>/installations/new` link `create-apps.sh`
-printed, choose "Only select repositories", and pick the repos it names
+`https://github.com/apps/<slug>/installations/new` link `create-apps.sh` or
+`setup-base.sh` printed, choose "Only select repositories", and pick the repos it names
 under the link (the picker closes after each pick, so it takes one round per
 repo). If the browser is signed in to two GitHub accounts, the page first
 asks which one to install for: pick the owner. For the fleet-wide Apps, that is the five base repos the kit
 created, the same list `verify.sh` names for step 7 (not the repos
-`fleet.yml` lists, which still include the example repos until step 9). Add
+`fleet.yml` lists). Add
 a repo of your own when you list it in `fleet.yml` or `repos.yml`. Once the evals track
 creates `skills-evals`, add it to their installations (step 34). With a
 second owner, the three are public Apps, so sign in as that owner and
@@ -235,10 +284,11 @@ https://github.com/settings/installations and record your answer with
 
 ## The first apply
 
-`bootstrap/apply-settings.sh` clones your `repo-settings` and checks that
-every repo `fleet.yml` declares for the owner exists. It refuses until you
-remove the example platform and its sites ([example
-repos](generated-files.md#example-repos-in-fleetyml)). It then runs the
+`bootstrap/apply-settings.sh`, which `setup-base.sh` runs once the starters
+are merged, clones your `repo-settings` and checks that
+every repo `fleet.yml` declares for the owner exists. It refuses while
+`fleet.yml` still names the example platform and its sites, if you don't have
+them ([example repos](generated-files.md#example-repos-in-fleetyml)). It then runs the
 engine's `apply` with your `gh` login and reads the result back with the
 engine's `diff`, which must report no drift. `--dry-run` shows the engine's
 preview, and `--check` does only the read-back
@@ -267,50 +317,50 @@ confirm, try `git push origin main` from a clone, which GitHub rejects with
 
 ## Merging the starter pull requests
 
-`copy-starter.sh` replaces every form of the kit's invented owners with your
-names: `example-adopter`, `EXAMPLE_ADOPTER`, `example_adopter`, the second
-owner's forms, `Example Adopter`, and `<your name>`. It won't overwrite a
-file that differs on your default branch unless you pass `--force`. It opens
-a pull request from `starter/<folder>` and never pushes to a default branch.
+`setup-base.sh` runs `copy-starter.sh` for each repo and adds the pins to the
+same branch. `copy-starter.sh` replaces every form of the kit's invented
+owners with your names: `example-adopter`, `EXAMPLE_ADOPTER`,
+`example_adopter`, the second owner's forms, `Example Adopter`, and `<your
+name>`. It won't overwrite a file that differs on your default branch unless
+you pass `--force`. It opens a pull request from `starter/<folder>` and never
+pushes to a default branch.
 
 Review each pull request before merging, because it is a whole repo and its
-workflows run on merge. Some checks can't pass yet, either because they read
-a generated file that still holds the export's placeholder or because their
-workflow isn't on the base branch yet:
+workflows run on merge. Merge each with a merge commit ([why](#one-command-sets-up-the-base)).
+These can't pass yet:
 
-- `acsi-agentskills`' `pytest` (its `skills.lock` checks) and every check that
-  reads a `skills.lock`: fixed by step 14;
 - `acsi-agentskills`' `plugin-runtime-approval`: it runs on
   `pull_request_target`, which uses the base branch's workflow, and an empty
   repo has none, so it never reports on the first pull request;
-- anything that verifies `actions.lock` against GitHub, the hook pin or the
-  scheduled-run-health pin: steps 15 to 18;
 - `skills-evals`' daily `scheduled-run-health.yml` (evals track): it calls
   `_agent-guidance`'s reusable workflow at a sha that ships as forty zeros,
   so the run fails at startup until it is pinned. `copy-starter.sh` pins it in
   `skills-evals`' first pull request (`regenerate.sh run-health-sha` does it
-  if `_agent-guidance` could not be read then). The base repos' copies
-  ship with no schedule; step 16 pins the sha and adds the daily schedule in
-  the same pull request, so they never run at the placeholder.
+  if `_agent-guidance` could not be read then).
 
-Nothing is protected before step 20, so these don't block the merge. Merge
-the starter and regenerate pull requests (steps 4 to 18) before step 20, or
-their red checks block them once the repos are protected.
+A starter pull request you open with `copy-starter.sh` alone carries no pins.
+Its `skills.lock`, hook pin and scheduled-run-health checks fail until you run
+the [regenerate tasks](generated-files.md).
+
+Nothing is protected until `fleet.yml` is applied, so these don't block the
+merge. By hand, merge the starter and regenerate pull requests before you run
+`apply-settings.sh`, or their red checks block them once the repos are
+protected.
 
 The gates that judge a pull request by what it changes against the base
 branch pass on a starter pull request: `_agent-guidance`'s "Guidance touch
 gate" (in `checks`) and `acsi-agentskills`' skill gates (in `pytest`) find no
 guidance or skills on a base that holds only the README, and say there is
 nothing to judge. `repo-settings`' `drift` job fails only on drift the pull
-request itself brings, not on settings step 20 has yet to apply. Later pull
-requests are judged as usual. A repo copied from a kit older than these
-fixes (2026-11-27) still shows them red on its starter and `repo-settings`
-pull requests; merge them anyway before step 20.
+request itself brings, not on settings not yet applied. Later pull requests
+are judged as usual. A repo copied from a kit older than these fixes
+(2026-11-27) still shows them red on its starter and `repo-settings` pull
+requests; merge them anyway before you apply `fleet.yml`.
 
 These wait for a later step without failing, each with a "not set up yet"
 or "skipped" notice on its run: `repo-settings`' weekly `plan` plans nothing
 until `create-apps.sh` sets `REPO_SETTINGS_READ_APP_CLIENT_ID` (step 6; a
-merge to `repo-settings` before then still fails at the token mint);
+merge to `repo-settings` before then fails at the token mint);
 `_agent-guidance`'s `fleet-worker-fire.yml` fires no Fleet worker while
 `FLEET_WORKER_FIRE_URL` is `none`, the value `create-environments.sh` writes
 until step 27 sets the routine's URL (`verify.sh --only fleet-worker`, step
@@ -319,9 +369,9 @@ until step 27 sets the routine's URL (`verify.sh --only fleet-worker`, step
 scheduled runs that read `skills-evals` skip while `EVALS_REPO` is `none`
 ([routines](routines.md#fleet-worker)); and `_agent-guidance`'s `sync.yml`
 skips each repo whose README still carries the last line `create-repos.sh`
-wrote ("Not set up yet") until steps 12 and 13 merge its starter, so nothing
-lands there before `copy-starter.sh` does. For a repo you set up by hand,
-delete that line.
+wrote ("Not set up yet") until its starter is merged, so nothing lands there
+before `copy-starter.sh` does. For a repo you set up by hand, delete that
+line.
 
 `_agent-guidance`'s vendor notes (`docs/reference/agent-*.DISCREPANCIES.md`
 and `docs/reference/vendor-issue-drafts/`) ship with no entries, so merging
@@ -340,26 +390,24 @@ it.
 These are expected to fail until a later step or a kit update, and nothing
 else is:
 
-- merging `repo-settings`' starter pull request (step 4) runs its `plan`,
-  which fails at the token mint until step 6 creates the settings-read App,
-  and then at the label read until step 9 drops the example repos from
-  `fleet.yml` (a re-run after step 9 is green);
+- merging `repo-settings`' starter pull request runs its `plan`, which fails
+  at the token mint if the settings-read App is not installed yet (step 7).
+  Install it and re-run;
 - `_agent-guidance`'s `sync.yml` with a `guidance-sync` App made before the
   kit asked for workflows: write: its first delivery of workflow files to a
   repo fails (see [GitHub Apps](#github-apps)). An `_agent-guidance` copied
   from a kit older than 2026-11-27 also syncs repos that hold only their
-  README, from step 10 until steps 12 and 13: the run reports the files the
+  README, until their starters are merged: the run reports the files the
   sync expects there and doesn't find. If it delivers files there first and
   `copy-starter.sh` then refuses one, check the two differ only in what the
   starter adds and run it again with `--force`;
-- `_agent-guidance`'s `skills-lock-bump.yml`, four times a day from step 10
-  until step 12 copies `acsi-agentskills` (until then that repo holds only
-  its first README). A later kit update fixes this one;
-- `_agent-guidance`'s daily `dependabot-config-health.yml`, from step 10
-  until step 11 removes the three `example-site-*` names from `repos.yml`'s
-  `cron_coverage.fleet`: it fails on a name neither owner has. The list
-  doesn't name `skills-evals` until step 35 adds it, so a setup without
-  `skills-evals` is green from step 11 on.
+- `_agent-guidance`'s `skills-lock-bump.yml`, four times a day, if its
+  starter is merged before `acsi-agentskills`' (until then that repo holds
+  only its first README). A later kit update fixes this one;
+- only where you merged starters that still list the example repos:
+  `repo-settings`' `plan` and `_agent-guidance`'s daily
+  `dependabot-config-health.yml` fail on a name neither owner has, until
+  `regenerate.sh example-repos`' pull requests are merged.
 
 Any other failure is real: read it before you merge.
 
@@ -368,14 +416,13 @@ On `PLAN=free`, `create-apps.sh` skips the `settings-admin` App, so
 jobs in `repo-settings.yml` (`apply-auto` and `repo-settings`) check that
 variable and are skipped. The weekly `plan` job doesn't need it: it runs with
 the read App and reports drift. You apply from your machine with
-`bash bootstrap/apply-settings.sh`.
+`bash bootstrap/apply-settings.sh`, as `setup-base.sh` does.
 
-On `PLAN=paid`, until step 20, `repo-settings.yml`'s apply job waits for
-your approval on each merge to `repo-settings`. Reject those deployments
-until then. On `PLAN=free` nothing waits for you: `repo-settings` has no
-`fleet-apply` environment. A merge that changes one of the files
-`repo-settings.yml` watches on a push (`repo-settings/fleet.yml`,
+On `PLAN=paid`, a `repo-settings` run may wait for your approval in
+`fleet-apply` after you merge the starter. `setup-base.sh` does the same
+apply, so you can reject that run. On `PLAN=free` nothing waits for you:
+`repo-settings` has no `fleet-apply` environment. A merge that changes one of
+the files `repo-settings.yml` watches on a push (`repo-settings/fleet.yml`,
 `scripts/repo_settings.py`, the workflow itself, `requirements.txt`) starts
 a run that shows both apply jobs as skipped and the `plan` job's drift
 report, with nothing to approve or reject; any other merge starts no run.
-Step 20 applies from your machine.
