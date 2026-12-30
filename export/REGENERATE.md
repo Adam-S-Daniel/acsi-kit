@@ -11,7 +11,8 @@ substituted and you run the command after adoption. No test in the exported
 trees depends on their hashes.
 
 Run each command in your own clone of the repo named, on a branch, and open
-a pull request with the result.
+a pull request with the result. The kit's `bootstrap/setup-base.sh` does the
+base repos' items for you, in their starter pull requests where it can.
 
 ## `_agent-guidance`
 
@@ -84,7 +85,8 @@ a pull request with the result.
 
 - **`repo-settings/fleet.yml`'s repo list** names only the kit's repos
   (DECISIONS C11). If you leave one out of your fleet (the example platform
-  and its two sites, say), remove its element before the first apply. The
+  and its two sites, say), remove its element before the first apply (the
+  bootstrap's `regenerate.sh example-repos` removes the example ones). The
   tests read the file, so none of them needs an edit.
 
 - **`repo-settings/fleet.evals.yml`** (DECISIONS C13) holds `skills-evals`'

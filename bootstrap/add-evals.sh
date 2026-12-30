@@ -57,76 +57,10 @@ POLL=${ADD_EVALS_POLL_SECONDS:-10}
 [[ $POLL =~ ^[0-9]{1,4}$ ]] || die "ADD_EVALS_POLL_SECONDS wants a number of seconds"
 STARTER_BRANCH=starter/skills-evals
 
-# ------------------------------------------------------------------ helpers
-STAGE=0 STAGE_NAME=""
-stage() { STAGE=$1 STAGE_NAME=$2; log ""; log "== $1. $2"; }
-RESUME="Fix it and run add-evals.sh again: a rerun resumes."
-# child <script> [args]: run a sibling with this --config and --dry-run; it
-# inherits stdin, so it can ask.
-child() {
-  local script=$1 a=(--config "$CONFIG"); shift
-  [ "$DRY_RUN" = 0 ] || a+=(--dry-run)
-  "$BASH" "$HERE/$script" "${a[@]}" "$@" || die "stage $STAGE ($STAGE_NAME) failed: $script, see above. $RESUME"
-}
-# check <task>: regenerate.sh --check on the evals track (read-only).
-check() { "$BASH" "$HERE/regenerate.sh" --config "$CONFIG" --track evals --check "$1" >"$BOOT_WORK/check.out" 2>&1; }
-
-starter_merged() {
-  gh_read "repos/$O/$EVALS_REPO/contents/scripts/plan_week.py" && return 0
-  [ "$GH_HTTP" = 404 ] || die "stage $STAGE ($STAGE_NAME): could not read $O/$EVALS_REPO (HTTP $GH_HTTP). $RESUME"
-  return 1
-}
-# pr_state <repo> <branch>: PR_STATE is open, merged, closed or none, from the
-# pull requests of that branch (an open one first, else the newest); PR_URL.
-pr_state() {
-  local line
-  gh_read "repos/$O/$1/pulls?head=$O:$2&state=all&per_page=30" \
-    || die "stage $STAGE ($STAGE_NAME): could not read the pull requests of $O/$1 (HTTP $GH_HTTP). $RESUME"
-  line=$(printf '%s' "$GH_OUT" | jq -r '
-    ([.[] | select(.state == "open")][0] // .[0]) as $p
-    | if $p == null then "none -"
-      else (if $p.state == "open" then "open" elif $p.merged_at != null then "merged" else "closed" end) + " " + $p.html_url end')
-  PR_STATE=${line%% *} PR_URL=${line#* }
-}
-
-# wait_for <item>...: an item is <repo>|<branch>|<what says it is done>:
-# starter, a regenerate.sh task whose --check must pass, or "pr" (the pull
-# request is merged). Prints the open links once, then polls.
-wait_for() {
-  local item repo branch how pending idle=0 printed=0 open
-  local -A done_item=()
-  while :; do
-    pending=() open=()
-    for item in "$@"; do
-      [ -z "${done_item[$item]:-}" ] || continue
-      IFS='|' read -r repo branch how <<<"$item"
-      pr_state "$repo" "$branch"
-      if [ "$PR_STATE" = open ]; then pending+=("$item"); open+=("$PR_URL"); continue; fi
-      case $how in
-        starter) if starter_merged; then done_item[$item]=1; continue; fi ;;
-        pr) if [ "$PR_STATE" != closed ] || check evals-fleet; then done_item[$item]=1; continue; fi ;;
-        *) if check "$how"; then done_item[$item]=1; continue; fi ;;
-      esac
-      [ "$PR_STATE" != closed ] \
-        || die "stage $STAGE ($STAGE_NAME): $PR_URL was closed without merging. Reopen and merge it, or run add-evals.sh again to open a new one."
-      pending+=("$item")
-    done
-    [ ${#pending[@]} -gt 0 ] || return 0
-    if [ ${#open[@]} -gt 0 ]; then
-      idle=0
-      if [ "$printed" = 0 ]; then
-        log "Review and merge these; this continues by itself (Ctrl-C is safe: a rerun resumes):"
-        printf '  %s\n' "${open[@]}"
-        printed=1
-      fi
-    else
-      # Nothing to merge and still not done: GitHub may lag a moment.
-      idle=$((idle + 1))
-      [ "$idle" -lt 30 ] || die "stage $STAGE ($STAGE_NAME): no pull request is open and the work is not on the default branch. $RESUME"
-    fi
-    sleep "$POLL"
-  done
-}
+# shellcheck disable=SC2034  # lib/stages.sh reads both
+SELF=add-evals.sh STAGE_TRACK=evals
+# shellcheck source=lib/stages.sh
+. "$HERE/lib/stages.sh"
 
 # ------------------------------------------------------------------ 0
 for r in repo-settings _agent-guidance; do
@@ -138,8 +72,6 @@ done
 log "Owner $O$([ "$DRY_RUN" = 1 ] && echo ', DRY RUN'): adding evals"
 HAVE_REPO=1
 evals_repo_exists || HAVE_REPO=0
-# later <line>: in a dry run, what a script that needs skills-evals would do.
-later() { printf 'DRY-RUN: %s\n' "$*"; }
 
 # ------------------------------------------------------------------ 1, 2
 stage 1 "Create skills-evals"
@@ -155,7 +87,7 @@ child set-secrets.sh "${args[@]}"
 stage 3 "Open the skills-evals pull request"
 STARTED=0
 if [ "$HAVE_REPO" = 1 ] || [ "$DRY_RUN" = 0 ]; then
-  if starter_merged; then STARTED=1; skip "the skills-evals starter is merged"
+  if starter_merged "$EVALS_REPO"; then STARTED=1; skip "the skills-evals starter is merged"
   else child copy-starter.sh "$KIT/starter/skills-evals" "$O/$EVALS_REPO"; fi
 else
   later "copy-starter.sh starter/skills-evals $O/$EVALS_REPO (opens its pull request)"
@@ -183,28 +115,7 @@ stage 6 "Connect the Loop worker routine"
 if [ "$DRY_RUN" = 1 ]; then
   later "ask for the Loop worker's fire URL and bearer if _agent-guidance lacks them, and store both"
 else
-  repo_variables "$O/_agent-guidance" || die "stage 6: could not list the variables of $O/_agent-guidance (HTTP $GH_HTTP). $RESUME"
-  url=$(awk -F'\t' '$1 == "LOOP_WORKER_FIRE_URL" {print $2}' <<<"$REPO_VARS_OUT")
-  value_names secret "$O/_agent-guidance" - || die "stage 6: could not list the secrets of $O/_agent-guidance (HTTP $GH_HTTP). $RESUME"
-  if [ -n "$url" ] && [ "$url" != none ] && grep -qxF LOOP_WORKER_FIRE_BEARER <<<"$NAMES_OUT"; then
-    skip "$O/_agent-guidance has the Loop worker's fire URL and bearer"
-  else
-    log "Create the Loop worker task at https://claude.ai/code/routines (docs/routines.md#fleet-worker): an API trigger, no schedule."
-    printf 'Its fire URL (https://api.anthropic.com/v1/claude_code/routines/trig_.../fire): ' >&2
-    IFS= read -r url || die "stage 6: no value given. $RESUME"
-    url=${url//[[:space:]]/}
-    [[ $url =~ ^https://api\.anthropic\.com/v1/claude_code/routines/trig_[A-Za-z0-9]{1,64}/fire$ ]] \
-      || die "stage 6: that is not a routine fire URL. $RESUME"
-    printf 'Its bearer token (shown once; input hidden): ' >&2
-    IFS= read -rs bearer || die "stage 6: no value given. $RESUME"
-    printf '\n' >&2
-    [[ $bearer =~ ^[[:graph:]]{16,4096}$ ]] || die "stage 6: that does not look like a bearer token (16+ printable characters, no spaces). $RESUME"
-    # The secret first: a URL without its bearer is what makes a fire fail.
-    set_value secret "$O/_agent-guidance" - LOOP_WORKER_FIRE_BEARER < <(printf '%s' "$bearer")
-    bearer=""
-    set_value variable "$O/_agent-guidance" - LOOP_WORKER_FIRE_URL < <(printf '%s' "$url")
-    log "stored LOOP_WORKER_FIRE_BEARER and LOOP_WORKER_FIRE_URL in $O/_agent-guidance"
-  fi
+  ask_fire "Loop worker" LOOP_WORKER_FIRE_URL LOOP_WORKER_FIRE_BEARER docs/routines.md#fleet-worker required
 fi
 
 # ------------------------------------------------------------------ 7
@@ -286,7 +197,7 @@ elif check evals-fleet; then
   skip "regenerate.sh evals-fleet is done"
 else
   child regenerate.sh --track evals evals-fleet
-  WAITS+=("repo-settings|regenerate/evals-fleet|pr" "_agent-guidance|regenerate/evals-fleet|pr")
+  WAITS+=("repo-settings|regenerate/evals-fleet|pr:evals-fleet" "_agent-guidance|regenerate/evals-fleet|pr:evals-fleet")
 fi
 if [ ${#WAITS[@]} -gt 0 ] && [ "$DRY_RUN" = 0 ]; then
   wait_for "${WAITS[@]}"

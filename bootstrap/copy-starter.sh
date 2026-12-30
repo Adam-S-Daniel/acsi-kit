@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# copy-starter.sh [--config fleet.env] [--dry-run] [--force | --missing-only] <starter-subdir> <owner/repo>
+# copy-starter.sh [--config fleet.env] [--dry-run] [--force | --missing-only] [--no-pr | --pr-only] <starter-subdir> <owner/repo>
 #
 # Copies one exported starter tree (for example starter/agent-guidance, the
 # export of _agent-guidance) into your repo through a pull request:
@@ -53,6 +53,10 @@
 #      (never the default branch), checks the commit is on the remote branch
 #      with git merge-base --is-ancestor, and opens a pull request with gh.
 #
+# setup-base.sh splits step 4: --no-pr pushes the branch and opens nothing,
+# regenerate.sh --starters then adds the pins to it, and --pr-only skips steps
+# 1 to 3 and opens the pull request for the branch as it is.
+#
 # Idempotent: nothing new to copy means no commit; an open pull request for
 # the branch is reused. --dry-run clones and reports what would change, and
 # commits, pushes and opens nothing. Nested .git entries and special files are
@@ -69,7 +73,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib/run_health.sh
 . "$HERE/lib/run_health.sh"
 
-FORCE=0 MISSING_ONLY=0
+FORCE=0 MISSING_ONLY=0 NO_PR=0 PR_ONLY=0
 parse_common_args "$@"
 set -- "${REST_ARGS[@]}"
 POS=()
@@ -77,11 +81,14 @@ while [ $# -gt 0 ]; do
   case $1 in
     --force) FORCE=1; shift ;;
     --missing-only) MISSING_ONLY=1; shift ;;
+    --no-pr) NO_PR=1; shift ;;
+    --pr-only) PR_ONLY=1; shift ;;
     -*) die "unknown option: $1" ;;
     *) POS+=("$1"); shift ;;
   esac
 done
 [ "$FORCE$MISSING_ONLY" != 11 ] || die "--missing-only and --force cannot be combined"
+[ "$PR_ONLY" = 0 ] || [ "$FORCE$MISSING_ONLY$NO_PR" = 000 ] || die "--pr-only takes no other option"
 [ ${#POS[@]} = 2 ] || { usage; die "give a starter folder and an owner/repo"; }
 SRC=${POS[0]} REPO=${POS[1]}
 require_tools git jq python3 "$GH"
@@ -112,6 +119,22 @@ done < <(find "$SRC" "${JUNK[@]}" -type l -print0)
 
 W="$BOOT_WORK/w"
 mkdir -p "$W"
+BRANCH="starter/$NAME"
+# starter_body <files>: the pull request's description.
+starter_body() {
+  printf 'Adds the %s tree of the adoption kit: an export of the owner'"'"'s real repo, with the kit'"'"'s invented names replaced by yours from fleet.env (bootstrap/lib/substitute.py). %s file(s).\n\nReview every file, above all anything under .github/workflows/, before merging. Merge it with a merge commit, not a squash or a rebase: generated files in your repos pin commits of these starter branches, and only a merge commit keeps them. The kit'"'"'s export/REGENERATE.md lists the generated files bootstrap/regenerate.sh rebuilds.' \
+    "$NAME" "$1"
+}
+if [ "$PR_ONLY" = 1 ]; then
+  clone_repo "$REPO" "$W/repo"
+  DEFAULT=$(default_branch_of "$W/repo")
+  git -C "$W/repo" rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null \
+    || die "$REPO has no $BRANCH branch to open a pull request for: run copy-starter.sh without --pr-only first"
+  start_branch "$W/repo" "$DEFAULT" "$BRANCH"
+  n=$(git -C "$W/repo" diff --name-only "origin/$DEFAULT...HEAD" | wc -l | tr -d ' ')
+  open_pr "$W/repo" "$REPO" "$DEFAULT" "$BRANCH" "Add the $NAME starter files" "$(starter_body "$n")"
+  finish; exit 0
+fi
 
 # ---- stage: copy and give it your names, outside the clone
 cp -a "$SRC" "$W/stage"
@@ -218,14 +241,11 @@ if [ ${#CHANGE[@]} = 0 ]; then
   finish; exit 0
 fi
 
-BRANCH="starter/$NAME"
 start_branch "$W/repo" "$DEFAULT" "$BRANCH"
 for p in "${CHANGE[@]}"; do
   mkdir -p "$W/repo/$(dirname "$p")"
   rm -f "$W/repo/$p"
   cp -a "$W/stage/$p" "$W/repo/$p"
 done
-BODY=$(printf 'Adds the %s tree of the adoption kit: an export of the owner'"'"'s real repo, with the kit'"'"'s invented names replaced by yours from fleet.env (bootstrap/lib/substitute.py). %s file(s).\n\nReview every file, above all anything under .github/workflows/, before merging. The kit'"'"'s export/REGENERATE.md lists the generated files bootstrap/regenerate.sh rebuilds once this is merged.' \
-  "$NAME" "${#CHANGE[@]}")
-open_pr "$W/repo" "$REPO" "$DEFAULT" "$BRANCH" "Add the $NAME starter files" "$BODY" "${CHANGE[@]}"
+open_pr "$W/repo" "$REPO" "$DEFAULT" "$BRANCH" "Add the $NAME starter files" "$(starter_body "${#CHANGE[@]}")" "${CHANGE[@]}"
 finish

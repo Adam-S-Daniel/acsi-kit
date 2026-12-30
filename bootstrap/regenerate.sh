@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# regenerate.sh [--config fleet.env] [--dry-run] [--check] [--track base|evals|all] <task>
+# regenerate.sh [--config fleet.env] [--dry-run] [--check | --starters] [--track base|evals|all] <task>
 #
 # Rebuilds, after adoption, the generated files the export could not build
 # offline (export/REGENERATE.md), with each repo's own tooling, and proposes
@@ -7,8 +7,23 @@
 # changes nothing: it reads your repos' default branches and exits 0 when the
 # task is done there, 1 when it is not (verify.sh regen:<task> runs this).
 #
+# --starters (setup-base.sh) puts a task's edits into the starter pull
+# requests instead: a repo whose starter/<folder> branch is pushed and not
+# merged is read at that branch, and its edit becomes one more commit there. No
+# pull request is opened, and a repo with no such branch is left alone. Commits
+# of an unmerged starter branch are pinned, so those pull requests must be
+# merged with a merge commit; after a squash or rebase the pins name commits no
+# default branch has, --check says so, and a plain run proposes the fix. Two
+# edits stay out, because a repo's first pull request cannot run its own
+# plugin-runtime-review gate (pull_request_target runs the base branch's copy):
+# acsi-agentskills' fleet_pin_commit, and its actions.lock. A plain run
+# proposes them after the merge, where that gate judges them.
+#
 # Tasks, in the order the quick start runs them:
 #
+#   example-repos  removes the example-site-* repos no owner of yours has from
+#                  repo-settings' fleet.yml, _agent-guidance's repos.yml and
+#                  its docs/routines/fleet-worker.md (lib/example_repos.py).
 #   skills-locks   skills.lock in every repo. acsi-agentskills: its own generator
 #                  pins its HEAD (`scripts/generate_skills_lock.py`), checked
 #                  with --check and --check-current. acsi-agentskills-private: the
@@ -98,12 +113,13 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib/run_health.sh
 . "$HERE/lib/run_health.sh"
 
-CHECK=0 TASK="" TRACK=all
+CHECK=0 STARTERS=0 TASK="" TRACK=all
 parse_common_args "$@"
 set -- "${REST_ARGS[@]}"
 while [ $# -gt 0 ]; do
   case $1 in
     --check) CHECK=1 ;;
+    --starters) STARTERS=1 ;;
     --track) [ $# -ge 2 ] || die "--track needs base, evals or all"; TRACK=$2; shift ;;
     --track=*) TRACK=${1#--track=} ;;
     -*) die "unknown option: $1" ;;
@@ -112,6 +128,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 check_track "$TRACK"
+[ "$CHECK$STARTERS" != 11 ] || die "--check reads the default branches; drop --starters"
+# shellcheck disable=SC2034  # lib/pr.sh reads it
+NO_PR=$STARTERS
 [ -n "$TASK" ] || { usage; die "give a task: ${REGEN_TASKS[*]}"; }
 known=0; for t in "${REGEN_TASKS[@]}"; do [ "$t" = "$TASK" ] && known=1; done
 [ "$known" = 1 ] || die "unknown task: $TASK (expected one of: ${REGEN_TASKS[*]})"
@@ -124,12 +143,26 @@ if [ "$TRACK" = all ] && ! evals_repo_exists; then TRACK=base; log "skip: $O/$EV
 # in_task <repo>: whether this run covers that repo.
 in_task() { on_track "$TRACK" "$(regen_track "$TASK" "$1")"; }
 
-# clone <repo>: a full clone of OWNER/<repo> at $BOOT_WORK/<repo> (once).
+# clone <repo>: a full clone of OWNER/<repo> at $BOOT_WORK/<repo> (once), on
+# its default branch, or with --starters on its unmerged starter branch.
+declare -A ON_STARTER=()
 clone() {
-  local d="$BOOT_WORK/$1"
-  [ -d "$d" ] || clone_repo "$O/$1" "$d"
+  local d="$BOOT_WORK/$1" b
+  if [ ! -d "$d" ]; then
+    clone_repo "$O/$1" "$d"
+    b=starter/$(kit_tree "$1")
+    if [ "$STARTERS" = 1 ] && [ ! -e "$d/$(starter_file "$1")" ] \
+        && git -C "$d" rev-parse -q --verify "refs/remotes/origin/$b" >/dev/null; then
+      git -C "$d" checkout --quiet -B "$b" "origin/$b"
+      ON_STARTER[$1]=1
+    fi
+  fi
   CLONE=$d
 }
+# has_commit <clone> <sha>: whether that commit is in the history of the branch
+# the clone is on (its default branch, but for --starters). A commit that only
+# some other branch holds does not count: deleting that branch loses it.
+has_commit() { git -C "$1" merge-base --is-ancestor "$2" HEAD 2>/dev/null; }
 # need <repo> <path>: the starter must be merged for this task to make sense.
 need() {
   clone "$1"
@@ -143,20 +176,67 @@ current() { printf 'current: %s\n' "$*"; }
 propose() {
   local repo=$1 title=$2 body=$3 fn=$4; shift 4
   clone "$repo"
-  local d=$CLONE default
+  local d=$CLONE default branch="regenerate/$TASK"
   default=$(default_branch_of "$d")
-  start_branch "$d" "$default" "regenerate/$TASK"
+  if [ "$STARTERS" = 1 ]; then
+    [ -n "${ON_STARTER[$repo]:-}" ] || { log "left alone: $O/$repo has no unmerged starter branch"; return 0; }
+    branch=starter/$(kit_tree "$repo")
+    # A dry run keeps the edits an earlier part of this task made here.
+    [ "$DRY_RUN" = 1 ] || start_branch "$d" "$default" "$branch"
+  else
+    start_branch "$d" "$default" "$branch"
+  fi
   "$fn" "$d"
   if git -C "$d" diff --quiet -- "$@" && [ -z "$(git -C "$d" status --porcelain -- "$@")" ] \
      && [ -z "$(git -C "$d" rev-list "origin/$default..HEAD")" ]; then
     skip "$O/$repo: already current"; return 0
   fi
   git -C "$d" --no-pager diff --stat -- "$@"
-  open_pr "$d" "$O/$repo" "$default" "regenerate/$TASK" "$title" "$body" "$@"
+  open_pr "$d" "$O/$repo" "$default" "$branch" "$title" "$body" "$@"
+}
+
+# ------------------------------------------------------------ example-repos
+EXAMPLES="$HERE/lib/example_repos.py"
+# absent_examples <repo>: EX_ABSENT is the example rows of that repo's lists
+# that no owner of yours has. A row that names its owner is read there; a bare
+# name counts as had when either owner has it.
+absent_examples() {
+  local names n o full found
+  EX_ABSENT=()
+  names=$(python3 -I -B "$EXAMPLES" names "$CLONE" "$(kit_tree "$1")") || die "could not read $O/$1's repo lists (see above)"
+  for n in $names; do
+    found=0
+    while IFS= read -r o; do
+      full=$o/$n
+      if [[ $n == */* ]]; then full=$n; fi
+      if gh_read "repos/$full"; then found=1; break; fi
+      [ "$GH_HTTP" = 404 ] || die "could not read $full (HTTP $GH_HTTP)"
+    done < <(owners)
+    [ "$found" = 1 ] || EX_ABSENT+=("$n")
+  done
+}
+edit_example_repos() { python3 -I -B "$EXAMPLES" drop "$1" "$EX_TREE" "${EX_ABSENT[@]}" >/dev/null || exit 1; }
+task_example_repos() {
+  local r files
+  for r in $(regen_repos example-repos); do
+    if [ "$r" = repo-settings ]; then files=(repo-settings/fleet.yml); else files=(repos.yml); fi
+    need "$r" "${files[0]}"
+    [ "$r" != _agent-guidance ] || [ ! -f "$CLONE/$WORKER_SPEC" ] || files+=("$WORKER_SPEC")
+    absent_examples "$r"
+    if [ ${#EX_ABSENT[@]} = 0 ]; then current "$O/$r ${files[0]} lists no example repo you lack"; continue; fi
+    if [ "$CHECK" = 1 ]; then notdone "$O/$r ${files[0]} lists example repos neither owner has: ${EX_ABSENT[*]}"; continue; fi
+    EX_TREE=$(kit_tree "$r")
+    propose "$r" "Drop the example repos you do not have" \
+      "Removes ${EX_ABSENT[*]}, which no owner of this fleet has: apply-settings.sh refuses a fleet.yml that names a missing repo, and the daily Dependabot health check fails on one in repos.yml (the kit's export/REGENERATE.md)." \
+      edit_example_repos "${files[@]}"
+  done
 }
 
 # ------------------------------------------------------------ skills-locks
 REG_GEN=scripts/generate_skills_lock.py
+# lock_ref_kept <registry clone> <skills.lock>: whether the commit it pins is
+# in the registry's own history, so no branch deletion can lose it.
+lock_ref_kept() { has_commit "$1" "$(jq -r '.generated_from // .ref // ""' "$2")"; }
 lock_bundles() { jq -r '.bundles | join(",")' "$1"; }
 
 edit_registry_lock() {
@@ -172,7 +252,7 @@ task_skills_locks() {
   local r
   need acsi-agentskills "$REG_GEN"; REG_DIR=$CLONE
   if [ "$CHECK" = 1 ]; then
-    if (cd "$REG_DIR" && python3 -I "$REG_GEN" --check >/dev/null 2>&1 && python3 -I "$REG_GEN" --check-current >/dev/null 2>&1); then
+    if lock_ref_kept "$REG_DIR" "$REG_DIR/skills.lock" && (cd "$REG_DIR" && python3 -I "$REG_GEN" --check >/dev/null 2>&1 && python3 -I "$REG_GEN" --check-current >/dev/null 2>&1); then
       current "$O/acsi-agentskills skills.lock pins a commit of its own and matches it"
     else notdone "$O/acsi-agentskills skills.lock (still the export's forty zeros, or stale)"; fi
     clone acsi-agentskills-private
@@ -181,19 +261,20 @@ task_skills_locks() {
     else notdone "$O/acsi-agentskills-private skills.lock differs from acsi-agentskills'"; fi
     for r in _agent-guidance repo-settings wsl-automation; do
       clone "$r"
-      if python3 -I "$REG_DIR/$REG_GEN" --repo "$REG_DIR" --check -o "$CLONE/skills.lock" >/dev/null 2>&1; then
+      if lock_ref_kept "$REG_DIR" "$CLONE/skills.lock" && python3 -I "$REG_DIR/$REG_GEN" --repo "$REG_DIR" --check -o "$CLONE/skills.lock" >/dev/null 2>&1; then
         current "$O/$r skills.lock pins your acsi-agentskills"
       else notdone "$O/$r skills.lock (still pins the source registry's commit)"; fi
     done
     return 0
   fi
   local body="Regenerates skills.lock with acsi-agentskills' own scripts/generate_skills_lock.py, pinning your registry (the kit's export/REGENERATE.md). No skill content changes."
-  if grep -qF "$ZERO40" "$REG_DIR/skills.lock" || ! (cd "$REG_DIR" && python3 -I "$REG_GEN" --check >/dev/null 2>&1); then
+  if grep -qF "$ZERO40" "$REG_DIR/skills.lock" || ! lock_ref_kept "$REG_DIR" "$REG_DIR/skills.lock" || ! (cd "$REG_DIR" && python3 -I "$REG_GEN" --check >/dev/null 2>&1); then
     propose acsi-agentskills "Pin skills.lock to this registry" "$body" edit_registry_lock skills.lock
-    log "Merge that pull request, then run this again for acsi-agentskills-private and the consumers."
-    return 0
-  fi
-  current "$O/acsi-agentskills skills.lock"
+    if [ "$STARTERS" = 0 ]; then
+      log "Merge that pull request, then run this again for acsi-agentskills-private and the consumers."
+      return 0
+    fi
+  else current "$O/acsi-agentskills skills.lock"; fi
   propose acsi-agentskills-private "Copy acsi-agentskills' skills.lock" "$body" edit_private_lock skills.lock
   for r in _agent-guidance repo-settings wsl-automation; do
     need "$r" skills.lock
@@ -235,7 +316,7 @@ task_hook_pin() {
   need _agent-guidance repos.yml
   read -r ref sum < <(repos_yml_pin "$CLONE/repos.yml")
   [[ $sum =~ ^[0-9a-f]{64}$ ]] || die "repos.yml skills_bootstrap.sha256 is not a sha256"
-  if git -C "$REG_DIR" cat-file -e "$ref^{commit}" 2>/dev/null && [ "$(hook_sha_at "$ref")" = "$sum" ]; then
+  if has_commit "$REG_DIR" "$ref" && [ "$(hook_sha_at "$ref")" = "$sum" ]; then
     current "$O/_agent-guidance repos.yml pins your acsi-agentskills hook"; return 0
   fi
   if [ "$CHECK" = 1 ]; then notdone "$O/_agent-guidance repos.yml skills_bootstrap.ref is not a commit of your acsi-agentskills with that hook"; return 0; fi
@@ -263,8 +344,8 @@ PINS="$HERE/lib/guidance_pins.py"
 pins() { python3 -I -B "$PINS" "$@"; }
 # fm_sha_at <_agent-guidance clone> <commit>: the installer's sha256 there, or "" when it has none.
 fm_sha_at() { git -C "$1" cat-file -e "$2:$FM" 2>/dev/null || return 0; git -C "$1" show "$2:$FM" | sha256_stdin; }
-# in_guidance <_agent-guidance clone> <sha>: whether that is a commit of the clone.
-in_guidance() { git -C "$1" cat-file -e "$2^{commit}" 2>/dev/null; }
+# in_guidance <_agent-guidance clone> <sha>: whether that is a commit of its history.
+in_guidance() { has_commit "$1" "$2"; }
 # registry_pins <_agent-guidance clone>: read both places from the registry's
 # default branch, before anything is written anywhere. Sets RP_FLEET and
 # RP_GATE to "" when that part is current, else to what is wrong with it.
@@ -295,7 +376,7 @@ registry_pins() {
     || die "$O/_agent-guidance $FM at ${AG_SHA:0:12} has sha256 ${at:0:12}$([ -n "$at" ] || echo '(no such file)'), and $O/$REG $CES records ${sum:0:12} (fleet_pin_sha256): the two copies of the fleet-guidance installer have drifted. Nothing was changed. Bring the repo that is on the older kit up to the newer one (bootstrap/copy-starter.sh for that repo, then merge its pull request) and run this again."
 }
 edit_registry_pins() {
-  edit_run_health "$1"
+  if [ -n "$health" ]; then edit_run_health "$1"; fi   # task_run_health_sha's: a pin that is current stays
   if [ -n "$RP_FLEET" ]; then pins setup-set "$1/$CES" "$O/$REG $CES" "$AG_SHA" || exit 1; fi
   if [ -n "$RP_GATE" ]; then pins gate-set "$1/$CI_YML" "$O/$REG $CI_YML" "$O" "$AG_SHA" || exit 1; fi
 }
@@ -305,6 +386,10 @@ task_run_health_sha() {
   AG_SHA=$(git -C "$CLONE" rev-parse HEAD); local ag=$CLONE
   RP_FLEET="" RP_GATE=""
   if in_task "$REG"; then registry_pins "$ag"; fi
+  if [ "$STARTERS" = 1 ] && [ -n "$RP_FLEET" ]; then
+    log "$O/$REG $CES: fleet_pin_commit waits for a pull request of its own after the merge, so the plugin-runtime-review approval covers it"
+    RP_FLEET=""
+  fi
   for r in $(regen_repos run-health-sha); do
     in_task "$r" || continue
     need "$r" "$RH"
@@ -317,7 +402,7 @@ task_run_health_sha() {
       if [ -z "$health" ]; then current "$O/$r $RH calls your _agent-guidance at $pinned"; continue; fi
       if [ "$CHECK" = 1 ]; then notdone "$O/$r $health"; continue; fi
       propose "$r" "Call your _agent-guidance's scheduled-run-health reusable" \
-        "Replaces the export's forty-zero placeholder with $AG_SHA, your _agent-guidance default branch (a cross-repo reusable workflow takes a full sha; the kit's export/REGENERATE.md), and starts the daily schedule, which waits for the pin." \
+        "Sets $AG_SHA, your _agent-guidance default branch (a cross-repo reusable workflow takes a full sha; the kit's export/REGENERATE.md), and starts the daily schedule, which waits for the pin." \
         edit_run_health "$RH"
       continue
     fi
@@ -365,7 +450,7 @@ task_codex_pin() {
   fsum=${frev#* } frev=${frev%% *}
   CX_BOOT="" CX_FLEET=""
   if [ "$rev" = "$ZERO40" ]; then CX_BOOT="bootstrap pin is still zeros"
-  elif ! git -C "$REG_DIR" cat-file -e "$rev^{commit}" 2>/dev/null || [ "$(hook_sha_at "$rev")" != "$sum" ]; then CX_BOOT="bootstrap pin is not your registry"; fi
+  elif ! has_commit "$REG_DIR" "$rev" || [ "$(hook_sha_at "$rev")" != "$sum" ]; then CX_BOOT="bootstrap pin is not your registry"; fi
   if [[ $frev =~ ^1+$ ]] || [[ $fsum =~ ^1+$ ]]; then CX_FLEET="fleet-guidance pin is still the placeholder"
   elif ! in_guidance "$ag" "$frev"; then CX_FLEET="fleet_pin_commit ${frev:0:12} is not a commit of your _agent-guidance"
   elif [ "$(fm_sha_at "$ag" "$frev")" != "$fsum" ]; then CX_FLEET="$FM at fleet_pin_commit ${frev:0:12} does not have the sha256 fleet_pin_sha256 records"; fi
@@ -397,6 +482,9 @@ task_actions_lock() {
   "$GH" actions-lock --help >/dev/null 2>&1 || die "gh actions-lock is not installed: gh extension install github/gh-actions-lock"
   for r in "${FLEET_REPOS[@]}"; do
     in_task "$r" || continue
+    if [ "$STARTERS" = 1 ] && [ "$r" = "$REG" ]; then
+      log "left for after the merge: $O/$r $LOCK (its plugin-runtime-review gate judges a change to it)"; continue
+    fi
     clone "$r"
     if [ ! -f "$CLONE/$LOCK" ]; then
       # The kit's tree ships one, so the repo will too once its starter pull
@@ -467,6 +555,7 @@ covered=0
 while IFS= read -r r; do in_task "$r" && covered=1; done < <(regen_repos "$TASK")
 [ "$covered" = 1 ] || die "$TASK edits no repo of the $TRACK track"
 case $TASK in
+  example-repos) task_example_repos ;;
   skills-locks) task_skills_locks ;;
   hook-pin) task_hook_pin ;;
   run-health-sha) task_run_health_sha ;;

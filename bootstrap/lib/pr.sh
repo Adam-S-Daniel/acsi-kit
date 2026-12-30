@@ -19,7 +19,10 @@
 #       committed under another email than the kit's (an older kit's commit
 #       under git's own identity, say): reusing it would publish that
 #       identity. GitHub's own committer address, noreply@github.com (the
-#       "Update branch" button), is allowed.
+#       "Update branch" button), is allowed. With NO_PR=1 it stops after the
+#       push: copy-starter.sh --no-pr and regenerate.sh --starters build a
+#       starter branch in several commits, and copy-starter.sh --pr-only opens
+#       its pull request once it is whole. With no <path> it stages nothing.
 
 start_branch() {
   local dir=$1 default=$2 branch=$3 G=(git -C "$1")
@@ -40,7 +43,7 @@ open_pr() {
   ids=$("${G[@]}" log --format='%ae%n%ce' "origin/$default..HEAD") || die "could not read the commits on $branch"
   others=$(grep -vxF -e "$KIT_GIT_EMAIL" -e noreply@github.com <<<"$ids" || true)
   [ -z "$others" ] || die "$repo's branch $branch holds a commit made under another identity than the kit's ($KIT_GIT_NAME and your noreply address), likely by an older kit under git's own user.name and user.email; merging it would publish that for good. Close its pull request if one is open, delete the branch (gh api -X DELETE repos/$repo/git/refs/heads/$branch), then run this again"
-  "${G[@]}" add -A -- "$@"
+  [ $# = 0 ] || "${G[@]}" add -A -- "$@"
   if "${G[@]}" diff --cached --quiet; then
     if [ -z "$("${G[@]}" rev-list "origin/$default..HEAD" 2>/dev/null)" ]; then
       skip "$repo: nothing to propose ($branch would equal $default)"; return 0
@@ -67,6 +70,7 @@ open_pr() {
       || die "the commit $sha is not on origin/$branch after the push"
     log "pushed $sha to $repo $branch as $KIT_GIT_NAME <$KIT_GIT_EMAIL> (verified on the remote branch)"
   fi
+  [ "${NO_PR:-0}" = 0 ] || return 0
   if [ "$DRY_RUN" = 1 ]; then
     WRITES=$((WRITES + 1))
     printf 'DRY-RUN: %s pr create --repo %s --base %s --head %s (unless one is open)\n' "$GH" "$repo" "$default" "$branch"

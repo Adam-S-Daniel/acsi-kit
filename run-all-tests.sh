@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # run-all-tests.sh: run the whole kit's tests and print one PASS/FAIL line per
 # suite: starter/run-all-tests.sh (every starter folder),
-# bootstrap/tests/test-bootstrap.sh, bootstrap/tests/test-add-evals.sh, the export's own tests (export/tests:
+# bootstrap/tests/test-bootstrap.sh, bootstrap/tests/test-add-evals.sh,
+# bootstrap/tests/test-setup-base.sh, the export's own tests (export/tests:
 # the leak scan, every kit file tracked by git, the suite runner), and
 # `export/export.py --check` (each starter tree equals a fresh export of its
 # pinned source, as git tracks it). Exits 1 if any failed; a failing suite's
@@ -68,8 +69,9 @@ PY
 suite_start starter bash starter/run-all-tests.sh
 suite_start bootstrap bash bootstrap/tests/test-bootstrap.sh
 suite_start add-evals bash bootstrap/tests/test-add-evals.sh
+suite_start setup-base bash bootstrap/tests/test-setup-base.sh
 suite_start export-tests python3 -B -m pytest export/tests -q -p no:cacheprovider
 suite_start export-check export_check
 wait
-for name in starter bootstrap add-evals export-tests export-check; do suite_report "$name"; done
+for name in starter bootstrap add-evals setup-base export-tests export-check; do suite_report "$name"; done
 exit "$failed"

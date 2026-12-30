@@ -3893,3 +3893,20 @@ The pin is the source's head, not the `d173da30d573` the daily re-sync proposed 
 | agentskills | `d7a39390394f` | `6dfa31fb0e33` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## One command sets up the base (2026-12-30)
+
+`bootstrap/setup-base.sh` runs the base track's scripts in order, and the base track of `steps.json` has 15 steps instead of 27 (the owner, 2026-12-30, because the setup took too many actions by hand). It waits for each merge and never merges. It shares its stage helpers with `add-evals.sh` (`lib/stages.sh`). Decisions here that a plain reading of the earlier entries would not give:
+
+- **The five starter pull requests carry their pins.** `copy-starter.sh --no-pr` pushes the branches, `regenerate.sh --starters` adds the pins to them, and `copy-starter.sh --pr-only` opens the pull requests, so what the owner reviews is whole. The pins name commits of branches that are not merged yet, which hold only after a merge commit.
+- **So repos are created with squash and rebase merging off,** which `fleet.yml` sets later anyway. A repo that already exists keeps its settings.
+- **`regenerate.sh --check` asks whether a pinned commit is in the default branch's history,** not only whether it exists. After a squash the old branch still holds the commit, so the weaker check passed on a pin that breaks once the branch is deleted. Where a check fails, `setup-base.sh` opens that task's own pull request, as before.
+- **The cloud guidance pin keeps its own pull request.** `fleet_pin_commit` in `acsi-agentskills`' `scripts/cloud-env-setup.sh` needs the owner's approval in `plugin-runtime-review`. That gate runs the base branch's workflow, so a repo's first pull request cannot run it, and a pin carried there would never be approved. The registry's `actions.lock` stays out of the first pull request for the same reason. `apply-settings.sh` runs before the pin's pull request, so the gate is a required check by then.
+- **`regenerate.sh example-repos` removes the invented example repos** no owner has, from `fleet.yml`, `repos.yml` and the Fleet worker's list. It is a task and not part of the copy, so it also repairs a setup begun with the older steps. The code moved from `owner_forms.py` to `lib/example_repos.py`.
+- **The recommended optional content is the default.** `--items none` or a list chooses otherwise.
+- **`settings.env` is written once,** from the example and `fleet.env`, never over an existing file. The script schedules nothing.
+- **Removed step ids are not reused.** A mark an older kit stored for one is ignored.
+
+It has run only against the test suite's stand-in for GitHub, not against real accounts.
+
+Reverse: revert this change. No export output depends on it.

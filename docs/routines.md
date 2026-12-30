@@ -68,7 +68,7 @@ itself changes.
 
 | Setting | Value |
 |---|---|
-| Schedule | none on claude.ai, only an API trigger. `_agent-guidance`'s `fleet-worker-fire.yml` fires it every 3 hours, or every 12 hours or weekly depending on the `FLEET_WORKER_EVERY_HOURS` variable, which `create-environments.sh` sets from `CLAUDE_PLAN` ([which plan](before-you-start.md#which-plan)). Set `FLEET_WORKER_FIRE_URL` and `FLEET_WORKER_FIRE_BEARER` on that repo ([bootstrap README](../bootstrap/README.md#variables-and-secrets-set-by-hand)). Each fire gets a fresh session |
+| Schedule | none on claude.ai, only an API trigger. `_agent-guidance`'s `fleet-worker-fire.yml` fires it every 3 hours, or every 12 hours or weekly depending on the `FLEET_WORKER_EVERY_HOURS` variable, which `create-environments.sh` sets from `CLAUDE_PLAN` ([which plan](before-you-start.md#which-plan)). Set `FLEET_WORKER_FIRE_URL` and `FLEET_WORKER_FIRE_BEARER` on that repo: `setup-base.sh` asks for both and stores them ([bootstrap README](../bootstrap/README.md#variables-and-secrets-set-by-hand)). Each fire gets a fresh session |
 | Connector | the GitHub connector |
 | Repos | it attaches the repos in `_agent-guidance`'s `repos.yml` `cron_coverage.fleet` itself |
 | Model | no override on Max or Ultra; on Pro pick Sonnet ([which plan](before-you-start.md#on-pro-what-to-set-and-what-to-leave-off)) |
@@ -184,8 +184,9 @@ at most one `agent-ready` issue per repo, and logs to
 `persistent/prompt-audit-runs`. Store its fire URL and bearer on
 `<you>/_agent-guidance` as the repository variable
 `PROMPT_AUDIT_SWEEP_FIRE_URL` and the secret
-`PROMPT_AUDIT_SWEEP_FIRE_BEARER` ([by
-hand](../bootstrap/README.md#variables-and-secrets-set-by-hand)). The
+`PROMPT_AUDIT_SWEEP_FIRE_BEARER`.
+`setup-base.sh` asks for both and stores them, or set them
+[by hand](../bootstrap/README.md#variables-and-secrets-set-by-hand). The
 changelog watcher files a trigger issue, and `prompt-audit-fire.yml` fires
 the sweep for it, which keeps the bearer out of every routine's environment.
 

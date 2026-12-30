@@ -31,8 +31,12 @@
 #     loop's workflows and the usage census fetch it and fail when it is absent,
 #     and nothing else creates it. No other persistent/* branch needs this: the
 #     script or routine that writes each one creates it when missing.
+#   * A repo this script creates allows merge commits only (squash and rebase
+#     merging off), as fleet.yml sets later: the starter branches pin each
+#     other's commits, and a squash would drop the commits they pin. A repo
+#     that already exists is left as it is.
 #
-# Everything else a repo's settings hold (merge methods, Actions policy,
+# Everything else a repo's settings hold (Actions policy,
 # security features, the rulesets and the agent-authored label) is
 # repo-settings' fleet.yml, applied by apply-settings.sh with the exported
 # engine, as the owner's own fleet is.
@@ -91,6 +95,10 @@ ensure_repo() { # name -> sets FRESH=1 when the repo does not exist yet (dry run
   [ "$GH_HTTP" = 404 ] || die "could not read $O/$r (HTTP $GH_HTTP)"
   run_write "$GH" repo create "$O/$r" "--$want" --description "$(description_for "$r")"
   did "created $O/$r ($want)"
+  if is_fleet_repo "$r"; then
+    gh_write_api PATCH "repos/$O/$r" '{"allow_merge_commit": true, "allow_squash_merge": false, "allow_rebase_merge": false}'
+    did "set $O/$r to merge commits only"
+  fi
   if [ "$DRY_RUN" = 1 ]; then
     FRESH=1
     kit_git_identity

@@ -130,6 +130,20 @@ kit_tree() {
   esac
 }
 
+# starter_file <repo>: a file only the merged starter puts on that repo's
+# default branch (steps.json's files checks name the same ones).
+starter_file() {
+  case $1 in
+    _agent-guidance) echo scripts/sync.sh ;;
+    repo-settings) echo scripts/repo_settings.py ;;
+    acsi-agentskills) echo scripts/generate_skills_lock.py ;;
+    acsi-agentskills-private) echo skills.lock ;;
+    skills-evals) echo scripts/plan_week.py ;;
+    wsl-automation) echo scripts/unix/install-schedule.sh ;;
+    *) return 1 ;;
+  esac
+}
+
 # ------------------------------------------------------------------ config
 CONFIG_KEYS=(
   OWNER OWNER_TWO OWNER_TYPE PLAN CLAUDE_PLAN TIME_ZONE REVIEWER OWNER_NAME
@@ -357,8 +371,8 @@ track_repos() { local r; for r in "${FLEET_REPOS[@]}"; do on_track "$1" "$(repo_
 # "OWNER/a, OWNER/b": a fleet-wide App's are the track's repos (track_repos),
 # another's the ones APPS names. create-apps.sh prints this list at step 6 and
 # verify.sh names it when it cannot read the installation (step 7), so the two
-# always agree, and neither sends the adopter to fleet.yml, which still names
-# the example repos until step 9.
+# always agree, and neither sends the adopter to fleet.yml, whose starter
+# still names the example repos then.
 install_repos() {
   local r out=""
   if [ "$1" = fleet ]; then
@@ -393,6 +407,7 @@ variable_track() {
 # The repos each regenerate.sh task edits (export/REGENERATE.md).
 regen_repos() {
   case $1 in
+    example-repos) printf '%s\n' repo-settings _agent-guidance ;;
     skills-locks) printf '%s\n' acsi-agentskills acsi-agentskills-private _agent-guidance repo-settings wsl-automation ;;
     hook-pin) echo _agent-guidance ;;
     run-health-sha) printf '%s\n' repo-settings skills-evals acsi-agentskills wsl-automation ;;
@@ -783,7 +798,7 @@ LOOP_APP=eval-improve
 
 # The generated files regenerate.sh rebuilds (export/REGENERATE.md), in the
 # order the quick start runs them; verify.sh's regen:<task> groups.
-REGEN_TASKS=(skills-locks hook-pin run-health-sha codex-pin actions-lock evals-fleet)
+REGEN_TASKS=(example-repos skills-locks hook-pin run-health-sha codex-pin actions-lock evals-fleet)
 
 # Secrets and variables that are not App credentials (set-secrets.sh).
 # Format: repo|environment (- = repository level)|kind (secret|variable)|name|source
