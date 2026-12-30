@@ -1972,7 +1972,7 @@ assert "another status says to retry" has "$OUT" "HTTP 502: GitHub did not answe
 # Install every App where it is needed.
 inst='[]'; i=0
 while IFS='|' read -r app _ installed _ _ _ _ key _; do
-  i=$((i + 1)); id=$(sed -n "s/^${key}=//p" "$CFGP")
+  i=$((i + 1)); id=$(sed -n "s/^${key%% *}=//p" "$CFGP")
   if [ "$installed" = fleet ]; then names=("${FLEET[@]}"); else read -r -a names <<<"$installed"; fi
   repos=$(jq -nc --arg o "$O" '$ARGS.positional | map($o + "/" + .)' --args "${names[@]}")
   inst=$(jq -c --argjson a "$id" --argjson i "$((70000 + i))" --argjson r "$repos" '. + [{id: $i, app_id: $a, account: {login: "acme-example"}, repos: $r}]' <<<"$inst")
