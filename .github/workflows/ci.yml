@@ -95,6 +95,9 @@ jobs:
       - name: add-evals tests
         run: bash bootstrap/tests/test-add-evals.sh
 
+      - name: setup-base tests
+        run: bash bootstrap/tests/test-setup-base.sh
+
       - name: Bootstrap tests
         run: bash bootstrap/tests/test-bootstrap.sh
 

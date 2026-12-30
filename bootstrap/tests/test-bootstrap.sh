@@ -86,7 +86,7 @@ git config --global user.email "test-user@example.com"
 git config --global init.defaultBranch main
 git config --global protocol.file.allow always
 
-SCRIPTS=(add-evals.sh create-repos.sh create-environments.sh create-apps.sh set-secrets.sh copy-starter.sh
+SCRIPTS=(setup-base.sh add-evals.sh create-repos.sh create-environments.sh create-apps.sh set-secrets.sh copy-starter.sh
          regenerate.sh apply-settings.sh install-machine.sh verify.sh status.sh add-content.sh update-kit.sh preflight.sh
          kit-update.sh)
 FLEET=(_agent-guidance repo-settings acsi-agentskills acsi-agentskills-private skills-evals wsl-automation)
@@ -120,7 +120,7 @@ EOF
 CFG="$T/fleet.env"; new_config "$CFG" free
 
 # ======================================================== syntax and lint
-for s in "${SCRIPTS[@]}" lib/common.sh lib/pr.sh lib/run_health.sh tests/stubs/gh tests/test-add-evals.sh; do
+for s in "${SCRIPTS[@]}" lib/common.sh lib/pr.sh lib/run_health.sh lib/stages.sh tests/stubs/gh tests/test-add-evals.sh; do
   assert "bash -n $s" bash -n "$B/$s"
 done
 if command -v shellcheck >/dev/null 2>&1; then
@@ -359,7 +359,7 @@ for v in empty absent valid; do
     assert "its message says what to set and how to find it" has "$ERR" "timedatectl show -p Timezone --value"
   fi
 done
-# status.sh's step 0 asks for TIME_ZONE only while a copy step (4, 10, 12, 13) is
+# status.sh's step 0 asks for TIME_ZONE only while the copy step (4) is
 # not done: copy-starter.sh would refuse there. gh sees two states of the
 # adopter's repos: none, and every base copy step's files on the default branch.
 echo '{}' > "$T/tz-gh-none.json"
@@ -375,9 +375,9 @@ for v in empty absent; do
   assert "copies not done, TIME_ZONE $v: step 0 is not done" grep -qE '^next +0 ' "$OUT"
   assert "it is the next step" grep -q '^Next: 0 ' "$OUT"
   assert "it names TIME_ZONE and how to find it" has "$OUT" "TIME_ZONE is required: set TIME_ZONE in fleet.env to your IANA time zone name"
-  assert "it says which step refuses" has "$OUT" "the copy steps (4 10 12 13) run copy-starter.sh, which refuses without it"
+  assert "it says which step refuses" has "$OUT" "the starter copies of step 4 run copy-starter.sh, which refuses without it"
   tz_status "$v" copied
-  assert "every copy step done, TIME_ZONE $v: the copy steps read done" bash -c 'for i in 4 10 12 13; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
+  assert "every copy step done, TIME_ZONE $v: the copy steps read done" bash -c 'grep -qE "^done +4 " "$1"' _ "$OUT"
   assert "every copy step done, TIME_ZONE $v: step 0 stays done" grep -qE '^done +0 ' "$OUT"
   assert_not "and it says nothing about TIME_ZONE" grep -qi 'TIME_ZONE' "$OUT" "$ERR"
 done
@@ -395,7 +395,12 @@ rn() { run env -u GH_STUB_GIT_REMOTES GH_LOG="$T/rn-gh.log" GH_STUB_STATE="$T/rn
 rn bash "$B/status.sh" --config "$T/tz-valid.env" --track base; rc=$?
 assert_eq "status.sh exits 0 beside a renamed repo-settings" "$rc" 0
 assert_not "the fork's files do not mark step 4 done" grep -qE '^done +4 ' "$OUT"
-assert "the other copy steps still read done" bash -c 'for i in 10 12 13; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
+# status.sh prints the reasons of the next step only, so step 4 is made next: a
+# kit without the steps before it.
+rm -rf "$T/kit-rn"; mkdir "$T/kit-rn"; cp -R "$K/bootstrap" "$T/kit-rn/"
+jq 'del(.steps[] | select(.id == "1" or .id == "6" or .id == "7"))' "$K/bootstrap/steps.json" > "$T/kit-rn/bootstrap/steps.json"
+rn bash "$T/kit-rn/bootstrap/status.sh" --config "$T/tz-valid.env" --track base
+assert "only the renamed repo is reported missing" bash -c 'grep -q "missing on acme-example/repo-settings" "$1" && ! grep -q "missing on acme-example/wsl-automation" "$1"' _ "$OUT"
 rn bash "$B/create-repos.sh" --config "$T/tz-valid.env" --dry-run repo-settings; rc=$?
 assert_eq "create-repos dry run exits 0 beside a renamed repo-settings" "$rc" 0
 assert "it would create the private repo-settings" has "$OUT" "DRY-RUN: gh repo create acme-example/repo-settings --private"
@@ -867,7 +872,7 @@ assert_eq "it skips skills-evals with one line" "$(grep -c '^skip: acme-example/
 n=$(log_lines "$GH_LOG")
 run bash "$B/create-repos.sh" --config "$CFG" skills-evals; rc=$?
 assert_eq "create-repos skills-evals exits 0" "$rc" 0
-assert_eq "it makes the repo, its README, three labels and the branch's tree, commit and ref" "$(since "$n")" 8
+assert_eq "it makes the repo, its README, its merge methods, three labels and the branch's tree, commit and ref" "$(since "$n")" 9
 assert_eq "now there are six repos" "$(jqs '[.repos | keys[]] | sort | join(" ")')" \
   "acme-example/_agent-guidance acme-example/acsi-agentskills acme-example/acsi-agentskills-private acme-example/repo-settings acme-example/skills-evals acme-example/wsl-automation"
 run bash "$B/verify.sh" --config "$CFG" --track evals --only repos,labels,branches; rc=$?
@@ -894,7 +899,7 @@ assert_eq "the results branch's commit is authored and committed as OWNER_NAME a
   "$(jq -r --argjson a "$KIT_AUTHOR" '.repos["acme-example/skills-evals"] | .commits[.branches["persistent/eval-results"]] | .author == $a and .committer == $a' "$GH_STUB_STATE")" true
 assert "the results README says what the branch holds" jq -e '.repos["acme-example/skills-evals"] | .trees[.commits[.branches["persistent/eval-results"]].tree][0].content | contains("never merges into main")' "$GH_STUB_STATE"
 assert_eq "labels agent-ready, on-hold and ci on all six" "$(jqs '[.repos[] | select([.labels[].name] | index("agent-ready") and index("on-hold") and index("ci"))] | length')" 6
-assert_eq "it leaves merge and Actions settings to fleet.yml" "$(jqs '[.repos[] | select(.allow_squash_merge and (.actions.sha_pinning_required | not))] | length')" 6
+assert_eq "it allows merge commits only, and leaves the Actions settings to fleet.yml" "$(jqs '[.repos[] | select(.allow_merge_commit and (.allow_squash_merge | not) and (.allow_rebase_merge | not) and (.actions.sha_pinning_required | not))] | length')" 6
 n=$(log_lines "$GH_LOG")
 run bash "$B/create-repos.sh" --config "$CFG"; rc=$?
 assert_eq "create-repos second run exits 0" "$rc" 0
@@ -1268,7 +1273,7 @@ done
 assert_eq "PRIVACY_DENYLIST is a repository secret in skills-evals, whose required test job scans with it" "$(jqs '.values["acme-example/skills-evals||secret"].PRIVACY_DENYLIST')" "$(sha256sum < "$T/private/denylist" | cut -d' ' -f1)"
 assert "set-secrets counts the writes" has "$OUT" "Done: 5 change(s)"
 # values:privacy on each track: base checks the four base repos and never
-# skills-evals (so adding evals cannot undo step 3); evals checks skills-evals.
+# skills-evals (so adding evals cannot undo the base); evals checks skills-evals.
 run bash "$B/verify.sh" --config "$CFGP" --only values:privacy --track base; rc=$?
 assert_eq "verify values:privacy on the base track passes" "$rc" 0
 assert_eq "it checks four repos" "$(grep -c '^PASS: .*PRIVACY_DENYLIST' "$OUT")" 4
@@ -1354,8 +1359,8 @@ assert "it says to delete the branch" has "$ERR" "gh api -X DELETE repos/$O/wsl-
 assert_not "it does not print that identity" has "$ERR" "test-user@example.com"
 assert_eq "it opens no pull request" "$(since "$n")" 0
 git --git-dir="$g" update-ref -d "refs/heads/starter/$t"
-# Before any starter is merged no repo has its actions.lock: step 18's check
-# is not done yet (it once passed vacuously from step 2 on).
+# Before any starter is merged no repo has its actions.lock: this check is not
+# done yet (it once passed vacuously as soon as the repos existed).
 run bash "$B/regenerate.sh" --config "$CFGP" --check actions-lock; rc=$?
 assert_eq "actions-lock --check is not done before the starters are merged" "$rc" 1
 assert "it says which lock is missing and why" has "$OUT" "acme-example/repo-settings has no .github/workflows/actions.lock yet (merge its starter pull request first)"
@@ -1867,12 +1872,14 @@ assert_eq "a failed fetch makes update-kit exit 1" "$rc" 1
 assert "it shows git's own fetch error" grep -q "^  | .*no-such-origin" "$ERR"
 assert_eq "a failed fetch leaves HEAD alone" "$(git -C "$UK" rev-parse HEAD)" "$h1"
 git -C "$UK" remote set-url origin "$UP/origin"
-# A newer kit whose check covers more reopens a step done before: step 3's
-# privacy list was stored in the registry alone, and the newer kit wants it in
-# four repos. The update says so, and status.sh shows step 3 not done.
+# A newer kit whose check covers more reopens a step done before: the privacy
+# list was stored in the registry alone, and the newer kit wants it in four
+# repos. The update says so, and status.sh shows step 20 not done. Both kits
+# here check only the privacy list in step 20, so that is all that differs.
 O4="$UP/o4"; mkdir -p "$O4"; cp -R "$K/bootstrap" "$K/starter" "$K/library" "$O4/"
 sed -i -E '/^  "acsi-agentskills\|/!{/\|-\|secret\|PRIVACY_DENYLIST\|file"/d;}' "$O4/bootstrap/lib/common.sh"
 assert_eq "the old kit stores the privacy list in the registry only" "$(grep -c 'PRIVACY_DENYLIST|file' "$O4/bootstrap/lib/common.sh")" 1
+jq '(.steps[] | select(.id == "20") | .check.groups) = ["values:privacy"]' "$K/bootstrap/steps.json" > "$O4/bootstrap/steps.json"
 ugit -C "$O4" init -q -b main && ugit -C "$O4" add -A && ugit -C "$O4" commit -qm "privacy list in the registry only"
 ugit clone -q "$O4" "$UP/k4"
 cp "$K/bootstrap/lib/common.sh" "$O4/bootstrap/lib/common.sh" && ugit -C "$O4" commit -qam "privacy list in four repos"
@@ -1880,21 +1887,21 @@ cp "$GH_STUB_STATE" "$UP/stub-state.saved"
 jqset 'del(.values["acme-example/_agent-guidance||secret"].PRIVACY_DENYLIST, .values["acme-example/repo-settings||secret"].PRIVACY_DENYLIST, .values["acme-example/wsl-automation||secret"].PRIVACY_DENYLIST)'
 assert_not "the registry holds the privacy list" test "$(jqs '.values["acme-example/acsi-agentskills||secret"].PRIVACY_DENYLIST')" = null
 run env ADOPT_STATE_FILE="$UP/state4/adopt.json" bash "$UP/k4/bootstrap/status.sh" --config "$CFGP"
-assert "under the old kit step 3 is done" grep -qE '^done +3 ' "$OUT"
+assert "under the old kit step 20 is done" grep -qE '^done +20 ' "$OUT"
 run env ADOPT_STATE_FILE="$UP/state4/adopt.json" bash "$UP/k4/bootstrap/update-kit.sh" --config "$CFGP"; rc=$?
 assert_eq "the update with a reopened step exits 0" "$rc" 0
 cp "$OUT" "$UP/update-after.txt"
 [ "$rc" = 0 ] || sed 's/^/    update-kit: /' "$ERR"
 assert "it says which steps reopened" has "$OUT" "Steps that were done before this update and are NOT done under the newer kit (its checks ask for more):"
-assert "it names step 3 and the command to run again, with the config" has "$OUT" "  step 3, Store the privacy denylist: \`bootstrap/set-secrets.sh --config $CFGP --only privacy"
-assert "Do this now names step 3 too" has "$OUT" ". Step 3 (Store the privacy denylist) is not done under the newer kit: \`bootstrap/set-secrets.sh --config $CFGP --only privacy"
+assert "it names step 20 and the command to run again, with the config" has "$OUT" "  step 20, Let setup-base.sh finish: \`bootstrap/setup-base.sh --config $CFGP\`"
+assert "Do this now names step 20 too" has "$OUT" ". Step 20 (Let setup-base.sh finish) is not done under the newer kit: \`bootstrap/setup-base.sh --config $CFGP\`"
 run env ADOPT_STATE_FILE="$UP/state4/adopt.json" bash "$UP/k4/bootstrap/status.sh" --config "$CFGP"
-assert_not "after the update status.sh shows step 3 not done" grep -qE '^done +3 ' "$OUT"
+assert_not "after the update status.sh shows step 20 not done" grep -qE '^done +20 ' "$OUT"
 cp "$OUT" "$UP/status-after.txt"
 OPT_STEP=$(sed -nE 's/^optional +([^ ]+) .*/\1/p' "$UP/status-after.txt" | head -n1)
 assert "status.sh lists an optional step that is not done (step 17 or another)" test -n "$OPT_STEP"
 assert_not "an optional step that is not done is never called reopened" grep -q "  step $OPT_STEP, " "$UP/update-after.txt"
-assert_eq "only step 3 is called reopened" "$(grep -c '^  step [0-9]*, ' "$UP/update-after.txt")" 1
+assert_eq "only step 20 is called reopened" "$(grep -c '^  step [0-9]*, ' "$UP/update-after.txt")" 1
 cp "$UP/stub-state.saved" "$GH_STUB_STATE"
 # Since step 0 asks for TIME_ZONE while a copy step is not done, an update
 # reopens step 0 for a setup without it; the report says why, as status.sh does.
@@ -1936,7 +1943,7 @@ assert "status.sh probes and reads repos (the check below is not vacuous)" bash 
   'grep -qF "\"--jq\"" "$1" && grep -qvF "\"--jq\"" "$1"' _ "$T/probes"
 assert_eq "status.sh probes and reads each repo at most once" "$(sort "$T/probes" | uniq -d | wc -l | tr -d ' ')" 0
 assert_eq "status exits 0" "$rc" 0
-assert "steps 0 to 6 are done" bash -c 'for i in 0 1 2 3 4 5 6; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
+assert "the steps up to the Apps are done" bash -c 'for i in 0 1 6; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
 assert "step 7, the App installations, is next" grep -q '^Next: 7 ' "$OUT"
 assert "status names the section to read" grep -qF 'Read: docs/settings-and-apps.md#installing-the-apps' "$OUT"
 run bash "$B/verify.sh" --config "$CFGP" --only installs:guidance-sync; rc=$?
@@ -2021,18 +2028,18 @@ setvar PROMPT_AUDIT_SWEEP_FIRE_URL https://api.anthropic.com/v1/claude_code/rout
 run bash "$B/verify.sh" --config "$CFGP" --track base --only prompt-audit; rc=$?
 assert_eq "verify --only prompt-audit passes with a fire URL and the bearer" "$rc" 0
 assert_not "no URL value is printed" grep -qE 'trig_EXAMPLE' "$OUT" "$ERR"
-# Step 11 is checked against repos.yml on _agent-guidance's default branch:
+# repos-yml (in step 20) is checked against repos.yml on _agent-guidance's default branch:
 # both lists still name the starter's example repos, which neither owner has.
 run bash "$B/verify.sh" --config "$CFGP" --track base --only repos-yml; rc=$?
 assert_eq "verify --only repos-yml fails while repos.yml names the example repos" "$rc" 1
 for l in cron_coverage.fleet skills_bootstrap.repos; do
-  assert "it names $l's example repo" has "$OUT" "FAIL: acme-example/_agent-guidance repos.yml $l names example-site-a, which neither owner has, or gh cannot see (HTTP 404): remove it in a pull request (step 11)"
+  assert "it names $l's example repo" has "$OUT" "FAIL: acme-example/_agent-guidance repos.yml $l names example-site-a, which neither owner has, or gh cannot see (HTTP 404): setup-base.sh removes it (regenerate.sh example-repos), or remove it in a pull request"
 done
-run bash "$B/status.sh" --config "$CFGP" --mark 11; rc=$?
-assert_eq "status refuses to mark step 11, which it checks itself" "$rc" 1
-# Step 11 as its pull request does it: the example names out of both lists.
+run bash "$B/status.sh" --config "$CFGP" --mark 20; rc=$?
+assert_eq "status refuses to mark step 20, which it checks itself" "$rc" 1
+# As its pull request does it: the example names out of both lists.
 drop_from_repos_yml() { # <name pattern> ...: drop matching list lines from repos.yml on _agent-guidance's main
-  local w="$T/tmp/step11"
+  local w="$T/tmp/repos-yml"
   rm -rf "$w"; git clone -q "$BOOTSTRAP_GIT_BASE/$O/_agent-guidance.git" "$w"
   python3 -I - "$w/repos.yml" "$@" <<'PY'
 import re, sys, yaml
@@ -2053,7 +2060,7 @@ assert_eq "verify --only repos-yml passes once both lists name only repos you ha
 assert "it says so" has "$OUT" "PASS: acme-example/_agent-guidance repos.yml names only repos you have"
 # A read that is not a 404 (a 5xx, a rate limit) is "could not be checked", never "neither owner has".
 run env GH_STUB_REPO_STATUS=acme-example/wsl-automation=502 bash "$B/verify.sh" --config "$CFGP" --track base --only repos-yml; rc=$?
-assert_eq "a repo read that fails with 502 fails step 11's check" "$rc" 1
+assert_eq "a repo read that fails with 502 fails that check" "$rc" 1
 assert "it says the name could not be checked, with the status" has "$OUT" "names wsl-automation, which could not be checked (HTTP 502); run this again"
 assert_not "and never that neither owner has it" has "$OUT" "wsl-automation, which neither owner has"
 # A list emptied to `repos:` is an empty list; a name that is not a repo name never reaches an API path.
@@ -2107,8 +2114,8 @@ assert_eq "verify --only branches fails without it" "$rc" 1
 assert "verify points at create-repos.sh" has "$OUT" "FAIL: acme-example/skills-evals has the persistent/eval-results branch (HTTP 404; run create-repos.sh)"
 run bash "$B/status.sh" --config "$CFGP" --track evals
 assert "status leaves step 35 (add skills-evals) open while the results branch is missing" grep -qE '^(next|todo) +35 ' "$OUT"
-run bash "$B/status.sh" --config "$CFGP" --track base
-assert "a missing results branch leaves the base's step 2 done" grep -qE '^done +2 ' "$OUT"
+run bash "$B/verify.sh" --config "$CFGP" --track base --only repos,branches; rc=$?
+assert_eq "a missing results branch leaves the base's repos check done" "$rc" 0
 run bash "$B/create-repos.sh" --config "$CFGP" skills-evals
 run bash "$B/verify.sh" --config "$CFGP" --only branches; rc=$?
 assert_eq "create-repos puts the results branch back and verify passes" "$rc" 0
@@ -2135,7 +2142,7 @@ assert all(steps[i]["kind"] == "browser" and steps[i]["check"]["type"] != "ask" 
 assert f"status.sh --track {sys.argv[3]}" in text, "the skill does not run status.sh on its track"
 PY
 done
-run env ADOPT_STATE_FILE="$K/state.json" bash "$B/status.sh" --config "$CFGP" --mark 9; rc=$?
+run env ADOPT_STATE_FILE="$K/state.json" bash "$B/status.sh" --config "$CFGP" --mark 21; rc=$?
 assert_eq "status refuses a state file inside the kit" "$rc" 1
 assert_not "nothing was written inside the kit" test -e "$K/state.json"
 
@@ -2173,14 +2180,14 @@ assert "the fragment stays when the merge is refused" test -e "$fw/repo-settings
 rm -rf "$fw"
 
 # ======================================================== regenerate.sh
-# Before any regenerate step: status.sh shows step 14's reasons, the indented
+# Before any regenerate step: status.sh shows step 16's reasons, the indented
 # NOT DONE lines verify.sh prints under its FAIL, not a FAIL line ending in a colon.
 SR="$T/state-regen/adopt.json"; mkdir -p "$T/state-regen"; cp "$CHOICES" "$T/state-regen/adopt.content-choices.json"
-run env ADOPT_STATE_FILE="$SR" bash "$B/status.sh" --config "$CFGP" --track base --mark 9
-assert "step 14 is next before skills-locks runs" grep -q '^Next: 14 ' "$OUT"
-grep -q '^Next: 14 ' "$OUT" || sed 's/^/    status: /' "$OUT"
-assert "status.sh names step 14's failing check" grep -qx '    FAIL: regenerate.sh skills-locks is done on the base track:' "$OUT"
-assert "and the reasons under it" bash -c 'grep -A1 -x "    FAIL: regenerate.sh skills-locks is done on the base track:" "$1" | tail -n1 | grep -q "^        NOT DONE: "' _ "$OUT"
+run env ADOPT_STATE_FILE="$SR" bash "$B/status.sh" --config "$CFGP" --track base
+assert "step 16 is next before run-health-sha runs" grep -q '^Next: 16 ' "$OUT"
+grep -q '^Next: 16 ' "$OUT" || sed 's/^/    status: /' "$OUT"
+assert "status.sh names step 16's failing check" grep -qx '    FAIL: regenerate.sh run-health-sha is done on the base track:' "$OUT"
+assert "and the reasons under it" bash -c 'grep -A1 -x "    FAIL: regenerate.sh run-health-sha is done on the base track:" "$1" | tail -n1 | grep -q "^        NOT DONE: "' _ "$OUT"
 for task in skills-locks hook-pin run-health-sha codex-pin evals-fleet; do
   run bash "$B/regenerate.sh" --config "$CFGP" --check "$task"; rc=$?
   assert_eq "regenerate --check $task fails on the export's placeholders" "$rc" 1
@@ -2456,29 +2463,34 @@ assert_eq "verify regen:<task> passes for a done task" "$rc" 0
 
 # ======================================================== status.sh (part 2)
 # The steps no script can see are answered with --mark.
-bash "$B/status.sh" --config "$CFGP" --mark 9 >/dev/null 2>&1
-assert_eq "the marks are kept in the state file" "$(jq -c .done "$ADOPT_STATE_FILE")" '["9"]'
+bash "$B/status.sh" --config "$CFGP" --mark 21 >/dev/null 2>&1
+assert_eq "the marks are kept in the state file" "$(jq -c .done "$ADOPT_STATE_FILE")" '["21"]'
 run bash "$B/status.sh" --config "$CFGP"; rc=$?
-assert "the regenerate steps read as done after their merges" bash -c 'for i in 14 15 16 17 18; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
-assert "step 20, the settings apply, is next" grep -q '^Next: 20 ' "$OUT"
+assert "the regenerate steps read as done after their merges" bash -c 'for i in 16 17; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
+assert "step 20, letting setup-base.sh finish, is next" grep -q '^Next: 20 ' "$OUT"
 grep -q '^Next: 20 ' "$OUT" || sed 's/^/    status: /' "$OUT"
 # Every bootstrap command status.sh prints carries --config when fleet.env is
 # not ./fleet.env (shell-quoted), and none when it is.
-assert "the Run: line carries --config" has "$OUT" "  Run: bootstrap/apply-settings.sh --config $CFGP (and"
+assert "the Run: line carries --config" has "$OUT" "  Run: bootstrap/setup-base.sh --config $CFGP, again"
 mkdir -p "$T/my cfg" "$T/cwd-cfg"; cp "$CFGP" "$T/my cfg/fleet.env"; cp "$CFGP" "$T/cwd-cfg/fleet.env"
 run bash "$B/status.sh" --config "$T/my cfg/fleet.env"
-assert "a path with a space is shell-quoted" has "$OUT" "  Run: bootstrap/apply-settings.sh --config $(printf '%q' "$T/my cfg/fleet.env") (and"
+assert "a path with a space is shell-quoted" has "$OUT" "  Run: bootstrap/setup-base.sh --config $(printf '%q' "$T/my cfg/fleet.env"), again"
 run bash -c 'cd "$1" && bash "$2/status.sh"' _ "$T/cwd-cfg" "$B"
-assert "with ./fleet.env the Run: line has no --config" has "$OUT" "  Run: bootstrap/apply-settings.sh (and"
+assert "with ./fleet.env the Run: line has no --config" has "$OUT" "  Run: bootstrap/setup-base.sh, again"
 assert_not "nor any other line" grep -q -- '--config' "$OUT"
 assert "the starter and App steps of the evals track read as done" bash -c 'for i in 36 33 34; do grep -qE "^done +$i " "$1" || exit 1; done' _ "$OUT"
 assert "step 35 stays open until the settings are applied" grep -qE '^todo +35 ' "$OUT"
 assert "the optional dashboard step is labeled optional" grep -qE '^optional +32 ' "$OUT"
 assert "the optional federation step reads as done once its ids are set" grep -qE '^done +26 ' "$OUT"
-bash "$B/status.sh" --config "$CFGP" --unmark 9 >/dev/null 2>&1
-run bash "$B/status.sh" --config "$CFGP"
-assert "--unmark makes a step next again" grep -q '^Next: 9 ' "$OUT"
-assert "status says how to mark an ask step, with this fleet.env's path" has "$OUT" "bootstrap/status.sh --config $CFGP --mark 9"
+# In a kit whose step 20 checks only the privacy list (stored by now), the next
+# base step is step 21, one that status.sh has to ask about.
+rm -rf "$T/kit-ask"; mkdir "$T/kit-ask"; cp -R "$K/bootstrap" "$T/kit-ask/"; BA="$T/kit-ask/bootstrap"
+jq '(.steps[] | select(.id == "20") | .check.groups) = ["values:privacy"]
+    | (.steps[] | select(.id == "21") | .run) += ". Clone `<you>/repo-settings` there"' "$K/bootstrap/steps.json" > "$BA/steps.json"
+bash "$BA/status.sh" --config "$CFGP" --unmark 21 >/dev/null 2>&1
+run bash "$BA/status.sh" --config "$CFGP"
+assert "--unmark makes a step next again" grep -q '^Next: 21 ' "$OUT"
+assert "status says how to mark an ask step, with this fleet.env's path" has "$OUT" "bootstrap/status.sh --config $CFGP --mark 21"
 # --track: one track's steps, its own next step, and both tracks' counts.
 track_ids() { jq -r --arg t "$1" '[.steps[] | select(.track == $t) | .id] | join(" ")' "$B/steps.json"; }
 listed() { sed -nE 's/^(done|asked: done|next|todo|optional) +([0-9]+) .*/\2/p' "$1" | paste -sd' ' -; }
@@ -2489,32 +2501,32 @@ nbase=$(required base) nevals=$(required evals)
 assert "each track has an optional step, so the counts differ from the lists" bash -c '[ "$1" -lt "$2" ] && [ "$3" -lt "$4" ]' _ "$nbase" "$(track_ids base | wc -w)" "$nevals" "$(track_ids evals | wc -w)"
 assert "status counts each track's steps done" grep -qE "^base: [0-9]+ of $nbase done; evals: [0-9]+ of $nevals done$" "$OUT"
 for tr in base evals; do
-  run bash "$B/status.sh" --config "$CFGP" --track "$tr"; rc=$?
+  run bash "$BA/status.sh" --config "$CFGP" --track "$tr"; rc=$?
   assert_eq "status --track $tr exits 0" "$rc" 0
   assert_eq "status --track $tr lists only the $tr steps, in order" "$(listed "$OUT")" "$(track_ids "$tr")"
   assert "status --track $tr counts only its required steps" grep -qE "^[0-9]+ of $(required "$tr") done$" "$OUT"
   assert "status --track $tr still counts both tracks" grep -qE "^base: [0-9]+ of $nbase done; evals: [0-9]+ of $nevals done$" "$OUT"
 done
-run bash "$B/status.sh" --config "$CFGP" --track base
-assert "status --track base picks the next base step" grep -q '^Next: 9 ' "$OUT"
+run bash "$BA/status.sh" --config "$CFGP" --track base
+assert "status --track base picks the next base step" grep -q '^Next: 21 ' "$OUT"
 assert "the Run: line names your owner" has "$OUT" "acme-example/repo-settings"
 assert_not "and leaves no <you> in it" grep -qF '<you>' "$OUT"
-run bash "$B/status.sh" --config "$CFGP" --track evals
+run bash "$BA/status.sh" --config "$CFGP" --track evals
 assert "status --track evals picks the next evals step" grep -q '^Next: 41 ' "$OUT"
 assert "status --track evals says the base is not done" has "$OUT" "The base track is not done yet"
 assert "the Run: line says add-evals.sh pauses there, with this fleet.env" has "$OUT" "bootstrap/add-evals.sh --config $CFGP pauses here"
-run bash "$B/status.sh" --config "$CFGP" --track some; rc=$?
+run bash "$BA/status.sh" --config "$CFGP" --track some; rc=$?
 assert_eq "status refuses an unknown track" "$rc" 1
 # The --mark hint keeps the track: run as printed after --track base, it lists
 # the base steps and names a base step next, never an evals one.
-run bash "$B/status.sh" --config "$CFGP" --track base
-assert "the --mark hint carries --track base" has "$OUT" "Once it is done: bootstrap/status.sh --config $CFGP --track base --mark 9"
-HINT=$(sed -n 's/.*Once it is done: \(bootstrap\/status\.sh .*--mark 9\)$/\1/p' "$OUT")
+run bash "$BA/status.sh" --config "$CFGP" --track base
+assert "the --mark hint carries --track base" has "$OUT" "Once it is done: bootstrap/status.sh --config $CFGP --track base --mark 21"
+HINT=$(sed -n 's/.*Once it is done: \(bootstrap\/status\.sh .*--mark 21\)$/\1/p' "$OUT")
 run bash -c 'cd "$1" && eval "bash $2"' _ "$K" "$HINT"; rc=$?
 assert_eq "the hint runs as printed" "$rc" 0
 assert_eq "and lists only the base steps" "$(listed "$OUT")" "$(track_ids base)"
 assert_not "naming no evals step next" grep -qE "^Next: ($(track_ids evals | tr ' ' '|')) " "$OUT"
-bash "$B/status.sh" --config "$CFGP" --unmark 9 >/dev/null 2>&1
+bash "$BA/status.sh" --config "$CFGP" --unmark 21 >/dev/null 2>&1
 
 # ======================================================== apply-settings.sh
 # A second invented owner whose repo-settings holds a fake engine that logs
@@ -2776,7 +2788,7 @@ assert_eq "EVALS_REPO is none again" "$(jqs "$AG.EVALS_REPO")" none
 # reports it (the daily Dependabot health check would fail on that name) and
 # says how it comes back.
 run bash "$B/verify.sh" --config "$CFGB" --track base --only repos-yml; rc=$?
-assert_eq "a base-only setup whose repos.yml lists skills-evals fails step 11" "$rc" 1
+assert_eq "a base-only setup whose repos.yml lists skills-evals fails step 20's check" "$rc" 1
 assert "it names the line and how it comes back" has "$OUT" "FAIL: acme-example/_agent-guidance repos.yml cron_coverage.fleet names skills-evals, which neither owner has, or gh cannot see (HTTP 404): remove that line in a pull request (the evals track's regenerate.sh evals-fleet adds it back once skills-evals exists)"
 drop_from_repos_yml skills-evals
 read -r -a asks <<<"$(jq -r '[.steps[] | select(.track == "base" and .check.type == "ask" and .check.record == null) | "--mark", .id] | join(" ")' "$B/steps.json")"
@@ -2864,10 +2876,10 @@ kb tests/check-links.py "$T/kit"
 assert "check-links fails on a missing file" has "$OUT" "docs/nope.md does not exist"
 assert "check-links fails on a missing anchor" has "$OUT" "has no heading #no-such-heading"
 mk_kit
-sed -i 's/35 steps (27 base,/36 steps (27 base,/' "$T/kit/docs/before-you-start.md"
+sed -i 's/23 steps (15 base,/24 steps (15 base,/' "$T/kit/docs/before-you-start.md"
 kb tests/check-steps.py "$T/kit"; rc=$?
 assert_eq "check-steps fails on a wrong step count in before-you-start.md" "$rc" 1
-assert "check-steps names the expected counts" has "$OUT" "35 steps (27 base, 8 evals)"
+assert "check-steps names the expected counts" has "$OUT" "23 steps (15 base, 8 evals)"
 mk_kit
 jq '.steps[3].link = "docs/settings-and-apps.md#no-such-heading" | .steps[4].phase = 3 | .steps[5].check.groups = ["rulesets"]' \
   "$K/bootstrap/steps.json" > "$T/kit/bootstrap/steps.json"
@@ -2877,7 +2889,7 @@ assert "check-steps names the broken anchor" has "$OUT" "has no heading #no-such
 assert "check-steps names the old guide's field" has "$OUT" "step 4: no fields from the old guide"
 assert "check-steps names the unknown verify group" has "$OUT" "verify group 'rulesets'"
 mk_kit
-jq '(.steps[] | select(.id == "3") | .track) = "both" | (.steps[] | select(.id == "4")) |= del(.track)
+jq '(.steps[] | select(.id == "1") | .track) = "both" | (.steps[] | select(.id == "16")) |= del(.track)
     | (.steps[] | select(.id == "6") | .check.groups) += ["apps:eval-improve"]
     | (.steps[] | select(.id == "33") | .check.groups) -= ["apps:eval-improve"]
     | (.steps[] | select(.id == "35") | .check.groups) += ["regen:skills-locks"]
@@ -2886,8 +2898,8 @@ jq '(.steps[] | select(.id == "3") | .track) = "both" | (.steps[] | select(.id =
   "$K/bootstrap/steps.json" > "$T/kit/bootstrap/steps.json"
 kb tests/check-steps.py "$T/kit"; rc=$?
 assert_eq "check-steps fails on bad tracks" "$rc" 1
-assert "check-steps names a track that is not base or evals" has "$OUT" "step 3: track is one of ['base', 'evals']: 'both'"
-assert "check-steps names a step with no track" has "$OUT" "step 4: track is one of ['base', 'evals']: None"
+assert "check-steps names a track that is not base or evals" has "$OUT" "step 1: track is one of ['base', 'evals']: 'both'"
+assert "check-steps names a step with no track" has "$OUT" "step 16: track is one of ['base', 'evals']: None"
 assert "check-steps names a base step checking what only evals has" has "$OUT" "step 6 (base): apps:eval-improve checks something on the base track"
 assert "check-steps names an evals step checking what only the base has" has "$OUT" "step 35 (evals): regen:skills-locks checks something on the evals track"
 assert "check-steps names an evals need no earlier evals step checks" has "$OUT" "step 34 (evals): installs:eval-improve needs ['evals:apps:eval-improve']"
@@ -2895,7 +2907,7 @@ assert "check-steps names an evals environment no earlier evals step creates" ha
 assert "check-steps names a files entry both tracks check" has "$OUT" "no files entry is checked by a base and an evals step: ['files:wsl-automation:scripts/unix/install-schedule.sh']"
 bash "$T/kit/bootstrap/status.sh" --config "$CFGP" >"$OUT" 2>"$ERR"; rc=$?
 assert_eq "status refuses a step with an unknown track" "$rc" 1
-assert "status names the step and its track" has "$ERR" "step 3 has an unknown track: both"
+assert "status names the step and its track" has "$ERR" "step 1 has an unknown track: both"
 kb render-quickstart.py --check; rc=$?
 assert_eq "render-quickstart --check fails on a stale table" "$rc" 1
 mk_kit

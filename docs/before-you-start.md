@@ -51,9 +51,11 @@ routines still draw on your plan's allowance, like any session.
 
 ## What it costs
 
-- **Hands-on setup:** the [quick start](quick-start.md)'s 35 steps (27 base,
+- **Hands-on setup:** the [quick start](quick-start.md)'s 23 steps (15 base,
   8 evals) come to roughly one to two days. Two of the evals steps are
-  optional. Most of the time goes to the browser steps (creating and
+  optional. One command, `bootstrap/setup-base.sh`, runs the base's scripted
+  work ([what it does](settings-and-apps.md#one-command-sets-up-the-base)).
+  Most of the time goes to the browser steps (creating and
   installing five GitHub Apps, saving seven routines) and to reviewing six
   starter pull requests. On GitHub Free it is four Apps, because
   `create-apps.sh` skips `settings-admin`: its key would live in an
@@ -284,7 +286,7 @@ cp bootstrap/fleet.env.example fleet.env
 | `OWNER_TYPE` | `user` or `org` (default `user`). An org creates Apps under `organizations/<OWNER>/settings/apps`. |
 | `PLAN` | `free` or `paid`. Required. |
 | `CLAUDE_PLAN` | `pro`, `max5x` or `ultra` (`max20x` is its old name): your Claude plan. Required. Sizes the eval budget and the fleet worker's schedule ([which plan](#which-plan)). |
-| `TIME_ZONE` | Your IANA time zone, such as `Europe/Berlin`. Required, no default. It is the zone of the weekly window (Monday noon to 2 PM) in which fleet guidance changes may merge; `copy-starter.sh` writes it into `_agent-guidance`'s `scripts/base-md-merge-window.yml`. Find yours with `timedatectl show -p Timezone --value` (Linux), `readlink /etc/localtime` (macOS; the name after `zoneinfo/`) or the [tz database list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). **Already copied the starter?** The key is new. Your `fleet.env` still loads, `verify.sh` stays green and `status.sh` keeps step 0 done once every copy step (4, 10, 12, 13) is done (while one is not, step 0 asks for `TIME_ZONE`, because `copy-starter.sh` refuses without it), but your `_agent-guidance` has the previous kit's zone in that file: change the one `timezone:` line in `scripts/base-md-merge-window.yml` by pull request, and set `TIME_ZONE` so a later `copy-starter.sh` run does not refuse (`preflight.sh` warns while it is empty). If your python3 has no time zone database, the name is checked for shape only, with a warning to `pip install tzdata`. |
+| `TIME_ZONE` | Your IANA time zone, such as `Europe/Berlin`. Required, no default. It is the zone of the weekly window (Monday noon to 2 PM) in which fleet guidance changes may merge; `copy-starter.sh` writes it into `_agent-guidance`'s `scripts/base-md-merge-window.yml`. Find yours with `timedatectl show -p Timezone --value` (Linux), `readlink /etc/localtime` (macOS; the name after `zoneinfo/`) or the [tz database list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). **Already copied the starter?** The key is new. Your `fleet.env` still loads, `verify.sh` stays green and `status.sh` keeps step 0 done once the copy step (4) is done (while it is not, step 0 asks for `TIME_ZONE`, because `copy-starter.sh` refuses without it), but your `_agent-guidance` has the previous kit's zone in that file: change the one `timezone:` line in `scripts/base-md-merge-window.yml` by pull request, and set `TIME_ZONE` so a later `copy-starter.sh` run does not refuse (`preflight.sh` warns while it is empty). If your python3 has no time zone database, the name is checked for shape only, with a warning to `pip install tzdata`. |
 | `REVIEWER` | Who approves `fleet-apply` and `plugin-runtime-review` (default `OWNER`). |
 | `OWNER_NAME` | Fills `Example Adopter` and `<your name>` in public plugin manifests and notices (default `OWNER`). Letters, digits, spaces, `.` and `-` only (no apostrophe). Use a public handle, not your legal name, or the privacy check will flag it. |
 | `VISIBILITY_AGENT_GUIDANCE`, `VISIBILITY_SKILLS_EVALS`, `VISIBILITY_WSL_AUTOMATION` | Paid plan only: `public` (default) or `private`. |
@@ -323,12 +325,13 @@ empty.
   workflow repeats a key or step id. Prose and scripts inside `run:` blocks
   keep their two-owner wording. A check for "either owner" still reads both
   tokens, which are now the same token, and `fleet.yml`'s `example-site-b`
-  stays, under your login.
+  is copied under your login, and `setup-base.sh` removes it with the other
+  [example repos](generated-files.md#example-repos-in-fleetyml) you don't have.
 
 ## Free or paid GitHub plan
 
 You don't need a paid plan. Set `PLAN=free` if you are on GitHub Free, and
-every step, including step 2's `create-repos.sh`, works. `create-repos.sh`
+every step works. `create-repos.sh`
 applies this from `PLAN`:
 
 - **Free:** every repo is public except `acsi-agentskills-private`,

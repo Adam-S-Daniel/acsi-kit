@@ -70,7 +70,7 @@ walk true; echo $?                   # 3: refuses, not signed in as the test log
 
 Build the walk's denylist at `$W/home/denylist.txt` (mode 600) from the
 maintainer's own privacy denylist, plus the test account's email and the
-computer's name, so step 3's scan catches a leak of the maintainer's data
+computer's name, so the privacy scan catches a leak of the maintainer's data
 into the test repos. Never print it.
 
 Then, with the test account signed in to the browser (read the login on the
@@ -90,11 +90,13 @@ shared profile, use GitHub's account switcher.
 
 ## Steps
 
-Run each script with `--dry-run` first, then for real, as
-`docs/quick-start.md` says, every command through `walk` and with
-`--config "$W/fleet.env"`. After each step, run
-`walk bash "$W/kit/bootstrap/status.sh" --config "$W/fleet.env" --track base`.
-Merge starter pull requests as the test account
+Write the walk's denylist first. Then run
+`walk bash "$W/kit/bootstrap/setup-base.sh" --config "$W/fleet.env" --denylist "$W/home/denylist.txt"`
+with `--dry-run`, then without it. Its stage 12 sets up this machine under
+`$W/home`. While it waits, work in a second terminal (export `REAL_WALK_ENV`
+and define `walk` again there): run
+`walk bash "$W/kit/bootstrap/status.sh" --config "$W/fleet.env" --track base`
+after each pause, and merge the pull requests as the test account
 (`walk gh api -X PUT repos/<login>/<repo>/pulls/<n>/merge -f merge_method=merge`)
 after reading their workflow runs. For each step, record what the docs
 predicted and what happened.
@@ -102,32 +104,29 @@ predicted and what happened.
 What to watch:
 
 - **1 add-content:** record the choices made.
-- **2 create-repos:** private repos on Free, labels, default branch, and any
-  name clash (Before starting, item 6).
-- **3 set-secrets:** use `$W/home/denylist.txt`; record whether it refuses
-  any line.
-- **4, 10, 12, 13 starter pull requests:** do workflows start on the first
-  pull request, is there an "approve and run" prompt, which checks are red,
-  and do they match `docs/settings-and-apps.md`, "Merging the starter pull
-  requests".
-- **5, 8 create-environments:** environments on public repos; none on
+- **Stages 3 to 5:** private repos on Free, merge methods, labels, default
+  branch, any name clash (Before starting, item 6), whether the privacy
+  denylist refuses any line, and environments on public repos but none on
   private ones on Free.
 - **6, 7 Apps:** open the manifest page `create-apps.sh` writes in the test
   account's browser, click Create, and paste the `127.0.0.1/?code=...` URL
   into the script's prompt within the hour. Never write the code anywhere
   else. Install each App on the repos it names; record whether a private App
   installs on private repos on Free, and whether step 7 needs the manual mark.
-- **9, 11:** drop the example repos from `fleet.yml` (mark 9) and
-  `repos.yml` (checked).
-- **14 to 18 regenerate:** pull requests open and merge.
-- **20 apply-settings:** each setting's result on the private repos
-  (rulesets' HTTP status, auto-merge, fork approval, secret scanning, CodeQL
-  default setup on public repos); then
+- **4 starter pull requests:** do workflows start on the first pull request,
+  is there an "approve and run" prompt, which checks are red, and do they
+  match `docs/settings-and-apps.md`, "Merging the starter pull requests".
+- **Stages 9 and 10:** whether any pin needed its own pull request, and each
+  setting's result on the private repos (rulesets' HTTP status, auto-merge,
+  fork approval, secret scanning, CodeQL default setup on public repos); then
   `walk bash "$W/kit/bootstrap/verify.sh" --config "$W/fleet.env" --only settings`.
+- **16 cloud guidance pin:** whether it waits for `plugin-runtime-review`
+  and merges.
 - **21 install-machine:** only through `walk`, so it writes under
   `$W/home`. Record what it cloned and wrote under `$W/home/.claude/`.
 - **22, 23, 29, 30:** mark by hand (no claude.ai routine or cloud
-  environment is made for the test account).
+  environment is made for the test account). Press Enter at the two routine
+  prompts.
 - **End:** `verify.sh --track base` and `status.sh --track base`; record
   the counts and exit codes. 27 and 28 fail as expected while their fire
   URLs are `none`; any other red is a finding.

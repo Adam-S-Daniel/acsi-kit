@@ -31,6 +31,7 @@ def _load(name, path):
 
 
 owner_forms = _load("kit_owner_forms", EXPORT_DIR / "owner_forms.py")
+example_repos = _load("example_repos", KIT / "bootstrap" / "lib" / "example_repos.py")
 substitute = _load("kit_substitute_for_forms", KIT / "bootstrap" / "lib" / "substitute.py")
 
 FLEET = """\
@@ -94,7 +95,7 @@ def test_stage_gives_the_names_the_zone_and_then_the_digests(tmp_path):
 
 
 def test_the_example_rows_go_with_their_comment_and_the_trailing_blank_line():
-    out = owner_forms.drop_example_rows(FLEET, ["repos"], 3)
+    out = example_repos.drop_example_rows(FLEET, ["repos"], 3)
     assert out == "defaults:\n  a: 1\n\nrepos:\n  - name: example-adopter/repo-settings\n    manage: [\"all\"]\n"
     assert yaml.safe_load(out)["repos"] == [{"name": "example-adopter/repo-settings", "manage": ["all"]}]
 
@@ -108,32 +109,32 @@ def test_a_row_in_the_middle_leaves_the_rest_byte_for_byte():
             "\n\n"
             "  - name: o/keep-2\n"
             "    manage: []\n")
-    out = owner_forms.drop_example_rows(text, ["repos"], 1)
+    out = example_repos.drop_example_rows(text, ["repos"], 1)
     assert out == "repos:\n  - name: o/keep-1\n\n\n  - name: o/keep-2\n    manage: []\n"
 
 
 def test_scalar_lists_are_cut_by_value_and_a_block_cut_between_blanks_leaves_one():
     text = ("top:\n  lst:\n    # keep note\n    - a\n\n    # lock: the example's note\n    - example-site-x\n\n    - b\n"
             "other:\n    - example-site-y\n")
-    out = owner_forms.drop_example_rows(text, ["top", "lst"], 1)
+    out = example_repos.drop_example_rows(text, ["top", "lst"], 1)
     assert yaml.safe_load(out) == {"top": {"lst": ["a", "b"]}, "other": ["example-site-y"]}
     assert out == "top:\n  lst:\n    # keep note\n    - a\n\n    - b\nother:\n    - example-site-y\n"
 
 
 def test_a_missing_row_or_list_fails_loudly():
-    with pytest.raises(owner_forms.FormError, match="expected 4 .*found 3"):
-        owner_forms.drop_example_rows(FLEET, ["repos"], 4)
-    with pytest.raises(owner_forms.FormError, match="no `nope`"):
-        owner_forms.drop_example_rows(FLEET, ["nope"], 1)
-    with pytest.raises(owner_forms.FormError, match="not a block list"):
-        owner_forms.drop_example_rows("repos: [example-site-a]\n", ["repos"], 1)
-    with pytest.raises(owner_forms.FormError, match="expected 1 .*found 0"):
-        owner_forms.drop_example_rows("repos:\n  - name: o/real\n", ["repos"], 1)
+    with pytest.raises(example_repos.FormError, match="expected 4 .*found 3"):
+        example_repos.drop_example_rows(FLEET, ["repos"], 4)
+    with pytest.raises(example_repos.FormError, match="no `nope`"):
+        example_repos.drop_example_rows(FLEET, ["nope"], 1)
+    with pytest.raises(example_repos.FormError, match="not a block list"):
+        example_repos.drop_example_rows("repos: [example-site-a]\n", ["repos"], 1)
+    with pytest.raises(example_repos.FormError, match="expected 1 .*found 0"):
+        example_repos.drop_example_rows("repos:\n  - name: o/real\n", ["repos"], 1)
 
 
 def test_only_a_repo_name_that_starts_with_the_prefix_is_an_example_row():
     text = "repos:\n  - name: o/my-example-site-a\n  - name: o/example-site-a-fork\n  - name: example-site-q\n"
-    out = owner_forms.drop_example_rows(text, ["repos"], 2)
+    out = example_repos.drop_example_rows(text, ["repos"], 2)
     assert out == "repos:\n  - name: o/my-example-site-a\n"
 
 
@@ -149,11 +150,11 @@ def test_the_shipped_files_lose_exactly_their_example_rows(tmp_path, tree, rel, 
     changed = [rel] * len(key_paths)
     if tree == "agent-guidance":
         # The worker spec's attached-repos block, held to cron_coverage.fleet by that repo's suite.
-        spec = tmp_path / owner_forms.WORKER_SPEC
+        spec = tmp_path / example_repos.WORKER_SPEC
         spec.parent.mkdir(parents=True)
-        whole = (KIT / "starter" / tree / owner_forms.WORKER_SPEC).read_text(encoding="utf-8")
+        whole = (KIT / "starter" / tree / example_repos.WORKER_SPEC).read_text(encoding="utf-8")
         spec.write_text(whole, encoding="utf-8")
-        changed.append(owner_forms.WORKER_SPEC)
+        changed.append(example_repos.WORKER_SPEC)
     before = yaml.safe_load(src.read_text(encoding="utf-8"))
     assert owner_forms.drop_example_repos(tmp_path, tree) == changed
     if tree == "agent-guidance":
