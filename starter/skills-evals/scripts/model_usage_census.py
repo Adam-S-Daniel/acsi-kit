@@ -1250,6 +1250,9 @@ VERSION_RECENT = timedelta(days=7)
 #: version, so one fallback or branch-install session does not decide it.
 VERSION_VOTE = timedelta(days=2)
 LOCAL_RECORDS_FILE = "sessions.jsonl"
+#: This many newest sessions in a row with no `reply_rules` at all mean an old
+#: recorder; one alone can be a session whose transcript could not say.
+REPLY_RULES_SILENT = 2
 
 
 def default_guidance_records() -> str:
@@ -1339,7 +1342,11 @@ def version_report(records: list, now: datetime, current: str | None = None) -> 
     whose plugin stopped updating then reads `older` even when its base.md is
     current (2026-12-29: Windows sat three releases behind). Against a current
     version with reply rules, a session given none is `older`; one whose record
-    cannot say is left out when its base.md is current. A cloud session given
+    cannot say is left out of the rows when its base.md is current. When the
+    newest REPLY_RULES_SILENT sessions of a local surface since the change all
+    cannot say, its `newest` is `older`: its recorder comes from a plugin too, so
+    a machine that stopped updating both plugins would otherwise never show
+    (2026-12-30: Windows was still on the recorder of 2026-12-19). A cloud session given
     none never votes: `ingest_usage_sink.py health` reports those.
 
     Returns {"rows": {(week, surface, name, outcome): n}, "changed_at",
@@ -1401,6 +1408,17 @@ def version_report(records: list, now: datetime, current: str | None = None) -> 
             slot = (r["surface"], r["name"])
             if slot not in newest or r["when"] > newest[slot][0]:
                 newest[slot] = (r["when"], outcome)
+    if isinstance(current, tuple) and VERSION_RE.fullmatch(current[1] or ""):
+        slots: dict = {}
+        for r in records:
+            if r["surface"] == skill_usage.SURFACE_LOCAL and changed_at <= r["when"] <= now \
+                    and r["when"] > now - VERSION_RECENT:
+                slots.setdefault((r["surface"], r["name"]), []).append(
+                    (r["when"], r["version"][1] is None))
+        for slot, found in slots.items():
+            last = sorted(found)[-REPLY_RULES_SILENT:]
+            if len(last) == REPLY_RULES_SILENT and all(silent for _, silent in last):
+                newest[slot] = (last[-1][0], "older")
     return {"rows": rows, "changed_at": changed_at,
             "surfaces": [{"surface": s, "name": n, "newest": o}
                          for (s, n), (w, o) in sorted(newest.items())

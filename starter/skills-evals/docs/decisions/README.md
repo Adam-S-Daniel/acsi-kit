@@ -7,6 +7,9 @@ accepted (a decision that stops holding is superseded by a later record rather
 than edited into agreement with the present). Each states the context that
 forced the choice, the choice itself, and the consequences the repo now lives
 with, so the next session can tell a deliberate constraint from an accident.
+The explorer's Evolution tab lists every record by itself; one that changes how
+the loop works also adds its line to
+`explorer/evolution.yml`, if you write one (it is not shipped).
 
 | ADR | Title | Status |
 | --- | --- | --- |

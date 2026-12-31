@@ -94,7 +94,7 @@ export function indexDoc(doc, purposeOf, glossOf) {
   known.skills.clear(); known.sections.clear(); known.fixtures.clear();
   for (const s of skillList(doc)) if (s && s.name) known.skills.set(String(s.name), purposeOf(s.description));
   const secs = guidanceSections(doc);
-  for (const s of secs) if (s && s.id) known.sections.set(String(s.id), { heading: s.heading || s.id, text: glossOf(s.id) });
+  for (const s of secs) if (s && s.id) known.sections.set(String(s.id), { heading: s.heading || s.id, text: glossOf(s) });
   const fq = doc.fixture_queue && Array.isArray(doc.fixture_queue.fixtures) ? doc.fixture_queue.fixtures : [];
   for (const f of fq) {
     if (f && typeof f.path === 'string') known.fixtures.set(f.path.split('/').pop(), { origin: f.origin_kind || null, runs: Number.isInteger(f.runs) ? f.runs : null, subject: f.subject || null });
@@ -125,25 +125,6 @@ export function fixtureTerm(name, label) {
   bits.push(STRINGS.noDescriptionFixture);
   return term(label || String(name), bits.join(' '), { title: String(name), cls: 'name' });
 }
-
-/* A sentence from the data as text and definition buttons: the first match
-   of each `[pattern, key]` becomes the glossary term `key`. */
-export function termify(text, pairs) {
-  let parts = [String(text)];
-  for (const [re, key] of pairs) {
-    const next = [];
-    let done = false;
-    for (const p of parts) {
-      const m = !done && typeof p === 'string' ? re.exec(p) : null;
-      if (!m) { next.push(p); continue; }
-      done = true;
-      next.push(p.slice(0, m.index), defn(key, m[0]), p.slice(m.index + m[0].length));
-    }
-    parts = next;
-  }
-  return parts;
-}
-export const SENTENCE_TERMS = [[/\btrials?\b/, 'trial'], [/\bchecks\b/, 'check']];
 
 let installed = false;
 /* Once per page: Escape closes the box, and so does a press elsewhere. */

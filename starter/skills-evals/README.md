@@ -725,8 +725,8 @@ self-contained public page that explains the published results in plain
 language for someone who has never opened a terminal (issues
 [#72](https://github.com/Adam-S-Daniel/skills-evals/issues/72) and
 [#123](https://github.com/Adam-S-Daniel/skills-evals/issues/123)). It loads
-nothing but its data: vanilla JavaScript, inline CSS, and inline SVG charts it
-draws itself, light and dark. It is a committed build output: the source is
+its data and one web font (Mona Sans, from Google Fonts): vanilla JavaScript,
+inline CSS, and charts it draws itself, light and dark. It is a committed build output: the source is
 [`explorer/src`](explorer/src) (shared core, one module per panel, and an
 adapter per data source), and `npm run build` in `explorer/` (esbuild, pinned
 in its lockfile) writes `tool/index.html`; CI fails when the two drift. The same
@@ -741,9 +741,9 @@ repositories whose issues and pull requests the private dashboard lists, the
 first being the one holding the data; the build also writes them into
 `dashboard/page/datasets.json`).
 example-site-a iframes it once, at `/tools/evals/` (the owner, 2026-11-02: one
-Improvement Loop Explorer, not two pages). The
-skills view is the default; an on-page toggle switches to the guidance view
-and updates the URL (`?subject=guidance` opens it directly).
+Improvement Loop Explorer, not two pages). It
+opens on the Overview; the Results tab holds hard checks, skills and guidance
+(`?subject=guidance` opens guidance directly).
 
 The page's `boot()` runs only in a browser, so the Node tests never execute
 it. After any change to `explorer/src`, load the built page or the site
@@ -780,10 +780,18 @@ links only `https://github.com/` URLs.
 The status-chip thresholds (26-week window, 5 paired runs per model for the
 whole-guidance headline only, a gain of 5 points) are named constants in `explorer/src/core/rules.js`, and every
 sentence it shows is in the `STRINGS` table in `explorer/src/core/strings.js`.
-Each guidance section's plain-language line is in `GLOSSES`
-(`explorer/src/core/glosses.js`), keyed by the `id` in `_agent-guidance`'s
-`agents-md/eval-coverage.yml`; a new manifest id needs a gloss there and an
-entry in [`tool/test/guidance-ids.json`](tool/test/guidance-ids.json).
+Each guidance section's plain-language line is in
+[`explorer/glosses.yml`](explorer/glosses.yml), keyed by the `id` in
+`_agent-guidance`'s `agents-md/eval-coverage.yml`; a new manifest id needs a
+line there and an entry in
+[`tool/test/guidance-ids.json`](tool/test/guidance-ids.json).
+
+The Evolution tab shows how the loop itself has changed. Its weekly counts and
+its list of decision records are read from Git by
+[`scripts/evolution.py`](scripts/evolution.py). Its periods, key changes and
+dropped ideas are written by hand in
+`explorer/evolution.yml`, which is not shipped: you can write your own, and then
+a pull request that changes how the system works adds its line there.
 
 Preview locally against the invented test data:
 

@@ -8,7 +8,7 @@ import { spendText } from '../core/points.js';
 import { h, toDom } from '../core/h.js';
 import { legend, chartTitle } from '../core/charts.js';
 import { term } from '../core/terms.js';
-import { table } from './bits.js';
+import { table, how } from './bits.js';
 import { has, guidanceSections, skillList } from '../core/util.js';
 
 /* The classes in the order they are drawn, and their colors. "No use" is
@@ -107,17 +107,6 @@ export function dayChart(days) {
   return h('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart weeks', role: 'img', 'aria-label': STRINGS.utilityChartAria(days.length) }, kids);
 }
 
-/* The last 30 days' share of eval run dollars that bought nothing, and the two
-   biggest causes by dollars: { share, noUse, total, top: [[reason, cost]] }, or
-   null when no run in the period has a known cost. Dollars at full precision. */
-export function noUseShare(doc, refMs) {
-  const t = utilityTotals(fleetGroups(doc)[0].rows, DEFAULT_PERIOD, refMs);
-  if (!(t.total.cost > 0)) return null;
-  const top = Object.entries(t.reasons).filter(([, v]) => v.cost > 0).sort((a, b) => b[1].cost - a[1].cost || (a[0] < b[0] ? -1 : 1)).slice(0, 2)
-    .map(([k, v]) => [reasonName(k), v.cost]);
-  return { share: t.noUse.cost / t.total.cost, noUse: t.noUse.cost, total: t.total.cost, top };
-}
-
 const reasonName = (k) => (has(STRINGS.discardedReasons, k) ? STRINGS.discardedReasons[k] : clean(k));
 
 /* The body for one period: the classes' runs and cost, the reasons, and the
@@ -127,7 +116,7 @@ export function utilityBody(groups, period, refMs) {
   const totals = groups.map((g) => ({ label: g.label, t: utilityTotals(g.rows, period, refMs) }));
   const main = totals[0].t;
   if (!main.total.runs) return h('div', { class: 'utility-body' }, h('p', { class: 'note' }, STRINGS.utilityNone));
-  const cell = (t) => fmtCount(t.runs) + ' · ' + money(t);
+  const cell = (t) => [fmtCount(t.runs), h('span', { class: 'sub', style: 'display:block' }, money(t))];
   const cols = [{ label: STRINGS.utilityColClass, cell: (r) => h('span', null, h('span', { class: 'sw', style: 'background:' + (UTILITY_COLORS[r.key] || 'transparent') }), ' ', STRINGS.utilityDefs[r.key] ? term(r.label, STRINGS.utilityDefs[r.key]) : r.label) }]
     .concat(totals.map((g, i) => ({ label: g.label, num: true, sort: (r) => r.values[i].runs, cell: (r) => cell(r.values[i]) })));
   const rows = UTILITY_CLASSES.map((c) => ({ key: c, label: STRINGS.utilityClasses[c], values: totals.map((g) => g.t.classes[c]) }))
@@ -157,8 +146,8 @@ export function utilityView(groups, refMs, period) {
     } }, STRINGS.utilityPeriods[p.key]));
   return h('div', { class: 'utility' },
     h('div', { class: 'seg', role: 'group', 'aria-label': STRINGS.utilityPeriodLabel }, buttons),
-    h('p', { class: 'meta' }, STRINGS.utilityWhat),
-    utilityBody(groups, current, refMs));
+    utilityBody(groups, current, refMs),
+    how( h('p', null, STRINGS.utilityWhat)));
 }
 
 /* A subject's cell versions as lines: "Sonnet on task-a: v1 decided

@@ -78,6 +78,7 @@ import guidance_violations  # noqa: E402
 import judge_policy  # noqa: E402
 from scorers import judge, objective  # noqa: E402
 import seed_prep  # noqa: E402
+import skill_opened  # noqa: E402
 import answer_leak  # noqa: E402
 import allowance_points  # noqa: E402
 import budget  # noqa: E402
@@ -3909,6 +3910,9 @@ def run_agent(workspace: Path, prompt: str, arm: dict) -> dict:
             # digests). Read before the finally archives the directory.
             answer["instructions"] = (guidance.read_instruction_files(
                 projects, turns[0].get("session_id")) if receipt else None)
+        # Each call's decoded output, in memory only, for `skill_opened`;
+        # not on the returned dict, whose shape callers compare.
+        arm["messages"] = messages
         return traced(answer)
     finally:
         if session_dir is not None and not preexisting:
@@ -5638,6 +5642,11 @@ def _write_summary(results_dir: Path, skill: str | None, arm_name: str,
         summary.setdefault("n", 1)
         if key and len(key.split("/")) == 3:
             summary.setdefault("fixture", key.split("/")[2])
+    if "aggregate" not in summary:
+        # Every trial says whether it opened the skill; a caller with no
+        # transcript to read it from supplies nothing.
+        summary.setdefault("skill_opened", skill_opened.unknown(
+            "no_transcript" if skill is not None else "no_skill_under_test"))
     summary["sandbox_probe"] = sandbox_probe_status()
     summary["run"] = _TELEMETRY.run(harness_version)
     summary["usage"] = _TELEMETRY.usage(usage_trials)
@@ -6117,6 +6126,7 @@ def aggregate_trials(trials: list[dict],
              and _is_number(t["agent"].get("cost_usd"))]
 
     violations = guidance_violations.aggregate(trials)
+    opened = skill_opened.count(trials)
     return {"n": len(trials), "errors": len(trial_errors),
             "scored": len(scored), "trial_errors": trial_errors,
             "aggregate": {"objective": objective_stats, "judge": judge_stats,
@@ -6125,7 +6135,8 @@ def aggregate_trials(trials: list[dict],
                           "efficiency": efficiency_stats(trials, tool_errors),
                           "model_tokens": model_token_stats(trials),
                           "cross_model": cross_model_stats(trials),
-                          **({"guidance_violations": violations} if violations is not None else {})}}
+                          **({"guidance_violations": violations} if violations is not None else {}),
+                          **({"skill_opened": opened} if opened is not None else {})}}
 
 
 def _trials_error(stats: dict) -> dict | None:
@@ -7083,6 +7094,8 @@ def _run_arm(arm_name: str, fixture: dict, seed: Path, registries: dict[str, dic
     # (`_judge_hold`), so it may be skipped: #70 reads judge figures only
     # from runs judged unconditionally.
     extra["judge_conditional"] = hold is not None
+    extra["skill_opened"] = skill_opened.unknown(
+        "no_transcript" if arm_name == "with_skill" else "not_offered")
     if plan is not None:
         extra.update(_in_place_record(plan, _ROLES[arm_name]))
     if fixture.get("_real_work"):
@@ -7254,6 +7267,18 @@ def _run_arm(arm_name: str, fixture: dict, seed: Path, registries: dict[str, dic
         if fixture.get("_real_work"):
             extra["guidance_violations"] = guidance_violations.measure(
                 baseline, workspace, result.get("tool_trace"))
+
+        if arm_name == "with_skill" and "error" not in result:
+            # Read while the arm's workspace and profile still exist.
+            subject = _plan_subjects(plan)[0] if plan is not None else None
+            name = fixture["skill"].rpartition(":")[2]
+            skill_dir = (delivery.plugins_root(Path(env_override["CLAUDE_CONFIG_DIR"]))
+                         / subject.bundle / "skills" / subject.skill
+                         if subject is not None else workspace / ".claude" / "skills" / name)
+            extra["skill_opened"] = skill_opened.detect(
+                arm_config.get("messages"), skill=name, skill_md=skill_dir / "SKILL.md",
+                workspace=workspace, bundle=subject.bundle if subject else None,
+                prompts=(fixture["prompt"], *(fixture.get("followups") or [])))
 
         error = None
         agent_summary = None

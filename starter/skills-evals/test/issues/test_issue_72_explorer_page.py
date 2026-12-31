@@ -95,7 +95,7 @@ class ExplorerPageTests(unittest.TestCase):
         self.assertEqual(committed, manifest,
                          "tool/test/guidance-ids.json is out of step with "
                          "agents-md/eval-coverage.yml; update the list and add a "
-                         "gloss to GLOSSES in explorer/src/core/glosses.js for any new id")
+                         "sentence to explorer/glosses.yml for any new id")
 
 
 class SiblingStalenessTests(unittest.TestCase):

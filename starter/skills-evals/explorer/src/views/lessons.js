@@ -2,7 +2,7 @@
 import { STRINGS } from '../core/strings.js';
 import { clean, githubLink, parseTime, dayKeyMs, fmtCalendarDay } from '../core/format.js';
 import { h, link } from '../core/h.js';
-import { table } from './bits.js';
+import { table, how } from './bits.js';
 import { has, guidanceSections } from '../core/util.js';
 
 export const listWords = (parts) => parts.length < 2 ? parts.join('')
@@ -59,7 +59,7 @@ export function lessonSource(it) {
   const where = it.sources && it.sources.length
     ? ' (' + listWords(it.sources.map((x) => STRINGS.lessonSurfaces[x])) + ')' : '';
   const why = it.signals.map((x) => STRINGS.lessonSignalCount(STRINGS.lessonSignals[x.signal], x.n)).join(', ');
-  return [h('div', null, STRINGS.lessonTranscripts + where), why ? h('div', { class: 'reason' }, why) : null];
+  return STRINGS.lessonTranscripts + where + (why ? ': ' + why : '');
 }
 
 export function lessonStatus(it) {
@@ -125,20 +125,25 @@ export function lessonsView(doc, mode) {
     ? it.subject.startsWith('guidance:')
     : it.kind === 'new-skill' || it.subject.startsWith('skill:'))));
   const day = (d) => fmtCalendarDay(d, refMs);
-  const cols = [STRINGS.colProposal, STRINGS.colKind, STRINGS.colSource, STRINGS.colSeen, STRINGS.colFirst, STRINGS.colLast, STRINGS.colStatus];
-  const entry = (closed, n, cells) => ({ closed, n, cells });
-  const minerRows = items.map((it) => entry(!!it.draft && it.draft.state !== 'open', it.n, [
-    lessonTitle(it.subject, headings), STRINGS.lessonKinds[it.kind], lessonSource(it), STRINGS.lessonSeen(it.n), day(it.first), day(it.last), lessonStatus(it)]));
-  const issueRows = issues.map((it) => entry(it.state !== 'open', 0, [
-    lessonIssueTitle(it), STRINGS.lessonIssueKinds[it.source], STRINGS.lessonIssueSources[it.source], STRINGS.lessonNoValue, day(it.opened), STRINGS.lessonNoValue,
-    [link(it.url, STRINGS.lessonIssueStatus(it.number)), ' (' + STRINGS.lessonDraftStates[it.state] + ')']]));
+  const second = (kids) => h('span', { class: 'sub', style: 'display:block' }, kids);
+  const entry = (closed, n, name, about, status, last) => ({ closed, n, name, about, status, last });
+  const minerRows = items.map((it) => entry(!!it.draft && it.draft.state !== 'open', it.n, lessonTitle(it.subject, headings),
+    [second([STRINGS.lessonKinds[it.kind], ' \u00b7 ', STRINGS.lessonFirst(day(it.first))]), second(lessonSource(it))], lessonStatus(it), day(it.last)));
+  const issueRows = issues.map((it) => entry(it.state !== 'open', 0, lessonIssueTitle(it),
+    second([STRINGS.lessonIssueKinds[it.source], ' \u00b7 ', STRINGS.lessonIssueSources[it.source], ' \u00b7 ', STRINGS.lessonFirst(day(it.opened))]),
+    [link(it.url, STRINGS.lessonIssueStatus(it.number)), ' (' + STRINGS.lessonDraftStates[it.state] + ')'], STRINGS.lessonNoValue));
   // Open proposals first, the most-seen on top; closed ones fold away.
   const rows = minerRows.concat(issueRows).sort((a, b) => a.closed - b.closed || b.n - a.n);
-  const grid = (list) => table(cols.map((label, i) => ({ label, num: i >= 3 && i <= 5, cell: (r) => r.cells[i] })), list, { label: STRINGS.lessonsHeading });
+  const grid = (list) => table([
+    { label: STRINGS.colProposal, cls: 'name', cell: (r) => [r.name, r.about] },
+    { label: STRINGS.colStatus, cell: (r) => r.status },
+    { label: STRINGS.colSeen, num: true, cell: (r) => (r.n ? STRINGS.lessonSeen(r.n) : STRINGS.lessonNoValue) },
+    { label: STRINGS.colLast, num: true, cell: (r) => r.last }
+  ], list, { label: STRINGS.lessonsHeading, cap: 8 });
   const open = rows.filter((r) => !r.closed), shut = rows.filter((r) => r.closed);
   const tables = rows.length ? [open.length ? grid(open) : null, shut.length ? h('details', { class: 'history' }, h('summary', null, STRINGS.lessonClosed + ' (' + shut.length + ')'), grid(shut)) : null]
     : h('p', null, mode === 'guidance' ? STRINGS.lessonsEmptyGuidance : STRINGS.lessonsEmptySkills);
   return h('section', null, head,
-    h('p', { class: 'lead' }, miner ? STRINGS.lessonsLead(day(L.date)) : STRINGS.lessonMinerNone), tables,
-    miner ? h('p', { class: 'note', style: 'margin-top:8px' }, lessonLeftOut(L.left_out)) : null);
+    h('p', { class: 'note' }, miner ? STRINGS.lessonsLead(day(L.date)) : STRINGS.lessonMinerNone), tables,
+    miner ? how( h('p', null, STRINGS.lessonsAboutList), h('p', null, STRINGS.lessonDrafting), h('p', null, lessonLeftOut(L.left_out))) : null);
 }

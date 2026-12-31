@@ -1,30 +1,32 @@
 /* A page per subject (a skill or a guidance section): everything measured
    about it in one place. */
 import { STRINGS } from '../core/strings.js';
-import { GLOSSES, GLOSS_MISSING } from '../core/glosses.js';
+import { glossOf } from '../core/glosses.js';
 import { clean, friendlyModel, parseTime, fmtDay, fmtDateTime, fmtCount, wordsFor } from '../core/format.js';
 import { spendCell, spendText } from '../core/points.js';
 import { h, link } from '../core/h.js';
 import { chip } from '../core/charts.js';
 import { skillItems, sectionItems, purposeOf, callersOf } from '../core/items.js';
 import { fixtureQueue } from '../core/fixtures.js';
-import { fixtureTerm, defn, termify, SENTENCE_TERMS } from '../core/terms.js';
+import { fixtureTerm, defn } from '../core/terms.js';
 import { hashFor } from '../core/route.js';
-import { table, timesLine, navLink, panel, badge, fold } from './bits.js';
+import { table, timesLine, navLink, panel, badge, fold, how } from './bits.js';
 
 /* When a subject's newest run started, or NaN with none. */
 function newestOf(runs) {
   const times = (Array.isArray(runs) ? runs : []).map((r) => parseTime(r && r.at)).filter((m) => isFinite(m));
   return times.length ? Math.max.apply(null, times) : NaN;
 }
-import { verdictLine, nextLine, stakesLine, usageLine, useByLine, copiesLine, discardedLine } from './cards.js';
-import { modelCharts, legendFor, hasData, hasAlone } from './models.js';
+import { verdictLine, verdictWhy, nextLine, stakesLine, usageLine, useByLine, copiesLine, discardedLine } from './cards.js';
+import { answerRows, hasAlone } from './models.js';
+import { rangeKey } from './gain.js';
 import { weekPairsChart } from './wholecharts.js';
 import { confidenceView } from './range.js';
 import { utilityView, decisionsView, utilityTotals } from './utility.js';
 import { lessonItem, lessonIssue, lessonTitle, lessonStatus, lessonIssueTitle } from './lessons.js';
 import { has, isNum, skillList } from '../core/util.js';
 
+const hasData = (pooled) => pooled.models.some((m) => m.n > 0 || m.nAbl > 0);
 const share = (x) => (isNum(x) ? Math.round(x * 100) + '%' : STRINGS.noValue);
 const one = (x) => (isNum(x) ? fmtCount(x) : STRINGS.noValue);
 
@@ -60,42 +62,40 @@ export function judgeCell(r) {
   return wins ? skipped() : STRINGS.judgeNotRecorded;
 }
 
+/* A run's date, linked to its report when it has one. */
+const reportDay = (r, fmt) => link(r.report_url, fmt(parseTime(r.fired_at))) || fmt(parseTime(r.fired_at));
+
 export function runsTable(runs, refMs) {
   if (!runs.length) return h('p', { class: 'note' }, STRINGS.runsNone);
+  // Three columns, so a phone keeps them side by side.
   const cols = [
     // The start time links to the report, so the table needs no column for it.
-    { label: STRINGS.colStarted, sort: (r) => r.fired_at, cell: (r) => link(r.report_url, fmtDateTime(parseTime(r.fired_at))) || fmtDateTime(parseTime(r.fired_at)) },
-    { label: STRINGS.colFixture, sort: (r) => r.fixture, cell: (r) => fixtureTerm(clean(r.fixture)) },
-    { label: STRINGS.colModel, sort: (r) => r.model, cell: (r) => friendlyModel(r.model) },
-    { label: STRINGS.colWith, num: true, sort: (r) => r.with_share, cell: (r) => one(r.with_skill) + ' (' + share(r.with_share) + ')' },
-    { label: STRINGS.colWithout, num: true, sort: (r) => r.without_share, cell: (r) => one(r.without_skill) + ' (' + share(r.without_share) + ')' },
-    { label: STRINGS.colJudge, sort: (r) => r.judge, cell: judgeCell },
-    // Allowance spend as approximate points at the eval rate. The meter's own
-    // movement during a run (`meter_points`) is the whole account's and is not shown.
-    { label: STRINGS.colCost, num: true, sort: (r) => r.cost_usd, cell: (r) => spendCell(r.cost_usd, 'eval') }
+    // Allowance spend is approximate points at the eval rate.
+    { label: STRINGS.colFixture, cls: 'name', sort: (r) => r.fired_at, cell: (r) => [fixtureTerm(clean(r.fixture)),
+      h('span', { class: 'desc' }, friendlyModel(r.model) + ', ', reportDay(r, fmtDateTime), ', ', spendCell(r.cost_usd, 'eval'))] },
+    { label: STRINGS.colWithWithout, sort: (r) => r.with_share, cell: (r) => [STRINGS.runWith(one(r.with_skill), share(r.with_share)),
+      h('span', { class: 'desc' }, STRINGS.runWithout(one(r.without_skill), share(r.without_share)))] },
+    { label: STRINGS.colJudge, sort: (r) => r.judge, cell: judgeCell }
   ];
-  return table(cols, runs, { tall: true, scroll: true });
+  return table(cols, runs, { cap: 12 });
 }
 
 export function bareTable(bare) {
   if (!bare.length) return null;
-  return [h('p', { class: 'note' }, STRINGS.bareNote), table([
-    { label: STRINGS.colStarted, sort: (r) => r.fired_at, cell: (r) => fmtDay(parseTime(r.fired_at)) },
-    { label: STRINGS.colFixture, sort: (r) => r.fixture, cell: (r) => fixtureTerm(clean(r.fixture)) },
-    { label: STRINGS.colModel, sort: (r) => r.model, cell: (r) => friendlyModel(r.model) },
+  return [how(h('p', null, STRINGS.bareNote)), table([
+    { label: STRINGS.colFixture, cls: 'name', sort: (r) => r.fired_at, cell: (r) => [fixtureTerm(clean(r.fixture)),
+      h('span', { class: 'desc' }, friendlyModel(r.model) + ', ', reportDay(r, fmtDay),
+        r.paired_at ? ', ' + STRINGS.pairedOn(fmtDay(parseTime(r.paired_at))) : null)] },
     { label: STRINGS.colBare, num: true, sort: (r) => r.bare_share, cell: (r) => share(r.bare_share) },
     { label: STRINGS.colWithout, num: true, sort: (r) => r.without_share, cell: (r) => share(r.without_share) },
-    { label: STRINGS.colWith, num: true, sort: (r) => r.with_share, cell: (r) => share(r.with_share) },
-    { label: STRINGS.colPaired, sort: (r) => r.paired_at, cell: (r) => (r.paired_at ? fmtDay(parseTime(r.paired_at)) : STRINGS.noValue) },
-    { label: STRINGS.colReport, cell: (r) => link(r.report_url, STRINGS.report) }
-  ], bare)];
+    { label: STRINGS.colWith, num: true, sort: (r) => r.with_share, cell: (r) => share(r.with_share) }
+  ], bare, { cap: 12 })];
 }
 
 function copiesTable(c) {
   if (!c || !Array.isArray(c.loaded) || !c.loaded.length) return null;
   return table([
-    { label: STRINGS.colCopy, sort: (e) => e.digest, cell: (e) => clean(String(e.digest).slice(0, 12)) },
-    { label: STRINGS.colSurface, sort: (e) => e.surface, cell: (e) => clean(e.surface || STRINGS.unknown) },
+    { label: STRINGS.colCopy, cls: 'name', sort: (e) => e.digest, cell: (e) => [clean(String(e.digest).slice(0, 12)), h('span', { class: 'desc' }, clean(e.surface || STRINGS.unknown))] },
     { label: STRINGS.colVsMain, sort: (e) => e.vs_main, cell: (e) => STRINGS.vsMain[e.vs_main] || STRINGS.unknown },
     { label: STRINGS.colUses, num: true, sort: callersOf, cell: (e) => fmtCount(callersOf(e)) }
   ], c.loaded.filter((e) => e && typeof e.digest === 'string'));
@@ -113,10 +113,10 @@ function fixturesPanel(doc, runs, name, refMs) {
   const rows = listed.concat(fromRuns);
   if (!rows.length) return h('p', { class: 'note' }, STRINGS.fixturesNone);
   return table([
-    { label: STRINGS.colFixturePath, sort: (f) => f.path, cell: (f) => fixtureTerm(clean(f.path)) },
-    { label: STRINGS.colOrigin, sort: (f) => f.origin_kind || '', cell: (f) => clean(f.origin_kind || STRINGS.unknown) },
-    { label: STRINGS.colEvalRuns, num: true, sort: (f) => f.runs, cell: (f) => (f.runs === null || f.runs === undefined ? STRINGS.noValue : fmtCount(f.runs)) }
-  ], rows);
+    { label: STRINGS.colFixturePath, cls: 'name', sort: (f) => f.path, cell: (f) => fixtureTerm(clean(f.path)) },
+    rows.some((f) => f.origin_kind) ? { label: STRINGS.colOrigin, sort: (f) => f.origin_kind || '', cell: (f) => clean(f.origin_kind || STRINGS.unknown) } : null,
+    rows.some((f) => f.runs) ? { label: STRINGS.colEvalRuns, num: true, sort: (f) => f.runs, cell: (f) => (f.runs === null || f.runs === undefined ? STRINGS.noValue : fmtCount(f.runs)) } : null
+  ].filter(Boolean), rows, { cap: 12 });
 }
 
 function lessonsAbout(doc, kind, name, refMs) {
@@ -137,6 +137,30 @@ function testCost(rows, refMs) {
   return t && t.runs ? h('p', { class: 'meta' }, STRINGS.testCost(spendText(t.cost, 'eval'))) : null;
 }
 
+/* One entry of the facts list, or nothing without a value. */
+const fact = (label, ...values) => (values.some(Boolean) ? h('div', null, h('dt', null, label), h('dd', null, values)) : null);
+
+/* The trials behind the bars and the last of them. */
+function triedLine(pooled, guidance, refMs) {
+  const a = pooled.all;
+  if (a.n > 0) return STRINGS.tried(Math.round(a.trials), fmtDay(a.last, refMs));
+  if (guidance && a.nAbl > 0) return STRINGS.tried(Math.round(a.trialsAbl), fmtDay(a.lastAbl, refMs));
+  return null;
+}
+
+/* The answer: the pairs of arms as range bars, and how to read them. */
+function answer(it, guidance) {
+  const main = answerRows(it.pooled, guidance ? 'guidance' : 'skills');
+  const alone = guidance && hasAlone(it.pooled) ? answerRows(it.pooled, 'skills') : null;
+  const D = STRINGS.barDefs;
+  const keys = guidance ? [[STRINGS.barAll, D.all], [STRINGS.barAblated, D.ablated]] : [[STRINGS.barWith, D.with], [STRINGS.barWithout, D.without]];
+  if (alone) keys.push([STRINGS.barSection, D.section], [STRINGS.barNone, D.none]);
+  return h('section', null, h('h2', null, guidance ? STRINGS.answerSection : STRINGS.answerSkill),
+    main ? [rangeKey(keys[0][0], keys[1][0]), main] : h('p', null, STRINGS.notTried),
+    alone ? [h('h3', null, STRINGS.aloneHeading), h('p', { class: 'note' }, STRINGS.aloneShown), rangeKey(STRINGS.barSection, STRINGS.barNone), alone] : null,
+    main || alone ? how(keys.map(([name, text]) => h('p', null, h('strong', null, name), ': ' + text))) : null);
+}
+
 export function subjectPage(doc, kind, name, ctx) {
   const refMs = parseTime(doc.generated_at);
   const guidance = kind === 'guidance';
@@ -148,48 +172,52 @@ export function subjectPage(doc, kind, name, ctx) {
     // for, and that it has no results.
     const known = guidance ? null : skillList(doc).find((s) => s && s.name === name);
     if (!known) return h('div', null, back, h('p', null, STRINGS.subjectNotFound));
-    return h('div', null, back, h('section', { class: 'block subject' },
+    return h('div', null, back,
       h('div', { class: 'subject-head' }, h('h2', { class: 'title' }, clean(name)),
         known.private === true ? badge(STRINGS.privateBadge, 'private') : null),
-      timesLine(doc, ['coverage', 'usage']),
-      h('p', { class: 'gl' }, clean(purposeOf(known.description) || STRINGS.purposeMissing)),
-      known.registry ? h('p', { class: 'meta' }, STRINGS.registryLine(clean(known.registry))) : null,
-      h('p', null, STRINGS.subjectUntested)));
+      h('p', { class: 'lead' }, clean(purposeOf(known.description) || STRINGS.purposeMissing)),
+      h('p', null, STRINGS.subjectUntested),
+      known.registry ? h('dl', { class: 'facts' }, fact(STRINGS.filterRegistry, clean(known.registry))) : null,
+      timesLine(doc, ['coverage', 'usage']));
   }
   const raw = it.raw;
   const subj = guidance ? 'guidance' : 'skills';
   const { runs, bare } = runsOf(doc, kind, name);
-  const gloss = guidance ? (has(GLOSSES, it.id) ? GLOSSES[it.id] : GLOSS_MISSING)
-    : clean(purposeOf(raw.description) || STRINGS.purposeMissing);
+  const gloss = guidance ? clean(glossOf(raw)) : clean(purposeOf(raw.description) || STRINGS.purposeMissing);
   const ext = ctx && ctx.ext;
-  return h('div', null, back,
-    h('section', { class: 'block subject' },
-      h('div', { class: 'subject-head' }, h('h2', { class: 'title' }, clean(guidance ? raw.heading || it.id : it.name)), chip(it.chip),
-        raw.private === true ? badge(STRINGS.privateBadge, 'private') : null),
-      timesLine(doc, guidance ? [] : ['usage'], [{ label: STRINGS.subjectNewestRun, ms: newestOf(raw.runs) }]),
-      h('p', { class: 'gl' }, gloss),
-      !guidance && raw.registry ? h('p', { class: 'meta' }, STRINGS.registryLine(clean(raw.registry))) : null,
-      guidance ? h('p', { class: 'meta' }, STRINGS.size(wordsFor(it.bytes))) : null,
-      nextLine(raw.next_test, refMs, guidance ? 'section' : 'skill', raw.verdict, raw.removal),
-      guidance ? null : usageLine(raw.usage, doc.usage, refMs),
-      guidance ? null : useByLine(raw.use_by, doc.removal_policy, refMs),
-      testCost(raw.run_utility, refMs),
-      stakesLine(raw.stakes),
-      h('h3', null, defn('verdict', STRINGS.verdictHeading)),
+  const tried = triedLine(it.pooled, guidance, refMs);
+  // Without a figure there is no chart to head: it is one more fact.
+  const sure = raw.confidence && isNum(raw.confidence.helps);
+  const facts = h('dl', { class: 'facts' },
+    fact(defn('verdict', STRINGS.verdictHeading),
       verdictLine(raw.verdict, raw.removal, refMs) || h('p', { class: 'meta' }, STRINGS.verdict.insufficient),
-      raw.verdict_reason ? h('p', { class: 'meta' }, clean(raw.verdict_reason)) : null,
-      discardedLine(raw.discarded_runs),
-      h('p', { class: 'sent' }, termify(clean(it.sentence), SENTENCE_TERMS)),
-      guidance && hasAlone(it.pooled) ? h('p', { class: 'meta' }, STRINGS.aloneShown) : null),
-    fold(STRINGS.gainHeading, [confidenceView(raw.confidence, doc.policy, subj),
-      hasData(it.pooled) ? h('div', { class: 'cols' }, h('div', null, legendFor(subj, it.pooled), modelCharts(it.pooled, subj)), h('div', null, weekPairsChart(it.weekly, refMs, subj))) : null]),
-    Array.isArray(raw.run_utility) && raw.run_utility.length
-      ? fold(STRINGS.utilityHeading, [utilityView([{ label: STRINGS.utilityThis, rows: raw.run_utility }], refMs),
-        decisionsView(raw.decisions, friendlyModel)]) : null,
-    fold(STRINGS.runsHeading, runsTable(runs, refMs)),
-    fold(STRINGS.bareHeading, bareTable(bare)),
+      raw.verdict_reason ? h('p', { class: 'meta' }, verdictWhy(raw.verdict_reason)) : null,
+      discardedLine(raw.discarded_runs)),
+    sure ? null : fact(STRINGS.confHeading, confidenceView(raw.confidence, doc.policy, subj)),
+    fact(STRINGS.factNext, nextLine(raw.next_test, refMs, guidance ? 'section' : 'skill', raw.verdict, raw.removal)),
+    fact(defn('trial', STRINGS.factTrials), tried),
+    guidance ? null : fact(STRINGS.factUse, usageLine(raw.usage, doc.usage, refMs)),
+    guidance ? null : fact(STRINGS.factRemoval, useByLine(raw.use_by, doc.removal_policy, refMs)),
+    fact(STRINGS.filterStakes, stakesLine(raw.stakes)),
+    fact(STRINGS.factCost, testCost(raw.run_utility, refMs)),
+    guidance ? fact(STRINGS.colSize, STRINGS.size(wordsFor(it.bytes)))
+      : fact(STRINGS.filterRegistry, raw.registry ? clean(raw.registry) : null));
+  return h('div', null, back,
+    h('div', { class: 'subject-head' }, h('h2', { class: 'title' }, clean(guidance ? raw.heading || it.id : it.name)), chip(it.chip),
+      raw.private === true ? badge(STRINGS.privateBadge, 'private') : null),
+    h('p', { class: 'lead' }, gloss),
+    h('div', { class: 'grid2' }, answer(it, guidance), h('section', null, facts)),
+    sure ? h('section', null, confidenceView(raw.confidence, doc.policy, subj)) : null,
+    hasData(it.pooled) ? h('section', null, weekPairsChart(it.weekly, refMs, subj)) : null,
+    h('section', null,
+      fold(STRINGS.runsHeading, runsTable(runs, refMs)),
+      fold(STRINGS.fixturesHeading, fixturesPanel(doc, runs, name, refMs)),
+      Array.isArray(raw.run_utility) && raw.run_utility.length
+        ? fold(STRINGS.utilityHeading, [utilityView([{ label: STRINGS.utilityThis, rows: raw.run_utility }], refMs),
+          decisionsView(raw.decisions, friendlyModel)]) : null,
+      fold(STRINGS.bareHeading, bareTable(bare)),
+      guidance ? null : fold(STRINGS.copiesHeading, [copiesLine(raw.copies), copiesTable(raw.copies)])),
     guidance ? null : panel(STRINGS.useHeading, ext && ext.subjectUse ? ext.subjectUse(ctx, name) : null),
-    guidance ? null : fold(STRINGS.copiesHeading, [copiesLine(raw.copies), copiesTable(raw.copies)]),
-    fold(STRINGS.fixturesHeading, fixturesPanel(doc, runs, name, refMs)),
-    panel(STRINGS.lessonsAbout, lessonsAbout(doc, kind, name, refMs)));
+    panel(STRINGS.lessonsAbout, lessonsAbout(doc, kind, name, refMs)),
+    timesLine(doc, guidance ? [] : ['usage'], [{ label: STRINGS.subjectNewestRun, ms: newestOf(raw.runs) }]));
 }

@@ -1,14 +1,15 @@
-/* The lines a subject's page and the Skills and Guidance tables share, and the counts line above the table. */
+/* The lines a subject's page and the Skills and Guidance lists share, and the list itself. */
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtDay, fmtUtcDay, fmtWeekStart, fmtDayKey, dayKeyOf, dayKeyMs, isDayKey, wordsFor, fmtCount } from '../core/format.js';
 import { spendText } from '../core/points.js';
 import { h, link } from '../core/h.js';
 import { chip } from '../core/charts.js';
 import { purposeOf, nextKey, usesOf, callersOf } from '../core/items.js';
-import { gainOf, gainPer100Words, runsOf } from '../core/stats.js';
+import { gainOf, gainPer100Words, sharesOf } from '../core/stats.js';
 import { hashFor } from '../core/route.js';
 import { navLink, table, badge } from './bits.js';
 import { signedPoints } from './range.js';
+import { rangeBar, rangeKey } from './gain.js';
 import { has, isNum } from '../core/util.js';
 
 /* A subject whose decision is to remove it is not tested again: it has no
@@ -33,6 +34,13 @@ export function verdictLine(v, removal, refMs) {
   // A merged removal replaces the decision line; any other state follows the plain one.
   const status = r.text(isFinite(since) ? fmtDay(since, refMs) : null, removal.reason, removal.waiting);
   return h('p', { class: 'meta' }, removal.state === 'removed' ? [status] : [text, ' ', status], where ? [' ', where] : null);
+}
+
+/* The gate's reason in plain words, or as written with a capital and a stop. */
+export function verdictWhy(text) {
+  const t = clean(text);
+  const known = STRINGS.verdictWhy.find(([start]) => t.startsWith(start));
+  return known ? known[1] : t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.');
 }
 
 export function nextText(nt, refMs, kind) {
@@ -130,14 +138,6 @@ export function copiesLine(c) {
   return h('p', { class: 'meta' }, STRINGS.copies(n.match, n.older, n.unknown));
 }
 
-export function chipSummary(items, mode) {
-  const counts = {};
-  items.forEach((i) => { counts[i.chip] = (counts[i.chip] || 0) + 1; });
-  const parts = STRINGS.chipOrder.filter((k) => counts[k]).map((k) => counts[k] + ' ' + STRINGS.chips[k].toLowerCase());
-  if (!parts.length) return null;
-  return h('p', { class: 'summary-line' }, STRINGS.summaryCounts(parts.join(', ')));
-}
-
 /* Best first: the loop's keep, then early signs, trending toward removal,
    no difference, the test cannot tell, not enough data. */
 const TABLE_RANK = ['helps', 'alone', 'early', 'worse', 'none', 'canttell', 'insufficient'];
@@ -151,23 +151,47 @@ function nextCell(nt, refMs, verdict, removal) {
   return n.scheduled ? STRINGS.nextCell.none : STRINGS.nextCell.unscheduled;
 }
 
-/* One sortable row per skill or section. Skills show real-work
-   uses, sections their size; each name opens its page. */
-export function subjectTable(items, kind, refMs) {
+/* The label filters above a list: one button per label the list holds, each
+   with its count. They hide rows already on the page, so nothing re-renders. */
+export function labelFilter(items, order = STRINGS.chipOrder, labels = STRINGS.chips, swatch = (k) => k) {
+  const counts = {};
+  items.forEach((i) => { counts[i.chip] = (counts[i.chip] || 0) + 1; });
+  const keys = order.filter((k) => counts[k]);
+  if (keys.length < 2) return null;
+  const pick = (e) => {
+    const b = e.currentTarget, k = b.getAttribute('data-k');
+    b.parentNode.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    b.closest('section').querySelectorAll('tbody tr').forEach((tr) => { tr.hidden = !!k && tr.getAttribute('data-chip') !== k; });
+  };
+  const btn = (k, kids) => h('button', { type: 'button', 'data-k': k, 'aria-pressed': k ? 'false' : 'true', onclick: pick }, kids);
+  return h('div', { class: 'seg', role: 'group', 'aria-label': STRINGS.filterLabel }, btn('', STRINGS.filterAll(items.length)),
+    keys.map((k) => btn(k, [h('span', { class: 'sw ' + swatch(k), 'aria-hidden': 'true' }), labels[k] + ' ' + counts[k]])));
+}
+
+/* The filters and one sortable row per skill or section: what it is, its
+   label, its range bar, and how much it is used or costs. The next eval shows
+   only while some subject has one planned; the loop's own decision is on the
+   subject's page, since the label already says it. */
+export function subjectList(items, kind, refMs) {
   const guidance = kind === 'guidance';
+  const subject = guidance ? 'guidance' : 'skills';
   const uses = (it) => (usesOf(it.raw.usage) === null ? -1 : usesOf(it.raw.usage));
-  const gain = (it) => gainOf(it.pooled.all, guidance ? 'guidance' : 'skills');
-  const rows = items.slice().sort((a, b) => TABLE_RANK.indexOf(a.chip) - TABLE_RANK.indexOf(b.chip) || (guidance ? 0 : uses(b) - uses(a)));
-  return table([
-    { label: STRINGS.colName, sort: (it) => it.name, cell: (it) => [navLink(hashFor(kind, it.id || it.name), clean(guidance ? it.raw.heading || it.id : it.name)), it.raw.private === true ? [' ', badge(STRINGS.privateBadge, 'private')] : null] },
+  const gain = (it) => gainOf(it.pooled.all, subject);
+  const shares = (it) => sharesOf(it.pooled.all, subject);
+  const planned = (it) => nextKey(it.raw.next_test)[0] < 2 || noTest(it.raw.verdict, it.raw.removal);
+  const rows = items.slice().sort((a, b) => TABLE_RANK.indexOf(a.chip) - TABLE_RANK.indexOf(b.chip) || (guidance ? 0 : uses(b) - uses(a)) || gain(b) - gain(a));
+  const what = (it) => (guidance ? null : purposeOf(it.raw.description));
+  return [labelFilter(items), rangeKey(), table([
+    { label: STRINGS.colName, cls: 'name', sort: (it) => it.name, cell: (it) => [navLink(hashFor(kind, it.id || it.name), clean(guidance ? it.raw.heading || it.id : it.name)), it.raw.private === true ? [' ', badge(STRINGS.privateBadge, 'private')] : null,
+      what(it) ? h('span', { class: 'desc' }, clean(what(it))) : null] },
     { label: STRINGS.colStatus, sort: (it) => TABLE_RANK.indexOf(it.chip), cell: (it) => chip(it.chip) },
+    { label: STRINGS.colShare, cls: 'rbcell', sort: (it) => gain(it), cell: (it) => (shares(it) ? rangeBar(shares(it), { thin: ['early', 'insufficient'].includes(it.chip) }) : STRINGS.noValue) },
     { label: STRINGS.colGain, num: true, sort: (it) => gain(it), cell: (it) => (gain(it) === null ? STRINGS.noValue : signedPoints(gain(it) * 100)) },
-    { label: STRINGS.colEvalRuns, num: true, sort: (it) => runsOf(it.pooled.all, guidance ? 'guidance' : 'skills'), cell: (it) => fmtCount(runsOf(it.pooled.all, guidance ? 'guidance' : 'skills')) },
-    guidance ? { label: STRINGS.colSize, num: true, sort: (it) => it.bytes, cell: (it) => fmtCount(wordsFor(it.bytes)) }
+    { label: STRINGS.colWithWithout, num: true, sort: (it) => { const s = shares(it); return s ? s.w.t : 0; }, cell: (it) => { const s = shares(it); return s ? STRINGS.withWithout(fmtCount(s.w.p), fmtCount(s.w.t), fmtCount(s.o.p), fmtCount(s.o.t)) : STRINGS.noValue; } },
+    guidance ? { label: STRINGS.colSize, num: true, cls: 'extra', sort: (it) => it.bytes, cell: (it) => fmtCount(wordsFor(it.bytes)) }
       : { label: STRINGS.colUses, num: true, sort: uses, cell: (it) => (uses(it) < 0 ? STRINGS.noValue : fmtCount(uses(it))) },
-    guidance ? { label: STRINGS.colPerKb, num: true, sort: (it) => gainPer100Words(it.pooled, it.bytes), cell: (it) => { const g = gainPer100Words(it.pooled, it.bytes); return g === null ? STRINGS.noValue : g.toFixed(1); } } : null,
+    guidance ? { label: STRINGS.colPerKb, num: true, cls: 'extra', sort: (it) => gainPer100Words(it.pooled, it.bytes), cell: (it) => { const g = gainPer100Words(it.pooled, it.bytes); return g === null ? STRINGS.noValue : g.toFixed(1).replace('-', '\u2212'); } } : null,
     guidance ? null : { label: STRINGS.colUseBy, sort: (it) => useBySort(it.raw.use_by), cell: (it) => useByCell(it.raw.use_by, refMs) },
-    { label: STRINGS.colNext, sort: (it) => { const k = nextKey(it.raw.next_test); return k[0] * 1e14 + k[1]; }, cell: (it) => nextCell(it.raw.next_test, refMs, it.raw.verdict, it.raw.removal) },
-    { label: STRINGS.colDecision, sort: (it) => it.raw.verdict || '', cell: (it) => STRINGS.verdictCell[it.raw.verdict || 'insufficient'] || clean(it.raw.verdict) }
-  ].filter(Boolean), rows);
+    items.some(planned) ? { label: STRINGS.colNext, sort: (it) => { const k = nextKey(it.raw.next_test); return k[0] * 1e14 + k[1]; }, cell: (it) => nextCell(it.raw.next_test, refMs, it.raw.verdict, it.raw.removal) } : null
+  ].filter(Boolean), rows, { rowAttrs: (it) => ({ 'data-chip': it.chip }) })];
 }

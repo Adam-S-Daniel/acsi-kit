@@ -1,18 +1,18 @@
-/* Summary: the front page's headline tiles. */
+/* The public front page: what the guidance does for Claude, every evaluated
+   skill and section in one picture, the three figures and the latest changes. */
 import { STRINGS } from '../core/strings.js';
-import { parseTime, fmtCount, fmtUtcDay, fmtDayKey, fmtTime, etDayKey, dayKeyOf } from '../core/format.js';
-import { h } from '../core/h.js';
-import { chip } from '../core/charts.js';
+import { clean, parseTime, fmtCount, fmtUtcDay, fmtDay, fmtDayKey, fmtTime, etDayKey, dayKeyOf, friendlyModel } from '../core/format.js';
+import { h, link } from '../core/h.js';
 import { skillItems, sectionItems, wholeGuidance } from '../core/items.js';
 import { hookTile } from '../core/hooks.js';
 import { hashFor } from '../core/route.js';
 import { term } from '../core/terms.js';
-import { tile, srcTip, panel, sourceTimes, TIME_KEYS } from './bits.js';
-import { alertsView, firesFigures } from './alerts.js';
+import { tile, srcTip, panel, navLink, sourceTimes, TIME_KEYS } from './bits.js';
 import { trendingView } from './trending.js';
-import { utilityView, fleetGroups, hasUtility } from './utility.js';
-import { isTrending, isSettled } from '../core/stats.js';
-import { has } from '../core/util.js';
+import { changeRows, KIND_ROUTE } from './changes.js';
+import { rangeRows, gainField, fieldItems, shareOf } from './gain.js';
+import { poolRuns, sharesOf } from '../core/stats.js';
+import { has, guidanceSections } from '../core/util.js';
 
 /* A fold (shut by default) listing every dated source grouped by its display-zone
    day, newest day first. What the build itself read (removal PRs, the lesson
@@ -100,41 +100,64 @@ function guidanceTile(doc, tip) {
   return tile({ label: STRINGS.tileGuidance, href: hashFor('guidance'), tip,
     value: g === null || !isFinite(g) ? STRINGS.noValue : [(Math.round(g * 100) >= 0 ? '+' : '−') + Math.abs(Math.round(g * 100)), h('span', { class: 'unit' }, STRINGS.ptsUnit)],
     note: [
-      h('span', { class: 'lede' }, chip(whole.chip, STRINGS.wholeRule), ' ', g === null || !isFinite(g) ? STRINGS.guidanceNoRuns : STRINGS.guidanceGainLine(fmtCount(whole.pooled.all.n), models)),
+      h('span', { class: 'lede' }, g === null || !isFinite(g) ? STRINGS.guidanceNoRuns : STRINGS.guidanceGainLine(fmtCount(whole.pooled.all.n), models)),
       stateBar(parts, STRINGS.sectionsBarAria(secs.length)),
       h('span', { class: 'fine' }, STRINGS.sectionsOf(secs.length))] });
 }
 
-export function summaryView(doc, ctx) {
+/* The three figures, the same on both front pages. */
+export function figures(doc) {
   const refMs = parseTime(doc.generated_at);
-  const src = STRINGS.srcDoc;
-  const tip = srcTip(src, refMs);
-  const priv = !!(ctx && ctx.ext);
-  const tiles = [hooksTile(doc, tip, refMs)];
-  const skills = skillItems(doc);
-  const tested = skills.filter((s) => s.raw.status === 'covered' || s.pooled.all.n > 0);
-  const states = skillStateCounts(doc, tested);
+  const tip = srcTip(STRINGS.srcDoc, refMs);
+  const tested = skillItems(doc).filter((s) => s.raw.status === 'covered' || s.pooled.all.n > 0);
   const all = Array.isArray(doc.skills) ? doc.skills.filter(Boolean).length : tested.length;
-  tiles.push(tile({ label: STRINGS.tileSkills, href: hashFor('skills'), tip,
-    value: fmtCount(tested.filter((s) => s.chip === 'helps').length),
-    note: [h('span', { class: 'lede' }, STRINGS.skillsHelpLine(tested.length)),
-      stateBar(states, STRINGS.skillsBarAria(all)) || STRINGS.skillStatesAll,
-      h('span', { class: 'fine' }, STRINGS.skillsOf(all))] }));
-  tiles.push(guidanceTile(doc, tip));
-  // Alerts are the owner's to act on, so only the private dashboard has the
-  // tile, and it opens Needs you, where each one is listed.
-  if (priv) {
-    const alerts = Array.isArray(doc.alerts) ? doc.alerts.filter((a) => a && !isTrending(doc, a) && !isSettled(doc, a)) : [];
-    // The same rows Needs you lists for them (attentionRows), so the counts match.
-    tiles.push(tile({ label: STRINGS.tileAlerts, href: hashFor('needs'), tip,
-      value: fmtCount(alerts.length + (firesFigures(doc) ? 1 : 0)), note: STRINGS.tileAlertsNote }));
-  }
-  const extra = priv && ctx.ext.summaryTiles ? ctx.ext.summaryTiles(ctx) : [];
+  return h('div', { class: 'tiles' }, hooksTile(doc, tip, refMs),
+    tile({ label: STRINGS.tileSkills, href: hashFor('skills'), tip,
+      value: fmtCount(tested.filter((s) => s.chip === 'helps').length),
+      note: [h('span', { class: 'lede' }, STRINGS.skillsHelpLine(tested.length)),
+        stateBar(skillStateCounts(doc, tested), STRINGS.skillsBarAria(all)) || STRINGS.skillStatesAll,
+        h('span', { class: 'fine' }, STRINGS.skillsOf(all))] }),
+    guidanceTile(doc, tip));
+}
+
+/* The newest `n` changes, one line each. */
+export function latestChanges(doc, extra, n) {
+  const refMs = parseTime(doc.generated_at);
+  const rows = changeRows(doc, extra).slice(0, n);
+  return rows.length ? [h('ul', { class: 'feed' }, rows.map((r) => h('li', null,
+    h('span', null, STRINGS.changeKinds[r.kind] + ': ', r.subject ? navLink(hashFor(KIND_ROUTE[r.kind], r.subject), clean(r.subject)) : r.pr ? link(r.pr.url, clean(r.pr.title)) : STRINGS.noValue),
+    h('span', { class: 't' }, fmtDay(r.when, refMs)), h('span', { class: 'w' }, r.why)))),
+  h('p', { class: 'more' }, navLink(hashFor('changes'), STRINGS.frontAllChanges))] : null;
+}
+
+/* The share of checks passed on the models the evals use now, said apart when
+   it gains less than every model pooled: the headline must not hide it. */
+function nowLine(doc, all) {
+  const arms = doc.roster && Array.isArray(doc.roster.arms) ? doc.roster.arms.map((a) => a && a.model).filter(Boolean) : [];
+  const secs = guidanceSections(doc).filter(Boolean);
+  const runs = secs.flatMap((x) => (Array.isArray(x.runs) ? x.runs : []).filter((r) => r && arms.includes(r.model)));
+  const s = sharesOf(poolRuns(runs, 'whole', parseTime(doc.generated_at), arms).all, 'whole');
+  if (!s || shareOf(s.w) - shareOf(s.o) >= shareOf(all.w) - shareOf(all.o)) return null;
+  const refMs = parseTime(doc.generated_at);
+  const n = secs.filter((x) => sharesOf(poolRuns((x.runs || []).filter((r) => r && arms.includes(r.model)), 'whole', refMs, arms).all, 'whole')).length;
+  return h('p', null, STRINGS.frontNow(arms.map(friendlyModel).join(STRINGS.frontAnd), fmtCount(s.w.p), fmtCount(s.w.t), fmtCount(s.o.p), fmtCount(s.o.t), n));
+}
+
+export function summaryView(doc) {
+  const whole = wholeGuidance(doc);
+  const all = sharesOf(whole.pooled.all, 'whole');
+  const models = whole.pooled.models.map((m) => ({ name: friendlyModel(m.model).replace(/^Claude /, ''), s: sharesOf(m, 'whole') })).filter((r) => r.s);
+  const whole100 = (x) => Math.round(shareOf(x) * 100) + '%';
   return h('div', null,
-    h('p', { class: 'lead' }, STRINGS.summaryLead),
-    asOfLine(doc, refMs),
-    h('div', { class: 'tiles' }, tiles, extra),
-    hasUtility(doc) ? panel(STRINGS.utilityFleetHeading, utilityView(fleetGroups(doc), refMs)) : null,
-    priv && ctx.ext.summaryPanels ? ctx.ext.summaryPanels(ctx, doc) : null,
-    priv ? alertsView(doc, 'all') : trendingView(doc, 'all'));
+    h('div', { class: 'grid2' },
+      h('div', null, h('h1', null, all ? STRINGS.frontHead(whole100(all.w), whole100(all.o)) : STRINGS.frontHeadNone),
+        h('p', { class: 'lead' }, STRINGS.frontLead), all ? nowLine(doc, all) : null),
+      models.length ? h('div', null, h('p', { class: 'chart-title' }, STRINGS.frontModels), rangeRows(models)) : null),
+    panel(STRINGS.fieldHeading, [h('p', { class: 'note' }, STRINGS.fieldNote), gainField([
+      { name: STRINGS.tileSkills, href: hashFor('skills'), rows: fieldItems(skillItems(doc), 'skills') },
+      { name: STRINGS.tileGuidance, href: hashFor('guidance'), rows: fieldItems(sectionItems(doc), 'guidance') }])]),
+    panel(STRINGS.frontFigures, figures(doc)),
+    panel(STRINGS.frontLately, latestChanges(doc, [], 6)),
+    trendingView(doc, 'all'),
+    asOfLine(doc, parseTime(doc.generated_at)));
 }

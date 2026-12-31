@@ -3,13 +3,14 @@
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, dayKeyMs, fmtUtcDay, fmtDay, fmtDayKey, fmtWeekStart, fmtDateTime, fmtCount, fmtUsd } from '../core/format.js';
 import { h, link } from '../core/h.js';
-import { skillItems, usesOf, callersOf } from '../core/items.js';
+import { callersOf } from '../core/items.js';
 import { hookItems, hookWeeks, cloudCounted } from '../core/hooks.js';
-import { cloudNote, runsCell } from './hooks.js';
+import { cloudNote } from './hooks.js';
 import { hashFor } from '../core/route.js';
-import { table, panel, navLink, timesLine, srcLineFor, fold } from './bits.js';
+import { table, panel, navLink, timesLine, fold, how } from './bits.js';
 import { VERDICT_CHIPS } from '../core/stats.js';
-import { noUseShare } from './utility.js';
+import { utilityView, fleetGroups, hasUtility } from './utility.js';
+import { legend } from '../core/charts.js';
 import { weekChart, weekScale } from './weekchart.js';
 import { spendText, fmtPoints } from '../core/points.js';
 import { isNum } from '../core/util.js';
@@ -29,37 +30,13 @@ function hookWeeksView(doc, refMs) {
   const listed = cut ? hookItems(doc).reduce((n, it) => n + it.use.filter((u) => u.week === old[cut.i].week && surfaces.includes(u.surface))
     .reduce((m, u) => m + (Number(u.blocked) || 0), 0), 0) : 0;
   return [weekChart(data, [cloud ? STRINGS.colLocalCloudBlocked : STRINGS.colLocalBlocked, STRINGS.colCiBlocked], STRINGS.impactUseWeeks, STRINGS.weekTitles.hooks, [STRINGS.weekDefs.local, STRINGS.weekDefs.ci]),
-    cut && listed < cut.v ? h('p', { class: 'note' }, STRINGS.hookCutCause(fmtCount(listed))) : null,
-    table([
+    h('details', { class: 'history' }, h('summary', null, STRINGS.spendAllWeeks), table([
       { label: STRINGS.colWeek, sort: (w) => w.week, cell: (w) => fmtWeekStart(w.week, refMs) },
-      { label: STRINGS.colLocalRuns, num: true, sort: (w) => w.local.runs, cell: (w) => fmtCount(w.local.runs) },
-      { label: STRINGS.colLocalBlocked, num: true, sort: (w) => w.local.blocked, cell: (w) => fmtCount(w.local.blocked) },
-      { label: STRINGS.colCiRuns, num: true, sort: (w) => w.ci.runs, cell: (w) => fmtCount(w.ci.runs) },
-      { label: STRINGS.colCiBlocked, num: true, sort: (w) => w.ci.blocked, cell: (w) => fmtCount(w.ci.blocked) },
-      cloud ? { label: STRINGS.colCloudRuns, num: true, sort: (w) => w.cloud.runs, cell: (w) => fmtCount(w.cloud.runs) } : null,
-      cloud ? { label: STRINGS.colCloudBlocked, num: true, sort: (w) => w.cloud.blocked, cell: (w) => fmtCount(w.cloud.blocked) } : null
-    ].filter(Boolean), weeks), cloudNote(doc)];
-}
-
-function skillUseView(doc, refMs) {
-  const u = doc.usage;
-  const rows = skillItems(doc).filter((s) => usesOf(s.raw.usage) !== null);
-  if (!rows.length || !u) return null;
-  return [srcLineFor(doc, 'usage'), h('p', { class: 'note' }, STRINGS.impactUseSkillsNote(fmtUtcDay(parseTime(u.from), refMs), fmtUtcDay(parseTime(u.to), refMs))),
-    table([
-      { label: STRINGS.colName, sort: (s) => s.name, cell: (s) => navLink(hashFor('skills', s.name), clean(s.name)) },
-      { label: STRINGS.colUses, num: true, sort: (s) => usesOf(s.raw.usage), cell: (s) => fmtCount(usesOf(s.raw.usage)) }
-    ], rows.sort((a, b) => usesOf(b.raw.usage) - usesOf(a.raw.usage) || (a.name < b.name ? -1 : 1)), { tall: true })];
-}
-
-function checkUseView(doc) {
-  const items = hookItems(doc).filter((it) => it.runs !== null || it.blocked);
-  if (!items.length) return null;
-  return table([
-    { label: STRINGS.colCheck, sort: (it) => it.name, cell: (it) => navLink(hashFor('hooks', it.name), clean(it.name)) },
-    { label: STRINGS.colRunsWindow(null), num: true, sort: (it) => (it.runs !== null ? it.runs : it.runsCounted), cell: runsCell },
-    { label: STRINGS.colBlocked, num: true, sort: (it) => it.blocked, cell: (it) => fmtCount(it.blocked || 0) }
-  ], items.slice().sort((a, b) => (b.runs !== null ? b.runs : b.runsCounted) - (a.runs !== null ? a.runs : a.runsCounted)));
+      ...[['local', STRINGS.colLocalBlocked], ['ci', STRINGS.colCiBlocked], cloud ? ['cloud', STRINGS.colCloudBlocked] : null].filter(Boolean).map(([k, label]) => (
+        { label, num: true, sort: (w) => w[k].blocked, cell: (w) => [fmtCount(w[k].blocked), second(STRINGS.ofRuns(fmtCount(w[k].runs)))] }))
+    ], weeks)),
+    how(
+      cut && listed < cut.v ? h('p', null, STRINGS.hookCutCause(fmtCount(listed))) : null, cloudNote(doc))];
 }
 
 /* What the system uses of the allowance, eval runs plus scheduled tasks, in
@@ -113,37 +90,79 @@ const weekWhich = (w, refMs, doc) => {
 
 /* The account checks (checks/account.json), one line for each ratio and one for the pressed resets the calendar
    lacks; information only, applied to no figure. A document without them shows none. */
-const accountLines = (a) => (a ? [['account', a.account_ratio], ['loop hours', a.loop_ratio]].map(([what, r]) => h('p', { class: 'note' }, STRINGS.accountRatio(what, r)))
-  .concat(h('p', { class: 'note' }, STRINGS.accountResets(a.unlisted_resets))) : []);
+const accountLines = (a) => (a ? [['account', a.account_ratio], ['loop hours', a.loop_ratio]].map(([what, r]) => h('p', null, STRINGS.accountRatio(what, r)))
+  .concat(h('p', null, STRINGS.accountResets(a.unlisted_resets))) : []);
 
-/* One panel for the loop's money: this week and last week side by side, the
-   share of eval run spend that bought nothing, and every week below. */
-function spendView(doc, refMs) {
+/* The newest two weeks in words: the answer the page opens with. */
+export function spendAnswer(doc, refMs) {
+  return spendWeeks(doc).map((w) => {
+    const which = weekWhich(w.week, refMs, doc) || fmtWeekStart(w.week, refMs);
+    if (w.evals !== null && w.sched !== null) return STRINGS.spendUsed(which, fmtPoints(w.evals + w.sched));
+    return w.evals === null ? '' : STRINGS.spendUsedEvals(which, fmtPoints(w.evals));
+  }).filter(Boolean).join(' ');
+}
+
+/* One stacked bar a week, oldest on the left: eval runs under scheduled
+   tasks. Only the newest and the largest bar carry a number. */
+function spendChart(weeks, refMs) {
+  const rows = weeks.slice().sort((a, b) => (a.week < b.week ? -1 : 1))
+    .map((w) => ({ week: w.week, a: num(w.run_points), b: num(w.scheduled_points) }))
+    .map((w) => Object.assign(w, { t: (w.a || 0) + (w.b || 0) }));
+  const top = Math.max(0, ...rows.map((w) => w.t));
+  if (!(top > 0)) return null;
+  const W = 400, H = 160, L = 30, R = 398, T = 18, B = 138;
+  const step = (R - L) / rows.length;
+  const bw = Math.max(3, Math.min(26, step - 6));
+  const at = (v) => B - (v / top) * (B - T);
+  const lab = { 'font-size': 11, fill: 'var(--muted)' };
+  const names = [STRINGS.spendTests, STRINGS.spendScheduled];
+  const largest = rows.findIndex((w) => w.t === top);
+  const kids = [h('line', { x1: L, x2: R, y1: B, y2: B, stroke: 'var(--axis)', 'stroke-width': 1 }),
+    h('text', Object.assign({ x: L - 4, y: B, 'text-anchor': 'end' }, lab), '0')];
+  rows.forEach((w, i) => {
+    const cx = L + step * i + step / 2;
+    let base = 0;
+    [[w.a, 'var(--s1)'], [w.b, 'var(--s3)']].forEach(([v, fill]) => {
+      if (v > 0) kids.push(h('rect', { x: (cx - bw / 2).toFixed(1), y: at(base + v).toFixed(1), width: bw, height: (at(base) - at(base + v)).toFixed(1), fill, 'pointer-events': 'none' }));
+      base += v || 0;
+    });
+    if (i === largest || i === rows.length - 1) {
+      kids.push(h('text', { x: cx.toFixed(1), y: (at(w.t) - 5).toFixed(1), 'text-anchor': i === rows.length - 1 ? 'end' : 'middle', dx: i === rows.length - 1 ? bw / 2 : 0, 'font-size': 11, 'font-weight': 700, fill: 'var(--ink)' }, fmtPoints(w.t).replace(/ points?$/, '')));
+    }
+    kids.push(h('rect', { x: (cx - step / 2).toFixed(1), y: T, width: step.toFixed(1), height: B - T, fill: 'transparent', class: 'mark', tabindex: 0,
+      'data-tip': STRINGS.spendTip(fmtWeekStart(w.week, refMs), w.a === null ? STRINGS.noValue : fmtPoints(w.a), w.b === null ? STRINGS.noValue : fmtPoints(w.b)) }));
+    if ((rows.length - 1 - i) % (rows.length > 8 ? 2 : 1) === 0) {
+      kids.push(h('text', Object.assign({ x: cx.toFixed(1), y: B + 16, 'text-anchor': 'middle' }, lab), fmtDayKey(w.week, refMs)));
+    }
+  });
+  return [legend(names.map((label, i) => ({ label, color: i ? 'var(--s3)' : 'var(--s1)' }))),
+    h('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart spend', role: 'img', 'aria-label': STRINGS.spendChartAria(rows.length) }, kids)];
+}
+
+/* The loop's money: the answer in words, a bar a week, the table of weeks,
+   and every caveat behind "How to read this". `noDev` leaves development out
+   where a panel of its own holds it. */
+function spendView(doc, refMs, noDev) {
   const s = doc.spend;
   if (!s || !Array.isArray(s.weeks) || !s.weeks.length) return null;
   const two = spendWeeks(doc);
-  const share = noUseShare(doc, refMs);
-  const cell = (w, k) => (k === 'total' ? allowanceTotal(w.evals, w.sched) : k === 'evals' || k === 'sched' ? fmtPoints(w[k])
-    : w[k] === null ? STRINGS.noValue : usd(w[k]));
-  const rows = [{ label: STRINGS.spendTests, k: 'evals' }, { label: STRINGS.spendScheduled, k: 'sched' }, { label: STRINGS.spendTotal, k: 'total' }, { label: STRINGS.spendApi, k: 'api' }];
   const which = (w) => (weekWhich(w.week, refMs, doc) === 'this' ? 'this week' : weekWhich(w.week, refMs, doc) === 'last' ? 'last week' : fmtWeekStart(w.week, refMs));
-  return [h('p', { class: 'note' }, STRINGS.impactSpendNote), two.length ? h('p', { class: 'note' }, STRINGS.spendWeeksNote(two.map((w) => which(w) + ' from ' + weekStart(w.week, doc)).join(', '), doc)) : null, s.generated_at ? srcLineFor(doc, 'spend') : null,
-    ...accountLines(doc.account),
-    two.length ? table([{ label: '', cell: (r) => r.label }].concat(two.map((w) => ({ label: STRINGS.spendWeekHead(weekWhich(w.week, refMs, doc), fmtWeekStart(w.week, refMs)), num: true,
-      cell: (r) => cell(w, r.k) }))), rows) : null,
-    share ? h('p', null, STRINGS.spendNoUse(Math.round(share.share * 100) + '%', spendText(share.noUse, 'eval'), spendText(share.total, 'eval'), share.top.map(([name, cost]) => name + ' (' + spendText(cost, 'eval') + ')').join(' and ')),
-      ' ', navLink(hashFor('summary'), STRINGS.spendUsefulnessLink)) : null,
-    spendTotalLine(s),
+  return [h('p', { class: 'lead' }, spendAnswer(doc, refMs)),
+    h('p', { class: 'meta' }, STRINGS.spendPointIs),
+    spendChart(s.weeks, refMs),
     h('details', { class: 'history' }, h('summary', null, STRINGS.spendAllWeeks),
       table([
         { label: STRINGS.colWeek, sort: (w) => w.week, cell: (w) => fmtWeekStart(w.week, refMs) },
-        { label: STRINGS.colEvalRuns, num: true, sort: (w) => w.eval_runs, cell: (w) => (w.eval_runs === null ? STRINGS.noValue : fmtCount(w.eval_runs)) },
-        { label: STRINGS.colRunPoints, num: true, sort: (w) => w.run_points, cell: (w) => fmtPoints(num(w.run_points)) },
+        { label: STRINGS.colRunPoints, num: true, sort: (w) => w.run_points, cell: (w) => [fmtPoints(num(w.run_points)), w.eval_runs === null ? null : second(STRINGS.ofRuns(fmtCount(w.eval_runs)))] },
         { label: STRINGS.colSchedPoints, num: true, sort: (w) => w.scheduled_points, cell: (w) => fmtPoints(num(w.scheduled_points)) },
         { label: STRINGS.colApi, num: true, sort: (w) => w.api_usd, cell: (w) => usd(w.api_usd) }
-      ], s.weeks)),
-    two.length ? h('p', { class: 'note' }, STRINGS.spendDev(two.map((w) => which(w) + ' ' + spendText(w.dev, 'thread')).join(', '),
-      s.total && typeof s.total.thread_spend_usd === 'number' ? spendText(s.total.thread_spend_usd, 'thread') : '')) : null];
+      ], s.weeks.slice().sort((a, b) => (a.week < b.week ? 1 : -1)), { cap: 12 })),
+    how(
+      spendTotalLine(s), h('p', null, STRINGS.impactSpendNote),
+      two.length ? h('p', null, STRINGS.spendWeeksNote(two.map((w) => which(w) + ' from ' + weekStart(w.week, doc)).join(', '), doc)) : null,
+      accountLines(doc.account),
+      two.length && !noDev ? h('p', null, STRINGS.spendDev(two.map((w) => which(w) + ' ' + spendText(w.dev, 'thread')).join(', '),
+        s.total && typeof s.total.thread_spend_usd === 'number' ? spendText(s.total.thread_spend_usd, 'thread') : '')) : null)];
 }
 
 const KIND_ROUTE = { check: 'hooks', skill: 'skills', section: 'guidance' };
@@ -203,22 +222,28 @@ function itemImpact(i) {
   return [use, m.verdict ? verdictLabel(i.kind, m.verdict) : null].filter(Boolean).join('; ') || STRINGS.noValue;
 }
 
-const COUNTS = [['colAsked', 'asked'], ['colApproved', 'approved'], ['colUnasked', 'unasked'], ['colUnclassified', 'unclassified'], ['colFromMemory', 'fromMemory']];
-const countCol = ([label, key]) => ({ label: STRINGS[label], num: true, sort: (k) => k[key], cell: (k) => fmtCount(k[key]) });
 const itemCause = (i) => (i.trigger ? STRINGS.agentCause[i.trigger] + (i.source ? ' \u00b7 ' + STRINGS.agentCause[i.source] : '') : STRINGS.colUnclassified);
 
-/* On a phone each item is a card: the name and what it enforces span the
-   card, the impact takes two places and the short fields sit side by side
-   (the `cards` table class). */
-const itemsTable = (rows, refMs) => table([
-  { label: STRINGS.colName, cls: 'wide', sort: (i) => i.id, cell: (i) => navLink(hashFor(KIND_ROUTE[i.kind], i.id), clean(i.id)) },
-  { label: STRINGS.colKind, sort: (i) => i.kind, cell: (i) => STRINGS.agentMadeKind[i.kind] },
-  { label: STRINGS.colMade, sort: (i) => i.created, cell: (i) => fmtDay(parseTime(i.created), refMs) },
-  { label: STRINGS.colAfterRule, sort: (i) => (i.under_rule ? 1 : 0), cell: (i) => (i.under_rule ? '✓' : '') },
+/* One kind's counts as three short lines: who made them, how the agent's
+   came about, and what they have done since. */
+function kindFacts(k) {
+  const counts = (pairs) => pairs.filter(([v]) => v).map(([v, word]) => fmtCount(v) + ' ' + (Array.isArray(word) ? word[v === 1 ? 0 : 1] : word)).join(', ');
+  const W = STRINGS.agentCounts;
+  const made = counts([[k.agent, W.agent], [k.loop, W.loop], [k.person, W.person], [k.unknown, W.unknown]]);
+  const how = counts([[k.asked, W.asked], [k.approved, W.approved], [k.unasked, W.unasked], [k.unclassified, W.unclassified], [k.fromMemory, W.fromMemory], [k.afterRule, W.afterRule], [k.loopEdits, W.loopEdits]]);
+  return h('div', null, h('dt', null, STRINGS.agentMadeKinds[k.kind] + ': ' + fmtCount(k.total)),
+    h('dd', null, h('p', null, STRINGS.agentMadeBy(made)), how ? h('p', null, STRINGS.agentMadeOf(how)) : null, h('p', null, k.impact.charAt(0).toUpperCase() + k.impact.slice(1))));
+}
+
+const second = (kids) => h('span', { class: 'sub', style: 'display:block' }, kids);
+
+const itemsTable = (rows, refMs, cap) => table([
+  { label: STRINGS.colName, cls: 'name', sort: (i) => i.id, cell: (i) => [navLink(hashFor(KIND_ROUTE[i.kind], i.id), clean(i.id)),
+    h('span', { class: 'desc' }, STRINGS.agentMadeKind[i.kind] + (i.what ? ': ' + clean(i.what) : ''))] },
+  { label: STRINGS.colMade, sort: (i) => i.created, cell: (i) => [fmtDay(parseTime(i.created), refMs), i.under_rule ? second(STRINGS.afterRuleMark) : null] },
   { label: STRINGS.colCause, sort: (i) => itemCause(i), cell: (i) => itemCause(i) },
-  { label: STRINGS.colImpact, cls: 'span2', sort: (i) => itemImpact(i), cell: (i) => itemImpact(i) },
-  { label: STRINGS.colEnforces, cls: 'wide', sort: (i) => i.what || '', cell: (i) => i.what || STRINGS.noValue }
-], rows, { tall: true, cls: 'cards' });
+  { label: STRINGS.colImpact, sort: (i) => itemImpact(i), cell: (i) => itemImpact(i) }
+], rows, { tall: !cap, cap });
 
 /* Items made in the last 30 days show; older ones fold away. */
 export const AGENT_MADE_DAYS = 30;
@@ -228,21 +253,12 @@ function agentMadeView(doc, refMs) {
   if (!r) return null;
   const cut = isFinite(refMs) ? refMs - AGENT_MADE_DAYS * 86400000 : -Infinity;
   const recent = r.items.filter((i) => !(parseTime(i.created) < cut)), older = r.items.filter((i) => parseTime(i.created) < cut);
-  return [h('p', { class: 'note' }, STRINGS.agentMadeNote(r.since ? fmtDay(parseTime(r.since), refMs) : STRINGS.unknown)),
-    r.unmatched ? h('p', { class: 'note' }, r.unmatched) : null,
-    table([
-      { label: STRINGS.colKind, sort: (k) => k.kind, cell: (k) => STRINGS.agentMadeKinds[k.kind] },
-      { label: STRINGS.colTotal, num: true, sort: (k) => k.total, cell: (k) => fmtCount(k.total) },
-      ...COUNTS.slice(0, 4).map(countCol),
-      { label: STRINGS.colAfterRule, num: true, sort: (k) => k.afterRule, cell: (k) => fmtCount(k.afterRule) },
-      { label: STRINGS.colByLoop, num: true, sort: (k) => k.loop, cell: (k) => fmtCount(k.loop) },
-      { label: STRINGS.colLoopEdits, num: true, sort: (k) => k.loopEdits, cell: (k) => fmtCount(k.loopEdits) },
-      { label: STRINGS.colByPeople, num: true, sort: (k) => k.person, cell: (k) => fmtCount(k.person) },
-      r.kinds.some((k) => k.unknown) ? { label: STRINGS.colUnknown, num: true, sort: (k) => k.unknown, cell: (k) => fmtCount(k.unknown) } : null,
-      countCol(COUNTS[4]),
-      { label: STRINGS.colAgentImpact, sort: (k) => k.impact, cell: (k) => k.impact }
-    ].filter(Boolean), r.kinds),
-    recent.length ? itemsTable(recent, refMs) : null, fold(STRINGS.agentMadeOlder(older.length), older.length ? itemsTable(older, refMs) : null)];
+  return [h('p', { class: 'note' }, STRINGS.agentMadeLead),
+    h('dl', { class: 'kinds' }, r.kinds.map(kindFacts)),
+    recent.length ? itemsTable(recent, refMs, 8) : null, fold(STRINGS.agentMadeOlder(older.length), older.length ? itemsTable(older, refMs) : null),
+    how(
+      h('p', null, STRINGS.agentMadeNote(r.since ? fmtDay(parseTime(r.since), refMs) : STRINGS.unknown)),
+      r.unmatched ? h('p', null, r.unmatched) : null)];
 }
 
 export function impactView(doc, ctx) {
@@ -250,11 +266,15 @@ export function impactView(doc, ctx) {
   const ext = ctx && ctx.ext;
   const covers = (k) => !!(ext && ext.covers && ext.covers(k));
   return h('div', null,
-    timesLine(doc, ['spend', 'usage', 'hooksLocal', 'hooksCi', 'hooksCloud']),
-    panel(STRINGS.impactSpend, spendView(doc, refMs)),
+    panel(STRINGS.impactSpend, spendView(doc, refMs, !!(ext && ext.costPanels))),
     covers('cost') ? ext.cost(ctx, doc) : null,
+    hasUtility(doc) ? fold(STRINGS.utilityFleetHeading, utilityView(fleetGroups(doc), refMs)) : null,
+    ext && ext.costPanels ? ext.costPanels(ctx, doc) : null,
     panel(STRINGS.agentMade, agentMadeView(doc, refMs)),
     panel(STRINGS.impactUseWeeks, hookWeeksView(doc, refMs)),
-    // The private usage table covers both lists, private repos included.
-    covers('use') ? ext.impactUse(ctx) : [panel(STRINGS.impactUseChecks, checkUseView(doc)), panel(STRINGS.impactUseSkills, skillUseView(doc, refMs))]);
+    // The Hard checks and Skills lists carry each one's runs, blocks and uses;
+    // the private tables add the private repos.
+    covers('use') ? ext.impactUse(ctx) : panel(STRINGS.impactUse, h('p', null, STRINGS.impactUseSee, ' ',
+      navLink(hashFor('hooks'), STRINGS.subTabs.hooks), ' \u00b7 ', navLink(hashFor('skills'), STRINGS.subTabs.skills))),
+    timesLine(doc, ['spend', 'usage', 'hooksLocal', 'hooksCi', 'hooksCloud'], ext && ext.times ? ext.times() : []));
 }

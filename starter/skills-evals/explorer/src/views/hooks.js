@@ -2,9 +2,10 @@
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtCount, fmtDayKey, fmtWeekStart, fmtDay } from '../core/format.js';
 import { h, link } from '../core/h.js';
-import { hookItems, hookNext, cloudCounted } from '../core/hooks.js';
+import { hookItems, hookNext, cloudCounted, HOOK_RANK } from '../core/hooks.js';
 import { hashFor } from '../core/route.js';
-import { table, srcLine, navLink, panel, badge, timesLine, srcLineFor } from './bits.js';
+import { table, navLink, panel, fold, badge, timesLine, how } from './bits.js';
+import { labelFilter } from './cards.js';
 import { weekChart } from './weekchart.js';
 import { has } from '../core/util.js';
 
@@ -19,12 +20,6 @@ export function runsCell(it) {
   if (it.runs !== null) return fmtCount(it.runs);
   if (it.runsCounted) return fmtCount(it.runsCounted);
   return h('span', { class: 'muted' }, STRINGS.runsNotCounted);
-}
-
-/* "4 of 30 runs" when the runs are counted, else the plain block count. */
-function blockedCell(it) {
-  if (it.blocked === null) return STRINGS.noValue;
-  return it.runs !== null && it.runs > 0 ? STRINGS.blockedOf(it.blocked, it.runs) : fmtCount(it.blocked);
 }
 
 export function hookVerdict(it) {
@@ -43,40 +38,53 @@ export function nextStep(it, weeks, refMs) {
   return STRINGS.hookNext[n.key](n.at === null ? null : fmtDay(n.at, refMs), weeks);
 }
 
-function where(it) {
-  return STRINGS.hookWhere[it.where];
+/* The swatch each verdict's filter button carries. */
+const SWATCH = { earning: 'helps', 'overridden-often': 'worse', 'never-blocked': 'insufficient', 'never-fires': 'insufficient', 'never-ran': 'none' };
+const shortRepo = (r) => String(r || '').split('/').pop();
+/* A check's address: its name, or name@repo when two repos hold a check of that name. */
+const idOf = (it, items) => (items.filter((x) => x.name === it.name).length > 1 ? it.name + '@' + shortRepo(it.repo) : it.name);
+const describe = (it) => (typeof it.raw.description === 'string' && it.raw.description.trim() !== '' ? clean(it.raw.description) : null);
+
+/* The number blocked, over a bar scaled by square root to the largest. */
+function blockedBar(it, top) {
+  if (it.blocked === null) return STRINGS.noValue;
+  return h('span', { class: 'blk' }, fmtCount(it.blocked), it.blocked > 0 ? h('i', { style: 'width:' + Math.max(3, Math.round(Math.sqrt(it.blocked / top) * 100)) + '%' }) : null);
 }
 
 export function hooksList(doc) {
   const refMs = parseTime(doc.generated_at);
   const hk = doc.hooks;
   if (!hk || typeof hk !== 'object') return h('section', { class: 'block' }, h('h2', null, STRINGS.hooksHeading), h('p', null, STRINGS.hooksNone));
-  const items = hookItems(doc);
+  const items = hookItems(doc).map((it) => Object.assign(it, { chip: it.verdict || 'none' }))
+    .sort((a, b) => (b.blocked || 0) - (a.blocked || 0) || (a.name < b.name ? -1 : 1));
   const w = hk.window || {};
-  // Overrides are not counted for any check yet: drop the column of
-  // "not counted" cells and say so once under the table.
   const anyMeasured = items.some((it) => it.measured);
+  const top = Math.max(1, ...items.map((it) => it.blocked || 0));
+  // What happens next is said only where something might.
+  const next = (it) => (['young', 'due', 'unknown'].includes(hookNext(it, weeksOf(w), refMs).key) ? h('span', { class: 'desc' }, nextStep(it, weeksOf(w), refMs)) : null);
   const rows = table([
-    { label: STRINGS.colCheck, sort: (it) => it.name, cell: (it) => navLink(hashFor('hooks', it.name), clean(it.name)) },
-    { label: STRINGS.colWhere, sort: (it) => it.where, cell: where },
-    { label: STRINGS.colRunsWindow(weeksOf(w)), num: true, sort: (it) => (it.runs !== null ? it.runs : it.runsCounted), cell: runsCell },
-    { label: STRINGS.colBlocked, num: true, sort: (it) => it.blocked, cell: blockedCell },
+    { label: STRINGS.colCheck, cls: 'name', sort: (it) => it.name, cell: (it) => [navLink(hashFor('hooks', idOf(it, items)), clean(it.name)),
+      it.where === 'repo' ? h('span', { class: 'desc' }, STRINGS.hookRepoOnly(clean(shortRepo(it.repo)))) : null,
+      describe(it) ? h('span', { class: 'desc' }, describe(it)) : null] },
+    { label: STRINGS.colStatus, sort: (it) => it.verdict || '', cell: (it) => [hookVerdict(it), next(it)] },
+    { label: STRINGS.colBlocked, sort: (it) => it.blocked, cell: (it) => blockedBar(it, top) },
+    { label: STRINGS.colRuns, num: true, sort: (it) => (it.runs !== null ? it.runs : it.runsCounted), cell: runsCell },
     anyMeasured ? { label: STRINGS.colOverrides, num: true, sort: (it) => (it.measured ? it.overridden : -1), cell: overrides } : null,
-    { label: STRINGS.colVerdictShort, sort: (it) => it.verdict || '', cell: hookVerdict },
-    { label: STRINGS.colSince, sort: (it) => it.since, cell: (it) => (it.since === null ? STRINGS.noValue : fmtDay(it.since, refMs)) },
-    { label: STRINGS.colNextStep, sort: (it) => (hookNext(it, weeksOf(w), refMs).at || 0), cell: (it) => nextStep(it, weeksOf(w), refMs) }
-  ].filter(Boolean), items, { cls: 'hooks' });
+    { label: STRINGS.colSince, cls: 'when extra', sort: (it) => it.since, cell: (it) => (it.since === null ? STRINGS.noValue : fmtDay(it.since, refMs)) }
+  ].filter(Boolean), items, { cls: 'hooks', rowAttrs: (it) => ({ 'data-chip': it.chip }) });
   const policy = hk.policy || {};
-  return h('section', { class: 'block' }, h('h2', null, STRINGS.hooksHeading),
-    timesLine(doc, ['hooksLocal', 'hooksCi', 'hooksCloud']),
-    w.from ? h('p', { class: 'note' }, STRINGS.hooksNote(w.weeks, fmtDayKey(w.from, refMs), fmtDayKey(w.to, refMs))) : null,
-    cloudNote(doc),
-    typeof policy.max_override_rate === 'number' ? h('p', { class: 'note' }, STRINGS.hookRule(pct(policy.max_override_rate), weeksOf(w))) : null,
-    items.length ? rows : h('p', null, STRINGS.hooksNone),
-    items.length ? h('p', { class: 'note' }, STRINGS.hookRunsNote) : null,
-    items.length && !anyMeasured ? h('p', { class: 'note' }, STRINGS.hookOverridesNote) : null,
-    Number.isInteger(hk.unlisted) && hk.unlisted > 0 ? h('p', { class: 'note' }, STRINGS.hookUnlisted(hk.unlisted)) : null,
-    hk.private_repos_shown ? h('p', { class: 'note' }, STRINGS.hookPrivateFold) : null);
+  const p = (text) => h('p', null, text);
+  return h('div', null, h('section', { class: 'block' }, h('h2', null, STRINGS.hooksHeading),
+    w.from ? h('p', { class: 'note' }, STRINGS.hooksWindow(w.weeks, fmtDayKey(w.from, refMs), fmtDayKey(w.to, refMs))) : null,
+    items.length ? [labelFilter(items, HOOK_RANK.concat('none'), Object.assign({ none: STRINGS.hookVerdictNone }, STRINGS.hookVerdicts), (k) => SWATCH[k] || 'none'), rows] : p(STRINGS.hooksNone),
+    how(w.from ? p(STRINGS.hooksNote) : null,
+      typeof policy.max_override_rate === 'number' ? p(STRINGS.hookRule(pct(policy.max_override_rate), weeksOf(w))) : null,
+      items.length ? p(STRINGS.hookRunsNote) : null,
+      items.length && !anyMeasured ? p(STRINGS.hookOverridesNote) : null,
+      cloudNote(doc),
+      Number.isInteger(hk.unlisted) && hk.unlisted > 0 ? p(STRINGS.hookUnlisted(hk.unlisted)) : null,
+      hk.private_repos_shown ? p(STRINGS.hookPrivateFold) : null)),
+  timesLine(doc, ['hooksLocal', 'hooksCi', 'hooksCloud']));
 }
 
 /* Whether cloud Claude Code sessions are in the counts, said wherever hook
@@ -124,14 +132,17 @@ export function hiddenPrivate(it, w) {
   return r > 0 || b > 0 ? { runs: Math.max(r, 0), blocked: Math.max(b, 0) } : null;
 }
 
+const fact = (label, value) => (value === null || value === undefined ? null : h('div', null, h('dt', null, label), h('dd', null, value)));
+
 export function hookPage(doc, name, ctx) {
   const refMs = parseTime(doc.generated_at);
-  const it = hookItems(doc).find((x) => x.name === name);
+  const all = hookItems(doc);
+  const it = all.find((x) => idOf(x, all) === name) || all.find((x) => x.name === name);
   const back = h('p', { class: 'back' }, navLink(hashFor('hooks'), STRINGS.back(STRINGS.hookBack)));
   if (!it) return h('div', null, back, h('p', null, STRINGS.hookNotFound));
   const weeks = checkWeeks(it);
+  const win = (doc.hooks && doc.hooks.window) || {};
   const cloud = cloudCounted(doc) === true;
-  const gloss = typeof it.raw.description === 'string' && it.raw.description.trim() !== '' ? it.raw.description : STRINGS.hookEnforcesMissing;
   const src = link(it.raw.source_url, STRINGS.hookSourceLink);
   const byRepo = new Map();
   for (const u of it.use) {
@@ -143,37 +154,38 @@ export function hookPage(doc, name, ctx) {
   }
   const extra = ctx && ctx.ext && ctx.ext.hookPage ? ctx.ext.hookPage(ctx, it) : null;
   const hidden = hiddenPrivate(it, doc.hooks && doc.hooks.window);
+  const next = ['young', 'due', 'overridden', 'unknown'].includes(hookNext(it, weeksOf(win), refMs).key) ? nextStep(it, weeksOf(win), refMs) : null;
+  // "4 blocked of 30 runs" for a surface; a CI week has no run count.
+  const of = (blocked, runs) => (runs === null ? STRINGS.blockedOnly(fmtCount(blocked)) : STRINGS.blockedOf(fmtCount(blocked), fmtCount(runs)));
+  const weekTable = weeks.length ? table([
+    { label: STRINGS.colWeek, cls: 'name', sort: (w) => w.week, cell: (w) => fmtWeekStart(w.week, refMs) },
+    { label: STRINGS.colLocal, sort: (w) => w.localBlocked, cell: (w) => of(w.localBlocked, w.localRuns) },
+    { label: STRINGS.colCi, sort: (w) => w.ciBlocked, cell: (w) => of(w.ciBlocked, w.ciRuns) },
+    cloud ? { label: STRINGS.colCloud, sort: (w) => w.cloudBlocked, cell: (w) => of(w.cloudBlocked, w.cloudRuns) } : null,
+    it.measured ? { label: STRINGS.colOverrides, num: true, sort: (w) => w.overridden, cell: (w) => (w.overridden !== null ? fmtCount(w.overridden) : STRINGS.overridesNotCounted) } : null
+  ].filter(Boolean), weeks.slice().reverse(), { cap: 12 }) : null;
   return h('div', null, back,
-    h('section', { class: 'block subject' },
-      h('div', { class: 'subject-head' }, h('h2', { class: 'title' }, clean(it.name)), hookVerdict(it)),
-      timesLine(doc, ['hooksLocal', 'hooksCi', 'hooksCloud']),
-      h('h3', null, STRINGS.hookEnforcesHeading), h('p', null, gloss, src ? [' (', src, ')'] : null),
-      h('p', { class: 'meta' }, STRINGS.hookWhereLine(it.where, it.repo ? clean(it.repo) : null)),
-      h('h3', null, STRINGS.verdictHeading),
-      h('p', null, hookVerdict(it), ' ', clean(it.reason)),
-      h('p', { class: 'meta' }, STRINGS.colRunsWindow(null) + ': ', runsCell(it), '. '
-        + STRINGS.colBlocked + ': ' + blockedCell(it) + '. ' + STRINGS.colOverrides + ': ',
-        overrides(it), '.'),
-      it.measured ? null : h('p', { class: 'note' }, STRINGS.hookOverridesNote),
-      hidden ? h('p', { class: 'note' }, STRINGS.hookPrivateHidden(hidden.runs > 0 ? fmtCount(hidden.runs) : null, fmtCount(hidden.blocked))) : null),
+    h('div', { class: 'subject-head' }, h('h2', { class: 'title' }, clean(it.name)), hookVerdict(it)),
+    h('p', { class: 'lead' }, describe(it) || STRINGS.hookEnforcesMissing),
+    h('div', { class: 'grid2' },
+      h('section', null,
+        h('p', { class: 'headline-num' }, STRINGS.hookAnswer(it.blocked === null ? null : fmtCount(it.blocked), it.runs === null ? null : fmtCount(it.runs), weeksOf(win))),
+        hidden ? h('p', { class: 'note' }, STRINGS.hookPrivateHidden(hidden.runs > 0 ? fmtCount(hidden.runs) : null, fmtCount(hidden.blocked))) : null,
+        it.measured ? null : how(h('p', null, STRINGS.hookOverridesNote))),
+      h('section', null, h('dl', { class: 'facts' },
+        fact(STRINGS.colWhere, [STRINGS.hookWhereLine(it.where, it.repo ? clean(it.repo) : null), src ? [' (', src, ')'] : null]),
+        fact(STRINGS.colRuns, runsCell(it)),
+        fact(STRINGS.colOverrides, overrides(it)),
+        fact(STRINGS.colSince, it.since === null ? null : fmtDay(it.since, refMs)),
+        fact(STRINGS.colNextStep, next)))),
     panel(STRINGS.hookByWeek, weeks.length ? [
       weekChart(weeks.map((w) => ({ label: fmtDayKey(w.week, refMs), short: fmtDayKey(w.week, refMs), a: w.localBlocked + (cloud ? w.cloudBlocked : 0), b: w.ciBlocked })),
         [cloud ? STRINGS.colLocalCloudBlocked : STRINGS.colLocalBlocked, STRINGS.colCiBlocked], STRINGS.hookByWeek, STRINGS.weekTitles.hooks, [STRINGS.weekDefs.local, STRINGS.weekDefs.ci]),
-      table([
-        { label: STRINGS.colWeek, sort: (w) => w.week, cell: (w) => fmtWeekStart(w.week, refMs) },
-        { label: STRINGS.colLocalRuns, num: true, sort: (w) => w.localRuns, cell: (w) => fmtCount(w.localRuns) },
-        { label: STRINGS.colLocalBlocked, num: true, sort: (w) => w.localBlocked, cell: (w) => fmtCount(w.localBlocked) },
-        { label: STRINGS.colCiRuns, num: true, sort: (w) => (w.ciRuns === null ? -1 : w.ciRuns), cell: (w) => (w.ciRuns === null ? STRINGS.runsNotCounted : fmtCount(w.ciRuns)) },
-        { label: STRINGS.colCiBlocked, num: true, sort: (w) => w.ciBlocked, cell: (w) => fmtCount(w.ciBlocked) },
-        cloud ? { label: STRINGS.colCloudRuns, num: true, sort: (w) => w.cloudRuns, cell: (w) => fmtCount(w.cloudRuns) } : null,
-        cloud ? { label: STRINGS.colCloudBlocked, num: true, sort: (w) => w.cloudBlocked, cell: (w) => fmtCount(w.cloudBlocked) } : null,
-        { label: STRINGS.colOverrides, num: true, sort: (w) => w.overridden, cell: (w) => (it.measured && w.overridden !== null ? fmtCount(w.overridden) : STRINGS.overridesNotCounted) }
-      ].filter(Boolean), weeks.slice().reverse()), cloudNote(doc)] : null),
+      fold(STRINGS.hookWeekTable, [weekTable, cloudNote(doc)])] : null),
     panel(STRINGS.hookByRepo, byRepo.size ? table([
-      { label: STRINGS.colRepo, sort: (r) => r.repo, cell: (r) => clean(r.repo) },
-      { label: STRINGS.colSurface, sort: (r) => r.surface, cell: (r) => r.surface },
+      { label: STRINGS.colRepo, cls: 'name', sort: (r) => r.repo, cell: (r) => [h('span', { title: clean(r.repo) }, clean(shortRepo(r.repo))), h('span', { class: 'desc' }, r.surface)] },
       { label: STRINGS.colRuns, num: true, sort: (r) => (r.runs === null ? -1 : r.runs), cell: (r) => (r.runs === null ? STRINGS.runsNotCounted : fmtCount(r.runs)) },
       { label: STRINGS.colBlocked, num: true, sort: (r) => r.blocked, cell: (r) => fmtCount(r.blocked) }
-    ], Array.from(byRepo.values()).sort((a, b) => (b.runs === null ? -1 : b.runs) - (a.runs === null ? -1 : a.runs) || b.blocked - a.blocked)) : null),
-    extra);
+    ], Array.from(byRepo.values()).sort((a, b) => (b.runs === null ? -1 : b.runs) - (a.runs === null ? -1 : a.runs) || b.blocked - a.blocked), { cap: 12 }) : null),
+    extra, timesLine(doc, ['hooksLocal', 'hooksCi', 'hooksCloud']));
 }

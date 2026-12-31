@@ -16,9 +16,9 @@ export function coverageView(doc, mode) {
   };
   const cov = doc.coverage;
   const census = mode !== 'guidance' && cov && typeof cov.total === 'number'
-    ? h('p', { class: 'note' }, STRINGS.census(fmtDay(parseTime(cov.as_of)), fmtCount(cov.total), fmtCount(cov.covered), fmtCount(cov.skipped), fmtCount(cov.gap)))
+    ? h('p', null, STRINGS.census(fmtDay(parseTime(cov.as_of)), fmtCount(cov.total), fmtCount(cov.covered), fmtCount(cov.skipped), fmtCount(cov.gap)))
     : null;
   return h('section', null, h('h2', null, STRINGS.coverageHeading),
-    h('p', { class: 'lead' }, mode === 'guidance' ? STRINGS.coverageIntroGuidance : STRINGS.coverageIntroSkills), census,
+    census || h('p', null, mode === 'guidance' ? STRINGS.coverageIntroGuidance : STRINGS.coverageIntroSkills),
     h('details', { class: 'history' }, h('summary', null, STRINGS.coverageLists), h('div', { class: 'cols' }, group('covered', STRINGS.covered), group('skipped', STRINGS.skipped), group('gap', STRINGS.gap))));
 }

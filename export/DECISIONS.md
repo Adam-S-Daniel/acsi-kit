@@ -3910,3 +3910,21 @@ Reverse: revert this round's commit and re-run the export.
 It has run only against the test suite's stand-in for GitHub, not against real accounts.
 
 Reverse: revert this change. No export output depends on it.
+
+## Re-pin round 47 (2026-12-31): `skills-evals` to the Evolution tab, without the owner's history
+
+https://github.com/Adam-S-Daniel/acsi-kit/issues/241. Only `skills-evals` moves; the other sources keep their pins.
+
+The source's explorer gained an Evolution tab. Its hand-written half, `explorer/evolution.yml`, tells the source owner's own history and links their pull requests, so the kit leaves it out. Without the file the tab shows the adopter's own weekly counts and decision records, and the code test for the committed words skips itself. `explorer/glosses.yml` and `scripts/evolution.py` ship, because the data build needs both.
+
+Two edits reword the sentences in `README.md` and `docs/decisions/README.md` that linked the file.
+
+The pin is the commit the issue names, not the source's head; the daily re-sync moves it further.
+
+| Source | Before | After |
+|---|---|---|
+| skills-evals | `1078a170616e` | `888776160895` |
+
+Pages to review: `docs/evals-and-loop.md`, `docs/how-it-works.md`, `docs/quick-start.md` and `docs/routines.md` need no change. They name the explorer's builds, data files and setup, none of which moved, and none of them names a tab.
+
+Reverse: revert this round's commit and re-run the export.
