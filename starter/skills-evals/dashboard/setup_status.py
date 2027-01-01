@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,13 @@ def manifest(path: Path = MANIFEST) -> dict[str, Any]:
 def owner(path: Path = DISPLAY) -> str:
     """The GitHub owner whose setup this is: the first issue repository's (explorer/display.json)."""
     return json.loads(path.read_text(encoding="utf-8"))["issue_repos"][0].split("/")[0]
+
+
+def eval_mode() -> str:
+    """evals/on-demand.yml's `mode`. An unusable file is an error, as everywhere else that reads it."""
+    sys.path.insert(0, str(HERE.parent / "scripts"))
+    import on_demand  # noqa: PLC0415 - the probe imports this module and needs none of it
+    return on_demand.load_policy(HERE.parent).mode
 
 
 def components(doc: dict[str, Any]) -> list[dict[str, Any]]:
@@ -175,18 +183,19 @@ def tasks_of(routines: list[dict[str, Any]], triggers: dict[str, Any], run_watch
     out: list[dict[str, Any]] = []
     seen = set()
 
-    def add(name: str, tid: str, live: dict[str, Any], link: str | None, listed: bool) -> None:
+    def add(name: str, tid: str, live: dict[str, Any], link: str | None, listed: bool,
+            only_in_mode: str | None = None) -> None:
         last = live.get("last_run") or {}
         out.append({"id": tid, "name": name, "enabled": live.get("enabled", True) is not False, "listed": listed,
                     "failed": "FAILED" in str(last.get("status") or ""), "at": last.get("fired_at"),
-                    "link": link or f"https://claude.ai/scheduled-task/{tid}"})
+                    "link": link or f"https://claude.ai/scheduled-task/{tid}", "only_in_mode": only_in_mode})
         seen.add(tid)
 
     for r in routines:
         src = r.get("source") or {}
         if src.get("kind") == "trigger" and not r.get("retired") and src["id"] in triggers:
             live = triggers[src["id"]]
-            add(r["name"], src["id"], live.get("trigger") or live, r.get("link"), True)
+            add(r["name"], src["id"], live.get("trigger") or live, r.get("link"), True, r.get("only_in_mode"))
     for t in run_watch.get("tasks") or []:
         if isinstance(t, dict) and t.get("trigger_id") and t.get("name") and t["trigger_id"] not in seen:
             add(t["name"], t["trigger_id"], t, None, False)
@@ -263,8 +272,8 @@ def roll_up(pieces: list[dict[str, Any]], optional: bool) -> str:
 
 def rows(doc: dict[str, Any], probe: dict[str, Any], *, now: datetime, site: dict[str, Any],
          routines: list[dict[str, Any]], triggers: dict[str, Any], run_watch: dict[str, Any],
-         sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One row per component, in setup order, each with its pieces."""
+         sources: list[dict[str, Any]], mode: str) -> list[dict[str, Any]]:
+    """One row per component, in setup order, each with its pieces. `mode` is the eval mode (`eval_mode`)."""
     readings = probe.get("readings") or {}
     tasks = tasks_of(routines, triggers, run_watch)
     ctx = {"now": now, "site": site, "tasks": tasks, "tasks_read": bool(triggers or run_watch.get("tasks")),
@@ -274,7 +283,8 @@ def rows(doc: dict[str, Any], probe: dict[str, Any], *, now: datetime, site: dic
         for c in group["components"]:
             pieces = [{"what": p["what"], "why": p.get("why"), "optional": bool(p.get("optional")), "kind": check_of(p),
                        "where": where(p), **_piece(p, readings, ctx)} for p in c["pieces"]]
-            out.append({"id": c["id"], "title": c["title"], "what": c["what"], "group": group["title"],
+            out.append({"id": c["id"], "title": c["title"],
+                        "what": c["what"][mode] if isinstance(c["what"], dict) else c["what"], "group": group["title"],
                         "group_about": group["about"], "optional": bool(c.get("optional")),
                         "state": roll_up(pieces, bool(c.get("optional"))), "needs": c.get("needs") or [],
                         "guide": c.get("guide"), "pieces": pieces})
@@ -282,10 +292,11 @@ def rows(doc: dict[str, Any], probe: dict[str, Any], *, now: datetime, site: dic
             named = [_words(p["task"]) for c in components(doc) for p in c["pieces"] if "task" in p]
             own = [t for t in tasks if t["listed"] and not any(n in _words(t["name"]) for n in named)]
             if own:
-                pieces = [{"what": t["name"], "why": None, "optional": False, "kind": "task",
+                idle = "Wakes on schedule and stops at once: its work is switched off in the current eval mode."
+                pieces = [{"what": t["name"], "why": idle if t["only_in_mode"] not in (None, mode) else None, "optional": False, "kind": "task",
                            "where": "claude.ai scheduled task", **_task(t["name"], [t], True)} for t in own]
-                out.append({"id": "own-tasks", "title": "Your own tasks", "group": group["title"],
-                            "what": "Scheduled tasks you added beyond the standard ones.",
+                out.append({"id": "own-tasks", "title": "Your other scheduled tasks", "group": group["title"],
+                            "what": "The ones no component here names.",
                             "group_about": group["about"], "optional": True, "state": roll_up(pieces, True),
                             "needs": [], "guide": None, "pieces": pieces})
     return out

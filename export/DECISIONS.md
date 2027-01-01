@@ -3987,3 +3987,16 @@ The owner asked for a view, for adopters and the owner alike, of every component
 | skills-evals | `54f336a48d9f` | `b15cb5ec72e1` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 50 (2027-01-01): `skills-evals`, for the wording pass
+
+The owner asked for a pass over wording, accuracy and terms on the whole dashboard and explorer (https://github.com/Adam-S-Daniel/skills-evals/pull/1629).
+
+- **Ships with no edit.** A component in `dashboard/setup.yml` may now give one description per eval mode, so an adopter who sets `mode: continuous` in `evals/on-demand.yml` reads that evals run by themselves and everyone else reads that they wait for a request.
+- **An adopter's `routines.json`** may set `only_in_mode` on a scheduled task that has nothing to do in the other mode.
+
+| Source | Before | After |
+|---|---|---|
+| skills-evals | `b15cb5ec72e1` | `606791024667` |
+
+Reverse: revert this round's commit and re-run the export.

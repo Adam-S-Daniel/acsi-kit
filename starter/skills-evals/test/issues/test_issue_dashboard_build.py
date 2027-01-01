@@ -997,7 +997,7 @@ class DashboardBuildTests(unittest.TestCase):
             self.assertIsNone(re.search(r"\d{4}-\d{2}-\d{2}", note), f"{key}: {note}")
         self.assertIn("since Oct 19:", notes["points_per_verdict"])
         self.assertIn("since Oct 19 over", notes["api_usd_per_verdict"])
-        self.assertIn("merged since Oct 19 out of", notes["decision_yield"])
+        self.assertIn("merged since Oct 19, against the keep and remove verdicts", notes["decision_yield"])
         self.assertIn("in the week of Mon Oct 26", notes["real_work_reach"])
         self.assertIn("Due Dec 15.", notes["bar_build"])
         self.assertIn("the week of Mon Oct 26", notes["bar_build"])
@@ -1552,7 +1552,7 @@ class ExplorerSplitTests(unittest.TestCase):
                 self.assertEqual(a, b)
         # The pages compared are not empty shells.
         joined = "".join(pages["reduced"])
-        for words in ("public-skill", "Building into decisive", "Private skills", "Needs attention"):
+        for words in ("public-skill", "Do eval runs end in a verdict?", "Private skills", "Needs attention"):
             self.assertIn(words, joined)
 
 

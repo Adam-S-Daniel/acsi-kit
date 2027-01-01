@@ -37,7 +37,7 @@ The private page has four tabs and opens on Today.
 |---|---|---|
 | Today | `#/needs` | A headline counting what waits on you (or "Nothing is waiting on you") and that list, one "Needs attention" table (a kind with more than 3 rows folds into one row whose title opens the whole set; every row links to its evidence), task health (problems only), this week's eval allowance, what Claude did on its own, what is coming up, the data times, and a link to the explorer's Changes page |
 | Activity | `#/activity` | What Claude did on its own, tasks with their cost, check-ins, the run console, live PRs and issues, saved eval runs, threads. A panel with no data is hidden |
-| Private use and cost | `#/private` | Cost and benefit, by week, development spend, "Building into decisive", use in every repo, why each model is in use, private skills |
+| Private use and cost | `#/private` | Cost and benefit, by week, development spend, "Do eval runs end in a verdict?", use in every repo, why each model is in use, private skills |
 | Setup | `#/setup` | Every component of the system in setup order, optional ones marked, with the pieces each needs and whether each is in place (see "The Setup tab") |
 
 A skill marked private also has its own page here (`#/skills/<name>`), with a
@@ -80,7 +80,12 @@ a secret, a scheduled task and so on) and how each piece is checked; its opening
 comment explains the fields. Add a component or a piece there, never in the page. Names
 match the ACSI Kit's own lists (`bootstrap/lib/common.sh`), and each component links
 to the kit page that says how to set it up. Scheduled tasks in your
-`config/routines.json` that no component names show under "Your own tasks".
+`config/routines.json` that no component names show under "Your other scheduled tasks".
+
+The tab says what is set up, and a part can be set up while its work is switched off.
+So a component whose work depends on the eval mode (`evals/on-demand.yml`) has one
+`what` per mode in `setup.yml`, and a task that works in one mode only carries
+`only_in_mode` in `config/routines.json`, which adds a line saying it stops at once.
 
 `refresh/setup_probe.py` reads GitHub, and `setup_status.py` turns its answers, your
 scheduled tasks and the usage counts into one row per component. What could not be read
@@ -532,7 +537,7 @@ credential into a dump.
   development (`dev_usd`, `dev_points`, `dev_estimated`: project threads, kept out of every
   system figure), loop changes merged, real-work reach and owner messages. `verdicts` is the
   current count of decided skill and guidance verdicts, on the latest week only.
-- `cost_benefit_summary`: what the system used per decided verdict (allowance points, API
+- `cost_benefit_summary`: what ACSI used per verdict (allowance points, API
   credit dollars), scheduled tasks a week, decision yield, real-work reach, the Dec 15 bars
   (`bar_changes`, `bar_build`, and `bar_verdict` from Dec 16) and the display rates
   (`eval_usd_per_point`, `sched_usd_per_point`, `thread_usd_per_point`). Each row has a
@@ -668,7 +673,7 @@ source holds them:
 |---|---|
 | `snapshots.json` `cleanup` | A fixed list agreed once. Only items marked `waiting_on_you` are read, into the waiting list; the page has no cleanup table |
 | `snapshots.json` `waiting_manual` | Asks that exist only in a conversation. Each drops automatically once its link reads closed or merged in `link_states.json` |
-| `routines.json` | Each routine's plain-English `what`, `schedule` and `note`, and its `added` date (`YYYY-MM-DD`): a routine with `expect_every_hours` that has never run reads Late once twice that interval has passed since it. An optional `repos` list (`owner/name`) is the attached repositories the task's spec expects; the Routines table shows counts of missing and extra ones (health reads Check when they differ) and changes no task. Last run, next run, result and health are read. The run watch (Refresh, step 5a) reads this file as the list of scheduled tasks to watch and reports a task with no row here; a task fired on demand (`source.cron` `""`) carries `expect_every_hours` only when a workflow fires it on a fixed cadence that nothing holds back |
+| `routines.json` | Each routine's plain-English `what`, `schedule` and `note`, and its `added` date (`YYYY-MM-DD`): a routine with `expect_every_hours` that has never run reads Late once twice that interval has passed since it. An optional `only_in_mode` (`continuous` or `on-demand`) marks a task that stops at once in the other eval mode, for the Setup tab. An optional `repos` list (`owner/name`) is the attached repositories the task's spec expects; the Routines table shows counts of missing and extra ones (health reads Check when they differ) and changes no task. Last run, next run, result and health are read. The run watch (Refresh, step 5a) reads this file as the list of scheduled tasks to watch and reports a task with no row here; a task fired on demand (`source.cron` `""`) carries `expect_every_hours` only when a workflow fires it on a fixed cadence that nothing holds back |
 | `cancelled_runs.json` (optional) | Runs stopped on purpose, so the run watch (Refresh, step 5a) does not send them as failed. Nothing a read returns says a person stopped a run |
 | `roster.json` | Plain-English `why` per model and the models just dropped. The list itself is read from `evals/roster.yml` |
 | `site.json` | `explorer_url` (required: the https address of your ACSI Explorer, or `null` when there is none yet; `build.py` stops when it is missing or invalid), owner names, the project's thread link prefix, its channel id, title overrides, and the repos the refresh reads: `run_console_repos`, `loop_pr_repos`, `environment_review_repos`, `extra_workflows`, and `standing_yes_log` (the path of the standing-yes log, read by `refresh/copy_standing_yes.py`) |

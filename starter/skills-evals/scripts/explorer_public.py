@@ -415,7 +415,7 @@ def build_hooks(tree: Path, now: datetime, agent_checks_dir: Path | None,
     use: dict = {}
     surfaces = ("local", "ci") + (("cloud",) if cloud_source is not None else ())
     totals: dict = {s: {} for s in surfaces}
-    unlisted = 0
+    unlisted: set = set()  # the checks themselves: one has a row per week, repo and place
     for row in rows or []:
         name, surface = row["name"], row["surface"]
         repo = _bucket(row.get("repo"), public, private_seen)
@@ -430,7 +430,7 @@ def build_hooks(tree: Path, now: datetime, agent_checks_dir: Path | None,
                                                     "repo": repo, "source_url": None})
             target = use.setdefault((REPO_LOCAL, repo), {})
         else:
-            unlisted += 1
+            unlisted.add(name)
             continue
         key = (row["week"], surface, repo)
         cell = target.setdefault(key, {"week": row["week"], "surface": surface, "repo": repo,
@@ -480,7 +480,7 @@ def build_hooks(tree: Path, now: datetime, agent_checks_dir: Path | None,
             "policy": {k: policy[k] for k in ("max_override_rate", "min_private_repos")},
             "checks": entries,
             "totals": None if rows is None else {s: rows_of(totals[s]) for s in surfaces},
-            "unlisted": None if rows is None else unlisted,
+            "unlisted": None if rows is None else len(unlisted),
             "private_repos_shown": shown}
     # Only with a cloud source, so the public file is unchanged until a
     # cloud record exists.

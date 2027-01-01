@@ -308,6 +308,13 @@ class ExplorerPublicTests(unittest.TestCase):
         self.assertEqual(hooks["totals"]["local"][0]["invocations"], 9)
         self.assertEqual(hooks["cloud_from"], "2026-08-24")
 
+    def test_an_unlisted_check_counts_once_however_many_rows_it_has(self):
+        # Jan 1 2027: the page said 282 hard checks were not listed; that was
+        # the number of rows (week, repo, place), not of checks.
+        rows = [skill_usage.hook_row(week, name, "example/open", 5, 0)
+                for week in ("2026-W35", "2026-W36") for name in ("gone-check", "other-check")]
+        self.assertEqual(self.build(rows)["unlisted"], 2)
+
     def test_the_runs_the_census_left_out_are_said_over_both_sources(self):
         local = {"surface": "local", "scope": "hooks", "from": "2026-08-24T00:00:00Z",
                  "to": "2026-09-04T00:00:00Z", "runs_scanned": 9,
