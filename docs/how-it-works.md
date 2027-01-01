@@ -91,8 +91,7 @@ shipped items as worked examples.
   worker (a workflow fires it every 3 hours to weekly, depending on your
   plan), the changelog watcher, the prompt-audit sweep (a workflow fires it
   for each trigger issue the watcher files), memory curation, which also
-  runs on your machine, and memory promotion ([routines](routines.md)). An article-lift routine is
-  optional. The nightly drift report lists repo-specific guidance that
+  runs on your machine, and memory promotion ([routines](routines.md)). The nightly drift report lists repo-specific guidance that
   repeats across repos or copies `base.md`.
 - **Your machine.** `wsl-automation` schedules the jobs that need your
   machine's transcripts, memory or login

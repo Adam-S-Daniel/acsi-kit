@@ -203,19 +203,6 @@ groups:
             task: Memory curation
           - what: Memory promotion task
             task: Memory promotion
-      - id: article-lift
-        title: Article lift
-        what: Reads new Anthropic articles about agents and opens pull requests for what would help you.
-        optional: true
-        needs: [guidance]
-        guide: routines.md#article-lift
-        pieces:
-          - what: The scheduled task
-            task: Article lift
-          - what: The article feed, and the task's address and key
-            values: {repo: _agent-guidance, names: ["variable:ARTICLE_WATCH_FEED_URL", "variable:ARTICLE_WATCH_FIRE_URL", "secret:ARTICLE_WATCH_FIRE_BEARER"]}
-          - what: Workflow that watches the feed
-            workflow: {repo: _agent-guidance, name: article-watch.yml}
 
   - id: evals
     title: Evals and the loop

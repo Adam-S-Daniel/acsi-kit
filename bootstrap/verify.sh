@@ -17,7 +17,7 @@
 #                   does not exist and <owner>/skills-evals once it does
 #                   (on --track base either value passes, so adding evals
 #                   never undoes a base step; the evals track and all want
-#                   the exact one); its ARTICLE_WATCH_FEED_URL is set
+#                   the exact one); its two routines' fire URLs are set
 #                   (REPO_VARIABLES)
 #   federation      skills-evals' four ANTHROPIC_* federation ids match
 #                   fleet.env (REPO_VARIABLES; optional, so only when named)

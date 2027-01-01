@@ -10,11 +10,14 @@
 # its own past: the newest `window_runs` runs against the `window_runs`
 # before them, with runs of the same fixture content only. A `with` window of
 # fewer than `min_window_runs` runs is `insufficient`. A drop must be at
-# least `objective_drop` (a fraction of checks) or `judge_drop` (judge points
-# out of 10) AND larger than the windows' pooled standard deviation, so a
-# noisy fixture does not alarm on noise. `lost_delta_min_previous` is how
-# much the skill (or section) must have helped, `with` minus `without`, for
-# losing that help to count as `lost-delta`.
+# least `objective_drop` (a fraction of checks) AND larger than the windows'
+# pooled standard deviation, so a noisy fixture does not alarm on noise. A
+# judge drop never raises an alert alone: one of at least `judge_drop` (judge
+# points out of 10), and larger than its own noise, is only named beside the
+# verdict. A judge rise of that size still counts as `improved`.
+# `lost_delta_min_previous` is how much the skill (or section) must have
+# helped, `with` minus `without`, for losing that help to count as
+# `lost-delta`.
 #
 # `stale_after_days`: a regression whose cells have had no run for that many
 # days is not being measured any more (the skill is paused, the fixture is

@@ -4563,7 +4563,14 @@
      "properties": {
       "as_of": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
       "points_per_week": { "type": "number", "minimum": 0 },
-      "usd_per_week": { "type": "number", "minimum": 0 }
+      "usd_per_week": { "type": "number", "minimum": 0 },
+      "big_parts": {
+       "description": "The parts of the loop (category ids of evals/automatic-spend.yml) that use more than its simplest_version line. Names only, never what each uses.",
+       "type": "array",
+       "maxItems": 20,
+       "uniqueItems": true,
+       "items": { "type": "string", "pattern": "^[a-z][a-z_]{0,63}$" }
+      }
      }
     },
     "eval_routine": {

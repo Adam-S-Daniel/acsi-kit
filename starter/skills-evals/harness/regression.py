@@ -45,14 +45,16 @@ noise as well as its threshold, so a noisy fixture does not alarm on noise.
 VERDICTS, the first that matches:
 
 1. `regressed`: the objective drop is at least `objective_drop` and larger
-   than the noise, or the judge drop is at least `judge_drop` and larger than
-   the judge noise.
+   than the noise. A judge drop never decides: the judge has no vote in a
+   keep or remove verdict either (evals/gate-policy.yml), so it raises no
+   alert alone. One of at least `judge_drop` and larger than the judge noise
+   is named in the row's reason, whatever the verdict.
 2. `lost-delta`: the `without` role has at least `min_window_runs` runs in
    both of its own windows (built the same way), the previous delta (previous
    `with` mean minus previous `without` mean) is at least
    `lost_delta_min_previous` and the current delta is 0 or below.
-3. `improved`: the symmetric rise, or the delta went from 0 or below to at
-   least `lost_delta_min_previous`.
+3. `improved`: the symmetric rise of the objective or the judge figure, or the
+   delta went from 0 or below to at least `lost_delta_min_previous`.
 4. `stable`.
 
 COMMITS (informational). Each row's `commits` holds, for the `previous` and
@@ -342,13 +344,25 @@ def _num(x) -> str:
 
 def _verdict(objective: dict, judge, delta, policy: dict) -> tuple:
     """(verdict, reason) of a cell that has both windows (module docstring)."""
+    verdict, reason = _decide(objective, judge, delta, policy)
+    if _moved(judge, policy["judge_drop"], -1):
+        reason += f"; {_fell('judge', judge, policy['judge_drop'])}"
+        if verdict not in BAD:
+            reason += ", which raises no alert alone"
+    return verdict, reason
+
+
+def _fell(name: str, figure: dict, threshold: float) -> str:
+    return (f"the {name} mean fell by {_num(-figure['change'])} "
+            f"(threshold {_num(threshold)}, noise {_num(figure['noise'])})")
+
+
+def _decide(objective: dict, judge, delta, policy: dict) -> tuple:
     need = policy["lost_delta_min_previous"]
     figures = (("objective", objective, policy["objective_drop"]),
                ("judge", judge, policy["judge_drop"]))
-    for name, figure, threshold in figures:
-        if _moved(figure, threshold, -1):
-            return "regressed", (f"the {name} mean fell by {_num(-figure['change'])} "
-                                 f"(threshold {_num(threshold)}, noise {_num(figure['noise'])})")
+    if _moved(objective, policy["objective_drop"], -1):
+        return "regressed", _fell("objective", objective, policy["objective_drop"])
     if delta is not None and delta["previous"] >= need and delta["current"] <= 0:
         return "lost-delta", (f"with minus without went from {_num(delta['previous'])} "
                               f"to {_num(delta['current'])}")
@@ -359,13 +373,13 @@ def _verdict(objective: dict, judge, delta, policy: dict) -> tuple:
     if delta is not None and delta["previous"] <= 0 and delta["current"] >= need:
         return "improved", (f"with minus without went from {_num(delta['previous'])} "
                             f"to {_num(delta['current'])}")
-    return "stable", "no figure moved past its threshold and its noise"
+    return "stable", "no deciding figure moved past its threshold and its noise"
 
 
 def bad_detail(row: dict, policy: dict):
     """The figures behind a `regressed` or `lost-delta` row as fields, at full
     precision (a display rounds them), or None for any other row. `measure` is
-    `objective` or `judge` (a mean that fell: `previous`, `current`, `drop`,
+    `objective` (the mean that fell: `previous`, `current`, `drop`,
     `threshold`, `noise`) or `advantage` (with minus without: `previous`,
     `current`). It follows the same order `_verdict` decides in. When the row
     has `numbers["counts"]` the detail carries it as `counts` (module
@@ -378,13 +392,11 @@ def bad_detail(row: dict, policy: dict):
 
 
 def _bad_figures(row: dict, policy: dict, numbers: dict):
-    if row.get("verdict") == "regressed":
-        for name, key in (("objective", "objective_drop"), ("judge", "judge_drop")):
-            figure = numbers.get(name)
-            if _moved(figure, policy[key], -1):
-                return {"measure": name, "previous": figure["previous"],
-                        "current": figure["current"], "drop": -figure["change"],
-                        "threshold": policy[key], "noise": figure["noise"]}
+    figure = numbers.get("objective")
+    if row.get("verdict") == "regressed" and _moved(figure, policy["objective_drop"], -1):
+        return {"measure": "objective", "previous": figure["previous"],
+                "current": figure["current"], "drop": -figure["change"],
+                "threshold": policy["objective_drop"], "noise": figure["noise"]}
     if row.get("verdict") == "lost-delta" and numbers.get("delta"):
         delta = numbers["delta"]
         return {"measure": "advantage", "previous": delta["previous"],

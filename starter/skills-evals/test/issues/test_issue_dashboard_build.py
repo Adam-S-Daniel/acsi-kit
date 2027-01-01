@@ -1199,7 +1199,7 @@ class DashboardBuildTests(unittest.TestCase):
                             "--workflows-root", str(self.tmp / "roots")])
             doc = json.loads(spend.read_text())
             if env:
-                self.assertEqual(set(doc["loop_jobs"]), {"as_of", "points_per_week", "usd_per_week"})
+                self.assertEqual(set(doc["loop_jobs"]), {"as_of", "points_per_week", "usd_per_week", "big_parts"})
                 self.assertEqual(doc["loop_jobs"]["as_of"], "2026-10-30T12:00:00Z")
             else:
                 self.assertNotIn("loop_jobs", doc)

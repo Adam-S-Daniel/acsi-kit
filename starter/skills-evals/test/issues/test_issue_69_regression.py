@@ -109,11 +109,28 @@ class VerdictTests(unittest.TestCase):
                          {"previous": 1.0, "current": 0.5, "change": -0.5, "noise": 0.0})
         self.assertIn("objective", row["reason"])
 
-    def test_regressed_on_the_judge_alone(self):
+    def test_a_judge_drop_alone_raises_no_alert(self):
+        # The case behind skills-evals#1582: every check still passed and only
+        # the judge scored lower. The judge has no vote in a verdict.
         row = verdict_of(series("a", [4] * 6, judge=[8, 8, 8, 6, 6, 6]))
-        self.assertEqual(row["verdict"], "regressed")
-        self.assertIn("judge", row["reason"])
+        self.assertEqual(row["verdict"], "stable")
+        self.assertNotIn(row["verdict"], regression.BAD)
         self.assertEqual(row["numbers"]["judge"]["change"], -2.0)
+        self.assertIn("the judge mean fell by 2 (threshold 1, noise 0), which raises no alert alone",
+                      row["reason"])
+        self.assertIsNone(regression.bad_detail(row, POLICY))
+
+    def test_a_judge_drop_is_named_beside_an_objective_drop(self):
+        row = verdict_of(series("a", [4, 4, 4, 2, 2, 2], judge=[8, 8, 8, 6, 6, 6]))
+        self.assertEqual(row["verdict"], "regressed")
+        self.assertTrue(row["reason"].startswith("the objective mean fell by 0.5 "), row["reason"])
+        self.assertIn("the judge mean fell by 2 ", row["reason"])
+        self.assertNotIn("no alert", row["reason"])
+        self.assertEqual(regression.bad_detail(row, POLICY)["measure"], "objective")
+
+    def test_a_judge_drop_does_not_hide_lost_delta(self):
+        row = verdict_of(series("a", [4] * 6, [2, 2, 2, 4, 4, 4], judge=[8, 8, 8, 6, 6, 6]))
+        self.assertEqual(row["verdict"], "lost-delta")
 
     def test_lost_delta_when_the_without_arm_caught_up(self):
         row = verdict_of(series("a", [4] * 6, [2, 2, 2, 4, 4, 4]))
@@ -128,10 +145,6 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(regression.bad_detail(row, POLICY),
                          {"measure": "objective", "previous": 1.0, "current": 0.5, "drop": 0.5,
                           "threshold": POLICY["objective_drop"], "noise": 0.0})
-        row["numbers"]["objective"] = {"previous": 1.0, "current": 1.0, "change": 0.0, "noise": 0.0}
-        detail = regression.bad_detail(row, POLICY)
-        self.assertEqual((detail["measure"], detail["drop"], detail["noise"]),
-                         ("judge", 1.5000000000000009, 0.472189541352795))
         lost = {"verdict": "lost-delta", "numbers": {"objective": objective, "judge": None,
                                                     "delta": {"previous": 0.16666666666666663, "current": 0.0}}}
         self.assertEqual(regression.bad_detail(lost, POLICY),
@@ -171,7 +184,9 @@ class VerdictTests(unittest.TestCase):
         judge = {"previous": 8.0, "current": 6.4999999999999991, "change": -1.5000000000000009,
                  "noise": 0.472189541352795}
         verdict, reason = regression._verdict(objective, judge, None, POLICY)
-        self.assertEqual(reason, "the judge mean fell by 1.5 (threshold 1, noise 0.47)")
+        self.assertEqual((verdict, reason),
+                         ("stable", "no deciding figure moved past its threshold and its noise; the judge mean "
+                                    "fell by 1.5 (threshold 1, noise 0.47), which raises no alert alone"))
         self.assertEqual(judge["change"], -1.5000000000000009)
 
     def test_lost_delta_needs_the_without_windows(self):
@@ -187,8 +202,8 @@ class VerdictTests(unittest.TestCase):
         policies = {name: {**POLICY, "objective_drop": 0.25} for name in POLICIES}
         self.assertEqual(verdict_of(series("a", [4, 4, 4, 3, 3, 3]), policies)["verdict"],
                          "regressed")
-        self.assertEqual(verdict_of(series("a", [4] * 6, judge=[8, 8, 8, 7, 7, 7]))["verdict"],
-                         "regressed")
+        self.assertIn("the judge mean fell by 1 ",
+                      verdict_of(series("a", [4] * 6, judge=[8, 8, 8, 7, 7, 7]))["reason"])
         self.assertEqual(verdict_of(series("a", [3, 3, 3, 4, 4, 4]), policies)["verdict"],
                          "improved")
 
@@ -227,6 +242,7 @@ class VerdictTests(unittest.TestCase):
     def test_the_judge_noise_guard(self):
         row = verdict_of(series("a", [4] * 6, judge=[9, 5, 9, 8, 3, 9]))
         self.assertEqual(row["verdict"], "stable")
+        self.assertNotIn("judge", row["reason"])
 
     def test_pooled_noise_is_the_documented_figure(self):
         row = verdict_of(series("a", [4, 1, 4, 2, 4, 1]))
@@ -382,9 +398,9 @@ class JudgeChangeTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "regressed")
         self.assertIn("objective", row["reason"])
 
-    def test_the_same_judge_still_regresses_on_the_judge(self):
+    def test_the_same_judge_is_still_compared(self):
         row = verdict_of(self.judged([self.NEW] * 6, [8, 8, 8, 6, 6, 6]))
-        self.assertEqual(row["verdict"], "regressed")
+        self.assertIn("the judge mean fell by 2 ", row["reason"])
         self.assertEqual(row["suspects"], [])
 
     def test_runs_that_name_no_judge_compare_as_before(self):
@@ -392,7 +408,7 @@ class JudgeChangeTests(unittest.TestCase):
         for r in runs[:3]:
             del r["judge_models"]
         row = verdict_of(runs)
-        self.assertEqual(row["verdict"], "regressed")
+        self.assertIn("the judge mean fell by 2 ", row["reason"])
         self.assertEqual(row["suspects"], [])
 
     def test_the_index_records_each_runs_judge_models(self):

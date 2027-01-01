@@ -831,8 +831,7 @@ value_group() { case $1 in PRIVACY_DENYLIST) echo privacy ;; *) echo routine-fir
 # (a base-only setup) and <owner>/skills-evals once it does, so the evals
 # track's run of create-environments.sh flips it; fleet-worker-fire.yml,
 # impact-report.yml and both repos' ci.yml read it and have no default. `unset:none` is a value written only while the
-# variable is not set at all: ARTICLE_WATCH_FEED_URL is none (the optional
-# article watch is off) until the adopter sets a feed URL, and
+# variable is not set at all:
 # FLEET_WORKER_FIRE_URL and LOOP_WORKER_FIRE_URL are none (fleet-worker-fire.yml
 # skips that fire as not set up yet) until steps 27 and 41 set the routines'
 # fire URLs. A value the adopter set is never overwritten, so verify.sh's
@@ -850,7 +849,6 @@ REPO_VARIABLES=(
   "_agent-guidance|LOOP_WORKER_EVERY_HOURS|plan:loop-worker-hours|variables"
   "_agent-guidance|EVALS_REPO|evals:state|variables"
   "acsi-agentskills|EVALS_REPO|evals:state|variables"
-  "_agent-guidance|ARTICLE_WATCH_FEED_URL|unset:none|variables"
   "_agent-guidance|FLEET_WORKER_FIRE_URL|unset:none|variables"
   "_agent-guidance|LOOP_WORKER_FIRE_URL|unset:none|variables"
 )

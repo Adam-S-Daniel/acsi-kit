@@ -295,6 +295,13 @@ itself: once the tasks' measured figure is more than 3 days old, it refuses
 every eval. If you stop the refresh for good, remove the `loop_jobs`
 block from that file, and the estimate applies again.
 
+Those figures also feed one cost question. When a part of the loop uses more
+than 1 point a week, a daily check opens an issue in `skills-evals` that asks
+for the simplest version that would still do the job (`simplest_version` in
+`evals/automatic-spend.yml`). A point is 1% of your own plan's week, so a
+smaller plan is asked about more parts. Without the refresh there are no
+figures, and the check asks nothing.
+
 An improve fire is charged about twelve eval fires at their measured mean
 (`IMPROVE_FIRE_UNITS` in `scripts/allowance_guard.py`), or that many full
 reservations before any run is measured. So a requested rewrite's one

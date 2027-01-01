@@ -354,6 +354,42 @@ checks:
     right_as: set
     relation: subset
 
+  - id: loop-part-without-a-simplest-version
+    kind: agree
+    description: >-
+      Every part of the loop that uses more points a week than the line in
+      evals/automatic-spend.yml (`simplest_version`) must have its answer listed
+      there. Neither source is wrong here: an answer is missing. For each part
+      named below, comment on this issue with the smallest version that would
+      still do what its readers use it for, and what it would lose. What each
+      task costs is on the private dashboard; say so if you cannot read it. Make
+      the cuts in this repository that lose nothing anyone uses, file an issue
+      in the repository that holds the rest, and ask the owner about a cut that loses
+      something. Add the part's row last, with the date and a link to the
+      comment, once nothing is left to decide, even when the answer is to leave
+      it as it is. Never raise the line to clear the finding.
+    caught:
+      case: >-
+        Evals passed a point a week about Oct 19 and went on to use about 212 from
+        Oct 26 to Dec 27. Nobody asked for their simplest version until Dec 23, and
+        the answer on Dec 29 was to run them only when needed.
+      ref: https://github.com/example-adopter/skills-evals/blob/main/docs/decisions/0020-evals-run-only-when-needed.md
+      date: 2026-12-29
+    since: 2027-01-01
+    left:
+      results:
+        file: spend/weekly.json
+        path: loop_jobs.big_parts[]
+        max_age_days: 8
+    left_as: set
+    right:
+      file:
+        repo: example-adopter/skills-evals
+        path: evals/automatic-spend.yml
+        regex: '(?<=^    - part: )[a-z_]+$'
+    right_as: set
+    relation: subset
+
   - id: front-page-story-left-out
     kind: agree
     description: >-

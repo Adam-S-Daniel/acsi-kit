@@ -4000,3 +4000,20 @@ The owner asked for a pass over wording, accuracy and terms on the whole dashboa
 | skills-evals | `b15cb5ec72e1` | `606791024667` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 51 (2027-01-01): the article watch is gone, and one cost question is new
+
+The owner chose "No monthly reading, one cost question" (https://github.com/Adam-S-Daniel/_agent-guidance/pull/908, https://github.com/Adam-S-Daniel/skills-evals/pull/1631). The hourly watch had never picked an article in about 516 runs.
+
+- **The watch leaves the kit.** `article-watch.yml`, its script and its tests are gone from the source. With them go `ARTICLE_WATCH_FEED_URL` in `bootstrap/lib/common.sh`, its tests, its cron row, its `github_cron.py` edit, the by-hand `ARTICLE_WATCH_FIRE_*` rows, and the `edits` entry for the sentence that named the feed's repo.
+- **The setup tests of a value the adopter set** now use `LOOP_WORKER_FIRE_URL`, which follows the same rule (`unset:none`).
+- **`docs/routines.md`, "Article lift",** now says that nothing looks for articles and links the five rules. Their limits in points were set for the owner's Ultra plan, and the page says so.
+- **The cost question ships with no edit.** `docs/evals-and-loop.md` describes it. It needs the optional dashboard refresh, which writes the figures it reads.
+- **An adopter who already has the watch** keeps it until they take the update. Then the variables and the secret it read are unused and can be deleted.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `0fb574eae769` | `e73d177070a8` |
+| skills-evals | `606791024667` | `1bf8de541389` |
+
+Reverse: revert this round's commit and re-run the export.

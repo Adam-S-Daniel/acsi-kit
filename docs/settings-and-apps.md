@@ -171,7 +171,7 @@ It also sets `repo-settings`' variables `GUIDANCE_SYNC_APP_ID` and
 `ROSTER_WRITER_APP_ID` from `fleet.env` once `create-apps.sh` has filled
 them in, so run it again after creating the Apps. From the same file, it
 sets `_agent-guidance`'s `FLEET_WORKER_EVERY_HOURS` and `LOOP_WORKER_EVERY_HOURS` (from `CLAUDE_PLAN`),
-its `EVALS_REPO` and `ARTICLE_WATCH_FEED_URL` (see [routines](routines.md#fleet-worker)),
+its `EVALS_REPO` (see [routines](routines.md#fleet-worker)),
 `acsi-agentskills`' `EVALS_REPO` (its `ci.yml` reads it too),
 and, once `skills-evals` exists, that repo's `SITE_REPO` and four federation
 ids. It skips any key left empty in `fleet.env`.

@@ -32,7 +32,6 @@ CRONS = {
     "agent-guidance": {
         **SWEEP, **HEALTH,
         "actions-minutes.yml": ["17 5 * * *"],
-        "article-watch.yml": ["41 * * * *"],
         "dependabot-config-health.yml": ["29 7 * * *"],
         "dependabot-sweep-fire.yml": ["17 6 * * *"],
         "drift-report.yml": ["0 6 * * *"],

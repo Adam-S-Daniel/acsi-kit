@@ -283,9 +283,7 @@ this page" means every routine and scheduled task in [routines](routines.md).
   the one that sets the model for new threads
   ([memory curation](routines.md#memory-curation)). Pick Sonnet on the memory
   promotion task too. Leave the dashboard refresh off: it comes with the evals
-  track, and daily it would take about 17% of a Pro week. [Article lift](routines.md#article-lift) is off by default:
-  `create-environments.sh` sets `ARTICLE_WATCH_FEED_URL` to `none`, so each
-  hourly run is skipped with a notice. Leave it that way.
+  track, and daily it would take about 17% of a Pro week.
 - **Run the base track only.** At the worst end the base routines take 28% of
   a Pro week. Evals need Max 5x or Ultra ([why](#on-pro-and-max-5x)).
 - **What Pro changes about pace.** A weekly fleet worker takes at most three
@@ -390,7 +388,7 @@ Free has ample room. Standard-runner minutes in public repos are free. On a paid
 think before you make a repo private. `skills-evals`' schedules alone come to
 roughly 4,500 to 4,700 minutes a month (two workflows run every 30 minutes and
 one hourly), more than GitHub Pro's 3,000. `_agent-guidance` comes to roughly
-1,500, or roughly 800 with `article-watch.yml` disabled.
+800.
 
 ## Where to work
 

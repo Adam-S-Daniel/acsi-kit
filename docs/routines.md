@@ -3,9 +3,8 @@
 A routine is a claude.ai cloud session started by a schedule or an API
 trigger (Claude Code's "cloud scheduled tasks"). You create each one at
 https://claude.ai/code/routines. ACSI runs five, plus the eval runner,
-and three more are optional: [article lift](#article-lift), the [dashboard
-refresh](#dashboard-refresh), and the site
-freshness fixer described with it. Each prompt is short and points to a spec file in a repo, so changes to
+and two more are optional: the [dashboard refresh](#dashboard-refresh) and the
+site freshness fixer described with it. Each prompt is short and points to a spec file in a repo, so changes to
 the procedure go through pull requests instead of a web form nobody can
 diff.
 
@@ -404,32 +403,15 @@ approves anything or edits the site repo.
 
 ## Article lift
 
-This is optional, and it is off until you turn it on. `_agent-guidance`'s
-`article-watch.yml` polls a feed of Anthropic engineering articles every
-hour. For each new article with `agent` in its title, it fires this routine
-once with the text "See how much lift you can get out of `<article url>`".
-`create-environments.sh` sets `ARTICLE_WATCH_FEED_URL` to `none`, which skips
-each hourly run with a notice. It never overwrites a feed URL you set. If the
-variable is unset, each run fails and names it.
-
-| Setting | Value |
-|---|---|
-| Trigger | API trigger only (and **Run now** with an article URL); no schedule |
-| Model | Sonnet 5.6, set on the task, never the account default |
-| Spec | `_agent-guidance` [`docs/routines/article-lift.md`](../starter/agent-guidance/docs/routines/article-lift.md); give the routine a short prompt that points at it |
-
-To turn it on, set all three on `<you>/_agent-guidance`: the feed's URL as
-`ARTICLE_WATCH_FEED_URL` (replacing the `none`), the routine's fire URL as
-`ARTICLE_WATCH_FIRE_URL` and its bearer as the secret `ARTICLE_WATCH_FIRE_BEARER`
-([by hand](../bootstrap/README.md#variables-and-secrets-set-by-hand)).
-
-Each run reads the article, opens `article-lift/<slug>` pull requests for
-what would help (one per repo, preferring a check, then a skill, then
-guidance text), and files a report issue, `Article lift: <title>`. It merges
-its own pull request once required checks pass, except for anything
-`on-hold` or anything a repo's rules hold for you, such as a plugin runtime
-review, an eval-protected skill, or a one-way door. The watch keeps its
-state on `persistent/article-watch`.
+This is not a routine, and nothing looks for articles by itself. When you
+find one you think could help, paste its link into a session and ask what it
+is worth, by the rules in `_agent-guidance`'s
+[`docs/routines/article-lift.md`](../starter/agent-guidance/docs/routines/article-lift.md).
+It adopts an idea only when five rules hold: you need it, you don't already
+have it, it is shown to work, it breaks nothing, and it is worth what it
+costs. The rules' limits in points were set for the owner's Ultra plan. A
+point is twice as scarce on Max 5x and ten times on Pro, so the same change
+uses up more of your week.
 
 ## Optional routines the kit does not ship
 

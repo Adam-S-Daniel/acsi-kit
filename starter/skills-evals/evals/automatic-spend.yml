@@ -97,6 +97,21 @@ fired_by:
     workflow: _agent-guidance/fleet-worker-fire.yml
     cadence_hours: 24
 
+# The cost question (the owner, 2027-01-01): when one part of the loop (a category
+# above) passes `above_points_per_week` in all, ask once what its simplest
+# version would be. A point is 1% of a week on the plan in evals/budget.yml.
+# dashboard/build.py compares, and the daily cross-check
+# `loop-part-without-a-simplest-version` (evals/cross-checks.yml) files an
+# issue for a part with no row here. A row is the answer: the date and a link
+# to where it is written. A part's figure is its scheduled tasks' points a
+# week; the evals' is the points of their runs in either of the newest two weeks.
+simplest_version:
+  above_points_per_week: 1
+  asked:
+    - part: evals
+      date: 2026-12-29
+      answer: https://github.com/example-adopter/skills-evals/blob/main/docs/decisions/0020-evals-run-only-when-needed.md
+
 # Scheduled tasks (name regexes) whose spend is already counted inside the
 # eval cap by scripts/allowance_guard.py (their fires go through
 # routine-eval-fire.yml).

@@ -373,7 +373,7 @@ def test_the_runner_scan_sees_the_known_ids():
     assert "repo-local" not in runner_check_ids()
 
 
-BY_HAND_PREFIXES = ("SITE_", "ARTICLE_WATCH_", "PROMPT_AUDIT_SWEEP_", "FLEET_WORKER_FIRE_")
+BY_HAND_PREFIXES = ("SITE_", "PROMPT_AUDIT_SWEEP_", "FLEET_WORKER_FIRE_")
 NAME = re.compile(r"^[A-Z][A-Z0-9_]+$")
 
 

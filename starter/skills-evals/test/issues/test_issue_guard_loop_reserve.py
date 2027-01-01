@@ -83,6 +83,38 @@ class ProducerTests(unittest.TestCase):
             got = build.loop_jobs(self.inputs, self.config, str(self.workflows), NOW, str(self.ledger))
         self.assertAlmostEqual(got["points_per_week"], 2 * 14.0 / 12.35)
 
+    def test_big_parts_names_each_part_over_the_line_and_no_figure(self):
+        # t1 is 14 / 12.35 points a week (just over 1) and t2 half that, in another part; t3 has no fire yet and is
+        # priced like the dearest one, so its part passes the line too.
+        write_json(self.inputs / "triggers.json",
+                   {"t1": {"enabled": True, "cron_expression": "0 9 * * *"},
+                    "t2": {"enabled": True, "cron_expression": "0 9 * * *", "name": "Changelog watcher"}})
+        row = json.loads(self.ledger.read_text(encoding="utf-8"))
+        half = {**row, "trigger_id": "t2", "name": "Changelog watcher", "session_id": "cse_b", "total_cost_usd": 1.0}
+        self.ledger.write_text(json.dumps(row) + "\n" + json.dumps(half) + "\n", encoding="utf-8")
+
+        def parts(weeks: tuple = ()) -> list:
+            return build.loop_jobs(self.inputs, self.config, str(self.workflows), NOW, str(self.ledger),
+                                   weeks=weeks)["big_parts"]
+        self.assertEqual(parts(), ["dashboard_and_explorer"])
+        # Evals count by their runs' points in the newest two weeks (the first week on record, Oct 19, read 20.4).
+        big, small = {"week": "2026-10-19", "run_points": 20.4}, {"week": "2026-10-26", "run_points": None}
+        self.assertEqual(parts((big, small)), ["dashboard_and_explorer", "evals"])
+        self.assertEqual(parts((big, small, small)), ["dashboard_and_explorer"])
+        triggers = json.loads((self.inputs / "triggers.json").read_text(encoding="utf-8"))
+        write_json(self.inputs / "triggers.json",
+                   {**triggers, "t3": {"enabled": True, "cron_expression": "0 9 * * *", "name": "Memory curation"}})
+        self.assertEqual(parts(), ["centralizing_targets_and_memories", "dashboard_and_explorer"])
+
+    def test_every_answered_part_is_a_category_with_a_date_and_a_link(self):
+        import yaml
+        cfg = yaml.safe_load((ROOT / "evals" / "automatic-spend.yml").read_text(encoding="utf-8"))
+        for row in cfg["simplest_version"]["asked"]:
+            self.assertEqual(set(row), {"part", "date", "answer"})
+            self.assertIn(row["part"], {c["id"] for c in cfg["categories"]})
+            self.assertRegex(str(row["date"]), r"^\d{4}-\d{2}-\d{2}$")
+            self.assertTrue(row["answer"].startswith("https://"))
+
     def test_without_a_ledger_there_is_no_block(self):
         self.assertIsNone(build.loop_jobs(self.inputs, self.config, str(self.workflows), NOW, None))
         self.assertIsNone(build.loop_jobs(self.inputs, self.config, str(self.workflows), NOW,
@@ -142,7 +174,9 @@ class SchemaAndIngestTests(unittest.TestCase):
         for bad in ({"as_of": "yesterday", "points_per_week": 1, "usd_per_week": 1},
                     {"as_of": iso(NOW), "points_per_week": -1, "usd_per_week": 1},
                     {"as_of": iso(NOW), "points_per_week": 1},
-                    {"as_of": iso(NOW), "points_per_week": 1, "usd_per_week": 1, "task": "x"}):
+                    {"as_of": iso(NOW), "points_per_week": 1, "usd_per_week": 1, "task": "x"},
+                    {"as_of": iso(NOW), "points_per_week": 1, "usd_per_week": 1, "big_parts": ["Task name"]},
+                    {"as_of": iso(NOW), "points_per_week": 1, "usd_per_week": 1, "big_parts": "evals"}):
             self.assertTrue(list(v.iter_errors(spend_doc(loop_jobs=bad))), bad)
 
     def test_ingest_accepts_the_block_and_refuses_another_key_in_it(self):
