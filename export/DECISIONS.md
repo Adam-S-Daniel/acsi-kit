@@ -4009,11 +4009,12 @@ The owner chose "No monthly reading, one cost question" (https://github.com/Adam
 - **The setup tests of a value the adopter set** now use `LOOP_WORKER_FIRE_URL`, which follows the same rule (`unset:none`).
 - **`docs/routines.md`, "Article lift",** now says that nothing looks for articles and links the five rules. Their limits in points were set for the owner's Ultra plan, and the page says so.
 - **The cost question ships with no edit.** `docs/evals-and-loop.md` describes it. It needs the optional dashboard refresh, which writes the figures it reads.
+- **The marker hook's test** used `s/c/d/` as an edit that leaves the marker alone, which is false for a login with a `c`; the one-owner suites failed on it. Fixed in the source (https://github.com/Adam-S-Daniel/_agent-guidance/pull/909), so it ships with no edit.
 - **An adopter who already has the watch** keeps it until they take the update. Then the variables and the secret it read are unused and can be deleted.
 
 | Source | Before | After |
 |---|---|---|
-| _agent-guidance | `0fb574eae769` | `e73d177070a8` |
+| _agent-guidance | `0fb574eae769` | `667174bb5734` |
 | skills-evals | `606791024667` | `1bf8de541389` |
 
 Reverse: revert this round's commit and re-run the export.
