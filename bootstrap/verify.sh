@@ -17,7 +17,7 @@
 #                   does not exist and <owner>/skills-evals once it does
 #                   (on --track base either value passes, so adding evals
 #                   never undoes a base step; the evals track and all want
-#                   the exact one); its ARTICLE_WATCH_FEED_URL is set
+#                   the exact one); its two routines' fire URLs are set
 #                   (REPO_VARIABLES)
 #   federation      skills-evals' four ANTHROPIC_* federation ids match
 #                   fleet.env (REPO_VARIABLES; optional, so only when named)
@@ -239,7 +239,7 @@ for entry in "${REPO_VARIABLES[@]}"; do
       else fail "$O/$r variable $name is not none or $O/$EVALS_REPO (run create-environments.sh)"; fi
     fi
   elif [[ $src == unset:* ]]; then
-    # Only that it is set: a value the adopter chose (a feed URL) is theirs.
+    # Only that it is set: a value the adopter chose (a fire URL) is theirs.
     # While it is still the starting value, say so, never just "is set".
     if grep -qxF -- "$name"$'\t'"$want" <<<"${REPO_VARS[$r]}"; then pass "$O/$r variable $name is $want, its starting value (off until you set it)"
     elif grep -qxF -- "$name" <<<"$(cut -f1 <<<"${REPO_VARS[$r]}")"; then pass "$O/$r variable $name is set"

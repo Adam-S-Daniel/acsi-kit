@@ -178,6 +178,17 @@ def replay_spend(fixed: bool):
     return doc_base(), FakeGh(), write
 
 
+def replay_big_part(fixed: bool):
+    # Evals passed a point a week in October and nobody asked what their simplest version was until Dec 23.
+    def write(root: Path):
+        (root / "spend").mkdir()
+        (root / "spend" / "weekly.json").write_text(json.dumps(
+            {"generated_at": ago(1), "loop_jobs": {"big_parts": ["evals", "watchers"]}}))
+    rows = ["    - part: watchers\n      date: 2026-12-01"] + (["    - part: evals\n      date: 2026-12-29"] if fixed else [])
+    text = "categories:\n  - id: evals\nsimplest_version:\n  above_points_per_week: 1\n  asked:\n" + "\n".join(rows) + "\n"
+    return doc_base(), FakeGh(files={(EX, "evals/automatic-spend.yml"): text}), write
+
+
 def replay_agent_ready(fixed: bool):
     labels = ["agent-ready", "agent-working"] if fixed else ["agent-ready"]
     rows = [issue(603, "text", labels, created=20),
@@ -339,6 +350,7 @@ REPLAYS = {
     "guidance-usage-records-recent": replay_guidance_records,
     "local-skill-calls-recent": replay_skill_calls,
     "loop-share-within-its-cap": replay_loop_share,
+    "loop-part-without-a-simplest-version": replay_big_part,
 }
 
 
@@ -391,6 +403,8 @@ class ReplayTests(unittest.TestCase):
             "guidance-usage-records-recent": {"days": 365},
             "local-skill-calls-recent": {"days": 365},
             "loop-share-within-its-cap": {"left": BY_ID["loop-share-within-its-cap"]["right"]},
+            "loop-part-without-a-simplest-version": {
+                "right": BY_ID["loop-part-without-a-simplest-version"]["left"]},
             "older-item-shown-as-new": {"left": BY_ID["older-item-shown-as-new"]["right"]},
             "front-page-story-left-out": {"left": BY_ID["front-page-story-left-out"]["right"]},
         }

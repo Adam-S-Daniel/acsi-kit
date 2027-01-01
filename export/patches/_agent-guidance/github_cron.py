@@ -102,15 +102,6 @@ EDITS = {
         ("  # on Tuesdays (templates/dependabot-auto-merge/scheduler.d/).\n",
          "  # on Tuesdays (templates/dependabot-auto-merge/).\n"),
     ],
-    ".github/workflows/article-watch.yml": [
-        ("""# * workflow_dispatch only (the workflow scheduler starts it): no pull_request
-#   or push, so no path filter and not a required check.
-#   scheduled-run-health.yml reports failed scheduled runs.
-""", """# * schedule and workflow_dispatch only: no pull_request or push, so no path
-#   filter and not a required check. scheduled-run-health.yml reports failed
-#   scheduled runs.
-"""),
-    ],
     ".github/workflows/scheduled-run-health.yml": [
         ("last 48h of scheduled (cron or workflow scheduler)\n", "last 48h of scheduled\n"),
     ],

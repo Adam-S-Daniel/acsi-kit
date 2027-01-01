@@ -148,7 +148,7 @@ SPEND_MAX_WEEKS = 1040
 SPEND_KEYS = frozenset({"schema", "generated_at", "plan", "weeks", "total", "loop_jobs",
                         "eval_routine", "rates", "scheduled_basis", "scheduled_model"})
 SPEND_RATES_KEYS = frozenset({"eval_usd_per_point", "scheduled_task_usd_per_point", "thread_usd_per_point"})
-SPEND_LOOP_JOBS_KEYS = frozenset({"as_of", "points_per_week", "usd_per_week"})
+SPEND_LOOP_JOBS_KEYS = frozenset({"as_of", "points_per_week", "usd_per_week", "big_parts"})
 SPEND_EVAL_ROUTINE_KEYS = frozenset({"as_of", "points_per_fire", "usd_per_fire", "fires"})
 SPEND_WEEK_KEYS = frozenset({"week", "table", "locked_at", "eval_runs", "plan_meter_points", "api_usd",
                              "thread_spend_usd", "cost_per_verdict", "plan", "run_usd",

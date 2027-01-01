@@ -24,10 +24,9 @@
 # LOOP_WORKER_EVERY_HOURS, from CLAUDE_PLAN (168 on Pro, else 24),
 # its EVALS_REPO (none while skills-evals does not exist, <owner>/skills-evals
 # once it does, which flips on the evals track's run of this script;
-# fleet-worker-fire.yml and impact-report.yml read it) and its
-# ARTICLE_WATCH_FEED_URL (none, which turns the optional hourly article watch
-# off, only while the variable is not set at all: a feed URL you set is never
-# overwritten). A key that is
+# fleet-worker-fire.yml and impact-report.yml read it) and its two
+# routines' fire URLs (none, only while the variable is not set at all: a URL
+# you set is never overwritten). A key that is
 # still empty in fleet.env is left alone, so run this again after
 # create-apps.sh, and after filling in the federation ids.
 #

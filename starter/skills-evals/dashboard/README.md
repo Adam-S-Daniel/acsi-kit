@@ -554,7 +554,8 @@ With `--spend <file>`, `build.py` also writes the weeks' totals in the shape of
 `thread_spend_usd`, `verdicts`, `cost_per_verdict`: `usd` is the system's use, the eval run,
 scheduled-task and API columns summed, never development's `thread_spend_usd`), at full
 precision, `rates` (the display rates below) and `plan` when `site.json` names one.
-`loop_jobs` (`as_of`, `points_per_week`, `usd_per_week`) is the loop's own automatic jobs'
+`loop_jobs` (`as_of`, `points_per_week`, `usd_per_week`, and `big_parts`, the names of the parts over
+`simplest_version` in `evals/automatic-spend.yml`) is the loop's own automatic jobs'
 weekly meter use from `scripts/automatic_spend.py`, over `inputs/triggers.json`, the
 `ROUTINE_FIRES_LEDGER` fires and `--workflows-root`; it is left out when either is unset (the
 allowance guard then refuses evals rather than guess). When both are set and an in-loop task's rate

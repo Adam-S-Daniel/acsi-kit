@@ -175,7 +175,7 @@ assert_eq "the quick start table matches steps.json" "$rc" 0
 # The shipped workflows' "off" branches, run from their parsed YAML.
 run python3 -I "$B/tests/check-workflow-gates.py"; rc=$?
 assert_eq "check-workflow-gates passes on the kit" "$rc" 0
-assert "it ran its 81 assertions" grep -qE '^81 assertions passed, 0 failed$' "$OUT"
+assert "it ran its 76 assertions" grep -qE '^76 assertions passed, 0 failed$' "$OUT"
 # No base starter workflow reads skills-evals unless EVALS_REPO gates it
 # (parsed YAML); its self-test proves the scan can fail.
 run python3 -I "$B/tests/check-evals-refs.py"; rc=$?
@@ -963,11 +963,11 @@ n=$(log_lines "$GH_LOG")
 run bash "$B/create-environments.sh" --config "$CFGP"; rc=$?
 assert_eq "create-environments second run makes no write calls" "$(since "$n")" 0
 assert "create-environments second run says nothing to change" has "$OUT" "Nothing to change"
-# EVALS_REPO and ARTICLE_WATCH_FEED_URL on _agent-guidance, the two switches of
-# the base-only track. skills-evals exists here, so EVALS_REPO names it.
+# EVALS_REPO on _agent-guidance, the switch of the base-only track, and a fire
+# URL, none until its step sets it. skills-evals exists here, so EVALS_REPO names it.
 AG='.values["acme-example/_agent-guidance||variable"]'
 assert_eq "EVALS_REPO names skills-evals once it exists" "$(jqs "$AG.EVALS_REPO")" acme-example/skills-evals
-assert_eq "the optional article watch starts off (ARTICLE_WATCH_FEED_URL is none)" "$(jqs "$AG.ARTICLE_WATCH_FEED_URL")" none
+assert_eq "the Loop worker's fire starts off (LOOP_WORKER_FIRE_URL is none)" "$(jqs "$AG.LOOP_WORKER_FIRE_URL")" none
 assert_eq "the fleet worker's cadence is still set" "$(jqs "$AG.FLEET_WORKER_EVERY_HOURS" | grep -cE '^(3|12|168)$')" 1
 assert_eq "LOOP_WORKER_EVERY_HOURS is set from CLAUDE_PLAN (max20x)" "$(jqs "$AG.LOOP_WORKER_EVERY_HOURS")" 24
 jqset "$AG.LOOP_WORKER_EVERY_HOURS = \"168\""
@@ -982,9 +982,7 @@ assert_eq "create-environments corrects LOOP_WORKER_EVERY_HOURS" "$(jqs "$AG.LOO
 run bash "$B/verify.sh" --config "$CFGP" --only variables
 assert "verify passes LOOP_WORKER_EVERY_HOURS" has "$OUT" "PASS: acme-example/_agent-guidance variable LOOP_WORKER_EVERY_HOURS matches fleet.env"
 assert "verify passes EVALS_REPO when it matches whether skills-evals exists" has "$OUT" "PASS: acme-example/_agent-guidance variable EVALS_REPO matches fleet.env"
-for v in ARTICLE_WATCH_FEED_URL LOOP_WORKER_FIRE_URL; do
-  assert "verify says $v is still its starting value, not just set" has "$OUT" "PASS: acme-example/_agent-guidance variable $v is none, its starting value (off until you set it)"
-done
+assert "verify says LOOP_WORKER_FIRE_URL is still its starting value, not just set" has "$OUT" "PASS: acme-example/_agent-guidance variable LOOP_WORKER_FIRE_URL is none, its starting value (off until you set it)"
 jqset "del($AG.EVALS_REPO)"
 run bash "$B/verify.sh" --config "$CFGP" --only variables
 assert "verify fails a missing EVALS_REPO" has "$OUT" "FAIL: acme-example/_agent-guidance variable EVALS_REPO should be acme-example/skills-evals"
@@ -1017,20 +1015,20 @@ for v in other-owner/skills-evals acme-example/other '' ; do
 done
 run bash "$B/create-environments.sh" --config "$CFGP"; rc=$?
 assert_eq "create-environments restores EVALS_REPO" "$(jqs "$AG.EVALS_REPO")" acme-example/skills-evals
-# A feed URL the adopter set is theirs: never overwritten, and verify only needs it set.
-jqset "$AG.ARTICLE_WATCH_FEED_URL = \"https://feeds.example.com/articles.xml\""
+# A fire URL the adopter set is theirs: never overwritten, and verify only needs it set.
+jqset "$AG.LOOP_WORKER_FIRE_URL = \"https://api.example.com/loop-fire\""
 n=$(log_lines "$GH_LOG")
 run bash "$B/create-environments.sh" --config "$CFGP"; rc=$?
-assert_eq "an adopter-set feed URL is not overwritten" "$(jqs "$AG.ARTICLE_WATCH_FEED_URL")" https://feeds.example.com/articles.xml
-assert_eq "an adopter-set feed URL makes no write call" "$(since "$n")" 0
-assert "an adopter-set feed URL is reported as left alone" has "$OUT" "variable ARTICLE_WATCH_FEED_URL (already set; left alone)"
+assert_eq "an adopter-set fire URL is not overwritten" "$(jqs "$AG.LOOP_WORKER_FIRE_URL")" https://api.example.com/loop-fire
+assert_eq "an adopter-set fire URL makes no write call" "$(since "$n")" 0
+assert "an adopter-set fire URL is reported as left alone" has "$OUT" "variable LOOP_WORKER_FIRE_URL (already set; left alone)"
 run bash "$B/verify.sh" --config "$CFGP" --only variables
-assert "verify accepts the adopter's feed URL" has "$OUT" "PASS: acme-example/_agent-guidance variable ARTICLE_WATCH_FEED_URL is set"
-jqset "del($AG.ARTICLE_WATCH_FEED_URL)"
+assert "verify accepts the adopter's fire URL" has "$OUT" "PASS: acme-example/_agent-guidance variable LOOP_WORKER_FIRE_URL is set"
+jqset "del($AG.LOOP_WORKER_FIRE_URL)"
 run bash "$B/verify.sh" --config "$CFGP" --only variables
-assert "verify fails an unset ARTICLE_WATCH_FEED_URL with the hint" has "$OUT" "FAIL: acme-example/_agent-guidance variable ARTICLE_WATCH_FEED_URL is not set (create-environments.sh sets it to none)"
+assert "verify fails an unset LOOP_WORKER_FIRE_URL with the hint" has "$OUT" "FAIL: acme-example/_agent-guidance variable LOOP_WORKER_FIRE_URL is not set (create-environments.sh sets it to none)"
 run bash "$B/create-environments.sh" --config "$CFGP"; rc=$?
-assert_eq "an unset ARTICLE_WATCH_FEED_URL is set to none" "$(jqs "$AG.ARTICLE_WATCH_FEED_URL")" none
+assert_eq "an unset LOOP_WORKER_FIRE_URL is set to none" "$(jqs "$AG.LOOP_WORKER_FIRE_URL")" none
 n=$(log_lines "$GH_LOG")
 run bash "$B/create-environments.sh" --config "$CFGP"; rc=$?
 assert_eq "the second run after both changes makes no write calls" "$(since "$n")" 0
@@ -2786,11 +2784,11 @@ run bash "$B/create-environments.sh" --config "$CFGB" --dry-run; rc=$?
 assert_eq "create-environments dry run on a base-only setup exits 0" "$rc" 0
 assert "the dry run prints the EVALS_REPO write" has "$OUT" "would have: set variable EVALS_REPO in acme-example/_agent-guidance"
 assert_eq "the dry run writes nothing" "$(jqs "$AG.EVALS_REPO")" acme-example/skills-evals
-jqset "del($AG.EVALS_REPO, $AG.ARTICLE_WATCH_FEED_URL)"
+jqset "del($AG.EVALS_REPO, $AG.LOOP_WORKER_FIRE_URL)"
 run bash "$B/create-environments.sh" --config "$CFGB"; rc=$?
 assert_eq "create-environments on a base-only setup exits 0" "$rc" 0
 assert_eq "a base-only setup sets EVALS_REPO to none" "$(jqs "$AG.EVALS_REPO")" none
-assert_eq "a base-only setup sets ARTICLE_WATCH_FEED_URL to none" "$(jqs "$AG.ARTICLE_WATCH_FEED_URL")" none
+assert_eq "a base-only setup sets LOOP_WORKER_FIRE_URL to none" "$(jqs "$AG.LOOP_WORKER_FIRE_URL")" none
 n=$(log_lines "$GH_LOG")
 run bash "$B/create-environments.sh" --config "$CFGB"; rc=$?
 assert_eq "a second base-only run makes no write calls" "$(since "$n")" 0
