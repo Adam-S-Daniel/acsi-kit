@@ -39,6 +39,11 @@ remove the guard.
 
 ## When an eval does not arrive
 
+First check that the private [dashboard
+refresh](routines.md#dashboard-refresh) ran in the last 3 days. Without it the
+guard refuses every eval, and the run ends with "the loop reserve cannot be
+read" or "the loop reserve is stale".
+
 Check these in order. Did `routine-eval-fire.yml` start the routine (its run
 log says the trigger accepted the request, and a `claude/eval-*` branch
 appears)? Did the routine session report a guard refusal? Did

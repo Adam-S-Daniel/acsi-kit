@@ -2,10 +2,10 @@
 
 A routine is a claude.ai cloud session started by a schedule or an API
 trigger (Claude Code's "cloud scheduled tasks"). You create each one at
-https://claude.ai/code/routines. The system runs five, plus the eval runner,
+https://claude.ai/code/routines. ACSI runs five, plus the eval runner,
 and three more are optional: [article lift](#article-lift), the [dashboard
-refresh](#dashboard-refresh), and the site freshness fixer described with
-it. Each prompt is short and points to a spec file in a repo, so changes to
+refresh](#dashboard-refresh) (needed once you add evals), and the site
+freshness fixer described with it. Each prompt is short and points to a spec file in a repo, so changes to
 the procedure go through pull requests instead of a web form nobody can
 diff.
 
@@ -76,8 +76,8 @@ itself changes.
 | Spec | `_agent-guidance` [`docs/routines/fleet-worker.md`](../starter/agent-guidance/docs/routines/fleet-worker.md) |
 
 Two tasks run from this spec by API trigger: the **Fleet
-worker** (general maintenance) and the **Loop worker** (the continuous
-improvement system's work, kept inside the weekly eval cap). On the base track,
+worker** (general maintenance) and the **Loop worker** (ACSI's
+own work, kept inside the weekly eval cap). On the base track,
 create the Fleet worker only. Add the Loop worker when you add evals
 (`/adopt-evals`, step 41): it serves the eval loop, so it has nothing to do
 without `skills-evals`. `add-evals.sh` pauses for it and stores its values
@@ -312,13 +312,19 @@ worker takes these issues, so without this task they wait.
 
 ## Dashboard refresh
 
-This is optional, and the loop runs without it. One source tree in
+Optional on the base track. With evals you need the private dashboard's
+refresh: it writes what the loop's tasks use, and without that figure, or once
+it is more than 3 days old, the allowance guard refuses every eval ([issue
+246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)). A run costs about
+$4.85 ([what the shares rest
+on](before-you-start.md#what-the-shares-rest-on)). The public page is
+optional either way. One source tree in
 `skills-evals`, [`explorer/src`](../starter/skills-evals/explorer/src),
 builds three pages. Run `npm run build` in `explorer/` to build them.
 `npm run check` fails if a committed page differs from a fresh build.
 
 - [`tool/index.html`](../starter/skills-evals/tool/index.html) is the public
-  Evals Explorer for a website. It reads `explorer/latest.json` from GitHub,
+  ACSI Explorer for a website. It reads `explorer/latest.json` from GitHub,
   the public document `explorer-data.yml` writes to
   `persistent/eval-results`. `copy-starter.sh` sets the repository it reads,
   `DATA_REPO` in `explorer/src/config.js`, to `<you>/skills-evals`.
@@ -326,8 +332,8 @@ builds three pages. Run `npm run build` in `explorer/` to build them.
   is the same public Explorer as a claude.ai artifact. It reads a
   `latest.json` file beside the page instead of GitHub.
 - [`dashboard/page/index.html`](../starter/skills-evals/dashboard/page/index.html)
-  is the private build: the same views plus "Needs you", the loop,
-  operations, and your own datasets, read from a claude.ai Dashboard
+  is the private build: the same views plus a "Today" tab, private panels
+  on the others, and your own datasets, read from a claude.ai Dashboard
   artifact.
 
 The private dashboard and the artifact build are both claude.ai artifacts,
@@ -342,7 +348,7 @@ artifact, and a refresh republishes it.
    `dashboard/page/datasets.json` as a dataset, including `explorer`
    (`build.py` copies `explorer/latest.json` into it). Use your owner and
    repo names in the live queries. A scheduled task bound to the dashboard's
-   project thread refreshes it every 12 hours from
+   project thread refreshes it daily from
    `dashboard/tasks/refresh.md`.
 2. **The public explorer page.** Publish `explorer/dist/artifact/index.html`
    as a claude.ai artifact, with your `persistent/eval-results` branch's

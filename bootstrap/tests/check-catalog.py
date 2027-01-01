@@ -12,7 +12,7 @@
    folder under library/<kind folder>/ is an item of that kind.
 3. Every core item is in starter/: a skill's SKILL.md in a registry plugin,
    a guidance section's row in eval-coverage.yml and its heading in base.md,
-   a git-hook check's id in the agent-checks runner.
+   a hard check's id in the agent-checks runner.
 4. starter/skills-evals/evals/retirement-exempt.yml names exactly the core
    skills and the core guidance sections.
 5. The /adopt skill's questions fit AskUserQuestion: at most 4 items in each

@@ -25,7 +25,7 @@ guidance sections and acts on the numbers:
 - `.github/workflows/` holds the workflows that fire the eval runner routine
   and turn what it pushes into pull requests.
 - `explorer/` is the source of three pages, built with esbuild
-  (`npm run build`): the public Evals Explorer for a website
+  (`npm run build`): the public ACSI Explorer for a website
   (`tool/index.html`), the same Explorer as a claude.ai artifact
   (`explorer/dist/artifact/index.html`), and the optional private project
   dashboard (`dashboard/page/index.html`). `dashboard/` holds the
@@ -262,7 +262,9 @@ the weekly eval scope review.
 
 Evals may use 5 points of the weekly allowance in an ordinary week
 (`weekly_points` in `evals/on-demand.yml`) and 15 in a new model's one week
-(`raised_points`). A point is 1% of your own plan's week.
+(`raised_points`). A point is 1% of your own plan's week. These are limits,
+not what evals normally use: with nothing asked for and no new model, no eval
+runs.
 
 Above both limits, `evals/budget.yml` caps the whole loop, the Loop worker
 included, at 30% of the weekly allowance and one run at 0.01 plus a 0.0005
@@ -275,6 +277,14 @@ limits: the in-run stop in the harness, the pre-fire check
 can't read the GitHub API), and the plan, which spends only the room left.
 [What it costs](before-you-start.md#what-it-costs) turns these numbers into
 runs.
+
+The 30% covers more than evals. The guard first takes out what the loop's
+own scheduled tasks use in a week, and charges each eval run the session that
+started it. Both figures come from `spend/weekly.json` on
+`persistent/eval-results`, which only the private [dashboard
+refresh](routines.md#dashboard-refresh) writes. While the tasks' figure is
+missing or more than 3 days old, the guard refuses every eval ([issue
+246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)).
 
 An improve fire is charged about twelve eval fires at their measured mean
 (`IMPROVE_FIRE_UNITS` in `scripts/allowance_guard.py`), or that many full
@@ -307,7 +317,7 @@ request for that week, then put it back.
   removed skill's fixtures off the schedule, and puts them back if the skill
   returns. The change is an `eval-scope/<run id>` pull request that merges on
   its own.
-- **Retire:** every day, `skill-coverage.yml` computes each skill's verdict.
+- **Remove:** every day, `skill-coverage.yml` computes each skill's verdict.
   A `retire` verdict on a skill or section you asked about gets a removal pull request (`retirement_mode: auto`)
   or an issue. The pull request merges only after a fresh-context agent
   reviews it and writes `Adversarial-review: pass` into its body. Any other

@@ -214,7 +214,7 @@ def apply(root: Path, ctx) -> None:
     _sub(root, AGENT_CHECKS_GROUP, GROUP_EDITS)
     _sub(root, "test/run-tests.sh", CALL_EDITS)
     _sub(root, TOOLS_GROUP, TOOLS_EDITS)
-    # The captures-cause check serves the source owner's evals dashboard and
+    # The captures-cause check serves the source owner's ACSI Dashboard and
     # is not shipped (re-pin round 32), so its test and group entry go too.
     rt = root / "test" / "run-tests.sh"
     grp = root / AGENT_CHECKS_GROUP

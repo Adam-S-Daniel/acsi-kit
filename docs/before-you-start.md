@@ -20,7 +20,7 @@
 
 The kit has two tracks. The **base** (`/adopt`) uses five repos and covers
 the fleet guidance and its sync, the skills registries, repo settings as
-code, the git-hook checks, each machine's install, and the routines that
+code, the hard checks, each machine's install, and the routines that
 keep guidance and memory current. **Evals** (`/adopt-evals`, usually later)
 add a sixth repo, `skills-evals`, along with the eval runner routine, its
 secrets, two more Apps, and the loop that acts on what it finds. Evals run
@@ -41,13 +41,15 @@ These come only with the evals track, so they wait too:
 - lessons mined from your sessions on your machine, and the Loop worker that
   turns lessons into agent-checks and hook proposals into checks.
 
-The base still has the git-hook checks it ships with, and memory curation and
+The base still has the hard checks it ships with, and memory curation and
 promotion, which turn facts from Claude's memory into pull requests. Until
 you add evals, a change to a skill or rule is only as good as your own
 review, and one that stops helping stays until you notice.
 
 The advice to get Max and the eval budget below apply to evals. The base's
-routines still draw on your plan's allowance, like any session.
+routines still draw on your plan's allowance, like any session: about 7% of a
+Max 5x or Ultra week, and about 18% of a Pro week ([which
+plan](#which-plan)).
 
 ## What it costs
 
@@ -75,8 +77,15 @@ routines still draw on your plan's allowance, like any session.
   within 30%, with a hard stop when the account meter reads 80%
   (`stop_when_account_above` in `evals/budget.yml`). skills-evals scales its
   estimates by the `claude_plan` the kit sets ([which plan](#which-plan)).
-  The fire API allows 30 fires an hour per routine and 100 an hour per
-  account.
+  In a week when you ask for no eval and no new model arrives, evals use
+  nothing.
+- **What evals add even then:** the Loop worker, and the private [dashboard
+  refresh](routines.md#dashboard-refresh). The refresh is not optional once
+  you want evals. It records what the loop's own tasks use, and the guard
+  refuses every eval while that record is missing or more than 3 days old
+  ([issue 246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)).
+- **Hourly limits:** the fire API allows 30 fires an hour per routine and
+  100 an hour per account.
 - **API credit:** if you set up the optional federation, `credit-lane.yml`
   also spends your organization's API credit, up to `soft_cap_usd` a month,
   on the guidance evals you ask for ([how to stop
@@ -89,7 +98,8 @@ the plan Anthropic used to call Max 20x, and `max20x` still means it. It is
 required because the kit's numbers come from the owner's Ultra account,
 and a smaller plan has a smaller week. `copy-starter.sh` uses it to size the
 `skills-evals` tree it copies (`bootstrap/lib/plan_sizing.py`), and
-`create-environments.sh` uses it to set how often the fleet worker fires:
+`create-environments.sh` uses it to set how often the fleet worker fires. A
+point is 1% of the plan's own weekly allowance.
 
 | `CLAUDE_PLAN` | `pro` ($20) | `max5x` ($100) | `ultra` ($200) |
 |---|---|---|---|
@@ -100,15 +110,25 @@ and a smaller plan has a smaller week. `copy-starter.sh` uses it to size the
 | Fleet worker (`FLEET_WORKER_EVERY_HOURS` on `_agent-guidance`) | weekly (`168`) | every 12 hours | every 3 hours |
 | Loop worker, with evals (`LOOP_WORKER_EVERY_HOURS` on `_agent-guidance`) | weekly (`168`) | daily (`24`) | daily (`24`) |
 | Agent changelog watcher (you set its schedule, [routines](routines.md#agent-changelog-watcher)) | weekly | daily | daily |
-| One week of the plan, in API-equivalent dollars (model) | about $140 ($120 to $280) | about $700 ($620 to $990) | about $1,400 ($1,200 to $1,700) |
-| Base routines, a week | about $11 | about $51 | about $129 |
-| Base routines, share of the week (model) | ~8% (4% to 9%) | ~7% (5% to 8%) | ~9% (8% to 10%) |
-| Evals, at most, in an ordinary week | about $6: 7 runs | about $31: 35 runs | about $62: 71 runs |
-| Evals, at most, in a new model's one week | about $19: 21 runs | about $93: 106 runs | about $190: 213 runs |
+| One week of the plan, in API-equivalent dollars (model) | about $200 ($120 to $370) | about $980 ($620 to $1,300) | about $2,000 ($1,200 to $2,200) |
+| Base routines, a week | about $35 | about $66 | about $140 |
+| Base routines, share of the week (model) | ~18% (10% to 28%) | ~7% (5% to 11%) | ~7% (6% to 11%) |
+| With evals, the Loop worker and dashboard refresh, a week | about $35: ~18% | about $42: ~4% | about $42: ~2% |
+| Evals, at most, in an ordinary week | about $6 to $10: 5 to 8 runs | about $31 to $49: 26 to 42 runs | about $62 to $98: 53 to 84 runs |
+| Evals, at most, in a new model's one week | about $19 to $30: 16 to 25 runs | about $93 to $150: 79 to 126 runs | about $190 to $300: 158 to 253 runs |
 
 The two eval limits (5 and 15 points), the loop's 30% cap and the 80% account
 stop are the same on every plan. A run is one task on one model, with and
-without the skill or section.
+without the skill or section. The lower count is what fits when the guard
+has no token weights for the model and charges its dollars instead; the
+higher is what fits once it has them.
+
+The guard also takes the loop's own tasks out of the 30% cap before any
+eval: the changelog watcher, the two daily memory tasks in the cloud, the
+Loop worker and the dashboard refresh. That leaves plenty on Ultra and enough
+on Max 5x. On Pro, at the owner's measured costs, it sets aside about 48 points,
+more than the whole cap, so no eval would run ([issue
+246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)).
 
 Why each setting differs:
 
@@ -140,38 +160,52 @@ Why each setting differs:
   the block, the 90% stop applies at all hours.
 - **The judge.** Pro bills Fable as usage credits from the first call, so
   the roster picks a judge from another tier.
-- **The fleet worker.** One fire that took an issue cost $1.85. Every 3
-  hours, that is 56 fires and about $104 a week, or three quarters of a Pro
-  week at the middle estimate. Even daily it would take a tenth, which is
-  still more than a smaller plan needs, so Pro
-  fires it once a week, on Tuesday at 00:20 UTC, after the allowance week
-  turns over.
-- **The changelog watcher.** One fire cost $2.68, so running it daily costs
-  about $19 a week, about a seventh of a Pro week at the middle estimate.
-  A weekly run reads the week's vendor releases all at once.
+- **The fleet worker.** One fire costs about $1.74. Every 3 hours, that is 56
+  fires and about $97 a week, or half of a Pro week at the middle estimate.
+  Even daily it would take 6%, which is still more than a smaller plan needs,
+  so Pro fires it once a week, on Tuesday at 00:20 UTC, after the allowance
+  week turns over.
+- **The changelog watcher.** One fire costs about $1.47, so running it daily
+  costs about $10 a week, or 5% of a Pro week at the middle estimate. A weekly
+  run reads the week's vendor releases all at once.
+- **The memory tasks.** They run daily on every plan: memory curation in your
+  project, the same on one machine, and memory promotion. Together they cost
+  about $30 a week. That is 2% of an Ultra week, 3% of a Max 5x week, and 15%
+  of a Pro week, where they are most of what the base uses. They cost less
+  when you have fewer notes than the owner.
 
 ### What the shares rest on
 
-The dollar figures are the owner's, on Max 20x, measured on 2026-11-13 from
-one fire of each routine: fleet worker $1.85, changelog watcher $2.68,
-memory curation $4.54 (its Monday run, measured when that run still read every
-note), prompt-audit sweep $2.03 for its own session
-(counted as one fire a week), and $0.87 for an eval fire (the mean of 304
-fires since 2026-11-09, plus the routine session that runs it). One fire is
-a thin sample, and a fleet worker fire that finds nothing to do costs less.
-Memory curation's shorter runs on the other days and the daily memory
-promotion task have no measured cost, so the table leaves them out.
+The dollar figures are the owner's, on Ultra, and are API-equivalent: what the
+same tokens would cost at API list prices, not a charge. Each is the mean of
+the runs recorded from 2026-12-16 to 2026-12-31, on Sonnet 5.5 and 5.6 unless
+noted:
+
+| One run of | Cost | Runs measured |
+|---|---|---|
+| Fleet worker | $1.74 ($1.13 to $3.49) | 13 |
+| Changelog watcher | $1.47 ($0.82 to $3.53) | 16 |
+| Memory curation, project task | $1.83 ($1.42 to $3.25) | 15 |
+| Memory curation, machine task | about $1.09 | 7, from 2026-12-19 to 2026-12-25 |
+| Memory promotion | $1.37 ($0.52 with nothing waiting, to $2.52) | 11 |
+| Prompt-audit sweep, its own session | $1.81 ($1.40 to $2.63) | 9, since 2026-11-10 |
+| Loop worker | $1.20 ($0.92 to $1.74) | 4 |
+| Dashboard refresh, an Opus thread with cheaper helpers | $4.85 ($3.37 to $10.73) | 15 |
+| One eval run, with the session that starts it | $1.17 ($0.92 and $0.25) | 1,489 and 10 |
+
+The owner's record keeps about one run a day of each task, so these are
+samples. An eval run is mostly on Opus 5.6 and Sonnet 5.6.
 
 Two things are unknown, and each share's range covers both:
 
-- **Dollars per point.** The exported `legacy_usd_per_point` of $12.35 is
-  the low end of what was measured, which suits a guard because it
-  overcharges rather than undercharges. Two controlled quiet nights
-  (2026-11-19 and 2026-11-20) put the eval mix at $12.35 a point on Sonnet
-  and $17.15 on Opus, and three whole weeks of the account's known spend come
-  to at least $14, $17, and $20 a point. The middle estimate uses $14, and
-  the range runs from $12.35 to $17. These are dollars per Ultra point; a
-  point of a smaller plan's week costs them divided by the plan's scale.
+- **Dollars per point.** No flat rate holds, because the meter weighs each
+  kind of token differently. The exported `legacy_usd_per_point` of $12.35 is
+  the low end of what was measured (a quiet night of evals on Sonnet 5.5),
+  which suits a guard because it overcharges rather than undercharges. The
+  middle estimate uses $19.70, from the eval runs above, priced from their
+  token counts. The high end is $22, what the owner's own sessions came to
+  against the account's meter. These are dollars per Ultra point; a point of
+  a smaller plan's week costs them divided by the plan's scale.
 - **How the plans' weeks compare.** Anthropic gives Ultra 10 times Pro's
   weekly allowance and Max 5x 5 times, which skills-evals turns into its
   scale of 10 for Pro and 2 for Max 5x. The worst end and the guard treat Max
@@ -179,37 +213,37 @@ Two things are unknown, and each share's range covers both:
   gave in 2025 (40 to 80, 140 to 280, and 240 to 480) would make them 0.58
   and a sixth, the favorable end of each range.
 
-The figures also come from the owner's fleet of 16 repos, while the kit
+The figures also come from the owner's fleet of 19 repos, while the kit
 starts you with 5, or 6 with `skills-evals`. Two routines grow with the repo
 count, and neither has been measured across fleet sizes:
 
-- **The fleet worker** lists pull requests and issues in every repo, which
-  took about 25 of that fire's 79 tool calls. Based on those calls and each
-  repo's share of the session's starting context, a repo adds $0.02 to $0.09
-  a fire: $1.05 to $1.65 a fire for 6 repos, and $2.15 to $3.20 for 30. The
-  open pull requests and issues it finds matter more than the repo count,
-  since 44 of the 79 calls worked on specific items.
+- **The fleet worker** lists pull requests and issues in every repo. From one
+  fire's tool calls and starting context (2026-11-13), a repo adds $0.02 to
+  $0.09 a fire: about $0.57 to $1.48 a fire for 6 repos, and $1.96 to $2.73
+  for 30. The open pull requests and issues it finds matter more than the
+  repo count.
 - **The prompt-audit sweep** audits each repo in a child session, which the
-  $2.03 leaves out. One small repo's child cost $0.46, so a sweep is closer
+  $1.81 leaves out. One small repo's child cost $0.46, so a sweep is closer
   to $5 for 6 repos and $9 for 15.
 
-At the kit's starting size the two roughly cancel out, so the table stands.
-Each repo you add costs about $0.50 a week on Pro, under half a percent of the week at the
-middle estimate, and a smaller share of a larger plan. A fleet of 30 repos
-puts the base routines a quarter to two thirds above the table on the Max
-plans, and more than doubles them on Pro.
-
-The eval rows are what the guard books at the legacy rate: 5% and 15% of the
-week. On the meter they come to a little less at the middle estimate.
+At the kit's starting size that makes the base routines about 5% to 7%
+dearer than the table on Pro, and 1% to 20% cheaper on Max 5x and 8% to 45%
+cheaper on Ultra, where the fleet worker is most of the cost. Each repo you
+add costs about $0.50 a week on Pro, about a quarter of a percent of the week
+at the middle estimate, and a smaller share of a larger plan. A fleet of 30
+repos puts the base routines about 40% above the table on Pro, and a fifth to
+a half above it on the Max plans.
 
 ### On Pro and Max 5x
 
-Both plans run the whole kit, just more slowly:
+Max 5x runs the whole kit, and Pro runs the base, both more slowly than Ultra:
 
-- **Max 5x.** The fleet worker fires twice a day. At the worst end of the ranges,
-  the base routines and evals together take about 13% of an ordinary week.
-- **Pro.** The fleet worker fires once a week, and an ordinary week has
-  room for about seven eval runs. [What to set, and what to leave
+- **Max 5x.** The fleet worker fires twice a day. At the worst end of the
+  ranges, the base routines, the Loop worker, the dashboard refresh and a full
+  5 points of evals together take about 23% of an ordinary week.
+- **Pro.** The fleet worker fires once a week, and the base routines take
+  about 18% of the week, 28% at the worst end. Evals don't fit as the kit
+  ships ([why](#which-plan)). [What to set, and what to leave
   off](#on-pro-what-to-set-and-what-to-leave-off) is below.
 
 ### On Pro: what to set, and what to leave off
@@ -225,8 +259,9 @@ this page" means every routine and scheduled task in [routines](routines.md).
   task, choose Sonnet in its model selector instead of leaving the default.
   Claude Code's default model on Pro has been Opus since CLI v2.1.280
   ([model configuration](https://code.claude.com/docs/en/model-config), read
-  2026-11-25). The eval mix measured $12.35 a point on Sonnet and $17.15 on
-  Opus ([what the shares rest on](#what-the-shares-rest-on)). Never pick a
+  2026-11-25). Every routine cost in [what the shares rest
+  on](#what-the-shares-rest-on) was measured on Sonnet, except the dashboard
+  refresh, and Opus costs more per token. Never pick a
   Fable model ([Fable on your plan](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan),
   read 2026-11-25) or a 1M-context variant of a 4.6 model: on Pro they bill
   usage credits (the model configuration page, read 2026-11-25).
@@ -244,18 +279,21 @@ this page" means every routine and scheduled task in [routines](routines.md).
   as threads in that project, a new project runs Opus, and that setting is
   the one that sets the model for new threads
   ([memory curation](routines.md#memory-curation)). Pick Sonnet on the memory
-  promotion task too. Leave the optional dashboard
-  refresh off. [Article lift](routines.md#article-lift) is off by default:
+  promotion task too. Leave the dashboard refresh off while you run the base
+  alone: daily, it takes about 17% of a Pro week. [Article lift](routines.md#article-lift) is off by default:
   `create-environments.sh` sets `ARTICLE_WATCH_FEED_URL` to `none`, so each
   hourly run is skipped with a notice. Leave it that way.
 - **Start with the base track only**, as on [every
   plan](#with-or-without-evals). On Pro, also watch the meter for a week
-  before you add evals (`/adopt-evals`). At the worst end the base routines take 9% of
-  a Pro week, and evals up to another 5% (15% in a new model's week).
+  before you add evals (`/adopt-evals`). At the worst end the base routines
+  take 28% of a Pro week, and the Loop worker and a daily dashboard refresh
+  another 28%. Evals themselves are limited to 5% (15% in a new model's
+  week), but the guard has no room to start one until the loop's own tasks
+  use less ([which plan](#which-plan)).
 - **What Pro changes about pace.** A weekly fleet worker takes at most three
   `agent-ready` issues a week, so press **Run now** on its routine when you
-  want a pass sooner. A verdict that needs more than seven eval runs takes
-  more than one week.
+  want a pass sooner. If evals do fit, a week's limit is 5 to 8 runs, so
+  most verdicts take more than one week.
 - **What is the same on every plan.** The limits are hourly: 100 scheduled
   runs per account, 30 API fires per task and 100 API fires per account.
   There is no daily cap, and a schedule can't run more often than hourly.

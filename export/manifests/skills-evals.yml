@@ -1242,7 +1242,7 @@ regenerate:
       rm explorer/node_modules; exit $rc
     why: >-
       The three pages are the build output of explorer/src (tool/index.html,
-      the public Evals Explorer; explorer/dist/artifact/index.html, the same
+      the public ACSI Explorer; explorer/dist/artifact/index.html, the same
       page as a claude.ai artifact; and dashboard/page/index.html, the
       private dashboard). They are rebuilt from the substituted source, so the
       exported pages equal a fresh `npm run build` of the exported tree and

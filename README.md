@@ -1,12 +1,16 @@
-# Adopt the whole self-improvement system
+# ACSI Kit: adopt the whole self-improvement system
 
-This kit builds the system I run on your own GitHub account and Claude plan:
+ACSI is automatic continuous self-improvement for Claude Code. This kit builds
+the ACSI I run on your own GitHub account and Claude plan:
 fleet guidance delivered to every surface and deduplicated in multi-repo
-sessions, a skills registry, git-hook checks, centralized memory, evals, a
-loop that improves and retires skills and guidance, and public and private
+sessions, a skills registry, hard checks (rules a commit can fail), centralized memory, evals, a
+loop that improves and removes skills and guidance, and public and private
 dashboards.
 
-It contains working exports of the six repos that run the system, with every
+The [ACSI Explorer](https://adamdaniel.ai/tools/evals/) is the public window
+into mine: what it kept, changed and removed, and why.
+
+The kit contains working exports of the six repos that run ACSI, with every
 owner name replaced, plus scripts that create your repos, settings,
 environments, and GitHub Apps and copy each export in through a pull
 request.
@@ -40,7 +44,7 @@ command, `bootstrap/setup-base.sh`, and helps with what that pauses for.
 **Start with `/adopt` alone, without evals.** Add them with the
 [`/adopt-evals` skill](.claude/skills/adopt-evals/SKILL.md) once you have
 skills or guidance worth protecting. Until then, nothing measures, improves,
-or retires your skills and guidance automatically ([with or without
+or removes your skills and guidance automatically ([with or without
 evals](docs/before-you-start.md#with-or-without-evals) lists what waits). If
 you already know you want evals, `/adopt-evals` runs the base first from a
 fresh start, so one command can set up everything.
