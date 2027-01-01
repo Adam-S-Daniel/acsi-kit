@@ -31,13 +31,14 @@ public entry with `src/adapters/artifact.js` in place of `src/adapters/web.js`
 holds no private code; `explorer/test/run.js` checks that it names no
 raw.githubusercontent.com URL, fetches no literal URL and leaks nothing private.
 
-The private page has three tabs and opens on Today.
+The private page has four tabs and opens on Today.
 
 | Tab | Route | What it shows |
 |---|---|---|
 | Today | `#/needs` | A headline counting what waits on you (or "Nothing is waiting on you") and that list, one "Needs attention" table (a kind with more than 3 rows folds into one row whose title opens the whole set; every row links to its evidence), task health (problems only), this week's eval allowance, what Claude did on its own, what is coming up, the data times, and a link to the explorer's Changes page |
 | Activity | `#/activity` | What Claude did on its own, tasks with their cost, check-ins, the run console, live PRs and issues, saved eval runs, threads. A panel with no data is hidden |
 | Private use and cost | `#/private` | Cost and benefit, by week, development spend, "Building into decisive", use in every repo, why each model is in use, private skills |
+| Setup | `#/setup` | Every component of the system in setup order, optional ones marked, with the pieces each needs and whether each is in place (see "The Setup tab") |
 
 A skill marked private also has its own page here (`#/skills/<name>`), with a
 "Private" badge. In the use table, the Repos cell of a skill opens to its uses
@@ -72,11 +73,37 @@ page draws the same from the cut copy as from the whole document, so a change
 that makes the page read a new field adds it there. The optional
 `explorer_private` dataset (private-skill results, same schema) merges in.
 
+## The Setup tab
+
+`setup.yml` lists the components, the pieces each needs (a repository, a GitHub App,
+a secret, a scheduled task and so on) and how each piece is checked; its opening
+comment explains the fields. Add a component or a piece there, never in the page. Names
+match the ACSI Kit's own lists (`bootstrap/lib/common.sh`), and each component links
+to the kit page that says how to set it up. Scheduled tasks in your
+`config/routines.json` that no component names show under "Your own tasks".
+
+`refresh/setup_probe.py` reads GitHub, and `setup_status.py` turns its answers, your
+scheduled tasks and the usage counts into one row per component. What could not be read
+says "can't tell" and never "missing". A cloud session may not list secrets, variables
+or environments, so there a workflow step that needs them and passed is the proof. For
+the rest, run the probe on your own computer, where `gh` is signed in as you, after setup and
+whenever you add or change one:
+
+```bash
+python3 dashboard/refresh/setup_probe.py --out setup.json
+```
+
+Then give `setup.json` to a session that has the dashboard folder, to run
+`python3 -I dashboard/refresh/setup_probe.py --merge setup.json`. The file holds names and
+dates, never a value. An answer counts for `READING_DAYS` (`setup_status.py`), then the
+piece says "can't tell" until it is read again.
+
 ## Layout
 
 | Path | What it is |
 |---|---|
 | `build.py` | Builds every snapshot dataset from the results branch, `evals/budget.yml`, `evals/roster.yml`, the input dumps and the config |
+| `setup.yml`, `setup_status.py` | The system's components and their pieces, and the rules that judge each piece (the `setup` dataset) |
 | `page/index.html` | The page, generated from `explorer/src` (see above) |
 | `page/datasets.json` | Every dataset's title, description and source. Live ones are GitHub connector queries; snapshot ones are `file` sources that point at an uploaded blob. The queries and sentences that name repositories are written by `explorer/build.js` from `issue_repos` in `explorer/display.json`: edit that file and run `npm run build` in `explorer/`, never the entries by hand |
 | `../explorer/display.json` | The two display settings every page reads: `time_zone` (IANA name, for example `Europe/Berlin`) and `issue_repos` (`["owner/repo", ...]`, the repositories whose issues, open pull requests and merges the dashboard lists; the first holds the data). The build fails naming the file and key when one is missing or invalid |
@@ -120,7 +147,8 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
    The session needs these repos attached (add_repo, push access for the gh API): skills-evals,
    acsi-agentskills-private when `page/datasets.json` defines `explorer_private` (cloned beside
    skills-evals, or at `AGENTSKILLS_PRIVATE`), and every repo named in `site.json`
-   `run_console_repos`, `loop_pr_repos`, `environment_review_repos` and `extra_workflows`.
+   `run_console_repos`, `loop_pr_repos`, `environment_review_repos` and `extra_workflows`, and every
+   repo `setup.yml` names (one that is not attached keeps its last answers on the Setup tab).
 1. **Threads.** Note the current time, call `list_threads` with no `since` or `state` filter and
    follow `next_cursor` through every page, then run
    `python3 -I dashboard/refresh/threads_from_transcripts.py --since <the time you noted>`. It reads
@@ -347,6 +375,10 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
    key or an unreadable log prints a `SKIP:` line, removes the old copy and does not stop the run;
    the page's "What Claude did on its own, last 7 days" panel (Activity tab) then reads "Log not found". Put that line in the
    run's log when it prints.
+
+   It also runs `refresh/setup_probe.py` for the Setup tab, which prints `SETUP: <n> of <m> answered,
+   <k> refused this time`. Refusals are normal (secrets, variables and environments); a `SKIP:` line
+   goes in the run's log.
 
    After `refresh.sh`, run `python3 -I dashboard/refresh/stale_alarms.py` and put its
    `ESCALATE: <n>` in the run's result line. It reads `inputs/half_built_issues.json` for alarms

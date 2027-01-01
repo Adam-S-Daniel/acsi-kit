@@ -360,9 +360,9 @@ await test('the allowance and routine health come from their datasets', () => {
     eq(r.due, r.ok + r.attention, 'on time counts only routines with a run due: ' + mix.join(','));
   }
 });
-await test('the private build has three tabs, Today first, and speaks to "you"', () => {
-  eq(GROUPS.join(','), 'needs,activity,private');
-  eq(GROUPS.map((g) => P.tabs[g]).join(','), 'Today,Activity,Private use and cost');
+await test('the private build has four tabs, Today first, and speaks to "you"', () => {
+  eq(GROUPS.join(','), 'needs,activity,private,setup');
+  eq(GROUPS.map((g) => P.tabs[g]).join(','), 'Today,Activity,Private use and cost,Setup');
   const dash = fakeDash({ waiting: okData([{ id: 'w1', item: 'Approve the example hook', where: 'example-owner/r', link: 'https://github.com/example-owner/r/pull/3', since: '2026-10-30T00:00:00Z' }]) });
   useVoice('you');
   try {
@@ -1242,12 +1242,12 @@ await test('R3 recommendation 9: a snapshot older than a refresh allows warns on
   eq(staleHours(NOW_ET4PM - 13 * 3600000 - 1, NOW_ET4PM), 13);
   eq(staleHours(NaN, NOW_ET4PM), null, 'no snapshot is no claim');
   eq(staleHours(NOW_ET4PM - 20 * 3600000, NOW_ET4PM, 24), null, 'a 24-hour interval allows 20 hours');
-  for (const name of ['needs', 'activity', 'private', 'moved', 'skills']) {
+  for (const name of ['needs', 'activity', 'private', 'setup', 'moved', 'skills']) {
     const t = flat(renderPrivate(doc(), { name, id: null }, { ext: makeExt(old, { now: () => NOW_ET4PM }) }));
     ok(t.includes('This page was last refreshed Nov 11, 2026, 8:16 PM ET, 19 hours ago. It refreshes every 12 hours, so a refresh did not land.'), name + ': ' + t.slice(0, 200));
   }
   const fresh = fakeDash({ eval_allowance: SNAP('2026-11-12T20:00:00Z') });
-  for (const name of ['needs', 'activity', 'private']) ok(!flat(renderPrivate(doc(), { name, id: null }, { ext: makeExt(fresh, { now: () => NOW_ET4PM }) })).includes('last refreshed'), name + ' fresh');
+  for (const name of ['needs', 'activity', 'private', 'setup']) ok(!flat(renderPrivate(doc(), { name, id: null }, { ext: makeExt(fresh, { now: () => NOW_ET4PM }) })).includes('last refreshed'), name + ' fresh');
   ok(!flat(renderRoute(doc(), { name: 'summary', id: null }, {})).includes('last refreshed'), 'the public build has no banner');
 });
 await test('R12: a page dates the dashboard snapshot once, at its foot, and names no dataset id', () => {
@@ -1910,7 +1910,7 @@ function renderEverything() {
   const full = () => { const d = ET_DOC(); d.activity.pulls = manyPulls(2); d.activity.issues = manyIssues(2); return d; };
   const out = [];
   for (const [name, id] of ET_ROUTES) out.push(renderRoute(full(), { name, id }, {}));
-  for (const name of ['needs', 'activity', 'private']) out.push(renderPrivate(full(), { name, id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }));
+  for (const name of ['needs', 'activity', 'private', 'setup']) out.push(renderPrivate(full(), { name, id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }));
   return out;
 }
 await test('E12: every cell of every rendered table carries the data-label of its column heading', () => {
@@ -3262,9 +3262,35 @@ await test('split, search: pull requests, issues and private skills only, and th
   const src = fs.readFileSync(path.join(EXPLORER, 'src', 'entries', 'private.js'), 'utf8');
   ok(/searchPlaceholder: P\.searchPlaceholder/.test(src) && /searchLabel: P\.searchLabel/.test(src), 'the entry uses them');
 });
-await test('split, tabs: Today, Activity, Private use and cost', () => {
-  eq(TABS.map((g) => P.tabs[g]).join(' | '), 'Today | Activity | Private use and cost');
-  eq(['needs', 'activity', 'private', 'skills', 'moved'].map(tabOf).join(), 'needs,activity,private,private,');
+await test('split, tabs: Today, Activity, Private use and cost, Setup', () => {
+  eq(TABS.map((g) => P.tabs[g]).join(' | '), 'Today | Activity | Private use and cost | Setup');
+  eq(['needs', 'activity', 'private', 'setup', 'skills', 'moved'].map(tabOf).join(), 'needs,activity,private,setup,private,');
+});
+const SETUP_ROWS = (json) => {
+  const piece = (what, state, extra) => Object.assign({ what, state, optional: false, where: 'x in example-repo', detail: 'Found', at: null, url: null }, extra);
+  const row = (id, state, pieces, extra) => Object.assign({ id, title: 'Part ' + id, what: 'Does ' + id + '.', group: 'Stage one', group_about: 'About it.', optional: false, state, needs: [], guide: null, pieces }, extra);
+  const rows = [row('a', 'in', [piece('Repo', 'in', { url: 'https://github.com/example-owner/r' }), piece('Spare', 'missing', { optional: true })]),
+    row('b', 'part', [piece('Key', 'missing', { url: 'javascript:alert(1)' }), piece('Flow', 'in'), piece('Gate', 'unknown')], { needs: ['a'], guide: 'x.md#y' }),
+    row('c', 'none', [piece('Task', 'missing')], { optional: true, group: 'Stage two' })];
+  return json ? rows.map((r) => Object.assign({}, r, { pieces: JSON.stringify(r.pieces), needs: JSON.stringify(r.needs) })) : rows;
+};
+await test('setup: every component, its pieces and states, read from nested cells or JSON text', () => {
+  for (const json of [false, true]) {
+    const node = page('#/setup', { setup: okData(SETUP_ROWS(json)) });
+    const t = words(node);
+    ok(t.includes('1 of 3 components are in place') && t.includes('The rest: 1 partly set up, 1 not set up.'), t.slice(0, 400));
+    const byId = new Map(findAll(node, (n) => n.tag === 'details' && /^part-/.test(n.attrs.id || '')).map((n) => [n.attrs.id, n]));
+    eq(Array.from(byId.keys()).join(), 'part-a,part-b,part-c', 'setup order');
+    eq(['a', 'b', 'c'].map((k) => (byId.get('part-' + k).attrs.open ? 'open' : 'shut')).join(), 'shut,open,shut', 'only what needs work starts open');
+    ok(words(byId.get('part-a')).includes('1 of 1 piece') && words(byId.get('part-a')).includes('Used by Part b'), 'an optional piece is not counted: ' + words(byId.get('part-a')));
+    ok(words(byId.get('part-b')).includes("Gate: can't tell") && words(byId.get('part-b')).includes('Needs Part a'), words(byId.get('part-b')));
+    const signs = (k) => findAll(byId.get('part-' + k), (n) => n.tag === 'i').map((n) => n.attrs.class).join();
+    ok(!signs('a').includes('missing') && !signs('c').includes('missing'), 'an optional thing nobody set up is not drawn as a fault');
+    ok(signs('b').includes('ps missing') && signs('b').includes('ps unknown'), signs('b'));
+    eq(findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href).filter((u) => u.startsWith('javascript')).length, 0, 'only known hosts are linked');
+    ok(links(byId.get('part-b')).some((u) => u.endsWith('/blob/main/docs/x.md#y')), 'the way to set it up');
+  }
+  ok(words(page('#/setup')).includes(P.setupEmpty), 'nothing is claimed before the list loads');
 });
 await test('split, old addresses: a moved page links the same address on the Explorer', () => {
   for (const [hash, to] of [['#/hooks/x', '#/hooks/x'], ['#/hooks', '#/hooks'], ['#/skills', '#/skills'], ['#/guidance', '#/guidance'], ['#/guidance/a%20b', '#/guidance/a%20b'], ['#/models', '#/models'],
@@ -3287,7 +3313,7 @@ await test('split, explorer_url: linked when https, plain words and one line whe
   const linked = barLink(at(AT).ext);
   eq(textOf(linked).trim(), 'Results are in the ACSI Explorer');
   eq(findAll(linked, (n) => n.tag === 'a')[0].attrs.href, AT);
-  for (const name of ['needs', 'activity', 'private']) ok(!words(page({ name, id: null })).includes(P.unlinked), name);
+  for (const name of ['needs', 'activity', 'private', 'setup']) ok(!words(page({ name, id: null })).includes(P.unlinked), name);
   for (const bad of [null, 'http://example.com/', 'javascript:alert(1)', 'https://a b/', '', undefined]) {
     const { url, ext } = at(bad);
     eq(url, null, String(bad));

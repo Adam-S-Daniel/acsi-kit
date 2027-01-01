@@ -1456,7 +1456,7 @@ const priv = { skills: [{ name: 'secret-skill', status: 'covered', description: 
 const table = { refresh: [{ refreshed_at: '2026-01-05T12:00:00Z', refresh_every_hours: 24, explorer_url: 'https://explorer.example.com/' }] };
 const dash = { data: (id) => (id in table ? { status: 'ok', data: table[id] } : { status: 'error' }) };
 const ext = P.makeExt(dash, { now: () => Date.parse('2026-01-05T13:00:00Z') });
-const routes = ['#/needs', '#/activity', '#/private', '#/skills/secret-skill', '#/skills/public-skill', '#/hooks'].map((h) => P.parsePrivate(h, ''));
+const routes = ['#/needs', '#/activity', '#/private', '#/setup', '#/skills/secret-skill', '#/skills/public-skill', '#/hooks'].map((h) => P.parsePrivate(h, ''));
 const render = (file) => {
   const doc = P.mergePrivate(JSON.parse(fs.readFileSync(file, 'utf8')), priv);
   const q = { text: 'secret', registry: '', verdict: '', model: '', stakes: '' };
@@ -1546,7 +1546,7 @@ class ExplorerSplitTests(unittest.TestCase):
                              capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 0, run.stderr)
         pages = json.loads(run.stdout)
-        self.assertEqual(len(pages["full"]), 7)
+        self.assertEqual(len(pages["full"]), 8)
         for i, (a, b) in enumerate(zip(pages["full"], pages["reduced"])):
             with self.subTest(page=i):
                 self.assertEqual(a, b)

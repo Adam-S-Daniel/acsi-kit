@@ -120,6 +120,8 @@ EOF
 bash "$SE/dashboard/refresh/half_built.sh"
 # Standing-yes log: copied from the path in site.json `standing_yes_log`; a missing key only skips (README "Refresh", step 7).
 python3 -I "$SE/dashboard/refresh/copy_standing_yes.py"
+# What the Setup tab shows. A read GitHub refuses keeps its last answer, so a failure here only leaves those older.
+python3 -I "$SE/dashboard/refresh/setup_probe.py" || echo "SKIP: the Setup tab's GitHub reads failed; it shows the last answers"
 # Paths are not tied to one session's container (2026-11-12: the refresh had
 # to move sessions, and its baseline lived in the old session's scratchpad).
 cd "$SE" && git fetch -q origin +persistent/eval-results:refs/remotes/origin/persistent/eval-results
@@ -133,7 +135,7 @@ WORKFLOWS_ROOT=$(cd "$WORKFLOWS_ROOT" && pwd)
 S=${REFRESH_WORK:-/tmp/dashboard-refresh}; ER=$S/er_now; DS=$S/ds_now; rm -rf "$ER" "$DS"; mkdir -p "$ER" "$DS"
 git archive origin/persistent/eval-results | tar -x -C $ER
 python3 dashboard/build.py --results $ER --inputs "$DASHBOARD_HOME/inputs/" --config "$DASHBOARD_HOME/config/" --out $DS --workflows-root "$WORKFLOWS_ROOT" >/dev/null
-for f in waiting threads routines cost_benefit_weeks refresh; do [ -s $DS/$f.json ] || { echo "STOP: build.py did not write $f.json this run"; exit 1; }; done
+for f in waiting threads routines setup cost_benefit_weeks refresh; do [ -s $DS/$f.json ] || { echo "STOP: build.py did not write $f.json this run"; exit 1; }; done
 # explorer_private goes to the private artifact only, never to ds/ here.
 if grep -q explorer_private dashboard/page/datasets.json 2>/dev/null; then
   P=${AGENTSKILLS_PRIVATE:-$(dirname "$SE")/acsi-agentskills-private}

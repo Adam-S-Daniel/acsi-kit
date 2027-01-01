@@ -337,9 +337,14 @@ builds three pages. Run `npm run build` in `explorer/` to build them.
   is the same public Explorer as a claude.ai artifact. It reads a
   `latest.json` file beside the page instead of GitHub.
 - [`dashboard/page/index.html`](../starter/skills-evals/dashboard/page/index.html)
-  is the private dashboard. It has three tabs (Today, Activity, and Private
-  use and cost), reads your own datasets from a claude.ai Dashboard artifact,
-  and links to your explorer for results.
+  is the private dashboard. It has four tabs (Today, Activity, Private use
+  and cost, and Setup), reads your own datasets from a claude.ai Dashboard
+  artifact, and links to your explorer for results. Setup lists every
+  component of this system, the optional ones included, with the pieces each
+  needs and whether yours are in place. A cloud session cannot list secrets,
+  variables or environments, so after setup run its check once on your own
+  computer
+  ([The Setup tab](../starter/skills-evals/dashboard/README.md#the-setup-tab)).
 
 The private dashboard and the artifact build are both claude.ai artifacts,
 and both start private. An artifact's content security policy allows only

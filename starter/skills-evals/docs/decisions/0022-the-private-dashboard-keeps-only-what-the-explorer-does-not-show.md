@@ -14,7 +14,7 @@ on both.
 ## Decision
 
 The [dashboard](../../dashboard/README.md) has three tabs: Today, Activity, and
-Private use and cost. It draws no public view. It links to the explorer at
+Private use and cost (a fourth, Setup, came later the same day). It draws no public view. It links to the explorer at
 `explorer_url`, a required key in the private `config/site.json` that may be
 `null`. No address is written in code.
 
