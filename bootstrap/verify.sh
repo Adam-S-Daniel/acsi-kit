@@ -239,8 +239,10 @@ for entry in "${REPO_VARIABLES[@]}"; do
       else fail "$O/$r variable $name is not none or $O/$EVALS_REPO (run create-environments.sh)"; fi
     fi
   elif [[ $src == unset:* ]]; then
-    # Only that it is set: a value the adopter chose (a feed URL) is theirs.
-    if grep -qxF -- "$name" <<<"$(cut -f1 <<<"${REPO_VARS[$r]}")"; then pass "$O/$r variable $name is set"
+    # Only that it is set: a value the adopter chose (a fire URL) is theirs.
+    # While it is still the starting value, say so, never just "is set".
+    if grep -qxF -- "$name"$'\t'"$want" <<<"${REPO_VARS[$r]}"; then pass "$O/$r variable $name is $want, its starting value (off until you set it)"
+    elif grep -qxF -- "$name" <<<"$(cut -f1 <<<"${REPO_VARS[$r]}")"; then pass "$O/$r variable $name is set"
     else fail "$O/$r variable $name is not set (create-environments.sh sets it to $want)"; fi
   elif grep -qxF -- "$name"$'\t'"$want" <<<"${REPO_VARS[$r]}"; then
     pass "$O/$r variable $name matches fleet.env"

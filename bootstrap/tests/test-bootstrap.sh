@@ -982,7 +982,7 @@ assert_eq "create-environments corrects LOOP_WORKER_EVERY_HOURS" "$(jqs "$AG.LOO
 run bash "$B/verify.sh" --config "$CFGP" --only variables
 assert "verify passes LOOP_WORKER_EVERY_HOURS" has "$OUT" "PASS: acme-example/_agent-guidance variable LOOP_WORKER_EVERY_HOURS matches fleet.env"
 assert "verify passes EVALS_REPO when it matches whether skills-evals exists" has "$OUT" "PASS: acme-example/_agent-guidance variable EVALS_REPO matches fleet.env"
-assert "verify passes a set LOOP_WORKER_FIRE_URL" has "$OUT" "PASS: acme-example/_agent-guidance variable LOOP_WORKER_FIRE_URL is set"
+assert "verify says LOOP_WORKER_FIRE_URL is still its starting value, not just set" has "$OUT" "PASS: acme-example/_agent-guidance variable LOOP_WORKER_FIRE_URL is none, its starting value (off until you set it)"
 jqset "del($AG.EVALS_REPO)"
 run bash "$B/verify.sh" --config "$CFGP" --only variables
 assert "verify fails a missing EVALS_REPO" has "$OUT" "FAIL: acme-example/_agent-guidance variable EVALS_REPO should be acme-example/skills-evals"
