@@ -217,7 +217,8 @@ def _stable_bytes(path: Path) -> bytes:
     `fixture_digest` and `judge_conditional` (#70), which follow it and are
     tested in test_issue_70_retirement.py. And without `harness.git_version`
     (#535), the host's own `git --version`, tested in
-    test_issue_535_git_provisioning.py."""
+    test_issue_535_git_provisioning.py. And without `skill_opened`, tested
+    in test_issue_skill_opened.py."""
     if path.name == "summary.json":
         summary = json.loads(path.read_text(encoding="utf-8"))
         for block in ("run", "usage", "judge_selection"):
@@ -228,6 +229,7 @@ def _stable_bytes(path: Path) -> bytes:
         # The usage feed block (#1265) is built from the popped `usage` and
         # `run`, so it differs with them; test_issue_usage_feed.py tests it.
         summary.pop("usage_feed", None)
+        summary.pop("skill_opened", None)
         return json.dumps(summary, indent=2).encode("utf-8")
     if path.name == "report.md":
         return b"".join(line for line in path.read_bytes().splitlines(keepends=True)
@@ -904,6 +906,8 @@ class TestIssue66Trials(_HarnessCase):
         # No agent result, so no model's tokens (test_issue_model_tokens_effort).
         self.assertEqual(summary["aggregate"].pop("model_tokens"), {})
         self.assertEqual(summary["aggregate"].pop("cross_model")["n"], 0)
+        self.assertEqual(summary["aggregate"].pop("skill_opened"),
+                         {"opened": 0, "judged": 0, "trials": 2})
         self.assertEqual(summary["aggregate"],
                          {"objective": None, "judge": None, "cost_usd": None,
                           "cost_unknown_trials": 2})

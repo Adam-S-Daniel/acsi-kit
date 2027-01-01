@@ -5,7 +5,7 @@ import { clean, parseTime, fmtDay, fmtCount } from '../core/format.js';
 import { spendCell } from '../core/points.js';
 import { h, link } from '../core/h.js';
 import { fixtureQueue } from '../core/fixtures.js';
-import { table, srcLineFor } from './bits.js';
+import { table, fold, how } from './bits.js';
 import { barChart, chartTitle } from '../core/charts.js';
 
 /* A fixture request's eval runs are allowance spend: approximate points. */
@@ -23,25 +23,27 @@ function findingsView(list) {
     h('ul', { class: 'plain' }, list.map((f) => h('li', null, link(f.url, clean(f.subject || f.finding_id)) || clean(f.subject || f.finding_id))))];
 }
 
-export function fixtureRequestsView(doc, refMs) {
+const second = (text) => h('span', { class: 'sub', style: 'display:block' }, text);
+
+/* The fixture requests under a closed fold: evals run only on request, so
+   this is history. */
+export function fixtureRequestsFold(doc, refMs) {
   const fq = fixtureQueue(doc, refMs);
-  if (!fq) return h('p', { class: 'note' }, STRINGS.fqNone);
+  if (!fq) return fold(STRINGS.fqHeading, h('p', { class: 'note' }, STRINGS.fqNone));
   const t = fq.totals;
   const n = (k) => fmtCount(Number(t[k]) || 0);
-  return [srcLineFor(doc, 'queue'), h('p', { class: 'note' }, STRINGS.fqNote),
+  return fold(STRINGS.fqFold(n('requests_open')), [
     h('p', null, STRINGS.fqTotals(n('requests_open'), n('requests_closed'), n('prs_merged'), n('fixtures_real_work'), n('fixtures_invented'), n('fixture_runs'))),
     findingsView(fq.findings),
     fq.rows.length ? table([
-      { label: STRINGS.colSubject, sort: (r) => r.subject, cell: (r) => link(r.issueUrl, clean(r.subject)) || clean(r.subject) },
-      { label: STRINGS.colKind, sort: (r) => r.kind, cell: (r) => r.kind },
-      { label: STRINGS.colState, sort: (r) => r.state, cell: (r) => r.state },
-      { label: STRINGS.colAge, num: true, sort: (r) => r.ageDays, cell: (r) => (r.ageDays === null ? '' : STRINGS.ageDays(Math.round(r.ageDays))) },
+      { label: STRINGS.colSubject, cls: 'name', sort: (r) => r.subject, cell: (r) => [link(r.issueUrl, clean(r.subject)) || clean(r.subject), second(r.kind)] },
+      { label: STRINGS.colState, sort: (r) => r.state, cell: (r) => [r.state, r.ageDays === null ? null : second(STRINGS.ageDays(Math.round(r.ageDays)))] },
       { label: STRINGS.colPr, sort: (r) => r.prs, cell: (r) => (r.prs ? link(r.prUrl, STRINGS.prState(r.merged, r.prs)) : '') },
       { label: STRINGS.colFixtures, num: true, sort: (r) => r.fixtures, cell: (r) => r.fixtures + ' (' + r.realWork + ')' },
-      { label: STRINGS.colEvalRuns, num: true, sort: (r) => r.runs, cell: (r) => fmtCount(r.runs) },
-      { label: STRINGS.colCost, num: true, sort: (r) => r.costUsd, cell: (r) => usd(r.costUsd) }
-    ], fq.rows, { tall: true, foot: [fq.unlisted && Object.assign({ subject: STRINGS.fqUnlisted }, fq.unlisted), fq.noRequest && Object.assign({ subject: STRINGS.fqNoRequest }, fq.noRequest)]
-      .filter(Boolean).map((r) => Object.assign({ issueUrl: null, kind: '', state: '', ageDays: null, prs: 0 }, r)) }) : null];
+      { label: STRINGS.colEvalRuns, num: true, sort: (r) => r.runs, cell: (r) => [fmtCount(r.runs), second(usd(r.costUsd))] }
+    ], fq.rows, { cap: 8, foot: [fq.unlisted && Object.assign({ subject: STRINGS.fqUnlisted }, fq.unlisted), fq.noRequest && Object.assign({ subject: STRINGS.fqNoRequest }, fq.noRequest)]
+      .filter(Boolean).map((r) => Object.assign({ issueUrl: null, kind: '', state: '', ageDays: null, prs: 0 }, r)) }) : null,
+    how( h('p', null, STRINGS.fqNote))]);
 }
 
 const FUNNEL_KEYS = ['check', 'skill', 'guidance', 'nothing', 'open', 'unknown'];
@@ -59,9 +61,10 @@ export function funnelView(doc) {
   return [h('p', { class: 'headline-num' }, STRINGS.funnelHeadline(pct, fmtCount(decided))),
     chartTitle(STRINGS.funnelTitle),
     barChart(FUNNEL_KEYS.filter((k) => c(k) > 0).map((k) => ({ label: STRINGS.funnelKinds[k], p: c(k), t: all, color: FUNNEL_COLORS[k] })), STRINGS.funnelHeading),
-    sources.length ? table([{ label: STRINGS.colSource, sort: (s) => s, cell: (s) => STRINGS.funnelSources[s] || clean(s) }]
-      .concat(FUNNEL_KEYS.map((k) => ({ label: STRINGS.funnelKinds[k], num: true, sort: (s) => f.by_source[s][k], cell: (s) => fmtCount(f.by_source[s][k] || 0) }))), sources) : null,
-    missing.length ? h('p', { class: 'note' }, STRINGS.funnelMissing(missing.map((s) => STRINGS.funnelSources[s]).join(', '))) : null];
+    sources.length ? h('details', { class: 'history' }, h('summary', null, STRINGS.funnelBySource),
+      table([{ label: STRINGS.colSource, sort: (s) => s, cell: (s) => STRINGS.funnelSources[s] || clean(s) }]
+        .concat(FUNNEL_KEYS.filter((k) => c(k) > 0).map((k) => ({ label: STRINGS.funnelKinds[k], num: true, sort: (s) => f.by_source[s][k], cell: (s) => fmtCount(f.by_source[s][k] || 0) }))), sources)) : null,
+    missing.length ? how( h('p', null, STRINGS.funnelMissing(missing.map((s) => STRINGS.funnelSources[s]).join(', ')))) : null];
 }
 
 /* The loop's own pull requests in the public repos. By head branch when the
@@ -96,10 +99,17 @@ export function repoNumber(repo, number, url) {
 }
 
 export function prTable(rows, refMs) {
+  // One change sent to many repos is one row that names each of them.
+  const when = (p) => p.merged_at || p.updated_at || p.created_at || '';
+  const by = new Map();
+  for (const p of rows.slice().sort((x, y) => String(when(y)).localeCompare(String(when(x))))) {
+    const k = [p.title, p.state, String(when(p)).slice(0, 10)].join('|');
+    if (by.has(k)) by.get(k).all.push(p); else by.set(k, Object.assign({}, p, { all: [p] }));
+  }
   return table([
-    { label: STRINGS.colRepoNumber, sort: (p) => p.repo + '#' + String(p.number).padStart(9, '0'), cell: (p) => repoNumber(p.repo, p.number, p.url) },
-    { label: STRINGS.colTitle, sort: (p) => p.title, cell: (p) => clean(p.title) },
-    { label: STRINGS.colUpdated, sort: (p) => p.merged_at || p.updated_at || p.created_at,
-      cell: (p) => (STRINGS.prStates[p.state] || clean(p.state)) + ' ' + fmtDay(parseTime(p.merged_at || p.updated_at || p.created_at), refMs) }
-  ], rows.slice().sort((x, y) => String(y.merged_at || y.updated_at || '').localeCompare(String(x.merged_at || x.updated_at || ''))), { tall: true, cap: LIST_CAP });
+    { label: STRINGS.colTitle, cls: 'name', sort: (p) => p.title, cell: (p) => [(p.all.length === 1 && link(p.url, clean(p.title))) || clean(p.title),
+      second(p.all.flatMap((q, i) => [i ? ' \u00b7 ' : null, repoNumber(q.repo, q.number, q.url)]))] },
+    { label: STRINGS.colUpdated, sort: when,
+      cell: (p) => (STRINGS.prStates[p.state] || clean(p.state)) + ' ' + fmtDay(parseTime(when(p)), refMs) }
+  ], Array.from(by.values()), { cls: 'list stack', tall: true, cap: LIST_CAP });
 }

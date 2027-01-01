@@ -6,79 +6,23 @@
 <title>Improvement Loop Explorer</title>
 <style>
 /*__CSS__*/
-:root {
-  color-scheme: light;
-  /* Cold white poster stock, jet ink and three spot inks (cobalt, magenta,
-     teal) that are also the chart series. */
-  --page: #E8ECF1;
-  --surface: #FFFFFF;
-  --ink: #0A0C12;
-  --ink-2: #2F3644;
-  --muted: #535B6A;
-  --axis: #737B8C;
-  --grid: #D3D9E1;
-  --base: #B4BCC8;
-  --ring: #0A0C12;
-  --s1: #1F3AE0;
-  --s2: #B80F78;
-  --s3: #006E7A;
-  --good: #17702A;
-  --good-ink: #125C22;
-  --warning: #8A4F00;
-  --critical: #C4160F;
-  --link: #1A30C4;
-  --chip-bg: #DCE2EA;
-  --hover: #DDE4FA;
+:root { color-scheme: light;
+  --page: #FFFFFF; --surface: #F1F5F3; --ink: #10201A; --ink-2: #3A4943; --muted: #586760; --axis: #7A8982; --grid: #E2E8E5; --base: #C2CDC8; --ring: #C2CDC8;
+  --s1: #0B7A55; --s2: #87948E; --s3: #2F6DB5; --early: #8CC5AE; --good: #0B7A55; --good-ink: #08593E; --good-bg: #DDF0E8; --warning: #8A5A00; --warn-bg: #FAEFD6;
+  --critical: #C43D1B; --bad-bg: #FBE5DE; --link: #0A5C42; --chip-bg: #E9EEEC; --hover: #F1F5F3; --mark: #FFE05C; --focus: #10201A; --band: #0C3B2E; --band-2: #BAD5CA;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    /* The same poster under blacklight: the inks glow on blue-black. */
-    --page: #090A10;
-    --surface: #12141D;
-    --ink: #F1F3F8;
-    --ink-2: #C2C7D4;
-    --muted: #9299AB;
-    --axis: #6D7488;
-    --grid: #232736;
-    --base: #343A4D;
-    --ring: #434A60;
-    --s1: #7090FF;
-    --s2: #FF5FB6;
-    --s3: #2ED3CC;
-    --good: #72DC62;
-    --good-ink: #8BE87C;
-    --warning: #FFC044;
-    --critical: #FF6A55;
-    --link: #93AAFF;
-    --chip-bg: #1A1D29;
-    --hover: #191D30;
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #090A10;
-  --surface: #12141D;
-  --ink: #F1F3F8;
-  --ink-2: #C2C7D4;
-  --muted: #9299AB;
-  --axis: #6D7488;
-  --grid: #232736;
-  --base: #343A4D;
-  --ring: #434A60;
-  --s1: #7090FF;
-  --s2: #FF5FB6;
-  --s3: #2ED3CC;
-  --good: #72DC62;
-  --good-ink: #8BE87C;
-  --warning: #FFC044;
-  --critical: #FF6A55;
-  --link: #93AAFF;
-  --chip-bg: #1A1D29;
-  --hover: #191D30;
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --page: #0B1411; --surface: #13201B; --ink: #EAF2EE; --ink-2: #BECCC5; --muted: #93A49C; --axis: #70837A; --grid: #1F2D27; --base: #35463E; --ring: #35463E;
+  --s1: #1FA673; --s2: #7F9088; --s3: #5B93DE; --early: #17694B; --good: #1FA673; --good-ink: #7FE0B8; --good-bg: #103527; --warning: #E2B04A; --warn-bg: #33280F;
+  --critical: #F0714C; --bad-bg: #3A1B12; --link: #8FDDBE; --chip-bg: #1D2C26; --hover: #13201B; --mark: #FFD84A; --focus: #EAF2EE; --band: #0E3529; --band-2: #A9C8BB;
+} }
+:root[data-theme="dark"] { color-scheme: dark;
+  --page: #0B1411; --surface: #13201B; --ink: #EAF2EE; --ink-2: #BECCC5; --muted: #93A49C; --axis: #70837A; --grid: #1F2D27; --base: #35463E; --ring: #35463E;
+  --s1: #1FA673; --s2: #7F9088; --s3: #5B93DE; --early: #17694B; --good: #1FA673; --good-ink: #7FE0B8; --good-bg: #103527; --warning: #E2B04A; --warn-bg: #33280F;
+  --critical: #F0714C; --bad-bg: #3A1B12; --link: #8FDDBE; --chip-bg: #1D2C26; --hover: #13201B; --mark: #FFD84A; --focus: #EAF2EE; --band: #0E3529; --band-2: #A9C8BB;
 }
 /* The page color fills the whole window, outside the column and below short
-   pages. Flat: nothing sits behind the charts. */
+   pages. */
 html { -webkit-text-size-adjust: 100%; background: var(--page); min-height: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); min-height: 100vh; }
 </style>

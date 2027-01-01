@@ -3,38 +3,38 @@ import { STRINGS } from '../core/strings.js';
 import { clean, friendlyModel, parseTime, fmtDay, fmtCount } from '../core/format.js';
 import { normRun } from '../core/stats.js';
 import { h, link } from '../core/h.js';
-import { table } from './bits.js';
-import { guidanceSections } from '../core/util.js';
+import { table, fold } from './bits.js';
+import { guidanceSections, skillList } from '../core/util.js';
 
-export function engineersView(doc, mode, url) {
+/* One fold per kind of target: its eval runs, then the decisions on them. */
+function runsFold(doc, mode, title) {
   const guidance = mode === 'guidance';
   const subjects = guidance
     ? guidanceSections(doc).filter(Boolean).map((s) => ({ name: s.id, runs: s.runs, verdict: s.verdict, reason: s.verdict_reason, alone: s.alone_verdict }))
-    : (doc.skills || []).filter(Boolean).map((s) => ({ name: s.name, runs: s.runs, verdict: s.verdict, reason: s.verdict_reason }));
+    : skillList(doc).filter(Boolean).map((s) => ({ name: s.name, runs: s.runs, verdict: s.verdict, reason: s.verdict_reason }));
   const refMs = parseTime(doc.generated_at);
-  const cell = (a) => a ? fmtCount(a.passed) + '/' + fmtCount(a.total) : '';
-  const RUN_COLS = [STRINGS.colName, STRINGS.colFixture, STRINGS.colModel, STRINGS.colWhen, STRINGS.colCli]
-    .concat(guidance ? [STRINGS.colSection, STRINGS.colNone, STRINGS.colFull, STRINGS.colAblated] : [STRINGS.colWith, STRINGS.colWithout])
-    .concat([STRINGS.colReport]);
+  const ARMS = guidance ? [['with', STRINGS.colSection], ['without', STRINGS.colNone], ['full', STRINGS.colFull], ['ablated', STRINGS.colAblated]]
+    : [['with', STRINGS.colWith], ['without', STRINGS.colWithout]];
   const rows = [];
   subjects.forEach((s) => (Array.isArray(s.runs) ? s.runs : []).forEach((raw) => {
-    const r = normRun(raw, guidance ? 'guidance' : 'skills');
-    if (!r) return;
-    const l = link(r.url, STRINGS.report);
-    const cells = [clean(s.name), clean(r.fixture), friendlyModel(r.model), fmtDay(r.at, refMs), clean(r.cli)]
-      .concat(guidance ? [cell(r.with), cell(r.without), cell(r.full), cell(r.ablated)] : [cell(r.with), cell(r.without)]).concat([l]);
-    rows.push({ cells });
+    const r = normRun(raw, mode);
+    if (r) rows.push({ name: clean(s.name), r });
   }));
-  // The date and every score are numbers; the report link is the last cell.
-  const runCols = RUN_COLS.map((label, i) => ({ label, num: i >= 3 && i < RUN_COLS.length - 1, cell: (r) => r.cells[i] }));
   const verdicts = subjects.filter((s) => s.verdict || s.reason).map((s) => ({ name: clean(s.name),
     verdict: clean(s.verdict) + (s.alone ? ' / ' + clean(s.alone) : '') + (s.reason ? ': ' + clean(s.reason) : '') }));
+  return fold(title, [rows.length ? table([
+    { label: STRINGS.colName, cls: 'name', sort: (x) => x.name, cell: (x) => [x.name,
+      h('span', { class: 'desc' }, [clean(x.r.fixture), friendlyModel(x.r.model), clean(x.r.cli)].filter(Boolean).join(', '))] },
+    { label: STRINGS.colWhen, sort: (x) => x.r.at, cell: (x) => link(x.r.url, fmtDay(x.r.at, refMs)) || fmtDay(x.r.at, refMs) },
+    { label: STRINGS.colWithWithout, cell: (x) => ARMS.filter(([k]) => x.r[k]).map(([k, label]) => h('span', { class: 'desc' }, label + ': ' + fmtCount(x.r[k].passed) + '/' + fmtCount(x.r[k].total))) }
+  ], rows, { cap: 12 }) : null,
+  verdicts.length ? table([{ label: STRINGS.colName, cls: 'name', cell: (v) => v.name }, { label: STRINGS.colVerdict, cell: (v) => v.verdict }], verdicts, { cap: 12 }) : null]);
+}
+
+export function engineersView(doc, url) {
   const src = doc.source || {};
-  const short = (x) => /^[0-9a-f]{7,40}$/.test(String(x || '')) ? String(x).slice(0, 12) : STRINGS.unknown;
-  return h('section', null, h('details', { class: 'panel' }, h('summary', null, STRINGS.engineersHeading),
-    h('p', { class: 'note' }, STRINGS.engineersIntro),
-    h('p', { class: 'note' }, STRINGS.dataFile(url)),
-    src.repository ? h('p', { class: 'note' }, STRINGS.source(clean(src.repository), short(src.repository_commit), short(src.results_commit))) : null,
-    table(runCols, rows, { label: STRINGS.engineersHeading }),
-    verdicts.length ? table([{ label: STRINGS.colName, cell: (v) => v.name }, { label: STRINGS.colVerdict, cell: (v) => v.verdict }], verdicts, { label: STRINGS.colVerdict }) : null));
+  const short = (x) => (/^[0-9a-f]{7,40}$/.test(String(x || '')) ? String(x).slice(0, 12) : STRINGS.unknown);
+  return h('section', null, h('h2', null, STRINGS.engineersHeading),
+    h('p', { class: 'note' }, STRINGS.dataFile(url), src.repository ? ' ' + STRINGS.source(clean(src.repository), short(src.repository_commit), short(src.results_commit)) : null),
+    runsFold(doc, 'skills', STRINGS.engineersSkills), runsFold(doc, 'guidance', STRINGS.engineersSections));
 }

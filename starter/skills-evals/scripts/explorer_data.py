@@ -154,6 +154,13 @@ document. Null in
 private mode or without `--guidance`; a subject whose checkout is missing or
 shallow has origin null.
 
+`evolution` (the owner, 2026-12-30) is scripts/evolution.py's block, how the loop
+itself has changed: weekly counts from the checkouts' history, the words of
+explorer/evolution.yml and the decision records of this repository,
+_agent-guidance and acsi-agentskills, each only while the visibility list says
+it is public. Null in private mode or without `--guidance`. Each guidance
+section also carries `gloss`, its plain sentence from explorer/glosses.yml.
+
 `fixture_queue` (the owner, 2026-11-03) is scripts/fixture_queue.py's report,
 `--fixture-queue`, carried as is: the fixture requests the weekly sweep
 filed, the pull requests answering them, the fixtures they added (real fleet
@@ -281,6 +288,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import agent_made  # noqa: E402
+import evolution  # noqa: E402
 import allowance_guard  # noqa: E402
 import budget as budget_file  # noqa: E402
 import compute_gates  # noqa: E402
@@ -413,6 +421,8 @@ def skill_runs(index: dict) -> dict:
 REMOVED_HEADING_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2}) — ([a-z0-9][a-z0-9-]{0,63}) — remove\s*$",
                                 re.MULTILINE)
 GUIDANCE_REPO_URL = "https://github.com/example-adopter/_agent-guidance"
+#: The registry whose decision records are the loop's own (evals/target-sources.yml names the others).
+LOOP_REGISTRY = "acsi-agentskills"
 _NEXT_ENTRY_RE = re.compile(r"^## ", re.MULTILINE)
 
 
@@ -436,6 +446,17 @@ def _removal_pr_url(text: str, heading_end: int, repo: str) -> str | None:
             continue  # another repository's pull request
         return f"{base}/pull/{found.group(3)}"
     return None
+
+
+def loop_repos(source_repository: str, guidance_dir: Path | None, registries: dict,
+               public: frozenset | None) -> dict:
+    """{"owner/name": checkout} of the repositories the loop itself lives in,
+    for `evolution`: this one, _agent-guidance and the skills registry, each
+    only when the visibility list names it."""
+    rows = {source_repository: REPO_ROOT,
+            GUIDANCE_REPO_URL.removeprefix("https://github.com/"): guidance_dir,
+            public_registry_repos().get(LOOP_REGISTRY, {}).get("repo"): registries.get(LOOP_REGISTRY)}
+    return {repo: path for repo, path in rows.items() if path is not None and repo in (public or ())}
 
 
 def removed_sections(guidance_dir: Path | None) -> list:
@@ -2731,6 +2752,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
 
     guidance_verdicts = gates_doc.get("guidance") or {}
     rows = manifest or [{"id": s, "heading": s, "status": "covered"} for s in sorted(by_section)]
+    glosses = evolution.load_glosses()
     sections = []
     for row in rows:
         verdict = guidance_verdicts.get(row["id"]) or {}
@@ -2739,7 +2761,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
         runs = by_section.get(row["id"], [])
         sections.append({
             "id": row["id"], "heading": row.get("heading", row["id"]),
-            "description": row.get("description"),
+            "description": row.get("description"), "gloss": glosses.get(row["id"]),
             "bytes": row.get("bytes"), "status": row.get("status"),
             "skip_reason": row.get("reason"), "verdict": verdict.get("verdict"),
             "verdict_reason": verdict.get("reason"),
@@ -2995,6 +3017,12 @@ def _finish_contract(doc: dict, public: frozenset) -> None:
         for item in made.get("items") or []:
             if "repo" in item and item["repo"] not in public:
                 raise Refused("agent_made names a repository that is not public")
+    story = doc.get("evolution")
+    if story is not None:
+        _exact(story.get("weeks"), evolution.WEEK_KEYS, "an evolution week")
+        _exact(story.get("decisions"), evolution.DECISION_KEYS, "a decision record")
+        if not {d["repo"] for d in story["decisions"]} <= public:
+            raise Refused("a decision record names a repository that is not public")
     spend = doc.get("spend")
     if spend is not None:
         if set(spend) != {"generated_at", "weeks", "total", "rates", "scheduled_basis", "scheduled_model"}:
@@ -3186,13 +3214,18 @@ def main(argv: list[str] | None = None) -> int:
                     draft_decisions=load_draft_decisions(args.draft_decisions))
         # The agent-made checks, skills and sections (_agent-guidance#451);
         # public mode only, since it dates subjects from public history.
+        registry_paths = {n: Path(e["path"]) for n, e in
+                          compute_gates.flag_registries(args.registry).items()}
         doc["agent_made"] = (
-            agent_made.build(doc, args.guidance,
-                             {n: e["path"] for n, e in
-                              compute_gates.flag_registries(args.registry).items()},
+            agent_made.build(doc, args.guidance, registry_paths,
                              load_manifest(args.guidance_manifest),
                              load_causes(args.evals_dir / "agent-made-causes.yml"),
                              public=public_repos)
+            if args.guidance is not None and private_subjects is None else None)
+        doc["evolution"] = (
+            evolution.build(doc, args.results_tree, plan_week._stamp_time(compute_gates.parse_as_of(args.as_of)),
+                            args.guidance, registry_paths,
+                            loop_repos(args.source_repository, args.guidance, registry_paths, public_repos))
             if args.guidance is not None and private_subjects is None else None)
         text = finish(doc, public_repos)
         validate(doc)

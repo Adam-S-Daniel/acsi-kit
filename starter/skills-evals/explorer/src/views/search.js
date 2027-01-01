@@ -82,10 +82,9 @@ export function searchView(doc, q, ctx) {
       select(STRINGS.filterStakes, 'stakes', uniq((it) => it.stakes), q.stakes, on, (v) => STRINGS.stakesWords[v] || v),
       h('button', { type: 'button', class: 'linkish', onclick: ctx && ctx.onClear ? ctx.onClear : null }, STRINGS.searchClear)),
     hits.length ? table([
-      { label: STRINGS.colKind, sort: (it) => it.kind, cell: (it) => STRINGS.kinds[it.kind] },
-      { label: STRINGS.colWhat, sort: (it) => it.title, cell: (it) => [it.href ? navLink(it.href, clean(it.title)) : link(it.url, clean(it.title)) || clean(it.title),
-        it.priv ? [' ', badge(STRINGS.privateBadge, 'private')] : null] },
-      { label: STRINGS.colDetail, sort: (it) => it.verdict || it.detail || '', cell: (it) => (it.verdict && !it.verdict.startsWith('hook:') ? chip(it.verdict)
-        : it.verdict ? verdictLabel(it.verdict) : clean(it.detail || '')) }
-    ], hits, { tall: true }) : h('p', null, STRINGS.searchNone));
+      { label: STRINGS.colWhat, cls: 'name', sort: (it) => it.title, cell: (it) => [it.href ? navLink(it.href, clean(it.title)) : link(it.url, clean(it.title)) || clean(it.title),
+        it.priv ? [' ', badge(STRINGS.privateBadge, 'private')] : null,
+        h('span', { class: 'desc' }, STRINGS.kinds[it.kind] + (it.detail ? ', ' + clean(it.detail) : ''))] },
+      { label: STRINGS.colStatus, sort: (it) => it.verdict || '', cell: (it) => (!it.verdict ? STRINGS.noValue : it.verdict.startsWith('hook:') ? verdictLabel(it.verdict) : chip(it.verdict)) }
+    ], hits, { cap: 50 }) : h('p', null, STRINGS.searchNone));
 }

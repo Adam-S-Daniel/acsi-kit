@@ -4,6 +4,7 @@ import { STRINGS } from '../core/strings.js';
 import { clean, friendlyModel } from '../core/format.js';
 import { h } from '../core/h.js';
 import { chartTitle } from '../core/charts.js';
+import { how } from './bits.js';
 import { isNum } from '../core/util.js';
 
 /* Runs still needed to move a level from `conf` to `level`, assuming the
@@ -113,26 +114,16 @@ export function confidenceView(c, policy, subject) {
   const ok = isNum;
   if (!c || !ok(c.helps)) return h('p', { class: 'meta' }, STRINGS.confidenceNone);
   const { margin, keep, remove, versions, cap } = policyFigures(policy);
-  const kids = [h('p', { class: 'conf-h' }, STRINGS.confHeading)];
   const chart = Array.isArray(c.cells) && c.cells.length ? rangeChart(c.cells, margin, cap) : null;
-  if (chart) {
-    kids.push(chartTitle(STRINGS.rangeTitle), chart);
-  }
-  if (chart) {
-    kids.push(h('p', { class: 'meta' }, STRINGS.rangeWhat));
-    kids.push(h('p', { class: 'meta' }, STRINGS.rangeRule(margin)));
-    kids.push(h('p', { class: 'meta' }, STRINGS.rangeLevels(whole(keep), whole(remove), subject, versions)));
-  }
   const keepEst = estimateLine(STRINGS.confKeepWord, c.helps, keep, c.keep_pairs, cap);
-  kids.push(keepEst.node);
   let removeEst = { node: null, projected: false };
-  if (c.no_help === null) kids.push(h('p', { class: 'meta' }, STRINGS.confNoRoom(margin)));
-  else if (ok(c.no_help)) {
-    removeEst = estimateLine(STRINGS.confRemoveWord, c.no_help, remove, c.no_help_pairs, cap);
-    kids.push(removeEst.node);
-  }
-  if (cap && Number.isInteger(c.max_pairs)) kids.push(h('p', { class: 'meta' }, STRINGS.confRuns(c.max_pairs, cap)));
-  else if (cap) kids.push(h('p', { class: 'meta' }, STRINGS.confidenceCap(cap)));
-  if ((keepEst.projected || removeEst.projected)) kids.push(h('p', { class: 'meta' }, STRINGS.confPace));
-  return h('div', { class: 'conf' }, kids);
+  let noRoom = null;
+  if (c.no_help === null) noRoom = h('p', { class: 'meta' }, STRINGS.confNoRoom(margin));
+  else if (ok(c.no_help)) removeEst = estimateLine(STRINGS.confRemoveWord, c.no_help, remove, c.no_help_pairs, cap);
+  return h('div', { class: 'conf' }, h('h2', null, STRINGS.confHeading),
+    chart ? [chartTitle(STRINGS.rangeTitle), chart] : null,
+    keepEst.node, noRoom, removeEst.node,
+    how(chart ? [h('p', null, STRINGS.rangeWhat), h('p', null, STRINGS.rangeRule(margin)), h('p', null, STRINGS.rangeLevels(whole(keep), whole(remove), subject, versions))] : null,
+      cap && Number.isInteger(c.max_pairs) ? h('p', null, STRINGS.confRuns(c.max_pairs, cap)) : cap ? h('p', null, STRINGS.confidenceCap(cap)) : null,
+      keepEst.projected || removeEst.projected ? h('p', null, STRINGS.confPace) : null));
 }

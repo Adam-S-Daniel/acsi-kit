@@ -7,7 +7,7 @@ import { trendingView } from './trending.js';
 import { isTrending, isSettled, alertKindLabel } from '../core/stats.js';
 import { githubLink } from '../core/format.js';
 import { hashFor } from '../core/route.js';
-import { navLink, foldSummary } from './bits.js';
+import { navLink, foldSummary, how } from './bits.js';
 
 /* Where an alert's evidence is: its own issue or pull request when it names
    one, else the subject's page here (a retirement or drift alert carries no
@@ -60,12 +60,12 @@ export function alertsView(doc, mode, folded) {
   const x = firesFigures(doc);
   const trending = trendingView(doc, mode, folded);
   const settled = trendingView(doc, mode, true, true);
-  return h('div', null, trending, h('section', null, h('h2', null, STRINGS.alertsHeading), x ? firesNode(x) : null,
+  return h('div', null, trending, h('section', null, h('h2', null, STRINGS.alertsHeading),
     alerts.length ? (folded ? (ul) => h('details', { class: 'history' }, foldSummary(STRINGS.alertsShow(alerts.length)), ul) : (ul) => ul)(h('ul', { class: 'plain' }, alerts.map((a) => {
       const kind = clean(alertKindLabel(doc, a));
       const href = alertHref(a);
       const l = !href ? null : href.startsWith('#/') ? navLink(href, STRINGS.alertDetails) : link(href, STRINGS.alertDetails);
       return h('li', null, h('strong', null, kind + ': ', a.subject === 'guidance' ? sectionTerm(a.name, clean(a.name)) : skillTerm(a.name, clean(a.name))), a.model ? ' (' + friendlyModel(a.model) + ')' : null,
         a.text ? ' ' + clean(roundDecimals(a.text)) : (alertText(a) ? ' ' + alertText(a) : null), l ? [' ', l] : null);
-    }))) : h('p', null, x || trending || settled ? STRINGS.alertsNoneOther : STRINGS.alertsNone)), settled);
+    }))) : h('p', null, x || trending || settled ? STRINGS.alertsNoneOther : STRINGS.alertsNone), how(x ? firesNode(x) : null)), settled);
 }

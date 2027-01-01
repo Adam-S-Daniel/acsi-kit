@@ -139,6 +139,13 @@ export function alertKindLabel(doc, a) {
    pair that decides it and the one every section runs; otherwise the paired
    with-vs-without gain. */
 export function gainOf(acc, subject) { return subject === 'guidance' ? acc.inSitu : acc.gain; }
+/* The checks behind a gain, { w: {p, t}, o: {p, t} }: passed and run with the
+   subject and without it. For a section "without" is the guidance minus that
+   section. Null when either side is missing. */
+export function sharesOf(acc, subject) {
+  const [wp, wt, op, ot] = subject === 'guidance' ? [acc.fp, acc.ft, acc.ap, acc.at] : [acc.wp, acc.wt, acc.op, acc.ot];
+  return wt > 0 && ot > 0 ? { w: { p: wp, t: wt }, o: { p: op, t: ot } } : null;
+}
 export function runsOf(acc, subject) { return subject === 'guidance' ? acc.nAbl : acc.n; }
 
 export function earlyOrInsufficient(pooled, subject) {

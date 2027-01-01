@@ -28,19 +28,24 @@ public entry with `src/adapters/artifact.js` in place of `src/adapters/web.js`
 holds no private code; `explorer/test/run.js` checks that it names no
 raw.githubusercontent.com URL, fetches no literal URL and leaks nothing private.
 
-| Group | Route | Private only |
+| Tab | Route | Private only |
 |---|---|---|
-| Summary | `#/summary` | Its waiting, routine and allowance tiles |
-| Needs you | `#/needs` | Yes, and the page opens on it. Waiting on you (or "Nothing is waiting on you"), a loop health strip, one "Needs attention" list (a kind with more than 3 rows folds into one row whose title links to the whole set; every row links to its evidence, an alert with no URL to its subject's page), this week's allowance, routine health (problems first, healthy ones folded), the half-built banner only above 0 |
+| Overview (public) | `#/summary` | None: in the private build the address opens Today |
+| Today (private) | `#/needs` | Yes, and the page opens on it. A headline counting what waits on you (or "Nothing is waiting on you") and that list, one "Needs attention" table (a kind with more than 3 rows folds into one row whose title links to the whole set; every row links to its evidence, an alert with no URL to its subject's page), routine health (problems only), this week's allowance, the latest changes and the public page's three figures |
+| Results | `#/hooks`, `#/hooks/<check>`, `#/skills`, `#/skills/<name>`, `#/guidance`, `#/guidance/<id>` | Use by repo on a skill's page |
 | Changes | `#/changes`, `#/changes/removed` | What the loop changed in 30 days with the reason, trending toward removal, where lessons went, fixture requests, lesson proposals; the live merged pull requests join the list |
-| Results | `#/hooks`, `#/hooks/<check>`, `#/skills`, `#/skills/<name>`, `#/guidance`, `#/guidance/<id>`, `#/method` | Use by repo on a skill's page, the roster's "why" |
-| Spend and use | `#/spend` | One spend panel, use across private repos, cost and benefit |
-| Activity log | `#/activity` | Routines, check-ins, the run console, live PRs and issues, ingests, threads |
+| Cost | `#/spend` | One spend panel, use across private repos, cost and benefit |
+| Activity | `#/activity` | Routines, check-ins, the run console, live PRs and issues, ingests, threads |
+| How it works | `#/method` | The roster's "why" |
+
+The pages use one typeface (Mona Sans) on a white page with a deep green header
+band, or near-black green in dark. Green means gained, vermilion lost and gray
+without; yellow marks only what waits on the owner.
 
 Routes are the same in both builds; `?subject=guidance`, the old tab hashes
 (`#overview`, `#evals`, `#costbenefit`, ...) and the old routes (`#/loop`, `#/impact`,
 `#/ops`, `#/removed`) redirect. A snapshot older than 25 hours shows a banner on every group. The public build has no
-Needs you group, says "the owner" where this page says "you", and folds checks
+Today tab, says "the owner" where this page says "you", and folds checks
 in private repos into one row. Its bundle never holds private view code,
 private dataset ids or `dash` (an AST check in `explorer/test/run.js`).
 
@@ -314,7 +319,7 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
    `refresh.sh` also runs `refresh/copy_standing_yes.py`, which copies the standing-yes log
    (the file at `site.json` `standing_yes_log`, read only) to `inputs/standing_yes.md`. A missing
    key or an unreadable log prints a `SKIP:` line, removes the old copy and does not stop the run;
-   the page's "Steps Claude took on its own judgment (last 7 days)" panel (Changes tab) then reads "Log not found". Put that line in the
+   the page's "What Claude did on its own, last 7 days" panel (Changes tab) then reads "Log not found". Put that line in the
    run's log when it prints.
 
    After `refresh.sh`, run `python3 -I dashboard/refresh/stale_alarms.py` and put its
@@ -427,7 +432,7 @@ credential into a dump.
 
 ## Cost and benefit
 
-`build.py` writes two datasets for the Spend and use group's cost panel. A week runs Monday
+`build.py` writes two datasets for the Cost tab's cost panel. A week runs Monday
 17:00 UTC to the next Monday and is labeled by its start date; the first is
 `cost_start` in `evals/account-week.yml` (read through `harness/account_week.py`).
 
@@ -472,7 +477,7 @@ allowance guard charges it once per eval run priced from its own calls; it is le
 no such fire is in the window, and the guard then falls back to `per_run_overrun` and says so. `scripts/explorer_public.py` never copies it either. No
 session or thread row goes in. At `spend/weekly.json` on the results branch,
 `scripts/explorer_public.py` copies it into the public document's `spend` (when
-`evals/public-export.yml` sets `include_spend`), and the public Spend and use group
+`evals/public-export.yml` sets `include_spend`), and the public Cost tab
 shows it. A document without `spend` hides that panel. The eval columns of each week
 (`eval_runs`, `run_points`, `run_usd`, `api_usd`) come from `scripts/spend_weeks.py`, which this
 build and the explorer data build both run: the file is the daily snapshot, and the explorer

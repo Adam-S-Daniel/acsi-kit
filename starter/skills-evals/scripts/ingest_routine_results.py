@@ -426,7 +426,16 @@ SUMMARY_ALLOWED = SUMMARY_REQUIRED + (
     # The usage feed block (AI Usage's port; harness/usage_feed.py): optional,
     # and held to usage_feed_check at ingest, where a block that fails it is
     # removed and counted, never a reason to refuse the run.
-    "usage_feed",)
+    "usage_feed",) + (
+    # Whether a trial opened the skill under test (harness/skill_opened.py);
+    # an arm's count is `aggregate.skill_opened`. Summaries from before it
+    # was recorded have neither, which reads as unknown.
+    "skill_opened",)
+#: harness/skill_opened.py's HOW and REASONS, copied: a scripts-only
+#: checkout has no harness. A test holds them equal.
+SKILL_OPENED_HOW = ("skill-tool", "read")
+SKILL_OPENED_REASONS = ("no_skill_under_test", "not_offered", "no_transcript",
+                        "prompt_invokes_skill", "unresolved_command")
 #: A guidance summary's `guidance_digests` (harness/guidance.py content_digests).
 GUIDANCE_DIGEST_KEYS = ("section", "rest")
 #: Allowed, not required: the digest of the `section` arm's tokenless payload,
@@ -1279,6 +1288,29 @@ def usage_feed_problems(doc: dict) -> list:
         return ["usage_feed: not readable"]
 
 
+def check_skill_opened(value, where: str) -> None:
+    """One trial's `skill_opened`: `how` exactly when opened, `reason` exactly
+    when unknown."""
+    keys = ("opened", "how", "reason")
+    _object(value, where, keys, keys)
+    opened, how, reason = (value[k] for k in keys)
+    if not (opened is None or isinstance(opened, bool)):
+        raise Rejected(f"{where}.opened must be true, false or null")
+    if how not in (SKILL_OPENED_HOW if opened is True else (None,)):
+        raise Rejected(f"{where}.how does not match opened")
+    if reason not in (SKILL_OPENED_REASONS if opened is None else (None,)):
+        raise Rejected(f"{where}.reason does not match opened")
+
+
+def check_skill_opened_count(value, where: str) -> None:
+    """An arm's `aggregate.skill_opened`: opened <= judged <= trials."""
+    keys = ("opened", "judged", "trials")
+    _object(value, where, keys, keys)
+    _integer(value["trials"], f"{where}.trials", 0, MAX_TRIALS)
+    _integer(value["judged"], f"{where}.judged", 0, value["trials"])
+    _integer(value["opened"], f"{where}.opened", 0, value["judged"])
+
+
 def check_summary(doc, where: str, parts: dict) -> None:
     _object(doc, where, SUMMARY_ALLOWED, SUMMARY_REQUIRED)
     if doc["arm"] != parts["arm"]:
@@ -1423,6 +1455,12 @@ def check_summary(doc, where: str, parts: dict) -> None:
         if field in doc:
             _integer(doc[field], f"{where}: {field}", 0, MAX_TRIALS)
     check_in_place(doc, where, parts)
+    if "skill_opened" in doc:
+        check_skill_opened(doc["skill_opened"], f"{where}: skill_opened")
+    aggregate = doc.get("aggregate")
+    if isinstance(aggregate, dict) and "skill_opened" in aggregate:
+        check_skill_opened_count(aggregate["skill_opened"],
+                                 f"{where}: aggregate.skill_opened")
     if "guidance_violations" in doc:
         check_guidance_violations(doc["guidance_violations"], where)
     if "receipt" in doc:

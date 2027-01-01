@@ -3,6 +3,7 @@
 Invented data only (example-owner, thread-000N). Deterministic: every build
 passes --now.
 """
+import dataclasses
 import importlib.util
 import json
 import re
@@ -12,6 +13,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 DASH = REPO / "dashboard"
@@ -366,6 +368,32 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertAlmostEqual(row["committed_points"], state["committed"] * 100)
         self.assertAlmostEqual(row["pending_points"], state["pending"] * 100)
         self.assertGreaterEqual(row["points"], (limits["per_run_cap"] + limits["per_run_overrun"]) * 100, "the unreadable run is charged in full")
+
+    def test_allowance_row_carries_the_on_demand_limit_and_use_and_neither_in_continuous_mode(self):
+        """The page's meter: `eval_limit_points` and `eval_used_points` are the guard's
+        on-demand limit and what counts against it, and null when evals run continuously."""
+        sys.path.insert(0, str(REPO / "scripts"))
+        import allowance_guard as g
+        import on_demand
+        er = self.tmp / "er4"
+        now = datetime(2026, 11, 12, 17, 0, tzinfo=timezone.utc)
+        write(er / "routine-results" / "20261110T120000Z-bbbbbb" / "x" / "with_skill" / "summary.json",
+              {"usage": {"cost_estimate": {"usd": 10.0}}})
+        limits = g.budget_file.load_budget(REPO / "evals" / "budget.yml")
+        real = on_demand.load_policy(REPO)
+        for mode in ("on-demand", "continuous"):
+            policy = dataclasses.replace(real, mode=mode)
+            with mock.patch.object(on_demand, "load_policy", return_value=policy), \
+                    mock.patch.object(on_demand, "new_models", return_value=[]):
+                row = build.allowance(er, now)[0]
+            if mode == "continuous":
+                self.assertIsNone(row["eval_limit_points"])
+                self.assertIsNone(row["eval_used_points"])
+                continue
+            self.assertAlmostEqual(row["eval_limit_points"], on_demand.weekly_limit(policy, [], now))
+            used = g.on_demand_used(er, limits, now, []) * 100
+            self.assertGreater(used, 0)
+            self.assertAlmostEqual(row["eval_used_points"], used)
 
     def test_week_resets_at_is_the_next_scheduled_reset_even_in_a_manual_reset_week(self):
         sys.path.insert(0, str(REPO / "scripts"))
@@ -1260,8 +1288,10 @@ class DashboardBuildTests(unittest.TestCase):
         page = (DASH / "page" / "index.html").read_text()
         defined = json.loads((DASH / "page" / "datasets.json").read_text())
         words = json.dumps({k: [v.get("title"), v.get("description")] for k, v in defined.items()})
-        self.assertIn("Waiting on you", page)
-        self.assertIn("Needs you", page)
+        # The private page speaks to its reader: what waits, and the front tab's name.
+        self.assertIn("Nothing is waiting on you.", page)
+        self.assertIn("waiting on you", page)
+        self.assertIn("Today", page)
         for text in (page, words):
             # The kit's invented person (bootstrap/lib/substitute.py gives
             # it the adopter's name); "the owner" is the page's own word.

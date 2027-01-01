@@ -7,14 +7,14 @@ import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtDay, fmtCount } from '../core/format.js';
 import { h, link } from '../core/h.js';
 import { hashFor } from '../core/route.js';
-import { table, panel, navLink, timesLine, srcLineFor, guard } from './bits.js';
-import { LOOP_KINDS, isLoopPull, funnelView, fixtureRequestsView } from './loop.js';
+import { panel, fold, navLink, timesLine, guard } from './bits.js';
+import { LOOP_KINDS, isLoopPull, funnelView, fixtureRequestsFold } from './loop.js';
 import { lessonsView } from './lessons.js';
 import { trendingView } from './trending.js';
 
 export const CHANGE_DAYS = 30;
 const DAY_MS = 86400000;
-const KIND_ROUTE = { newSkill: 'skills', editSkill: 'skills', removeSkill: 'skills', removeSection: 'guidance', editGuidance: 'guidance', newSection: 'guidance', newCheck: 'hooks' };
+export const KIND_ROUTE = { newSkill: 'skills', editSkill: 'skills', removeSkill: 'skills', removeSection: 'guidance', editGuidance: 'guidance', newSection: 'guidance', newCheck: 'hooks' };
 export const REMOVALS = ['removeSkill', 'removeSection'];
 
 /* What kind of change a loop pull request is: by its head branch when the
@@ -30,7 +30,7 @@ export function pullKind(p) {
 export function pullSubject(p) {
   const t = String(p.title || '').replace(/`/g, '');
   const m = /^New skill: (\S+)/.exec(t) || /^Proposed (\S+) (?:SKILL\.md|guidance) edit/.exec(t) || /^Improve (\S+)/.exec(t) || /^Trim (\S+)/.exec(t)
-    || /^Remove (?:[\w.-]+\/)?([\w.-]+): /.exec(t) || /^Retire (?:skill|guidance section) ([\w.-]+?):?(?: |$)/.exec(t);
+    || /^Remove (?:skill )?(?:[\w.-]+\/)?([\w.-]+): /.exec(t) || /^Retire (?:skill|guidance section) ([\w.-]+?):?(?: |$)/.exec(t);
   return m ? m[1] : null;
 }
 
@@ -107,21 +107,44 @@ export function changeRows(doc, extra) {
   return rows.sort((x, y) => (y.when - x.when) || (x.subject < y.subject ? -1 : x.subject > y.subject ? 1 : 0));
 }
 
+/* Rows in their order, gathered under each run of one key: [[key, rows]]. */
+export function byKey(rows, keyOf) {
+  const out = [];
+  for (const r of rows) {
+    const k = keyOf(r);
+    if (!out.length || out[out.length - 1][0] !== k) out.push([k, []]);
+    out[out.length - 1][1].push(r);
+  }
+  return out;
+}
+
+/* Days stay open until this many changes show; the rest fold away. */
+const OPEN_ROWS = 20;
+
+const changeItem = (r) => h('li', null,
+  h('span', null, STRINGS.changeKinds[r.kind] + ': ', r.subject ? navLink(hashFor(KIND_ROUTE[r.kind], r.subject), clean(r.subject)) : r.pr ? link(r.pr.url, clean(r.pr.title)) : STRINGS.noValue),
+  h('span', { class: 'w' }, r.why, r.pr ? [' ', link(r.pr.url, clean(String(r.pr.repo).split('/').pop()) + ' #' + r.pr.number)] : null,
+    r.undo ? [r.pr ? ' \u00b7 ' : ' ', link(r.undo, STRINGS.changeUndo)] : null));
+
+/* All or removals only; the two keep their own addresses. */
+function viewSwitch(removed) {
+  const button = (on, hash, text) => h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false',
+    onclick: (e) => { e.currentTarget.ownerDocument.defaultView.location.hash = hash; } }, text);
+  return h('div', { class: 'seg', role: 'group', 'aria-label': STRINGS.changesShow },
+    button(!removed, hashFor('changes'), STRINGS.changesAll), button(removed, hashFor('changes', 'removed'), STRINGS.changesRemovedOnly));
+}
+
 export function changesList(doc, filter, extra) {
   const all = changeRows(doc, extra);
   const refMs = parseTime(doc.generated_at);
   const rows = filter === 'removed' ? all.filter((r) => REMOVALS.includes(r.kind)) : all.filter((r) => !isFinite(refMs) || r.when >= refMs - CHANGE_DAYS * DAY_MS);
-  const nav = h('p', { class: 'filters' }, filter === 'removed' ? navLink(hashFor('changes'), STRINGS.changesAll) : h('strong', null, STRINGS.changesAll), ' · ',
-    filter === 'removed' ? h('strong', null, STRINGS.changesRemovedOnly) : navLink(hashFor('changes', 'removed'), STRINGS.changesRemovedOnly));
-  return [srcLineFor(doc, 'activity'), h('p', { class: 'note' }, filter === 'removed' ? STRINGS.changesRemovedNote : STRINGS.changesNote(CHANGE_DAYS)), nav,
-    rows.length ? table([
-      { label: STRINGS.colWhen, sort: (r) => r.when, cell: (r) => fmtDay(r.when, refMs) },
-      { label: STRINGS.colChange, sort: (r) => r.kind, cell: (r) => STRINGS.changeKinds[r.kind] },
-      { label: STRINGS.colSubject, sort: (r) => r.subject, cell: (r) => (r.subject ? navLink(hashFor(KIND_ROUTE[r.kind], r.subject), clean(r.subject)) : STRINGS.noValue) },
-      { label: STRINGS.colWhy, cell: (r) => r.why },
-      { label: STRINGS.colPr, sort: (r) => (r.pr ? r.pr.number : 0), cell: (r) => (r.pr ? link(r.pr.url, clean(String(r.pr.repo).split('/').pop()) + ' #' + r.pr.number) : '') },
-      { label: STRINGS.colUndo, cell: (r) => (r.undo ? link(r.undo, STRINGS.changeUndo) : '') }
-    ], rows, { tall: true }) : h('p', null, filter === 'removed' ? STRINGS.removedNone : STRINGS.changesNone(CHANGE_DAYS))];
+  const days = byKey(rows, (r) => fmtDay(r.when, refMs));
+  let shown = 0, open = 0;
+  while (open < days.length && shown < OPEN_ROWS) shown += days[open++][1].length;
+  const dayBlocks = (list) => list.map(([day, items]) => [h('h3', { class: 'day' }, day), h('ul', { class: 'feed' }, items.map(changeItem))]);
+  return [h('p', { class: 'note' }, filter === 'removed' ? STRINGS.changesRemovedNote : STRINGS.changesNote(CHANGE_DAYS)), viewSwitch(filter === 'removed'),
+    rows.length ? [dayBlocks(days.slice(0, open)), fold(STRINGS.changesEarlier(rows.length - shown), open < days.length ? dayBlocks(days.slice(open)) : null)]
+      : h('p', null, filter === 'removed' ? STRINGS.removedNone : STRINGS.changesNone(CHANGE_DAYS))];
 }
 
 export function changesView(doc, ctx) {
@@ -129,8 +152,8 @@ export function changesView(doc, ctx) {
   const extra = ext && ext.changePulls ? ext.changePulls() : [];
   const filter = ctx && ctx.route && ctx.route.id === 'removed' ? 'removed' : null;
   return h('div', null,
-    timesLine(doc, filter ? ['activity'] : ['activity', 'runs', 'queue', 'lessons']),
     panel(STRINGS.changesHeading, changesList(doc, filter, extra)),
     ext && ext.changesBottom ? guard(null, () => ext.changesBottom(ctx)) : null,
-    filter ? null : [trendingView(doc, 'all'), panel(STRINGS.funnelHeading, funnelView(doc)), panel(STRINGS.fqHeading, fixtureRequestsView(doc, parseTime(doc.generated_at))), lessonsView(doc, 'all')]);
+    filter ? null : [trendingView(doc, 'all'), panel(STRINGS.funnelHeading, funnelView(doc)), fixtureRequestsFold(doc, parseTime(doc.generated_at)), lessonsView(doc, 'all')],
+    timesLine(doc, filter ? ['activity'] : ['activity', 'runs', 'queue', 'lessons']));
 }

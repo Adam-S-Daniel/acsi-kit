@@ -1,20 +1,22 @@
-/* The private build's overlays: the Needs you group and the panels each
+/* The private build's overlays: the Today page and the panels each
    shared group adds from the dashboard's own datasets. Every panel hides
    itself when its datasets are empty, so a dashboard with only the explorer
    dataset shows the public views alone. */
 import { STRINGS } from '../core/strings.js';
-import { clean, parseTime, fmtDateTime, fmtDay, fmtCount, fmtUsd, fmtWeekStart, fmtResetLabel, utcClockToEt, utcMomentToEt } from '../core/format.js';
+import { clean, parseTime, fmtDateTime, fmtDay, fmtTime, fmtCount, fmtUsd, fmtWeekStart, fmtResetLabel, utcClockToEt, utcMomentToEt } from '../core/format.js';
 import { h } from '../core/h.js';
 import { fmtPoints } from '../core/points.js';
 import { hashFor } from '../core/route.js';
-import { table, panel, fold, srcLine, tile, navLink, foldSummary, guard } from '../views/bits.js';
+import { table, panel, fold, foldSummary, navLink, guard, how } from '../views/bits.js';
 import { alertText, alertHref } from '../views/alerts.js';
-import { problemsToggle, PROBLEMS_PANEL, runName } from '../views/ops.js';
+import { runsBlock, PROBLEMS_PANEL, runName } from '../views/ops.js';
+import { byKey } from '../views/changes.js';
 import { rowsOf, some, listCell } from './datasets.js';
 import { P } from './strings.js';
 import { conversionView } from './conversion.js';
 import { isTrending, isSettled, alertKindLabel } from '../core/stats.js';
 import { LIST_CAP, repoNumber } from '../views/loop.js';
+import { figures, latestChanges } from '../views/summary.js';
 
 const at = (s) => (s ? fmtDateTime(parseTime(s)) : STRINGS.noValue);
 const n = (v) => (v === null || v === undefined ? '' : fmtCount(v));
@@ -37,7 +39,6 @@ function pill(text, label) {
       : /waiting|partly|needs|not yet|in progress|^(Running|Queued|medium)$/i.test(t) ? 'warn' : '';
   return h('span', { class: 'st ' + kind }, clean(label || t));
 }
-const src = (id) => P.srcSnapshot(id);
 
 /* "Monday noon ET": the weekday and clock time of a reset, in the display zone,
    read from the reset itself rather than assumed. */
@@ -120,6 +121,8 @@ export function capUse(allowance, budget) {
     /* The guard's own room when the row carries it, else re-derived. */
     room: typeof a.room_points === 'number' ? Math.max(0, a.room_points) : Math.max(left, Number(a.pace_room_points) || 0), reservation: ((Number(b.per_run_cap) || 0) + (Number(b.per_run_overrun) || 0)) * 100,
     readingAt: a.account_reading_at, resetsAt: a.week_resets_at,
+    /* The weekly limit evals have of their own while they run only on request, and what counts against it. */
+    evalLimit: Number.isFinite(a.eval_limit_points) ? a.eval_limit_points : null, evalUsed: Number.isFinite(a.eval_used_points) ? a.eval_used_points : null,
     /* The window's own start when the row has it (a manual reset can fall mid-week), else the week's reset. */
     resetLabel: resetLabel(a.window_start || a.week_resets_at),
     /* eval_spend_7d is a rolling window; anything naming the reset is counted since it. */
@@ -218,11 +221,6 @@ export function staleHours(snapMs, nowMs, every) {
   return hours > (every || REFRESH_HOURS) + 1 ? Math.floor(hours) : null;
 }
 
-/* "As of <time in the display zone>", the dataset id kept for the hover text. */
-function asOfLine(id, ms) {
-  return isFinite(ms) ? h('p', { class: 'src', title: id }, P.asOf(fmtDateTime(ms))) : null;
-}
-
 /* Rows of one kind fold into a single row once there are more than this. */
 export const GROUP_OVER = 3;
 const SEVERITY = { high: 0, medium: 1, low: 2 };
@@ -312,46 +310,36 @@ function attentionWhat(r) {
    has room, a spend above the cap is the rolling window's, not a breach, so
    the bar is scaled to the larger of the two, marked at the cap, and red only
    when there is no room. */
-export function allowanceView(cap, snapMs, id) {
-  const room = cap.room > 0;
-  const scale = Math.max(cap.cap, cap.spent);
-  const use = cap.basis === 'rolling' ? P.allowanceUseRolling(cap.spent.toFixed(1), cap.cap.toFixed(0))
-    : cap.basis === 'reset' ? P.allowanceUseReset(cap.spent.toFixed(1), cap.cap.toFixed(0), cap.resetLabel) : P.allowanceUsePlain(cap.spent.toFixed(1), cap.cap.toFixed(0));
-  return [asOfLine(id || 'eval_allowance', snapMs),
-    h('p', null, use),
-    meter(cap.spent, scale, scale > 0 ? (cap.cap / scale) * 100 : undefined, cap.spent > cap.cap && !room),
-    cap.spent > cap.cap && room ? h('p', { class: 'note' }, STRINGS.onDemand ? P.allowancePaceOnDemand : P.allowancePace) : null,
-    cap.accountUsed !== null && cap.accountUsed !== undefined ? [h('p', null, P.allowanceAccount(Math.round(cap.accountUsed), cap.stop.toFixed(0), Math.round(cap.carried))), meter(cap.accountUsed, 100, cap.stop)] : null,
-    h('p', { class: 'note' }, STRINGS.onDemand ? P.allowanceRoomOnDemand(cap.reservation.toFixed(1))
-      : P.allowanceRoom(cap.room.toFixed(1), cap.reservation.toFixed(1))),
-    h('p', { class: 'note' }, P.allowanceReading(at(cap.readingAt), at(cap.resetsAt), cap.resetLabel))];
+export function allowanceView(cap, nowMs) {
+  // While evals run only on request their own weekly limit binds, not the loop's cap.
+  const own = cap.evalLimit !== null;
+  const used = own ? cap.evalUsed ?? cap.spent : cap.spent, limit = own ? cap.evalLimit : cap.cap;
+  const scale = Math.max(limit, used), over = used >= limit;
+  return [P.allowanceUse(used.toFixed(1), limit.toFixed(0), cap.basis === 'rolling' ? null : cap.resetLabel),
+    meter(used, scale, scale > 0 ? (limit / scale) * 100 : undefined, used > limit && !(cap.room > 0)),
+    h('p', null, over && !(cap.room > 0) ? P.allowanceFull(at(cap.resetsAt)) : own ? P.allowanceAsked(cap.reservation.toFixed(1)) : P.allowanceRoom(cap.room.toFixed(1), cap.reservation.toFixed(1)), used > limit && cap.room > 0 ? ' ' + P.allowancePace : null),
+    cap.accountUsed !== null && cap.accountUsed !== undefined ? [h('p', null, P.allowanceAccount(Math.round(cap.accountUsed), cap.stop.toFixed(0), Math.round(cap.carried))), meter(cap.accountUsed, 100, cap.stop)] : null];
 }
 
 const link = (hash, text) => h('a', { href: hash, class: 'nav-link' }, text);
 
-/* One line on whether the loop is working, each part a link to where it is
-   explained. Healthy only when every routine is on time and the snapshot is
-   fresh; with no routine data it says so rather than claim health. */
-export function healthStrip(doc, rh, stale) {
-  const when = (t) => (typeof t === 'string' && isFinite(parseTime(t)) ? at(t) : STRINGS.noValue);
-  const routines = rh ? (rh.attention ? P.hsRoutinesBad(rh.attention, rh.due, rh.fresh) : P.hsRoutinesOk(rh.ok, rh.due, rh.fresh)) : null;
-  const state = !rh ? 'unknown' : rh.attention || stale !== null ? 'attention' : 'healthy';
-  return [P.hsState[state], ' ', link(hashFor('activity'), P.hsLastTest(when(doc.newest_run))), '; ', routines ? [link(hashFor('activity'), routines), '; '] : null,
-    link(hashFor('summary'), P.hsDataRead(when(doc.generated_at))), '. ', link(hashFor('changes'), P.hsChanged), ' · ', link(hashFor('spend'), P.hsCost), '.'];
-}
-
-/* A routine's attached repositories against its spec: counts only, set by build.py. */
 const driftCount = (r) => (r.repo_drift ? (Number(r.repo_drift.missing) || 0) + (Number(r.repo_drift.extra) || 0) : 0);
 const repoDriftText = (r) => (driftCount(r) ? P.repoDrift(Number(r.repo_drift.missing) || 0, Number(r.repo_drift.extra) || 0) : '');
 
-function routineTable(rows) {
-  return table([
-    { label: P.colRoutine, sort: (r) => r.name, cell: (r) => plink(r.link, clean(r.name)) },
-    col(P.colHealth, 'health', pill),
-    { label: P.colRepoDrift, sort: (r) => driftCount(r), cell: repoDriftText },
-    col(P.colLastRun, 'last_run', at)], rows);
+/* A date and a clock time without the year, for a list of recent things. */
+const short = (when, refMs) => { const ms = typeof when === 'number' ? when : parseTime(when); return isFinite(ms) ? fmtDay(ms, refMs) + ', ' + fmtTime(ms) : STRINGS.noValue; };
+
+/* What waits on the owner, one row each, under the reason they share. */
+function waitingFeed(rows, nowMs) {
+  const by = new Map();
+  for (const r of rows) { const k = clean(r.why || ''); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+  return Array.from(by, ([why, list]) => [why ? h('h3', null, why + ' (' + list.length + ')') : null,
+    h('ul', { class: 'feed' }, list.map((r) => h('li', null, h('span', null, plink(r.link, clean(r.item)), r.where && r.where !== 'Thread' ? h('span', { class: 'sub' }, ' ' + clean(r.where)) : null),
+      h('span', { class: 't' }, short(r.since, nowMs)))))]);
 }
 
+/* Today: what waits on the owner first, the loop's state beside it, then what
+   happened lately and the three figures. */
 function needsView(dash, ctx, nowMs) {
   const doc = ctx.doc;
   const waiting = rowsOf(dash, 'waiting');
@@ -362,28 +350,37 @@ function needsView(dash, ctx, nowMs) {
   const routines = some(dash, 'routines');
   const rh = routineHealth(routines);
   const snap = snapshotMs(dash);
-  const problems = (routines || []).filter((r) => r.health !== 'OK'), healthy = (routines || []).filter((r) => r.health === 'OK');
+  const problems = (routines || []).filter((r) => r.health !== 'OK');
+  const own = some(dash, 'standing_yes') || [];
+  const soon = (some(dash, 'checkins') || []).filter((r) => parseTime(r.when) > nowMs).sort((a, b) => parseTime(a.when) - parseTime(b.when)).slice(0, 4);
+  const fact = (t, ...kids) => h('div', null, h('dt', null, t), h('dd', null, kids));
+  const facts = [
+    rh ? fact(P.routinesHeading, P.routinesLine(rh.ok, rh.due, rh.attention, rh.fresh), problems.map((r) => h('p', null, pill(r.health), ' ', plink(r.link, clean(r.name)), repoDriftText(r) ? ' ' + repoDriftText(r) : ''))) : null,
+    cap ? fact(P.allowanceHeading, allowanceView(cap, nowMs)) : null,
+    soon.length ? fact(P.nextHeading, h('ul', { class: 'plain' }, soon.map((r) => h('li', null, short(r.when, nowMs) + ': ' + clean(r.what))))) : null,
+    fact(P.dataHeading, P.dataLine(short(snap, nowMs), short(doc.newest_run, nowMs)))].filter(Boolean);
+  const w = waiting ? waiting.length : null;
   return h('div', null,
-    waiting ? panel(P.waitingHeading, waiting.length ? [h('p', { class: 'note' }, P.waitingNote), table([
-      { label: P.colWhat, sort: (r) => r.item, cell: (r) => plink(r.link, clean(r.item)) },
-      { label: P.colWhy, sort: (r) => r.why || '', cell: (r) => clean(r.why || '') },
-      { label: P.colWhere, sort: (r) => r.where, cell: (r) => clean(r.where || '') },
-      col(P.colSince, 'since', at)], waiting)] : h('p', null, P.waitingNone)) : null,
-    panel(P.healthHeading, h('p', { class: 'big' }, healthStrip(doc, rh, staleHours(snap, nowMs, refreshHours(dash))))),
-    panel(P.attentionHeading, [h('p', { class: 'note' }, P.attentionNote),
-      hbc && hbc.open > 0 ? h('p', { class: 'note' }, P.hbLine(n(hbc.open), n(hbc.high), n(hbc.needsOwner), n(hbc.fixed)), ' ',
-        hb && hb.checked_at ? P.hbChecked(at(hb.checked_at)) + (hb.incomplete ? P.hbIncomplete : '') : P.hbNever) : null,
-      att.length ? table([
-      { label: P.colKind, sort: (r) => r.kind, cell: (r) => r.kind },
-      { label: P.colSeverity, sort: (r) => r.severity, cell: attentionSeverity },
-      { label: P.colWhat, sort: (r) => r.what, cell: attentionWhat },
-      { label: P.colWhere, sort: (r) => r.where || '', cell: (r) => clean(r.where || '') },
-      { label: P.colAge, num: true, sort: (r) => r.age, cell: (r) => (r.age === null || r.age === undefined ? '' : r.age + ' d') }], att)
-      : h('p', null, P.attentionNone)]),
-    cap ? panel(P.allowanceHeading, allowanceView(cap, snap, 'eval_allowance')) : null,
-    rh ? panel(P.routinesHeading, [h('p', null, P.routinesLine(rh.ok, rh.due, rh.attention, rh.fresh)),
-      problems.length ? routineTable(problems.slice().sort((x, y) => (x.name < y.name ? -1 : 1))) : null,
-      healthy.length ? h('details', { class: 'history' }, foldSummary(P.showHealthy(healthy.length)), routineTable(healthy)) : null]) : null);
+    h('h1', null, w ? [h('mark', null, P.headThings(w)), P.headWait(w)] : w === 0 ? P.waitingNone : STRINGS.groups.needs),
+    h('div', { class: 'grid2' },
+      h('div', null,
+        w ? h('section', null, waitingFeed(waiting, nowMs)) : null,
+        panel(P.attentionHeading, [att.length ? table([
+          { label: P.colWhat, sort: (r) => r.what, cell: attentionWhat },
+          { label: P.colSeverity, sort: (r) => r.severity, cell: attentionSeverity },
+          { label: P.colKind, sort: (r) => r.kind, cell: (r) => [r.kind, r.where ? h('span', { class: 'desc' }, clean(r.where)) : null] },
+          { label: P.colAge, num: true, sort: (r) => r.age, cell: (r) => (r.age === null || r.age === undefined ? '' : r.age + ' d') }], att)
+          : h('p', null, P.attentionNone),
+        how( h('p', null, P.attentionNote),
+          hbc && hbc.open > 0 ? h('p', null, P.hbLine(n(hbc.open), n(hbc.high), n(hbc.needsOwner), n(hbc.fixed)), ' ',
+            hb && hb.checked_at ? P.hbChecked(at(hb.checked_at)) + (hb.incomplete ? P.hbIncomplete : '') : P.hbNever) : null)])),
+      h('section', null, h('dl', { class: 'facts' }, facts))),
+    h('div', { class: 'grid2 lately' },
+      guard(STRINGS.frontLately, () => panel(STRINGS.frontLately, latestChanges(doc, ctx.ext.changePulls(), 6))),
+      guard(P.syH, () => panel(P.syShort, own.length ? [h('ul', { class: 'feed' }, own.slice(0, 6).map((r) => h('li', null, h('span', null, clean(r.what)), h('span', { class: 't' }, clean(r.date)),
+        h('span', { class: 'w' }, listCell(r.links).map((l) => plink(l && l.url, clean(l && l.label))))))),
+      h('p', { class: 'more' }, link(hashFor('changes'), P.syAll(own.length)))] : null))),
+    guard(STRINGS.frontFigures, () => panel(STRINGS.frontFigures, figures(doc))));
 }
 
 /* One row's uses. A skill's are sessions, not calls: one session's subagents
@@ -430,13 +427,43 @@ export function taskCostLine(rows) {
     cap.length ? fmtPoints(sum(cap)) : '', meter.filter((r) => r.points_per_week === null).length));
 }
 
-/* The standing-yes log's last seven days, newest first. When there are none, build.py writes one
-   row whose `what` says why ("No uses in the last 7 days", "Log not found"). */
+/* The standing-yes log's last seven days, newest first: by day, then one
+   entry per thread with its steps under it. The newest two days stay open.
+   When there are no uses, build.py writes one row whose `what` says why. */
+const OPEN_DAYS = 2;
+/* Some log lines carry a thread as a Markdown link: show its words only. */
+const threadName = (t) => clean(String(t).replace(/^\[(.*)\]\([^)]*\)$/, '$1'));
 function standingYesPanel(dash) {
   const rows = some(dash, 'standing_yes');
-  return rows && guard(P.syH, () => panel(P.syH, [h('p', { class: 'note' }, P.syN), table([
-    { label: P.syD, sort: (r) => r.day, cell: (r) => r.date }, col(P.colThread, 'thread', clean), col(P.colWhat, 'what', clean),
-    { label: P.syL, cell: (r) => listCell(r.links).map((l) => plink(l && l.url, clean(l && l.label))) }], rows)]));
+  const stepLinks = (r) => listCell(r.links).map((l) => [' ', plink(l && l.url, clean(l && l.label))]);
+  const feed = (list) => {
+    const threads = new Map();
+    for (const r of list) { if (!threads.has(r.thread)) threads.set(r.thread, []); threads.get(r.thread).push(r); }
+    return h('ul', { class: 'feed' }, Array.from(threads, ([thread, steps]) => h('li', null,
+      thread ? h('strong', null, threadName(thread)) : null, steps.map((r) => h('span', { class: 'w' }, clean(r.what), stepLinks(r))))));
+  };
+  return rows && guard(P.syH, () => {
+    // A dated line can carry its time; the day alone groups it.
+    const days = byKey(rows, (r) => (r.date || '').split(/, (?=\d{1,2}:)/)[0]);
+    return panel(P.syH, [h('p', { class: 'note' }, P.syN),
+      days.slice(0, OPEN_DAYS).map(([day, list]) => [day ? h('h3', { class: 'day' }, day) : null, feed(list)]),
+      days.slice(OPEN_DAYS).map(([day, list]) => h('details', { class: 'history' }, h('summary', null, P.syDay(day, list.length)), feed(list))),
+      how( h('p', null, P.syWhere))]);
+  });
+}
+
+/* A second, quieter line under a cell's first. */
+const second = (kids) => h('span', { class: 'sub', style: 'display:block' }, kids);
+
+/* A schedule in a few words: what comes before the first aside. */
+export const shortSchedule = (text) => text.replace(/\s*(?:\(|;|, (?:fired|each|GitHub)\b)[\s\S]*$/, '');
+
+/* One task's name, what it does, and its long note behind a fold. */
+function taskCell(r, nowMs) {
+  const when = etSchedule(r.schedule, nowMs);
+  const notes = [shortSchedule(when) === when ? null : when, etSchedule(r.note || '', nowMs)].filter(Boolean);
+  return [plink(r.link, clean(r.name)), r.what ? h('span', { class: 'desc' }, clean(r.what)) : null,
+    notes.length ? h('details', { class: 'history' }, h('summary', null, P.colNote), notes.map((t) => h('p', { class: 'sub' }, clean(t)))) : null];
 }
 
 export function makeExt(dash, opts) {
@@ -461,20 +488,11 @@ export function makeExt(dash, opts) {
       const hours = staleHours(snap, now(), every);
       return hours === null ? null : h('p', { class: 'panel failure', role: 'status' }, P.staleBanner(fmtDateTime(snap), hours, every));
     },
-    summaryPanels(ctx, doc) {
+    /* How many things wait on the owner, for the tab. */
+    due: () => (rowsOf(dash, 'waiting') || []).length,
+    costPanels(ctx, doc) {
       const v = conversionView(doc);
-      return v ? panel(P.conversionHeading, v) : null;
-    },
-    summaryTiles() {
-      const out = [];
-      const w = rowsOf(dash, 'waiting');
-      if (w) out.push(tile({ label: P.tileWaiting, value: fmtCount(w.length), note: P.tileWaitingNote, href: hashFor('needs'), tip: STRINGS.srcTip(src('waiting'), '') }));
-      const rh = routineHealth(some(dash, 'routines'));
-      if (rh) out.push(tile({ label: P.tileRoutines, value: rh.ok + ' of ' + rh.due, note: P.routinesLine(rh.ok, rh.due, rh.attention, rh.fresh), href: hashFor('needs') }));
-      const cap = capUse(rowsOf(dash, 'eval_allowance'), rowsOf(dash, 'budget'));
-      if (cap) out.push(tile({ label: P.tileAllowance, value: cap.spent.toFixed(1) + ' of ' + cap.cap.toFixed(0), note: P.tileAllowanceNote, href: hashFor('needs'),
-        tip: STRINGS.srcTip(src('eval_allowance'), isFinite(parseTime(cap.readingAt)) ? fmtDateTime(parseTime(cap.readingAt)) : '') }));
-      return out;
+      return v ? fold(P.conversionHeading, v) : null;
     },
     rosterWhy(ctx, model) {
       const r = (some(dash, 'roster') || []).find((x) => x.id === model);
@@ -497,26 +515,22 @@ export function makeExt(dash, opts) {
     impactUse() {
       const rows = usage().filter((r) => r.kind !== 'hook_all');
       const sources = some(dash, 'usage_sources');
-      return [panel(P.useHeading, rows.length ? [h('p', { class: 'note' }, P.useNote), asOf('usage_rows'), table([
-        { label: P.colKind, sort: (g) => g.kind, cell: (g) => (g.kind === 'hook' ? 'hard check' : clean(g.kind)) },
-        col(P.colName, 'name', clean),
-        col(P.colUses, 'uses', n, true),
-        col(P.colSessions, 'sessions', n, true),
-        col(P.colBlocked, 'blocked', n, true),
-        col(P.colRedCi, 'overridden', n, true),
+      const blocked = { label: P.colBlocked, num: true, sort: (g) => g.blocked, cell: (g) => [n(g.blocked), g.overridden ? second(P.redCi(n(g.overridden))) : null] };
+      return [fold(P.useHeading, rows.length ? [table([
+        { label: P.colName, cls: 'name', sort: (g) => g.name, cell: (g) => [clean(g.name), second(g.kind === 'hook' ? 'hard check' : clean(g.kind))] },
+        { label: P.colUses, num: true, sort: (g) => g.uses, cell: (g) => [n(g.uses), g.sessions ? second(P.inSessions(n(g.sessions))) : null] },
+        blocked,
         { label: P.colRepos, num: true, sort: (g) => g.repos.size, cell: (g) => n(g.repos.size) },
-        { label: P.colLastWeek, sort: (g) => g.last, cell: (g) => fmtWeekStart(g.last) }], usageGroup(rows, (r) => r.kind + '|' + r.name).sort((a, b) => b.uses - a.uses), { tall: true }),
-      h('h3', null, P.byWeekHeading), table([
-        { label: P.colWeek, sort: (g) => g.week, cell: (g) => fmtWeekStart(g.week) },
-        col(P.colSurface, 'surface', clean),
+        { label: P.colLastWeek, sort: (g) => g.last, cell: (g) => fmtWeekStart(g.last) }], usageGroup(rows, (r) => r.kind + '|' + r.name).sort((a, b) => b.uses - a.uses), { tall: true, cap: 12 }),
+      how( h('p', null, P.useNote))] : null),
+      fold(P.byWeekHeading, rows.length ? table([
+        { label: P.colWeek, cls: 'name', sort: (g) => g.week, cell: (g) => [fmtWeekStart(g.week), second(clean(g.surface))] },
         col(P.colUses, 'uses', n, true),
-        col(P.colBlocked, 'blocked', n, true),
-        col(P.colRedCi, 'overridden', n, true)],
-      usageGroup(rows.filter((r) => r.kind !== 'guidance-check'), (r) => r.week + '|' + r.surface).sort((a, b) => (a.week < b.week ? 1 : -1)), { tall: true })] : null),
-      panel(P.sourcesHeading, sources ? table([
-        col(P.colFile, 'file', clean), { label: P.colSurface, cell: (r) => clean(r.surface) },
-        { label: P.colScope, cell: (r) => clean(r.scope) }, col(P.colFrom, 'from', at),
-        col(P.colTo, 'to', at),
+        blocked],
+      usageGroup(rows.filter((r) => r.kind !== 'guidance-check'), (r) => r.week + '|' + r.surface).sort((a, b) => (a.week < b.week ? 1 : -1)), { tall: true, cap: 12 }) : null),
+      fold(P.sourcesHeading, sources ? table([
+        { label: P.colFile, cls: 'name', sort: (r) => r.scope, cell: (r) => [clean(r.scope), second(clean(r.file) + ' \u00b7 ' + clean(r.surface))] },
+        { label: P.colFrom, sort: (r) => r.from, cell: (r) => [at(r.from), second(P.to(at(r.to)))] },
         { label: P.colRead, num: true, sort: (r) => r.scanned, cell: (r) => (r.scanned === null ? '' : fmtCount(r.scanned) + ' ' + clean(r.scanned_unit || '')) },
         col(P.colMade, 'generated_at', at)], sources) : null)];
     },
@@ -525,37 +539,37 @@ export function makeExt(dash, opts) {
       const rows = some(dash, 'cost_benefit_summary') || [];
       const dev = (r) => r.group === 'development';
       const sumTable = (list) => table([
-        { label: P.colMeasure, cell: (r) => clean(r.label) },
+        { label: P.colMeasure, cls: 'name', cell: (r) => [clean(r.label), r.note ? second(clean(r.note)) : null] },
         { label: P.colValue, num: true, sort: (r) => r.value, cell: costValue },
-        { label: P.colTarget, cell: (r) => clean(r.target || '') },
-        { label: P.colStatus, cell: (r) => (r.status ? pill(r.status) : '') },
-        { label: P.colNote, cell: (r) => clean(r.note || '') }], list);
-      return [panel(P.costHeading, [h('p', { class: 'note' }, P.costNote(doc)), asOf('cost_benefit_summary'), sumTable(rows.filter((r) => !dev(r))),
+        { label: P.colTarget, cell: (r) => [r.status ? pill(r.status) : null, r.target ? second(clean(r.target)) : null] }], list, { cls: 'list stack' });
+      return [panel(P.costHeading, [sumTable(rows.filter((r) => !dev(r))),
         weeks ? h('details', { class: 'history' }, h('summary', null, P.costByWeek), table([
           { label: P.colWeek, sort: (r) => r.week, cell: (r) => fmtWeekStart(r.week) },
-          col(STRINGS.colEvalRuns, 'run_count', n, true),
-          col(STRINGS.colRunPoints, 'run_points_est', approxCell, true),
+          { label: STRINGS.colRunPoints, num: true, sort: (r) => r.run_points_est, cell: (r) => [approxCell(r.run_points_est), second(STRINGS.ofRuns(n(r.run_count)))] },
           col(STRINGS.colSchedPoints, 'sched_points', approxCell, true),
           col(P.colAllowancePoints, 'total_points', approxCell, true),
           col(STRINGS.colApi, 'api_usd', usd, true),
           col(P.colChanges, 'changes', n, true),
           col(P.colReach, 'real_work_reach', n, true),
-          col(P.colMessages, 'owner_messages', n, true)], weeks.slice().sort((a, b) => (a.week < b.week ? 1 : -1)))) : null]),
+          col(P.colMessages, 'owner_messages', n, true)], weeks.slice().sort((a, b) => (a.week < b.week ? 1 : -1)), { cap: 12 })) : null,
+        how( h('p', null, P.costNote(doc)))]),
       panel(P.devHeading, [h('p', { class: 'note' }, P.devNote), sumTable(rows.filter(dev))])];
     },
+    /* The dashboard's own clock, for the data-times line under a page. */
+    times: () => [{ label: P.snapshotTime, ms: snapshotMs(dash) }],
     opsTop() {
       const rows = some(dash, 'routines');
-      return [guard(P.routinesTable, () => panel(P.routinesTable, rows ? [asOf('routines'), taskCostLine(rows), table([
-        { label: P.colRoutine, sort: (r) => r.name, cell: (r) => plink(r.link, clean(r.name)) },
-        { label: P.colDoes, cell: (r) => clean(r.what) },
-        { label: P.colSchedule, cell: (r) => clean(etSchedule(r.schedule, now())) },
-        col(P.colLastRun, 'last_run', at),
+      const soon = some(dash, 'checkins');
+      const item = (r) => h('li', null, h('span', null, clean(r.what)), h('span', { class: 't' }, short(r.when, now())));
+      return [guard(P.routinesTable, () => panel(P.routinesTable, rows ? [taskCostLine(rows), table([
+        { label: P.colRoutine, cls: 'name', sort: (r) => r.name, cell: (r) => taskCell(r, now()) },
+        { label: P.colSchedule, cell: (r) => clean(shortSchedule(etSchedule(r.schedule, now()))) },
+        { label: P.colLastRun, sort: (r) => r.last_run, cell: (r) => short(r.last_run, now()) },
         col(P.colHealth, 'health', pill),
-        col(P.colRunsWeek, 'runs_per_week', n, true), col(P.colPtsRun, 'points_per_run', taskPts, true), col(P.colPtsWeek, 'points_per_week', taskPts, true),
-        { label: P.colNote, cell: (r) => clean(etSchedule(r.note || '', now())) }], rows, { cap: 10 })] : null)),
-      guard(P.checkinsHeading, () => panel(P.checkinsHeading, ok('checkins') ? table([
-        col(P.colWhen, 'when', at),
-        { label: P.colWhat, cell: (r) => clean(r.what) }], some(dash, 'checkins')) : null))];
+        { label: P.colPtsWeek, num: true, sort: (r) => r.points_per_week, cell: (r) => [taskPts(r.points_per_week),
+          typeof r.runs_per_week === 'number' ? second(P.perRun(n(r.runs_per_week), taskPts(r.points_per_run))) : null] }], rows, { cap: 10 })] : null)),
+      guard(P.checkinsHeading, () => panel(P.checkinsHeading, soon ? [h('ul', { class: 'feed' }, soon.slice(0, 8).map(item)),
+        fold(P.later(soon.length - 8), soon.length > 8 ? h('ul', { class: 'feed' }, soon.slice(8).map(item)) : null)] : null))];
     },
     changesBottom() { return standingYesPanel(dash); },
     runs() {
@@ -563,37 +577,36 @@ export function makeExt(dash, opts) {
       const took = (v, r) => (v === null || v === undefined ? (r.state === 'Queued' ? 'queued' : 'running')
         : v >= 3600 ? Math.floor(v / 3600) + 'h ' + String(Math.floor((v % 3600) / 60)).padStart(2, '0') + 'm'
           : Math.floor(v / 60) + 'm ' + String(v % 60).padStart(2, '0') + 's');
-      return panel(P.runsHeading, [h('p', { class: 'note' }, P.runsNote(refreshHours(dash))), asOf('run_stream'), problemsToggle(), table([
-        { label: P.colWhen, cls: 'when', sort: (r) => r.at, cell: (r) => at(r.at) },
+      return panel(P.runsHeading, [h('p', { class: 'note' }, P.runsNote(refreshHours(dash))), runsBlock([
+        { label: P.colRun, cls: 'name', sort: (r) => runName(r.title, r.name), cell: (r) => [plink(r.link, clean(runName(r.title, r.name))), second(clean(r.source || ''))] },
         col(P.colState, 'state', pill),
-        { label: P.colWhere, sort: (r) => r.source, cell: (r) => clean(r.source || '') },
-        { label: P.colRun, sort: (r) => runName(r.title, r.name), cell: (r) => plink(r.link, clean(runName(r.title, r.name))) },
+        { label: P.colWhen, sort: (r) => r.at, cell: (r) => short(r.at, now()) },
         { label: P.colTook, num: true, sort: (r) => r.duration_s, cell: (r) => took(r.duration_s, r) }],
-      some(dash, 'run_stream').slice().sort((a, b) => String(b.at).localeCompare(String(a.at))), { tall: true, cls: 'console', counts: (r) => PROBLEM.includes(r.state), rowAttrs: (r) => (PROBLEM.includes(r.state) ? null : { 'data-ok': '' }) })], PROBLEMS_PANEL);
+      some(dash, 'run_stream').slice().sort((a, b) => String(b.at).localeCompare(String(a.at))), (r) => PROBLEM.includes(r.state))], PROBLEMS_PANEL);
     },
     prs() {
       const open = some(dash, 'open_prs') || [];
       const merged = some(dash, 'merged_prs') || [];
-      return panel(P.prsHeading, [srcLine(P.srcLive, NaN), open.length ? [h('h3', null, P.openPrs), table([
-        { label: STRINGS.colRepoNumber, sort: (p) => p.repo + '#' + String(p.number).padStart(9, '0'), cell: (p) => repoNumber(p.repo, p.number, p.url) },
-        { label: P.colTitle, sort: (p) => p.title, cell: (p) => [plink(p.url, clean(p.title)), ' ', plink(p.checks_url, pill(p.checks)), byLine(p.author, p.author_type) ? [' ', h('span', { class: 'sub' }, byLine(p.author, p.author_type))] : null,
-          p.labels ? [' ', h('span', { class: 'sub' }, clean(p.labels))] : null] },
-        col(P.colOpened, 'created_at', at)], open, { tall: true, cap: LIST_CAP })] : null,
-      merged.length ? [h('h3', null, P.mergedPrs), prRows(merged.map((p) => Object.assign({ state: 'merged' }, p)))] : null]);
+      return panel(P.prsHeading, [open.length ? [h('h3', null, P.openPrs), table([
+        { label: STRINGS.colTitle, cls: 'name', sort: (p) => p.title, cell: (p) => [plink(p.url, clean(p.title)),
+          second([repoNumber(p.repo, p.number, p.url), [byLine(p.author, p.author_type), p.labels ? clean(p.labels) : ''].filter(Boolean).map((t) => ' \u00b7 ' + t).join('')])] },
+        { label: P.colChecks, sort: (p) => p.checks, cell: (p) => plink(p.checks_url, pill(p.checks)) },
+        col(P.colOpened, 'created_at', (v) => short(v, now()))], open, { cls: 'list', tall: true, cap: LIST_CAP })] : null,
+      merged.length ? [h('h3', null, P.mergedPrs), prRows(merged, now())] : null]);
     },
     issues() {
-      return panel(P.issuesHeading, [srcLine(P.srcLive, NaN), table([
-        { label: STRINGS.colRepoNumber, sort: (i) => i.repo + '#' + String(i.number).padStart(9, '0'), cell: (i) => repoNumber(i.repo, i.number, i.url) },
-        { label: P.colTitle, sort: (i) => i.title, cell: (i) => [plink(i.url, clean(i.title)), i.labels ? [' ', h('span', { class: 'sub' }, clean(i.labels))] : null] },
-        col(P.colUpdated, 'updated_at', at)],
-      some(dash, 'open_issues').slice().sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))), { tall: true, cap: LIST_CAP })]);
+      return panel(P.issuesHeading, [table([
+        { label: STRINGS.colTitle, cls: 'name', sort: (i) => i.title, cell: (i) => [plink(i.url, clean(i.title)),
+          second([repoNumber(i.repo, i.number, i.url), i.labels ? ' \u00b7 ' + clean(i.labels) : null])] },
+        col(STRINGS.colUpdated, 'updated_at', (v) => short(v, now()))],
+      some(dash, 'open_issues').slice().sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))), { cls: 'list stack', tall: true, cap: LIST_CAP })]);
     },
     opsBottom() {
       return [
         panel(P.ingestsHeading, ok('eval_ingests') ? [h('p', { class: 'note' }, P.ingestsNote), table([
-          { label: P.colEvalRun, sort: (r) => r.run_id || r.message, cell: (r) => plink(r.url, clean(r.run_id || r.message)) },
-          col(P.colSaved, 'ingested_at', at)], some(dash, 'eval_ingests'), { tall: true })] : null),
-        panel(P.threadsHeading, ok('threads') ? threadTables(some(dash, 'threads')) : null)];
+          { label: P.colEvalRun, cls: 'name', sort: (r) => r.run_id || r.message, cell: (r) => plink(r.url, clean(r.run_id || r.message)) },
+          col(P.colSaved, 'ingested_at', at)], some(dash, 'eval_ingests'), { cls: 'list stack', tall: true, cap: 8 })] : null),
+        panel(P.threadsHeading, ok('threads') ? threadTables(some(dash, 'threads'), now()) : null)];
     },
     searchExtra() {
       const out = [];
@@ -608,19 +621,18 @@ export function makeExt(dash, opts) {
 }
 
 /* Threads still going first; the finished ones fold away under their count. */
-export function threadTables(threads) {
+export function threadTables(threads, nowMs) {
   const cols = [
-    { label: P.colThread, sort: (r) => r.title, cell: (r) => plink(r.link, clean(r.title)) },
+    { label: P.colThread, cls: 'name', sort: (r) => r.title, cell: (r) => plink(r.link, clean(r.title)) },
     col(P.colState, 'state', pill),
-    col(P.colActive, 'last_active', at)];
+    { label: P.colActive, sort: (r) => r.last_active, cell: (r) => short(r.last_active, nowMs) }];
   const open = threads.filter((r) => r.state !== 'Done'), done = threads.filter((r) => r.state === 'Done');
-  return [open.length ? table(cols, open) : h('p', null, P.threadsNoneOpen), fold(P.threadsDone(done.length), done.length ? table(cols, done, { tall: true }) : null)];
+  return [open.length ? table(cols, open, { cls: 'list stack', cap: 8 }) : h('p', null, P.threadsNoneOpen), fold(P.threadsDone(done.length), done.length ? table(cols, done, { cls: 'list stack', tall: true, cap: 12 }) : null)];
 }
 
-function prRows(rows) {
+function prRows(rows, nowMs) {
   return table([
-    { label: STRINGS.colRepoNumber, sort: (p) => p.repo + '#' + String(p.number).padStart(9, '0'), cell: (p) => repoNumber(p.repo, p.number, p.url) },
-    { label: P.colTitle, sort: (p) => p.title, cell: (p) => plink(p.url, clean(p.title)) },
-    { label: P.colMerged, sort: (p) => p.closed_at || p.created_at, cell: (p) => clean(p.state) + ' ' + at(p.closed_at || p.created_at) }],
-  rows.slice().sort((a, b) => String(b.closed_at || b.created_at).localeCompare(String(a.closed_at || a.created_at))), { tall: true, cap: LIST_CAP });
+    { label: STRINGS.colTitle, cls: 'name', sort: (p) => p.title, cell: (p) => [plink(p.url, clean(p.title)), second(repoNumber(p.repo, p.number, p.url))] },
+    { label: P.colMerged, sort: (p) => p.closed_at || p.created_at, cell: (p) => short(p.closed_at || p.created_at, nowMs) }],
+  rows.slice().sort((a, b) => String(b.closed_at || b.created_at).localeCompare(String(a.closed_at || a.created_at))), { cls: 'list stack', tall: true, cap: LIST_CAP });
 }

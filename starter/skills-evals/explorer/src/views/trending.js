@@ -5,7 +5,7 @@ import { STRINGS } from '../core/strings.js';
 import { clean, friendlyModel, fmt2, fmtCount, roundDecimals, parseTime, fmtDay } from '../core/format.js';
 import { h, link } from '../core/h.js';
 import { skillTerm, sectionTerm, fixtureTerm, defn } from '../core/terms.js';
-import { table } from './bits.js';
+import { table, how } from './bits.js';
 import { isTrending, isSettled, subjectOf } from '../core/stats.js';
 import { has, isNum } from '../core/util.js';
 
@@ -134,16 +134,16 @@ export function trendingView(doc, mode, folded, settled) {
   const C = STRINGS.trendingCols;
   const heading = settled ? STRINGS.alertRegressionDecided : STRINGS.trendingHeading;
   // On the Skills and Guidance lists the table sits under a closed fold.
-  const body = [h('p', { class: 'note' }, settled ? STRINGS.settledNote : STRINGS.trendingNote),
+  const body = [h('p', { class: 'note' }, settled ? STRINGS.settledLead : STRINGS.trendingLead),
     table([
-      { label: C.subject, sort: (r) => r.name, cell: subjectCell },
-      { label: C.models, sort: (r) => r.models.join(', '), cell: (r) => r.models.join(', ') || STRINGS.noValue },
+      { label: C.subject, sort: (r) => r.name, cell: (r) => [subjectCell(r), r.models.length ? h('span', { class: 'sub', style: 'display:block' }, r.models.join(', ')) : null] },
       { label: C.what, cell: (r) => h('ul', { class: 'plain' }, r.changes.map((c) => h('li', null, cap(changeNodes(c.alert)),
         r.models.length > 1 && c.model ? STRINGS.trendModelSuffix(c.model) : null))) },
       // A decided subject's issue is closed (scripts/regression_issue.py): its re-check is what comes next.
       settled ? { label: C.recheck, cell: (r) => recheckOf(doc, r) }
         : { label: C.details, cell: (r) => r.urls.map((u, i) => [i ? ', ' : null, link(u, STRINGS.trendingIssue(issueNumber(u)))]) }
-    ], rows, { cls: 'trending-table' })];
+    ], rows, { cls: 'trending-table stack', cap: 8 }),
+    how( h('p', null, settled ? STRINGS.settledNote : STRINGS.trendingNote))];
   return folded ? h('details', { class: 'block history trending' }, h('summary', null, heading + ' (' + rows.length + ')'), body)
     : h('section', { class: 'block trending' }, h('h2', null, heading), body);
 }

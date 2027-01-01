@@ -1000,7 +1000,20 @@ def evidence(gates: dict, skill: str) -> str:
                     f"{arms[0].get('runs', 'n/a')} | {arms[1].get('runs', 'n/a')} | "
                     f"{_figure(cell.get('objective'), 'retire_upper')} | "
                     f"{_figure(cell.get('judge'), 'retire_upper')} |")
-    return "\n".join(rows)
+    return "\n".join(rows) + "\n\n" + opened_line(gates["skills"][skill]["cells"])
+
+
+def opened_line(cells) -> str:
+    """How many of the judged with-skill trials opened the skill, over the
+    verdict's cells. Text only: no removal depends on it."""
+    blocks = [c["with"]["skill_opened"] for c in cells
+              if isinstance(c.get("with"), dict)
+              and isinstance(c["with"].get("skill_opened"), dict)]
+    judged = sum(b["judged"] for b in blocks)
+    if not judged:
+        return "Skill opened in the with-skill runs: not recorded."
+    return (f"Skill opened in the with-skill runs: {sum(b['opened'] for b in blocks)} "
+            f"of {judged} judged (of {sum(b['trials'] for b in blocks)} trials).")
 
 
 RULES_URL = f"https://github.com/{EVALS_REPO}/blob/main/docs/rules.md"

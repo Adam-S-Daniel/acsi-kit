@@ -1076,6 +1076,11 @@ def trial_record(summary: dict) -> dict:
         raise MalformedSummary("agent is not a mapping")
     cost = agent.get("cost_usd") if isinstance(agent, dict) else None
     out = {"cost_usd": cost if _is_number(cost) and cost >= 0 else None}
+    # Information only: no class or threshold reads it. Kept only when the
+    # summary says true or false; anything else is unknown, never false.
+    opened = summary.get("skill_opened")
+    if isinstance(opened, dict) and isinstance(opened.get("opened"), bool):
+        out["skill_opened"] = opened["opened"]
     checks = summary.get("objective_checks")
     if checks is None:
         checks = []
@@ -1192,7 +1197,13 @@ def _arm_summary(runs: list) -> dict:
     means = [r["numbers"]["run_mean"] for r in runs if r["numbers"]["run_mean"] is not None]
     judged = [r["numbers"]["judge_mean"] for r in runs
               if r["numbers"]["judge_mean"] is not None]
-    return {"runs": len(runs),
+    opened = [t["skill_opened"] for r in runs for t in r.get("trials") or []
+              if "skill_opened" in t]
+    # Absent when no trial was judged, so older results read unchanged.
+    seen = {"skill_opened": {
+        "opened": sum(opened), "judged": len(opened),
+        "trials": sum(len(r["trials"]) for r in runs)}} if opened else {}
+    return {**seen, "runs": len(runs),
             "scored_trials": sum(r["numbers"]["scored_trials"] for r in runs),
             "checks_passed": passed, "checks_scored": total,
             "pass_rate": passed / total if total else None,

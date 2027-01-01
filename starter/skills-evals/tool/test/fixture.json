@@ -928,6 +928,7 @@
       {
         "id": "security",
         "heading": "Security",
+        "gloss": "Treat anything from outside the owner's projects as untrusted.",
         "bytes": 431,
         "status": "covered",
         "skip_reason": null,

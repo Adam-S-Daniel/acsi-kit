@@ -4,7 +4,6 @@ import { useGlossVoice } from './glosses.js';
 import { SCHEMA_VERSION, WINDOW_WEEKS, MIN_PAIRED_RUNS, HELPS_MIN_GAIN, WORSE_TOLERANCE, pts, ordinal, countWord } from './rules.js';
 import { fmtUsd } from './format.js';
 import { ZONE_ABBR, utcDayStartWords, spendWeekStartWords } from './zone.js';
-const BAR_NOTE = ' The bar is the share of checks passed in these eval runs.';
 
 /* The footnote on UTC-counted days: when such a day starts in the display zone. */
 const dayNote = (lead) => lead + utcDayStartWords() + '. Every clock time is ' + ZONE_ABBR + '.';
@@ -22,7 +21,6 @@ function buildStrings(you) {
   return {
   title: you ? 'Self-improvement project' : 'Improvement Loop Explorer',
   voice: you ? 'you' : 'owner',
-  loading: 'Loading the latest results…',
   hidden: '[hidden]',
   unknown: 'unknown',
   utcNote: dayNote('Days and weeks on this page are counted in UTC, so a day here starts at '),
@@ -37,39 +35,13 @@ function buildStrings(you) {
   tableLabel: (labels) => 'Table: ' + labels,
   scheduledRun: 'Scheduled run',
 
-  introHeading: 'What you are looking at',
-  introSkills: [
-    'A skill is a page of instructions that Claude, the AI coding assistant ' + W.who + ' work' + W.s + ' with, reads before it starts a certain kind of task. ' + W.Who + ' ' + W.dont + ' write most of them. Claude drafts a skill when it spots a lesson worth keeping, and the improvement loop then evaluates and revises it. Writing one is easy — knowing it actually helps is not.',
-    'So every skill gets an eval. Claude gets the same small task many times, sometimes with the skill and sometimes without it. Fixed checks score each attempt automatically, and a second AI model (the judge) also scores it from 0 to 10.',
-    'Read each number as "N of M checks passed." A higher share with the skill than without it means the skill helped. "Trials" counts every attempt behind the numbers, and "comparison runs" counts how many eval runs had both sides scored together — the more of either, the more the result can be trusted.'
+  howEvalHeading: 'How an eval works',
+  howEval: [
+    'A skill is a page of instructions Claude reads before one kind of task. The guidance is read at the start of every session, one section per topic. Claude drafts most of both from lessons in ' + W.whose + ' real work.',
+    'An eval gives Claude one small task many times, with the skill or section and without it. Fixed checks score each attempt, and a separate judge model scores it from 0 to 10. More checks passed with it means it helped; more trials make that easier to trust.',
+    'Every section costs reading in every session, so it is compared inside the rest of the guidance: all of it against all but that section. Near removal it also runs on its own.'
   ],
-  introGuidance: [
-    'The guidance is a page of instructions Claude reads at the start of every working session on ' + W.whose + ' projects.' + ' It is split into sections, one topic each. Claude writes most of it too: when something goes wrong, the session that hit it records the lesson in a section so it doesn\'t happen twice. This page shows whether each section earns its place.',
-    'To evaluate a section, Claude gets an ordinary task with that section\'s trap hidden inside it and tries it with all the guidance and with all of it but that section. When a section is close to removal, it also runs with only that section and with no guidance at all. Fixed checks score each attempt.',
-    'Two things matter here that don\'t for skills. Claude reads every section in every session, so each one has a cost — shown as roughly how many words it adds. And a section can look useful on its own but add nothing once the rest of the guidance is present; compare the "All the guidance" and "All but this section" bars to see that.'
-  ],
-  glossaryHeading: 'Words used on this page',
-  glossary: [
-    ['Eval', 'One fixed task (the fixture) plus the checks that score it.'],
-    ['Fixture', 'The fixed task inside an eval: one small practice task, the same every time.'],
-    ['Arm', 'One way of running the task, such as "with the skill" or "without it". Each eval run compares two or more arms.'],
-    ['Trial', 'A single attempt at the task. An eval run is made of several trials.'],
-    ['Eval run', 'One run of one eval on one target and one model. It attempts the task several times in each arm and saves the results together. A comparison run is an eval run in which both arms were scored together.'],
-    ['Fire', 'One scheduled start of an eval run. Its results should come back to the results branch within 2 hours; a sweep is a group of fires with no results that started within an hour of each other, usually one outage.'],
-    ['Target', 'What is being measured: a hard check, a skill or a guidance section.'],
-    ['Judge', 'A separate AI model that reads each attempt and gives it a score from 0 to 10. It never takes part in the task itself.'],
-    ['Check', 'A yes-or-no condition a computer scores without opinion, such as \'did it create this file\'. Results read \'N of M checks passed\'.'],
-    ['Points', 'Percent of the weekly Max allowance; ≈ marks points converted from dollars.'],
-    ['Roster', 'The list of AI models the evals run on, and the judge that scores them, with the reason each one was chosen.'],
-    ['Improvement loop', 'The automated system that runs these evals on a schedule, proposes edits, keeps the changes that measurably help, and removes what doesn\'t. ' + W.Who + ' set' + W.s + ' its thresholds and budget; day to day, it runs without ' + W.obj + '.'],
-    ['Trending toward removal', 'Recent eval runs score below the eval runs before them, or the target stopped beating the arm without it. This is expected: the loop detects it, and if the trend holds it removes the target automatically.']
-  ],
-  glossaryGuidance: [
-    ['Section', 'One topic within the guidance, under its own heading.'],
-    ['Ablation', 'Running with all the guidance except one section, to see whether that section still makes a difference when the rest is there.'],
-    ['Cost per session', 'How much reading a section adds to every working session, given here in rough words. Shorter is cheaper, so a section should earn its length.']
-  ],
-  chipGlossaryIntro: 'The colored status label means:',
+  glossaryHeading: 'Words used on these pages', labelsHeading: 'What the labels mean',
 
   chips: {
     helps: 'Helps',
@@ -81,13 +53,13 @@ function buildStrings(you) {
     insufficient: 'Not enough data'
   },
   chipRules: {
-    helps: 'The improvement loop decided to keep it. Its statistical test is confident that, on at least one model and task, Claude passes more checks with it than without it. The test compares eval runs with and without it side by side, stays valid no matter how often the loop checks, and keeps it once, on some task and model, the range its gain likely falls in sits entirely above 0, at the certainty shown on its page.',
-    alone: 'It helps when it\'s the only section present, but the loop found it adds less than ' + pts(HELPS_MIN_GAIN) + ' percentage points once the rest of the guidance is there too.',
-    none: 'On every model and task with room to show a gain, the range its gain likely falls in sits entirely below the margin shown on its page, at the certainty shown there, so the loop decided to remove it. When only one task and model had room, or the comparison ran out of eval runs without a clear answer, it proposes the removal for a person to make instead.',
-    canttell: 'Claude already passes this eval without it, so the eval can\'t show whether it helps. It needs a harder eval.',
-    worse: 'Recent results are worse than they used to be, or it stopped beating the arm without it. This is expected and needs no action from ' + W.obj + ': if the trend holds, the loop removes it automatically.',
-    early: 'The loop hasn\'t decided yet, but every model tried so far passed at least ' + pts(HELPS_MIN_GAIN) + ' percentage points more checks with it than without it.',
-    insufficient: 'The loop hasn\'t decided yet. The range its gain likely falls in is still too wide to say the skill helps or that it doesn\'t, and the early results don\'t clearly lean either way.'
+    helps: 'The loop decided to keep it: its statistical test is confident that, on at least one model and task, Claude passes more checks with it than without it.',
+    alone: 'It helps when it is the only section present, but adds less than ' + pts(HELPS_MIN_GAIN) + ' percentage points once the rest of the guidance is there.',
+    none: 'On every model and task with room to show a gain, the likely gain is below the margin shown on its page, so the loop removes it or, with too little to go on, proposes the removal to a person.',
+    canttell: 'Claude already passes this eval without it, so the eval cannot show whether it helps. It needs a harder eval.',
+    worse: 'Recent results are worse than before, or it stopped beating the arm without it. Nothing is needed from ' + W.obj + ': if the trend holds, the loop removes it.',
+    early: 'Not decided yet, but every model tried so far passed at least ' + pts(HELPS_MIN_GAIN) + ' percentage points more checks with it than without it.',
+    insufficient: 'Not decided yet: the likely gain is still too wide a range, and the early results do not clearly lean either way.'
   },
   chipOrder: ['helps', 'alone', 'early', 'none', 'canttell', 'worse', 'insufficient'],
 
@@ -95,12 +67,13 @@ function buildStrings(you) {
   purposeMissing: 'No description of what this skill is for was found.',
   skillsNote: 'One row per evaluated skill, best-faring first. Open a name for everything measured about it.',
   unusedLine: (n, t, from, to, cloudFrom) => n + ' of ' + t + ' evaluated skills were not used in ' + W.whose + ' real work from ' + from + ' to ' + to + (cloudFrom ? ' (cloud sessions counted from ' + cloudFrom + ').' : ' (cloud sessions are not counted yet).'),
-  colGain: 'Gain, points', colNext: 'Next eval run', colDecision: 'Official decision',
+  colShare: 'Share of checks passed', colWithWithout: 'Checks passed, with vs without', withWithout: (wp, wt, op, ot) => wp + ' of ' + wt + ' vs ' + op + ' of ' + ot,
+  filterLabel: 'Show by status', filterAll: (n) => 'All ' + n,
+  colGain: 'Gain, points', colNext: 'Next eval run',
   sectionsHeading: 'Does each section earn its place?',
   sectionsNote: 'One row per section, best-faring first. Open a name for everything measured about it.',
-  colSize: 'Size', colPerKb: 'Gain per 100 words',
+  colSize: 'Words', colPerKb: 'Gain per 100 words',
   noCards: 'Nothing has been evaluated yet.',
-  summaryCounts: (parts) => 'Right now: ' + parts + '.',
 
   sentenceSkill: (m, a, b, c, d) => 'With this skill, ' + m + ' passed ' + a + ' of ' + b + ' checks; without it, ' + c + ' of ' + d + '.',
   sentenceSection: (m, a, b, c, d) => 'With this section, ' + m + ' passed ' + a + ' of ' + b + ' checks; without it, ' + c + ' of ' + d + '.',
@@ -126,8 +99,6 @@ function buildStrings(you) {
     queued: { text: () => 'The removal bot acts on its next daily run.', link: null },
     declined: { text: () => 'The removal was declined.', link: 'See what was decided' }
   },
-  verdictCell: { retain: 'Keep', keep: 'Keep', 'cannot-discriminate': 'Eval cannot tell', ceiling: 'Eval cannot tell', 'shorten-or-merge': 'Shorten or merge', retire: 'Remove',
-    'retire-pending': 'Remove, pending', retired: 'Removed', insufficient: 'Needs more eval runs', 'helps-only-alone': 'Helps only alone' },
   nextNone: 'Next eval run: none planned right now.',
   nextUnscheduled: 'Next eval run: none. It has no task on the eval schedule yet.',
   stakesHigh: (reason) => 'High stakes: ' + reason + '. It is evaluated first and re-checked sooner than other targets.',
@@ -151,7 +122,7 @@ function buildStrings(you) {
   rangeWhat: 'Each bar is the range the gain likely falls in, for one task on one model, in percentage points of checks passed; the dot is the gain measured so far.',
   rangeRule: (margin) => 'Keep: a bar entirely right of 0. Remove: every counted bar entirely left of ' + (margin === null ? 'the margin (unknown)' : '+' + margin) + '.',
   rangeLevels: (keepPct, removePct, subject, versions) => 'The left end is held to ' + keepPct + ' certainty shared across the ' + (subject === 'guidance' ? 'section\'s' : 'skill\'s') + ' tasks and models, the right end to ' + removePct + '; a decision also waits for eval runs on ' + (versions === null ? 'enough Claude Code versions (number unknown)' : countWord(versions) + ' Claude Code version' + (versions === 1 ? '' : 's')) + '.',
-  confidenceNone: 'How sure the loop is: no figure yet. It needs a completed comparison first.',
+  confidenceNone: 'No figure yet. It needs a completed comparison first.',
   used: (n, from, to) => n === 0 ? 'Not used in ' + W.whose + ' real work from ' + from + ' to ' + to + '.'
     : 'Used ' + n + (n === 1 ? ' time' : ' times') + ' in ' + W.whose + ' real work from ' + from + ' to ' + to + '.',
   removalRuleUrl: REMOVAL_RULE_URL,
@@ -182,18 +153,13 @@ function buildStrings(you) {
   barWholeFull: 'All the guidance',
   barWholeNone: 'No guidance',
   barTip: (label, a, b, rate) => label + ': ' + a + ' of ' + b + ' checks (' + rate + ')',
-  chartLabel: (m) => 'Checks passed by ' + m,
-  // One title above every chart: what it plots, and in what unit.
-  barTitle: { skills: (m) => 'Checks passed on ' + m + ': with this skill vs without it',
-    guidance: (m) => 'Checks passed on ' + m + ', by arm',
-    whole: (m) => 'Checks passed on ' + m + ': all the guidance vs none' },
   barDefs: {
-    with: 'The normal setup, including this skill.' + BAR_NOTE,
-    without: 'The same setup with only this skill taken out.' + BAR_NOTE,
-    section: 'Claude had this section and no other guidance.' + BAR_NOTE,
-    none: 'Claude had no guidance at all.' + BAR_NOTE,
-    all: 'The full guidance, every section.' + BAR_NOTE,
-    ablated: 'The full guidance with only this section taken out.' + BAR_NOTE
+    with: 'The normal setup, including this skill.',
+    without: 'The same setup with only this skill taken out.',
+    section: 'Claude had this section and no other guidance.',
+    none: 'Claude had no guidance at all.',
+    all: 'The full guidance, every section.',
+    ablated: 'The full guidance with only this section taken out.'
   },
   // The whole-guidance comparison taken apart (views/wholecharts.js).
   spreadTitle: 'Checks passed section by section: all the guidance vs none',
@@ -204,10 +170,10 @@ function buildStrings(you) {
   spreadNums: (wp, wt, op, ot) => wp + ' of ' + wt + ' with, ' + op + ' of ' + ot + ' without',
   spreadMeta: (n, tasks, when) => n + (n === 1 ? ' eval run' : ' eval runs') + ' on ' + tasks + (tasks === 1 ? ' task' : ' tasks') + ', the last on ' + when,
   spreadTip: (name, wp, wt, wr, op, ot, or) => name + ': all the guidance ' + wp + ' of ' + wt + ' checks (' + wr + '), no guidance ' + op + ' of ' + ot + ' checks (' + or + ')',
-  spreadAria: (name) => 'Checks passed on the tasks of ' + name + ', with all the guidance and with none',
   pairTitle: 'Week to week on the same tasks: share of checks passed, all the guidance vs none',
-  pairCaption: 'The loop evaluates a different mix of tasks each week: sections leave the schedule, harder tasks arrive, and one task can take most of a week\'s eval runs. So a week\'s overall total can fall with no change in how much the guidance helps. Each panel compares two weeks using only the tasks evaluated in both, and counts every task once however many eval runs it had. The space between the two lines is what the guidance adds.',
+  pairCaption: 'The loop evaluates a different mix of tasks each week, so a week\'s overall total can fall with no change in how much the guidance helps. Each panel compares two weeks using only the tasks evaluated in both, and counts every task once however many eval runs it had. The space between the two lines is what the guidance adds.',
   pairOneWeek: 'Only one week has eval runs so far, so there is no earlier week to compare it with.',
+  pairShort: (then, now, shared) => then + ' points, then ' + now + ', on ' + (shared === 1 ? 'one shared task' : shared + ' shared tasks') + '.',
   pairHead: (from, to) => 'Week of ' + from + ' to week of ' + to,
   pairNone: 'No task was evaluated in both weeks, so these two weeks cannot be compared.',
   pairMix: (shared, dropped, added) => (shared === 1 ? 'One task' : shared + ' tasks') + ' evaluated in both weeks. ' + dropped + ' not evaluated again, ' + added + ' new.',
@@ -261,6 +227,17 @@ function buildStrings(you) {
     'helps-only-alone': 'Official decision: it helps only on its own.'
   },
   verdictOther: (v) => 'Official decision: ' + v + '.',
+  /* The gate's reason (harness/gates.py), by how it starts; one not listed shows as written. */
+  verdictWhy: [
+    ['a cell shows benefit', 'On at least one model and task it clearly helps.'],
+    ['a cell is insufficient', 'At least one model and task still has too few eval runs.'],
+    ['no scheduled fixture', 'No eval of it is on the schedule.'],
+    ['every cell is parked', 'Its evals are paused, so nothing measures it now.'],
+    ["every cell's without arm", 'Claude already passes its evals without it. It needs a harder eval, not more runs.'],
+    ["every cell's fixture looks", 'Its evals look broken: both sides fail almost every check.'],
+    ['a fixture paused for no recorded use', 'One of its evals is paused because nobody has used the skill yet.'],
+    ['no cell shows no benefit', 'No model and task has settled it yet.']
+  ],
 
   wholeHeading: 'Does the guidance help at all?',
   wholeNote: 'All the guidance compared with no guidance, pooled across every section\'s task. The improvement loop judges sections one at a time, not the guidance as a whole, so this label uses a simpler test: "Helps" once a model with at least ' + MIN_PAIRED_RUNS + ' comparison runs passed at least ' + pts(HELPS_MIN_GAIN) + ' percentage points more checks with the guidance, and no model with that many comparison runs did more than ' + pts(WORSE_TOLERANCE) + ' points worse.',
@@ -274,8 +251,8 @@ function buildStrings(you) {
     insufficient: 'Too early to say. There are not enough eval runs yet.'
   },
 
-  rosterHeading: 'The roster: which models are measured, and why',
-  rosterIntro: 'Each eval runs on these AI models. A separate judge model scores the work but never does the task itself. The reasons below are recorded automatically whenever the list changes.',
+  rosterHeading: 'Models in use', colRole: 'Role',
+  rosterIntro: 'Each eval runs on these models. The judge scores the work and never does the task.',
   rosterArm: 'Evaluated',
   rosterJudge: 'Judge',
   rosterEmpty: 'No models are listed yet.',
@@ -313,6 +290,8 @@ function buildStrings(you) {
   fixtureRuns: (n) => n + (n === 1 ? ' eval run' : ' eval runs') + ' recorded.',
   // "Trending toward removal": the system working as designed, not an alert that needs action.
   trendingHeading: 'Trending toward removal',
+  trendingLead: 'Scores fell in recent eval runs; nothing is needed from ' + W.obj + '.',
+  settledLead: 'Scores fell after the decision, and the verdict stands.',
   trendingNote: 'Expected: the loop saw these targets score worse in recent eval runs and acts on it by itself. If the trend continues, it removes the target automatically; nothing is needed from ' + W.obj + '.',
   trendingCols: { subject: 'Target', models: 'Models', what: 'What changed', details: 'Details', recheck: 'Next re-check' },
   // A regression on a target the loop has already decided (isSettled): information, not an alert.
@@ -333,17 +312,20 @@ function buildStrings(you) {
   // `total` is every fire the window counted; null when an older document does not say.
   firesLine: (n, total, day, m, k) => {
     const of = total === null || total === undefined ? '' : ' of ' + total;
-    return n + of + (total === null || total === undefined ? (n === 1 ? ' fire' : ' fires') : total === 1 ? ' fire' : ' fires') + ' since ' + day + ' produced no results ('
-      + m + (m === 1 ? ' sweep' : ' sweeps') + '); ' + k + of + ' produced results that did not validate.';
+    const starts = of ? (total === 1 ? ' eval start' : ' eval starts') : n === 1 ? ' eval start' : ' eval starts';
+    const bad = k + of + (n ? '' : starts + ' since ' + day) + ' came back with results that did not validate.';
+    return n ? n + of + starts + ' since ' + day + ' brought no results back (' + m + (m === 1 ? ' sweep' : ' sweeps') + '); ' + bad : bad;
   },
   firesParts: { fire: 'fire', fires: 'fires', sweep: 'sweep', sweeps: 'sweeps' },
 
   lessonsHeading: 'Lessons from ' + W.whose + ' sessions',
-  lessonsLead: (day) => 'Every day a script reads the transcripts of ' + W.whose + ' local Claude Code sessions' + ' and turns repeated trouble into proposals: a new skill, a change to a skill or to the guidance, or an eval idea. These are the newest ones the script has published, from ' + day + ', followed by facts Claude\'s auto-memory turned up that belong in a repo and skills ' + W.who + ' proposed.',
+  lessonsLead: (day) => 'Repeated trouble in ' + W.whose + ' sessions, turned into proposals, as of ' + day + '.',
+  lessonsAboutList: 'Every day a script reads the transcripts of ' + W.whose + ' local Claude Code sessions and proposes a new skill, a change to a skill or to the guidance, or an eval idea. The list adds facts Claude\'s auto-memory turned up that belong in a repo, and skills ' + W.who + ' proposed.',
+  lessonFirst: (day) => 'first seen ' + day,
   lessonsNone: 'No lesson proposals were available for this build.',
   lessonsEmptySkills: 'None of that day\'s proposals are about skills.',
   lessonsEmptyGuidance: 'None of that day\'s proposals are about the guidance.',
-  colProposal: 'Proposal', colKind: 'Kind', colSource: 'Source', colSeen: 'Seen', colFirst: 'First seen', colLast: 'Last seen', colStatus: 'Status',
+  colProposal: 'Proposal', colKind: 'Kind', colSource: 'Source', colSeen: 'Seen', colLast: 'Last seen', colStatus: 'Status',
   lessonKinds: { 'new-skill': 'New skill idea', 'skill-edit': 'Change to a skill',
     'guidance-edit': 'Change to the guidance', 'fixture-candidate': 'Idea for an eval' },
   lessonToolCalls: (tool) => tool + ' tool calls kept failing',
@@ -354,7 +336,8 @@ function buildStrings(you) {
   lessonDraftStates: { open: 'open', merged: 'merged', closed: 'closed' },
   // Decisions no pull request records (explorer_data.DRAFT_DECISION_STATES).
   lessonDraftDecisions: { rejected: 'Draft rejected', 'family-closed': 'Related drafts rejected' },
-  lessonNotDrafted: 'The daily drafter takes the eligible proposal with the most evidence; some are skipped for good (sent to a hard check, already covered, or rejected).',
+  lessonNotDrafted: 'Not drafted yet',
+  lessonDrafting: 'The daily drafter takes the eligible proposal with the most evidence; some are skipped for good (sent to a hard check, already covered, or rejected).',
   lessonWaiting: { 'skill-edit': 'Queued for the loop: raises this skill\'s priority for an eval run', 'guidance-edit': 'Waiting for ' + W.obj + ' to propose the edit',
     'fixture-candidate': 'Queued for the loop: it may become an eval' },
   lessonClosed: 'Closed proposals',
@@ -380,13 +363,12 @@ function buildStrings(you) {
   lessonIssueStatus: (n) => '#' + n,
 
   engineersHeading: 'For engineers',
-  engineersIntro: 'Every eval run behind the numbers above, with a link to its full report.',
+  engineersSkills: 'Every skill eval run', engineersSections: 'Every guidance eval run',
   source: (repo, main, results) => 'Built from ' + repo + ' at ' + main + ', results at ' + results + '.',
-  colName: 'Name', colFixture: 'Eval', colModel: 'Model', colWhen: 'When', colCli: 'Tool version',
+  colName: 'Name', colFixture: 'Eval', colModel: 'Model', colWhen: 'When',
   colWith: 'With', colWithout: 'Without', colSection: 'Section only', colNone: 'No guidance',
-  colFull: 'All the guidance', colAblated: 'All but this section', colReport: 'Report', colVerdict: 'Decision and reason', colVerdictShort: 'Verdict',
-  report: 'report',
-  dataFile: (url) => 'Data file: ' + url,
+  colFull: 'All the guidance', colAblated: 'All but this section', colVerdict: 'Decision and reason',
+  dataFile: (url) => 'Data file: ' + url + '.',
 
   failHeading: 'The results could not be shown',
   failFetch: 'The results file couldn\'t be loaded.',
@@ -400,13 +382,40 @@ function buildStrings(you) {
   failWhat: 'Sorry about that. Try reloading in a few minutes. If it keeps happening, the results file may have moved; please open an issue at ' + ISSUES_URL + ' with the file name above.'
 ,
   // --- the six groups (PR4) ---------------------------------------------------
-  groups: { summary: 'Summary', needs: 'Needs you', changes: 'Changes', results: 'Results', spend: 'Spend and use', activity: 'Activity log' },
-  subTabs: { hooks: 'Hard checks', skills: 'Skills', guidance: 'Guidance', method: 'How the evals work' },
-  menu: 'Menu',
+  groups: { summary: 'Overview', needs: 'Today', changes: 'Changes', evolution: 'Evolution', results: 'Results', spend: 'Cost', activity: 'Activity', method: 'How it works' },
+  evo: {
+    none: 'This results file does not carry the history yet.',
+    lead: (m, w0, c, s, w) => 'In ' + m + ' months the system went from one ' + w0 + '-word page of rules to ' + c + ' hard checks, ' + s + ' skills and ' + w + ' words of guidance.',
+    chart: 'Week by week',
+    chartNote: 'One bar a week. The numbers on top mark where each period below begins.',
+    dates: 'Each date links to the change itself.',
+    chartAria: 'The four counts for each week. Use the left and right arrow keys to move.',
+    rows: { checks: 'Hard checks', skills: 'Skills', words: 'Words of guidance', evals: 'Eval runs' },
+    now: (n) => n + ' now', soFar: (n) => n + ' this week so far',
+    most: (n, week) => 'Most: ' + n + ', week of ' + week,
+    tip: (week, parts) => 'Week of ' + week + ': ' + parts.join(', '),
+    how: 'A skill or hard check counts from the day it was written until the day it was removed. Hard checks deleted since are missing, so early weeks can read low. Private skills are not counted.',
+    eras: 'How it got here',
+    span: (a, b) => (a ? a + ' to ' + b : 'Until ' + b), since: (a) => 'Since ' + a,
+    dropped: 'Tried, then dropped',
+    droppedCols: ['What', 'When', 'Why it stopped'],
+    table: 'The numbers behind the chart', week: 'Week of',
+    decisions: (n) => 'All ' + n + ' decision records',
+    decisionCols: ['Date', 'Decision', 'Project']
+  },
+  dueLabel: (n) => n + ' waiting on you',
+  subTabs: { hooks: 'Hard checks', skills: 'Skills', guidance: 'Guidance' },
+  howToRead: 'How to read this',
+  gainLine: (wp, wt, op, ot) => wp + ' of ' + wt + ' checks passed with it, ' + op + ' of ' + ot + ' without.',
+  countWith: (p, t) => p + ' of ' + t + ' with', countWithout: (p, t) => p + ' of ' + t + ' without',
+  keyWith: 'Checks passed with it', keyWithout: 'Without it', keyWorse: 'Fewer passed with it',
+  fieldLine: (chip, wp, wt, op, ot) => chip + '. ' + wp + ' of ' + wt + ' checks passed with it, ' + op + ' of ' + ot + ' without.',
+  fieldAria: (n) => n + ' evaluated skills and guidance sections, each with its share of checks passed without it and with it. Use the left and right arrow keys to move.',
+  fieldHeading: 'What each skill and section adds',
+  fieldNote: 'One column each. The hollow end is the share of checks Claude passed without it, the solid end the share it passed with it. Faint columns have no decision yet.',
   navLabel: 'Sections',
   subNavLabel: 'Results',
   srcDoc: 'the results document',
-  srcLine: (source, when) => 'From ' + source + (when ? ', as of ' + when : '') + '.',
   timesLine: (parts) => 'Data times: ' + parts + '.',
   timesUndated: (built) => 'The data on this page carries no time of its own; the results document was built ' + built + '.',
   timeLabels: { runs: 'newest eval run', coverage: 'skills census', usage: 'local skill use',
@@ -428,7 +437,7 @@ function buildStrings(you) {
   filterRegistry: 'Registry', filterVerdict: 'Verdict', filterModel: 'Model', filterStakes: 'Stakes', filterAny: 'Any',
   stakesWords: { high: 'High stakes', none: 'No eval needed', normal: 'Normal' },
   kinds: { skill: 'Skill', section: 'Guidance section', check: 'Hard check', pr: 'Pull request', issue: 'Issue' },
-  colWhat: 'What', colDetail: 'Detail',
+  colWhat: 'What',
 
   tileHooks: 'Hard checks',
   tileStoppedNone: 'No check counts in this build.',
@@ -456,12 +465,21 @@ function buildStrings(you) {
   guidanceNoRuns: 'No comparison runs in the window yet.',
   sectionsOf: (n) => n + ' sections.',
   sectionsBarAria: (n) => 'States of ' + n + ' guidance sections.',
-  tileAlerts: 'Alerts',
-  tileAlertsNote: 'open, listed under Needs you.',
-  summaryLead: 'Hard checks, skills and guidance: harvested from real work, measured, improved, then kept or cut.',
+  frontHead: (w, o) => 'With its guidance, Claude passes ' + w + ' of checks. Without it, ' + o + '.',
+  frontHeadNone: 'What helps Claude do real work, and what does not',
+  frontLead: 'Claude wrote most of these hard checks, skills and guidance itself, from mistakes in real work. Each is measured, then kept or cut.',
+  frontNow: (models, wp, wt, op, ot, secs) => 'The newest models gain less so far: on ' + models + ', ' + wp + ' of ' + wt + ' checks with the guidance and ' + op + ' of ' + ot + ' without, over the ' + secs + (secs === 1 ? ' section' : ' sections') + ' evaluated on them.',
+  frontModels: 'Checks passed with all the guidance and with none, by model',
+  frontAnd: ' and ',
+  frontLately: 'Latest changes', frontAllChanges: 'Every change',
+  frontFigures: 'What the system is made of',
 
   hooksHeading: 'Does each hard check earn its place?',
-  hooksNote: (weeks, from, to) => 'Each check runs before a commit or push on ' + W.whose + ' computers (git hooks) and again in CI. Counts cover the ' + weeks + ' weeks from ' + from + ' to ' + to + '. "Blocked" is a refused commit or push on a computer, or a red check in CI.',
+  hooksWindow: (weeks, from, to) => 'Counts for the ' + weeks + ' weeks from ' + from + ' to ' + to + '.',
+  hooksNote: 'Each check runs before a commit or push on ' + W.whose + ' computers (git hooks) and again in CI. "Blocked" is a refused commit or push on a computer, or a red check in CI.',
+  hookRepoOnly: (repo) => 'Only in ' + repo + '.',
+  hookAnswer: (blocked, runs, weeks) => (blocked === null ? 'Blocks are not counted' : 'Blocked ' + blocked + (runs === null ? (blocked === '1' ? ' time' : ' times') : ' of ' + runs + ' hook runs')) + (weeks === null ? '.' : ' in ' + weeks + ' weeks.'),
+  blockedOnly: (n) => n + ' blocked', colLocal: 'On computers', colCi: 'In CI', colCloud: 'In cloud sessions', hookWeekTable: 'Every week as a table',
   hooksNone: 'No check counts in this build.',
   hookVerdicts: { earning: 'Earning its place', 'never-blocked': 'Never blocked', 'never-ran': 'Never ran', 'never-fires': 'No block seen', 'overridden-often': 'Overridden often' },
   hookVerdictNone: 'No verdict yet',
@@ -469,37 +487,38 @@ function buildStrings(you) {
   hookNext: { earning: () => '\u2014', overridden: () => 'Overridden often: its rule may need a fix',
     young: (d) => 'Too new to judge: a candidate for removal if it has blocked nothing by ' + d, due: (d, w) => 'Blocked nothing in its first ' + w + ' weeks (to ' + d + '): a candidate for removal',
     unknown: () => 'Not enough data yet' },
-  hookWhere: { fleet: 'Fleet', repo: 'Repo-local' },
   hookWhereLine: (where, repo) => where === 'repo' ? 'Runs from ' + (repo || 'one repo') + '\'s own checks (repo-local).' : 'Runs in every fleet repo from the shared template.',
   colCheck: 'Check', colWhere: 'Where it runs', colRuns: 'Hook runs', colBlocked: 'Blocked', colOverrides: 'Overrides',
-  colRunsWindow: (weeks) => (weeks === null ? 'Hook runs, not CI' : 'Hook runs, not CI, ' + weeks + ' weeks'),
   runsNotCounted: 'not counted',
-  blockedOf: (blocked, runs) => blocked + ' of ' + runs + (runs === 1 ? ' hook run' : ' hook runs'),
-  hookRunsNote: 'Hook runs outside CI are commits and pushes on ' + W.whose + ' computers (and cloud sessions, where recorded) that ran the check. CI records only which checks failed a red run, never how often each ran, so no check\'s CI hook runs are counted. For a check with no CI blocks, Blocked reads like "4 of 30 hook runs".',
+  blockedOf: (blocked, runs) => blocked + ' blocked of ' + runs + (runs === '1' ? ' run' : ' runs'),
+  hookRunsNote: 'Hook runs outside CI are commits and pushes on ' + W.whose + ' computers (and cloud sessions, where recorded) that ran the check. CI records only which checks failed a red run, never how often each ran, so no check\'s CI hook runs are counted.',
   overridesNotCounted: 'not counted',
   hookOverridesNote: 'Overrides (work pushed past a refusal) are not counted for this check yet, so "overridden often" cannot be judged; the verdict rests on hook runs and blocks alone.',
   hookRule: (rate, weeks) => 'A check earns its place when it blocks something in ' + (weeks === null ? 'the window (length unknown)' : weeks + ' weeks') + '; it is overridden often when more than ' + rate + ' of its blocks are pushed past anyway.',
-  hookEnforcesHeading: 'What it enforces',
   hookEnforcesMissing: 'A plain description of this check has not been written yet.',
   hookSourceLink: 'source',
   hookByWeek: 'Check runs and blocks by week',
   hookByRepo: 'By repo',
-  colCloudRuns: 'Cloud runs', colCloudBlocked: 'Cloud blocks', colLocalCloudBlocked: 'Local and cloud blocks',
+  colCloudBlocked: 'Cloud blocks', colLocalCloudBlocked: 'Local and cloud blocks',
   hooksCloudNotLong: 'Cloud Claude Code sessions are not counted yet, so these counts cover ' + W.whose + ' computers and CI only.',
   hooksCloudFrom: (day) => 'Cloud Claude Code sessions are counted' + (day ? ' from the week of ' + day : '') + '.',
-  colWeek: 'Week of', colLocalRuns: 'Local runs', colLocalBlocked: 'Local blocks', colCiRuns: 'CI runs', colCiBlocked: 'CI blocks', colRepo: 'Repo',
+  colWeek: 'Week of', colLocalBlocked: 'Local blocks', colCiBlocked: 'CI blocks', colRepo: 'Repo',
   hookUnlisted: (n) => n + ' more ' + (n === 1 ? 'check ran but is' : 'checks ran but are') + ' not listed.',
   hookPrivateFold: 'Checks in private repos are counted in one "private repos" row.',
   hookPrivateHidden: (runs, blocked) => 'The totals above include ' + (runs === null ? '' : runs + ' hook runs and ') + blocked + ' blocks in private repos. The tables below leave private repos out.',
   hookBack: 'All hard checks',
   hookNotFound: 'No hard check by that name is in this build.',
 
+  allModels: 'All models', judgeLine: (a, b) => a + ' with, ' + b + ' without, on the 0 to 10 scale',
+  answerSkill: 'With it and without it', answerSection: 'With this section and without it', aloneHeading: 'On its own',
+  factNext: 'Schedule', factTrials: 'Trials', factUse: 'Real-work use', factCost: 'Eval cost', factRemoval: 'Removal if unused',
+  runWith: (n, share) => 'with ' + n + ' (' + share + ')', runWithout: (n, share) => 'without ' + n + ' (' + share + ')', pairedOn: (d) => 'paired ' + d,
   subjectBack: { skills: 'All skills', guidance: 'All guidance sections' },
   subjectUntested: 'The loop does not evaluate this skill yet, so there are no results to show. The coverage list on the Skills page says why.',
   subjectNotFound: 'Nothing by that name is in this build.',
   runsHeading: 'Every scored eval run',
   runsNone: 'No scored eval runs in this build.',
-  colStarted: 'Started', testCost: (points) => 'Its eval runs used ' + points + ' of the weekly allowance in the last 30 days.', colJudge: 'Judge score (0 to 10), with vs without', colCost: 'Allowance (≈points)',
+  testCost: (points) => 'Its eval runs used ' + points + ' of the weekly allowance in the last 30 days.', colJudge: 'Judge score, 0 to 10',
   judgeRan: (a, b) => a + ' vs ' + b,
   judgeSkipped: (who, a, b, m) => 'skipped: ' + who + ' passed more checks (' + a + ' of ' + m + ' vs ' + b + ' of ' + m + ')',
   judgeSkippedBare: 'skipped',
@@ -507,7 +526,7 @@ function buildStrings(you) {
   judgeNotRecorded: 'not recorded', judgeNotRun: 'not run',
   bareHeading: 'Model alone vs the full setup',
   bareNote: '"Model alone" is the model with no skills, guidance or memory. "Without" is the full setup minus this target; "With" is the full setup. Model-alone eval runs never count toward a keep or remove decision.',
-  colBare: 'Model alone', colPaired: 'Paired eval run',
+  colBare: 'Model alone', 
   useHeading: 'Real-work use',
   copiesHeading: 'Loaded copies',
   discarded: (n, cost, unknown, top) => 'Discarded: ' + n + (n === 1 ? ' eval run' : ' eval runs') + ' not counted toward this decision, ' + cost
@@ -523,10 +542,10 @@ function buildStrings(you) {
     cannot_discriminate: 'eval looks broken'
   },
   utilityHeading: 'Eval run usefulness',
-  utilityFleetHeading: 'Eval run usefulness, every target',
+  utilityFleetHeading: 'What the eval runs bought',
   utilityPeriodLabel: 'Period',
   utilityPeriods: { 7: 'Last 7 days', 30: 'Last 30 days', all: 'All time' },
-  utilityWhat: 'Each recorded eval run, by whether it helped decide keep or remove. Decisive: it counted up to the pair where its cell decided. Decided an earlier version: the same, for a version of the text, eval or model that has since changed. Building: it counts toward a cell that has not decided yet. After the decision: it ran once its cell had already decided. Stranded: it was usable, but a change dropped it before its cell decided. Discarded: it could never count. No use is the last three.',
+  utilityWhat: 'Each recorded eval run, by whether it helped decide keep or remove. Decisive: it counted up to the pair where its cell decided. Decided an earlier version: the same, for text, an eval or a model that has since changed. Building: it counts toward a cell not decided yet. After the decision: its cell had already decided. Stranded: usable, but a change dropped it before its cell decided. Discarded: it could never count. No use is the last three.',
   utilityClasses: { decisive: 'Decisive', decisive_superseded: 'Decided an earlier version', building: 'Building',
     after_decision: 'After the decision', stranded: 'Stranded', discarded: 'Discarded' },
   utilityNoUse: 'No use (after the decision, stranded, discarded)',
@@ -547,7 +566,7 @@ function buildStrings(you) {
     'no-clear-effect': 'no clear effect', insufficient: 'building', paused: 'paused', 'cannot-discriminate': 'eval looks broken', missing: 'no eval run' })[cls] || cls,
   utilityVersion: (n, current, what, decided, from, to) => 'v' + n + (current ? ' (current)' : '') + ' ' + what
     + (decided ? ' on ' + decided : '') + (from ? ', eval runs ' + from + (to && to !== from ? ' to ' + to : '') : ''),
-  colCopy: 'Copy', colSurface: 'Where', colVsMain: 'Against main', colUses: 'Uses',
+  colCopy: 'Copy', colVsMain: 'Against main', colUses: 'Uses',
   vsMain: { current: 'matches main now', 'in-window': 'matched main in the window', older: 'older than main', unknown: 'unknown' },
   fixturesHeading: 'Evals',
   fixturesNone: 'No evals are listed for it in this build.',
@@ -555,19 +574,18 @@ function buildStrings(you) {
   lessonsAbout: 'Lessons about it',
   lessonsAboutNone: 'No lesson proposal names it.',
   verdictHeading: 'Decision and reason',
-  registryLine: (r) => 'Registry: ' + r + '.',
-  gainHeading: 'Gain by task and model',
 
-  loopHeading: 'How the loop works, stage by stage',
+  loopHeading: 'How the loop works',
   loopStages: [
-    ['Signal', 'Real work leaves traces: a session that went wrong, a correction, a red CI run, a skill that never loads.'],
-    ['Proposal', 'A script turns repeated trouble into a proposal: a hard check, a new skill, an edit, or an eval idea.'],
-    ['Eval', 'Each target is evaluated with and without it, on several models, by fixed checks and a judge.'],
-    ['Decision', 'A statistical test decides keep, change or remove; nothing is kept on a hunch.'],
-    ['Merge or remove', 'The change merges itself once its checks pass, and a target that stops helping is removed the same way.']
+    ['Signal', 'Real work leaves traces. A session goes wrong, someone corrects it, or CI turns red.'],
+    ['Proposal', 'A script spots repeated trouble. It proposes a hard check, a skill, an edit or an eval.'],
+    ['Eval', 'One task runs with the change and without it. Fixed checks and a judge score it.'],
+    ['Decision', 'A statistical test decides keep, change or remove. Nothing is kept on a hunch.'],
+    ['Merge or remove', 'A change merges once its checks pass. What stops helping is removed the same way.']
   ],
   loopStagesNote: 'Fixes are chosen in this order: a hard check first, then a skill, then guidance text, then a memory note.',
   fqHeading: 'Fixture requests',
+  fqFold: (open) => 'Fixture requests (' + open + ' open)',
   fqNote: 'When an eval finds a target too easy to measure, the loop asks for harder evals, ideally rebuilt from real work. Each request is followed to the evals that ran.',
   fqNone: 'This build does not report the fixture queue.',
   fqTotals: (o, c, m, rw, inv, runs) => o + ' open, ' + c + ' closed, ' + m + ' pull requests merged, ' + rw + ' evals from real work and ' + inv + ' invented, ' + runs + ' eval runs.',
@@ -581,6 +599,7 @@ function buildStrings(you) {
   ageDays: (n) => n + ' d',
   prState: (merged, n) => (merged ? 'merged' : 'open') + (n > 1 ? ' (' + n + ')' : ''),
   funnelHeading: 'Where lessons went',
+  funnelBySource: 'By where the lesson came from',
   funnelHeadline: (pct, n) => pct + ' of the ' + n + ' lessons with an outcome became hard checks.',
   funnelKinds: { check: 'A hard check', skill: 'A skill', guidance: 'Guidance text', nothing: 'Nothing', open: 'Still open', unknown: 'Unknown' },
   funnelSources: { 'hook-proposal': 'Hook proposals', 'lesson-check': 'Lesson checks', memory: 'Memory promotions', 'draft-skill': 'Drafted skills', 'skill-proposal': 'Skill proposals' },
@@ -589,7 +608,9 @@ function buildStrings(you) {
   changesNote: (days) => 'Changes by the loop or an agent in the last ' + days + ' days, newest first.',
   changesRemovedNote: 'Every skill and section the loop removed. Revert opens the pull request that restores it.',
   changesNone: (days) => 'Nothing changed in the last ' + days + ' days.',
-  changesAll: 'All changes', changesRemovedOnly: 'Removed only',
+  changesAll: 'All', changesRemovedOnly: 'Removed',
+  changesShow: 'Which changes to show',
+  changesEarlier: (n) => 'Earlier changes (' + n + ')',
   changeKinds: { newCheck: 'New hard check', newSkill: 'New skill', editSkill: 'Edited skill', removeSkill: 'Removed skill', removeSection: 'Removed guidance section',
     editGuidance: 'Edited guidance', newSection: 'New guidance section' },
   changeWhy: {
@@ -608,19 +629,22 @@ function buildStrings(you) {
     checkNew: 'Added by an agent; no run is recorded yet (CI runs are not counted).',
     newSection: 'Added by an agent; its eval runs have not decided it yet.'
   },
-  colChange: 'Change', colWhy: 'Why', colUndo: 'Undo',
   changeUndo: 'Revert',
 
   impactUseWeeks: 'Check runs and blocks by week',
   agentMade: 'Made by agents',
-  agentMadeNote: (since) => 'Targets by who made them: an agent, the loop or a person. "After the rule" counts agent-made ones from ' + since + ' on, when the guidance began asking agents for them.',
+  agentMadeLead: 'Checks, skills and guidance sections, by who made them.',
+  agentMadeNote: (since) => '"Since the rule" counts agent-made ones from ' + since + ' on, when the guidance began asking agents for them.',
+  agentMadeBy: (list) => 'Made by ' + list + '.',
+  agentMadeOf: (list) => 'The agents\' own: ' + list + '.',
+  agentCounts: { agent: ['agent', 'agents'], loop: 'the loop', person: ['person', 'people'], unknown: 'unknown', asked: 'asked for by ' + W.obj, approved: 'approved by ' + W.obj, unasked: 'unasked', unclassified: 'not yet classified', fromMemory: 'from memory', afterRule: 'since the rule', loopEdits: ['loop edit', 'loop edits'] },
+  afterRuleMark: 'since the rule',
   agentMadeUnmatched: (parts) => 'Not counted: ' + parts + ' name nothing this page lists.',
   agentMadeKinds: { check: 'Hard checks', skill: 'Skills', section: 'Guidance sections' },
   agentMadeKind: { check: 'Check', skill: 'Skill', section: 'Section' },
-  colEnforces: 'What it enforces',
-  colTotal: 'Total', colAsked: 'Asked by you', colApproved: 'You approved', colUnasked: 'Agent unasked', colUnclassified: 'Not yet classified', colFromMemory: 'From memory', colCause: 'Cause',
+  colUnclassified: 'Not yet classified', colCause: 'Cause',
   agentCause: { asked: 'Asked', approved: 'Approved', unasked: 'Unasked', session: 'session', memory: 'memory' },
-  colByLoop: 'By the loop', colLoopEdits: 'Loop edits', colByPeople: 'By people', colAfterRule: 'After the rule', colAgentImpact: 'Impact of agent-made', colMade: 'Made', colImpact: 'Impact',
+  colMade: 'Made', colImpact: 'Impact',
   /* `checks` is the summed line over every agent-made check: one hook run runs
      each check, so the sum counts check executions, not hook runs (2026-12-08:
      89,119 were labeled runs). */
@@ -629,41 +653,45 @@ function buildStrings(you) {
     checkCi: (blocked) => 'CI runs not counted, ' + blocked + ' blocked',
     checks: (n, blocked) => n + (n === '1' ? ' check execution, ' : ' check executions, ') + blocked + ' blocked', skill: (uses) => uses + (uses === '1' ? ' use' : ' uses'), section: () => '' },
   agentVerdicts: { retire: 'Decided: remove', 'retire-pending': 'Removal pending', retired: 'Removed' },
-  colUnknown: 'Unknown', agentMadeOlder: (n) => 'Older targets (' + n + ')',
+  agentMadeOlder: (n) => 'Older targets (' + n + ')',
   agentMadeVerdicts: (list) => list ? 'verdicts: ' + list : 'no verdicts yet',
-  impactUseSkills: 'Real-work use by skill',
-  impactUseSkillsNote: (from, to) => 'Uses from ' + from + ' to ' + to + '. ' + STRINGS_USE_DEF + ' Guidance has no direct use signal; its effect shows only in eval results.',
-  impactUseChecks: 'Real-work use by check',
   impactSpend: 'Spend',
+  /* `which`: 'this', 'last' or a week's label. */
+  spendUsed: (which, pts) => (which === 'this' ? 'This week the loop has used ' : which === 'last' ? 'Last week it used ' : 'In the week of ' + which + ' it used ') + pts + (which === 'this' ? ' of the weekly allowance.' : '.'),
+  spendUsedEvals: (which, pts) => (which === 'this' ? 'This week' : which === 'last' ? 'Last week' : 'In the week of ' + which) + ' eval runs used ' + pts + '; scheduled tasks are not counted yet.',
+  spendPointIs: 'A point is 1% of the weekly Max allowance; ≈ marks an estimate.',
+  spendTip: (week, evals, sched) => 'Week of ' + week + ': eval runs ' + evals + ', scheduled tasks ' + sched,
+  spendChartAria: (n) => 'Allowance used by week, ' + n + (n === 1 ? ' week' : ' weeks'),
+  ofRuns: (n) => n + (n === '1' ? ' run' : ' runs'),
+  impactUse: 'Real-work use',
+  impactUseSee: 'How often each check ran and blocked, and each skill was used, is on its Results list:',
   impactSpendTotal: (since, pts, evals, sched, schedFrom, api, verdicts, each, apiEach) => 'Since ' + since + ': ' + pts + ' (eval runs ' + evals + ', scheduled tasks ' + sched + (schedFrom ? ' from ' + schedFrom : '') + ') and ' + api + ' API credit for ' + verdicts + ' decided verdicts, ' + each + ' and ' + apiEach + ' each.',
   accountRatio: (w, r) => 'Rise per logged point, ' + w + ', ' + r.days + ' days: ' + (r.low === null ? 'too little' : r.low.toFixed(2) + ' to ' + r.high.toFixed(2)) + (r.points == null ? '' : ', ' + r.points.toFixed(0) + ' points of rise') + '.',
   accountResets: (n) => 'Unlisted pressed resets, 4 weeks: ' + (n === null ? 'unknown' : n) + '.',
-  impactSpendNote: 'The system\'s own use. Allowance spend is in approximate points (≈; hover for the rate); API credit in dollars. Eval runs and API credit are counted at each ingest of results; scheduled tasks and development come from the daily refresh, so a week it has not reached yet reads no value for them. The scheduled-task figures are an estimate, a flat weekly rate (each task\'s runs a week times its median run cost), not a measurement of that week. An eval run is counted whole in the week it fired, so one that straddles a week start can sit about a point from the AI Usage dashboard\'s figure, which counts each hour in its own week.',
-  spendTests: 'Eval runs', spendScheduled: 'Scheduled tasks (estimate)', spendApi: 'API credit', spendTotal: 'Allowance total',
-  spendDev: (weeks, since) => 'Development (project threads building the system), apart from all of the above: ' + weeks + (since ? '; ' + since + ' in all' : '') + '.',
-  spendWeekHead: (which, start) => (which === 'this' ? 'This week' : which === 'last' ? 'Last week' : start),
+  impactSpendNote: 'The system\'s own use. Points are approximate (≈; hover for the rate) and API credit is in dollars. Eval runs and API credit are counted when results come in; scheduled tasks and development come from the daily refresh, so a week it has not reached yet shows no value. Scheduled-task figures are estimates: runs a week times the median run\'s cost. An eval run counts whole in the week it started, so a week can sit about a point from the AI Usage dashboard, which counts by the hour.',
+  spendTests: 'Eval runs', spendScheduled: 'Scheduled tasks (estimate)', 
+  spendDev: (weeks, since) => 'Development (project threads building the system), at the usual rate and apart from all of the above: ' + weeks + (since ? '; ' + since + ' in all' : '') + '.',
   pointsApprox: (p) => '\u2248' + p + ' points',
   pointsTip: {
     eval: (usd) => usd + ' of eval runs per estimated point, measured',
     scheduled: (usd) => usd + ' of scheduled tasks per estimated point, measured',
     thread: (usd) => usd + ' of threads per point, from the meter (upper bound)'
   },
-  spendNoUse: (pct, noUse, total, causes) => 'In the last 30 days ' + pct + ' of eval run spend bought nothing (' + noUse + ' of ' + total + ')' + (causes ? ', mostly ' + causes : '') + '.',
-  spendUsefulnessLink: 'Every eval run, by use',
   spendAllWeeks: 'Every week',
   colEvalRuns: 'Eval runs', colApi: 'API credit', colSchedPoints: 'Scheduled task points', colRunPoints: 'Eval run points',
 
   opsRuns: 'Workflow and routine runs',
-  opsRunsNote: (since) => 'The loop\'s GitHub Actions runs in the public repos since ' + since + ', newest first. Only problems are shown until you clear the box.',
+  opsRunsNote: (since) => 'The loop\'s GitHub Actions runs in the public repos since ' + since + ', newest first.',
+  noProblems: (n) => 'No problems in ' + n + (n === 1 ? ' run.' : ' runs.'),
+  allRuns: (n) => 'All runs (' + n + ')',
   problemsOnly: 'Problems only',
   cancelReasons: { replaced: 'replaced by a newer run', refused: 'held back (eval limit or pause)' },
-  colRun: 'Workflow run', colRepoNumber: 'Repo and #', colNumber: '#', colTitle: 'Title', colUpdated: 'Updated',
+  colRun: 'Workflow run', colTitle: 'Title', colUpdated: 'Updated',
   opsPrs: 'Pull requests',
   opsPrsNote: 'The loop\'s open and recently merged pull requests in the public repos.',
   opsIssues: 'Open issues',
   prStates: { open: 'open', merged: 'merged' },
 
-  methodLead: 'How every number on this page is made.',
   removedNone: 'Nothing has been removed by the improvement loop.',
   sortHint: 'Select a column heading to sort.'
 };
@@ -675,14 +703,8 @@ function onDemandStrings(base, you) {
   const obj = you ? 'you' : 'the owner';
   const none = 'No eval planned: evals run only when asked for.';
   const asked = 'Evals run only when asked for';
-  const swap = (rows, term, text) => rows.map((r) => (r[0] === term ? [term, text] : r));
-  const intro = base.introSkills.slice();
-  intro[0] = intro[0].replace('and the improvement loop then evaluates and revises it.', 'and an eval of it runs only when someone asks for one.');
   return {
     onDemand: true,
-    introSkills: intro,
-    glossary: swap(swap(base.glossary, 'Improvement loop', 'The automated system that runs these evals when they are asked for, keeps the changes that measurably help, and removes what doesn\'t. ' + (you ? 'You set' : 'The owner sets') + ' its thresholds and budget; day to day, it runs without ' + obj + '.'),
-      'Trending toward removal', 'Recent eval runs score below the eval runs before them, or the target stopped beating the arm without it. ' + asked + ', and an eval result removes a target only when its eval was asked for.'),
     nextNone: none,
     nextUnscheduled: none,
     nextCell: Object.assign({}, base.nextCell, { unscheduled: base.nextCell.none }),

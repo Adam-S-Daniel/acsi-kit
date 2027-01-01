@@ -191,7 +191,9 @@ is a follow-up issue), `cli`, `repos` and `guidance_version`. An optional
 session was given at its start, or `none`. `ingest_usage_sink.py health` fails
 when a cloud surface's newest two sessions were given none, and the
 `guidance-version` rows count a session with old or no reply rules as `older`,
-so a machine whose plugin stopped updating raises the explorer's alert.
+so a machine whose plugin stopped updating raises the explorer's alert. So does
+a local surface whose newest two sessions since the change carry no
+`reply_rules` at all: its recorder is old.
 `scripts/publish_usage_census.sh` fetches that branch before the census and
 passes the checkout as `--cloud-guidance DIR`. The census reads every
 `events/*/cloud-guidance.jsonl` under it, read-only (it never writes a cloud

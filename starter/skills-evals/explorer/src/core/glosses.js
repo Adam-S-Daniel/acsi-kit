@@ -1,59 +1,18 @@
-/* One plain line per guidance section, keyed by the manifest id in
-   _agent-guidance's agents-md/eval-coverage.yml. */
-
-function buildGlosses(you) {
-  const whose = you ? 'your' : 'the owner\'s', Whose = you ? 'Your' : 'The owner\'s';
-  return {
-  'working-in-these-repos': 'For any project: leave paused work alone, fix only what was asked, test every change, and use American spelling.',
-  'pasted-config-is-a-stub': 'A routine prompt or setup script pasted into a settings page stays a one-line pointer to a file in a project, so the real text is reviewed and versioned there.',
-  'anything-you-name-gets-its-link': 'Whenever Claude mentions something you might want to open, it gives the link right there, so you never have to go looking.',
-  'finding-your-unknowns': 'Say what is unclear before starting, flag surprises while working, and write lasting lessons down where the next person will find them.',
-  'turn-lessons-into-checks': 'When a mistake or a hard-won procedure could happen again, Claude records it as an automatic check, a skill or a guidance note before finishing.',
-  'workstation-layout': 'Where project folders live on ' + whose + ' computers, so Claude looks in the right place.',
-  'security': 'Treat anything from outside as untrusted, never mix it straight into commands, and never save passwords or keys in a project.',
-  'data-exposure-in-ci': 'Logs from automated checks on public projects are visible to anyone, so personal details must never be printed there.',
-  'read-before-you-start': 'A short list of reference pages to read before touching certain settings.',
-  'eval-rules': 'The thresholds that decide what stays or goes live in one generated rules page, so Claude links to it instead of repeating a rule that could go stale.',
-  'automation-vs-branch-protection': 'The main copy of each project only accepts reviewed changes, so automated helpers must propose changes rather than write to it directly.',
-  'two-github-connectors': 'Claude can reach GitHub through two different connections with different powers, and must know which one it is using.',
-  'agent-contribution-markers': 'Anything Claude posts on GitHub under ' + whose + ' name ends with a note saying an AI wrote it.',
-  'pr-tldr': 'Every pull request description starts with a short plain-English summary of what changes and why.',
-  'github-404-means-not-authorized': 'When GitHub says "not found", it may only mean "you are not allowed to see this", so do not report something as gone on that alone.',
-  'fleet-spans-two-owners': Whose + ' projects sit under two different accounts, so a search of only one gives an answer that looks complete but is wrong.',
-  'watch-finished-is-not-ci-passed': 'A command that waits for the automatic checks finishing does not mean the checks passed; read the actual results.',
-  'git-push-does-not-mean-commit-exists': 'Uploading changes can report success even when the new change was never saved, so confirm the change is really there.',
-  'dependency-updates': 'Wait about a week before adopting a new version of an outside package, and record exact versions.',
-  'name-becomes-scanner-data': 'Names that contain words like "secret" or "token" can set off the leak scanner, so choose names that describe the purpose instead.',
-  'pinning-github-actions': 'Each outside building block the automation uses is locked to one exact, reviewed version, so it cannot change underneath us.',
-  'test-that-can-signal-kills-every-session': 'A test once stopped every program on a computer by mistake; code that stops programs must double-check what it is about to stop.',
-  'subagent-delegation': 'How Claude hands work to helper assistants, chooses cheaper models when that is safe, and checks their work before trusting it.',
-  'skills-ecosystem': 'Where ' + whose + ' skills come from, how they are installed, and how a project chooses which ones to load.',
-  'two-setup-gaps': 'Two one-time setup steps Claude may help with, mentioned once at most and never repeated as nagging.',
-  'git-practices': 'How to save and combine changes: short, clear notes explaining why, one change at a time, and never rewriting shared history.',
-  'section-docker': 'For building software containers: fixed versions, no administrator access, and no passwords inside.',
-  'section-dotnet': 'For C# code: switch on the strictest warnings and keep to the version the project already uses.',
-  'section-go': 'For Go code: let slow work be cancelled, run the standard checkers, and keep building blocks small.',
-  'section-javascript': 'For JavaScript code: never hide errors, and stay consistent with the project\'s existing style.',
-  'section-python': 'For Python code: describe what each function takes and returns, handle files carefully, and lock package versions.',
-  'section-rust': 'For Rust code: explain every risky shortcut and keep crash-on-error shortcuts out of shared code.',
-  'section-typescript': 'For TypeScript code: no catch-all types, and respect the project\'s strict settings.'
-  };
-}
-export const GLOSSES = {};
-export const TERMS = {};
-export function useGlossVoice(v, onDemand) {
-  for (const k of Object.keys(GLOSSES)) delete GLOSSES[k];
-  Object.assign(GLOSSES, buildGlosses(v === 'you'));
-  if (typeof useTermVoice === 'function') useTermVoice(v, onDemand);
-}
-useGlossVoice('owner');
+/* The plain line for a guidance section, and the page's one glossary. The
+   lines are data (explorer/glosses.yml, carried by the document as each
+   section's `gloss`), written for the public page: `yours` turns "the
+   owner's" into "your" in the private one. */
+let you = false;
 export const GLOSS_MISSING = 'A plain-language description of this section has not been written yet.';
+export const yours = (text) => (you ? text.replace(/the owner's/g, 'your').replace(/The owner's/g, 'Your') : text);
+export const glossOf = (s) => (s && (s.gloss || s.description) ? yours(String(s.gloss || s.description)) : GLOSS_MISSING);
+export const TERMS = {};
 
 /* One definition per term the page uses, so each concept has one word and one
    meaning. `label` is the term as the page words it; `text` is what the
    definition box says. Keyed by the id `defn()` takes. */
-function buildTerms(you) {
-  const whose = you ? 'your' : 'the owner\'s';
+function buildTerms(you, onDemand) {
+  const whose = you ? 'your' : 'the owner\'s', sets = you ? 'You set' : 'The owner sets';
   return {
   skill: { label: 'Skill', text: 'A page of instructions Claude reads before a certain kind of task. The improvement loop evaluates each skill and keeps, revises or removes it by the results.' },
   section: { label: 'Guidance section', text: 'One topic, under its own heading, in the guidance Claude reads at the start of every working session on ' + whose + ' projects.' },
@@ -77,16 +36,23 @@ function buildTerms(you) {
   gain: { label: 'Gain', text: 'Checks passed with the target minus checks passed without it, as a share of all checks. Plus means it helped.' },
   advantage: { label: 'Advantage', text: 'The average score with the target minus the average score without it, on a scale from 0 to 1. Plus means it helped.' },
   trending: { label: 'Trending toward removal', text: 'Recent eval runs score below the eval runs before them, or the target stopped beating the arm without it. This is expected and the system acts on it: if the trend holds, the loop removes the target automatically.' },
-  blockedHooks: { label: 'Blocked', text: 'A check refused a commit or push (in a local git hook on a computer), or failed a pull request check in CI.' }
+  blockedHooks: { label: 'Blocked', text: 'A check refused a commit or push (in a local git hook on a computer), or failed a pull request check in CI.' },
+  points: { label: 'Points', text: 'Percent of the weekly Max allowance; \u2248 marks points converted from dollars.' },
+  models: { label: 'Roster', text: 'The models the evals run on, and the judge that scores them.' },
+  loop: { label: 'Improvement loop', text: 'The automated system that runs these evals' + (onDemand ? ' when they are asked for' : ' on a schedule') + ', keeps the changes that measurably help and removes what doesn\'t. ' + sets + ' its thresholds and budget.' },
+  ablation: { label: 'Ablation', text: 'Running with all the guidance except one section, to see whether it still makes a difference.' }
   };
 }
+/* The terms the method page lists, in reading order. */
+export const GLOSSARY = ['eval', 'fixture', 'arm', 'trial', 'run', 'fire', 'sweep', 'subject', 'judge', 'check', 'points', 'models', 'loop', 'trending', 'section', 'ablation'];
 /* The terms that differ while evals run only when asked for. */
 const ON_DEMAND_TERMS = {
   skill: { label: 'Skill', text: 'A page of instructions Claude reads before a certain kind of task. An eval of it runs only when someone asks for one, and the loop keeps, revises or removes it by the results.' },
   trending: { label: 'Trending toward removal', text: 'Recent eval runs score below the eval runs before them, or the target stopped beating the arm without it. Evals run only when asked for, and an eval result removes a target only when its eval was asked for.' }
 };
-export function useTermVoice(v, onDemand) {
+export function useGlossVoice(v, onDemand) {
+  you = v === 'you';
   for (const k of Object.keys(TERMS)) delete TERMS[k];
-  Object.assign(TERMS, buildTerms(v === 'you'), onDemand ? ON_DEMAND_TERMS : null);
+  Object.assign(TERMS, buildTerms(you, onDemand), onDemand ? ON_DEMAND_TERMS : null);
 }
-useTermVoice('owner');
+useGlossVoice('owner');

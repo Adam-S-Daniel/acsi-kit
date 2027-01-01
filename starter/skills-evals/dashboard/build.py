@@ -119,11 +119,16 @@ def allowance(er, now):
     since = g.window_start(now)
     runs = g.ingested_runs(Path(er), now, since)
     st = g.account(Path(er), limits, now, (len(runs), 0), since=since, loop_reserve=False)
+    # `room_points` also stops at the on-demand limit (evals/on-demand.yml).
+    st = g.apply_on_demand(st, REPO, Path(er), limits, now, [])
     found = g.newest_snapshot(runs)
     # The next scheduled reset (Monday 17:00 UTC), even when a manual reset started this window.
     resets = iso(account_week.next_reset(now))
     return [{
         "measure": "eval_spend_since_reset", "window_start": iso(since), "points": st["spent"] * 100, "runs": st["runs"],
+        # The on-demand limit and what counts against it, for the page's meter; null in continuous mode.
+        "eval_limit_points": st["on_demand"]["limit"] * 100 if st.get("on_demand") else None,
+        "eval_used_points": st["on_demand"]["used"] * 100 if st.get("on_demand") else None,
         "account_week_used": None if st["account_used"] is None else st["account_used"] * 100,
         # The part of that figure the guard added back for a meter fall the calendar lacks (0 when none).
         "account_carried_points": (st.get("account_carried") or 0.0) * 100,
@@ -906,7 +911,7 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
         {"key": "points_per_verdict", "label": "Allowance per decided verdict",
          "value": cur_points / verdicts if verdicts and cur_points is not None else None, "target": None,
          "status": None,
-         "note": f"Approximate. What the system used of the weekly Max allowance since {since}: "
+         "note": f"At the usual rate and today's prices, so a week the limits counted at half counts in full; since {since}: "
                  f"{approx(cur_points, 'points')} (eval runs {approx(cur_run_points, 'points')}, scheduled tasks "
                  + (f"{approx(cur_sched_points, 'points')} from {sched_since}" if sched_pts else "no value")
                  + f") over {verdicts} decided verdicts. Development is not included"},

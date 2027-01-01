@@ -23,15 +23,20 @@ import { makeExt, attentionRows, attentionGroups, capUse, routineHealth, snapsho
 import { mergePrivate } from '../src/private/merge.js';
 import { rowsOf, some } from '../src/private/datasets.js';
 import { judgeCell } from '../src/views/subject.js';
+import { rangeBar, rangeRows, gainField } from '../src/views/gain.js';
+import { labelFilter, verdictWhy } from '../src/views/cards.js';
+import { prTable } from '../src/views/loop.js';
+import { sharesOf } from '../src/core/stats.js';
+import { EXPORTS as PRIVATE_EXPORTS } from '../src/entries/private.js';
 import { useByLine, useBySort, useByCell } from '../src/views/cards.js';
 import { renderRoute, usesUtcDays } from '../src/views/page.js';
 import { buildFailure } from '../src/views/failure.js';
 import { runName, hasCron } from '../src/views/ops.js';
 import { applyCap, SKIP_OVER, refreshCap, markScroller, skipTarget } from '../src/views/bits.js';
 import { runsTable } from '../src/views/subject.js';
-import { agentMadeRows, spendWeeks, weekFrom } from '../src/views/impact.js';
+import { agentMadeRows, spendWeeks, spendAnswer, weekFrom } from '../src/views/impact.js';
 import { conversionTotals, conversionView, conversionBody, PLANNER_CHANGE } from '../src/private/conversion.js';
-import { utilityTotals, periodStart, inPeriod, NO_USE, noUseShare } from '../src/views/utility.js';
+import { utilityTotals, periodStart, inPeriod, NO_USE } from '../src/views/utility.js';
 import { textOf, findAll, h, toDom, SVG_TAGS } from '../src/core/h.js';
 // The href attribute values read off the rendered links, as a set: a link is matched by exact equality, never as a substring.
 const hrefSet = (hrefs) => new Set(hrefs);
@@ -112,6 +117,14 @@ function identifiersIn(js) {
   })(ast);
   return out;
 }
+/* A tree's text on one line; a table's head cells; many rows for a capped list. */
+const flat = (node) => textOf(node).replace(/\s+/g, ' ');
+const rowsOfTable = (node, i) => findAll(node, (n) => n.tag === 'table')[i || 0];
+const headsOf = (t) => findAll(t, (n) => n.tag === 'th').map((th) => th.children.map(textOf).join('').trim());
+const manyPulls = (n) => Array.from({ length: n }, (_, i) => ({ repo: 'o/r', number: i + 1, title: 'T' + i, head_ref: 'b', state: i % 2 ? 'merged' : 'open', created_at: '2026-11-10T00:00:00Z',
+  updated_at: '2026-11-11T00:00:00Z', merged_at: i % 2 ? '2026-11-11T00:00:00Z' : null, url: 'https://github.com/o/r/pull/' + (i + 1) }));
+const manyIssues = (n) => Array.from({ length: n }, (_, i) => ({ repo: 'o/r', number: i + 1, title: 'I' + i, state: 'open', created_at: '2026-11-10T00:00:00Z', updated_at: '2026-11-11T00:00:00Z', url: 'https://github.com/o/r/issues/' + (i + 1) }));
+
 /* What a bundle leaks of the private dashboard: dataset ids (other than
    `explorer`, the one the dashboard adapter reads) held as strings, and any
    reference to the dashboard runtime. */
@@ -254,7 +267,7 @@ await test('the Needs you list merges half-built issues, document alerts and fir
   eq(rows.length, 3, 'the closed issue is left out');
   eq(rows[0].severity, 'medium');
   ok(rows.map((r) => r.what).join(' | ').includes('Low one'), 'the half-built issue');
-  ok(rows.map((r) => r.what).join(' | ').includes('2 of 9 fires'), 'the fires line says out of how many');
+  ok(rows.map((r) => r.what).join(' | ').includes('2 of 9 eval starts'), 'the fires line says out of how many');
   eq(attentionRows(fakeDash({}), doc()).length, 0);
 });
 await test('a fixture-queue finding filed as an open half-built issue is listed once, as the issue', () => {
@@ -292,16 +305,15 @@ await test('a regression alert on a subject the loop decided to keep is not tren
   // it is a table of its own, information only.
   eq(trendingRows(d, 'all', true).map((r) => r.name).join(','), 'kept-section,kept-skill', 'the decided subjects are in the verdict-stands table');
   eq(attentionRows(fakeDash({}), d).length, 0, 'no regression is a Needs attention row');
-  const t = textOf(renderRoute(d, { name: 'summary', id: null }, { ext: {} })).replace(/\s+/g, ' ');
-  ok(t.includes(STRINGS.alertRegressionDecided + ' (2)'), 'the private summary folds the decided subjects: ' + t);
-  ok(t.includes(STRINGS.settledNote.slice(0, 40)), 'with the note that nothing is needed');
-  ok(!t.includes(STRINGS.alertRegressionDecided + ': kept-section'), 'not as an alert line');
+  // The dashboard keeps the decided subjects on each Results list, folded.
+  const listed = (name) => textOf(renderRoute(d, { name, id: null }, { ext: makeExt(fakeDash({})) })).replace(/\s+/g, ' ');
+  for (const [route, count, subject] of [['guidance', 1, 'kept-section'], ['skills', 1, 'kept-skill']]) {
+    const t = listed(route);
+    ok(t.includes(STRINGS.alertRegressionDecided + ' (' + count + ')') && t.includes(subject), route + ' folds the decided subjects: ' + t);
+    ok(t.includes(STRINGS.settledNote.slice(0, 40)), 'with the note that nothing is needed');
+    ok(!t.includes(STRINGS.alertRegressionDecided + ': ' + subject), 'not as an alert line');
+  }
   ok(!textOf(renderRoute(d, { name: 'summary', id: null }, {})).includes(STRINGS.alertRegressionDecided), 'the public summary lists no alerts');
-  const priv = renderRoute(d, { name: 'summary', id: null }, { ext: {} });
-  const alertTile = findAll(priv, (n) => n.attrs && /\btile\b/.test(n.attrs.class || '') && textOf(n).startsWith(STRINGS.tileAlerts))[0];
-  ok(alertTile, 'the dashboard has an alerts tile');
-  eq(textOf(findAll(alertTile, (n) => n.attrs && /tile-num/.test(n.attrs.class || ''))[0]).trim().split(' ').pop(), String(attentionRows(fakeDash({}), d).length), 'the tile counts the rows Needs you lists');
-  eq(findAll(alertTile, (n) => n.tag === 'a')[0].attrs.href, hashFor('needs'), 'it opens Needs you');
 });
 await test('an alert filed as a half-built issue is listed once, as the issue', () => {
   const copy = { kind: 'loaded-copy', subject: 'skill', name: 'some-skill', surface: 'cloud', loaded: 'aaaaaaaaaaaa', main: 'bbbbbbbbbbbb',
@@ -330,14 +342,15 @@ await test('the allowance and routine health come from their datasets', () => {
     eq(r.due, r.ok + r.attention, 'on time counts only routines with a run due: ' + mix.join(','));
   }
 });
-await test('the private build has six groups, Needs you second, and speaks to "you"', () => {
-  eq(GROUPS.join(','), 'summary,needs,changes,results,spend,activity');
+await test('the private build has seven groups, Today first, and speaks to "you"', () => {
+  eq(GROUPS.join(','), 'needs,results,changes,evolution,spend,activity,method');
   const dash = fakeDash({ waiting: okData([{ id: 'w1', item: 'Approve the example hook', where: 'example-owner/r', link: 'https://github.com/example-owner/r/pull/3', since: '2026-10-30T00:00:00Z' }]) });
   useVoice('you');
   try {
     const node = renderRoute(doc(), { name: 'needs', id: null }, { ext: makeExt(dash) });
     const t = textOf(node);
-    ok(t.includes('Approve the example hook') && t.includes(STRINGS.groups.needs), t);
+    eq(flat(findAll(node, (n) => n.tag === 'h1')[0]).trim(), '1 thing is waiting on you');
+    ok(t.includes('Approve the example hook') && t.includes('example-owner/r') && STRINGS.groups.needs === 'Today', t);
     ok(!/the owner/.test(t), 'no third person in the private voice');
     const hrefs = findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href);
     ok(hrefSet(hrefs).has('https://github.com/example-owner/r/pull/3'), 'the waiting item links to its page');
@@ -348,7 +361,7 @@ await test('the private build has six groups, Needs you second, and speaks to "y
 });
 await test('every route renders with the private overlays and every dataset empty or loading', () => {
   const ext = makeExt(fakeDash({}));
-  for (const name of ['summary', 'needs', 'hooks', 'skills', 'guidance', 'method', 'changes', 'spend', 'activity']) {
+  for (const name of ['summary', 'needs', 'hooks', 'skills', 'guidance', 'method', 'changes', 'evolution', 'spend', 'activity']) {
     ok(textOf(renderRoute(doc(), { name, id: null }, { ext })).length > 0, name);
   }
 });
@@ -375,7 +388,9 @@ await test('made by agents: counts by kind, agent items newest first, linked to 
   // The summed line counts check executions, not hook runs (2026-12-08).
   eq(r.kinds[0].impact, '12 check executions, 3 blocked; verdicts: blocks 1');
   eq(r.kinds.map((k) => k.loopEdits).join(','), '0,2,0');
-  ok(textOf(renderRoute(amDoc(), { name: 'spend', id: null }, {})).includes(STRINGS.colLoopEdits), 'loop edits column shown');
+  const facts = flat(renderRoute(amDoc(), { name: 'spend', id: null }, {}));
+  ok(facts.includes('2 loop edits') && facts.includes('Made by 1 agent.') && facts.includes('Made by 1 person.'), 'loop edits counted: ' + facts);
+  for (const line of ['Hard checks: 1', 'Skills: 1', 'Guidance sections: 1']) ok(facts.includes(line), line + ': ' + facts);
   eq(r.items.map((i) => i.id).join(','), 'demo-check,demo-skill');
   const node = renderRoute(amDoc(), { name: 'spend', id: null }, {});
   ok(textOf(node).includes(STRINGS.agentMade), 'panel shown');
@@ -394,29 +409,28 @@ await test('made by agents: Captures trailers that name nothing listed are noted
   ok(!note(amDoc()).includes('Not counted'), 'key missing: omitted');
 });
 
-await test('made by agents: the split by cause renders as columns, with a cause per item', () => {
+await test('made by agents: the split by cause reads as counts per kind, with a cause per item', () => {
   const r = agentMadeRows(amDoc());
   eq(r.kinds.map((k) => [k.asked, k.approved, k.unasked, k.unclassified, k.fromMemory].join('')).join(','), '01001,00010,00000');
-  const text = textOf(renderRoute(amDoc(), { name: 'spend', id: null }, {}));
-  for (const label of [STRINGS.colAsked, STRINGS.colApproved, STRINGS.colUnasked, STRINGS.colUnclassified, STRINGS.colFromMemory, STRINGS.colCause]) ok(text.includes(label), label);
-  ok(text.includes('Approved \u00b7 session'), 'a classified item reads its cause');
+  const text = flat(renderRoute(amDoc(), { name: 'spend', id: null }, {}));
+  const W = STRINGS.agentCounts;
+  ok(text.includes('1 ' + W.approved + ', 1 ' + W.fromMemory + ', 1 ' + W.afterRule), text);
+  ok(text.includes('1 ' + W.unclassified + ', 2 loop edits'), text);
+  ok(!text.includes('0 ' + W.asked) && !text.includes('0 ' + W.unasked), 'no zero counts');
+  ok(text.includes(STRINGS.colCause) && text.includes('Approved \u00b7 session'), 'a classified item reads its cause');
   ok(!text.includes('By agents'), 'the single column is gone');
 });
 
-await test('made by agents: each item says what it enforces, and phones show items as cards', () => {
+await test('made by agents: each item says what it enforces under its name, and phones stack the items', () => {
   const d = amDoc();
   d.agent_made.items[0].what = 'Refuses a demo commit.';
   const node = renderRoute(d, { name: 'spend', id: null }, {});
-  const text = textOf(node);
-  ok(text.includes(STRINGS.colEnforces) && text.includes('Refuses a demo commit.'), text);
-  // On a phone the item rows are cards: the name and the description span them.
-  const tables = findAll(node, (n) => n.tag === 'table' && /\bcards\b/.test(n.attrs.class || ''));
-  ok(tables.length > 0, 'a cards table');
-  const wide = findAll(tables[0], (n) => n.tag === 'td' && /\bwide\b/.test(n.attrs.class || '')).map((n) => n.attrs['data-label']);
-  ok(wide.length > 0 && wide.every((l) => l === STRINGS.colName || l === STRINGS.colEnforces), wide.join(','));
-  // No description (an older document): a dash, never an empty cell.
-  const tds = tables.flatMap((t) => findAll(t, (n) => n.tag === 'td' && n.attrs['data-label'] === STRINGS.colEnforces)).map((n) => textOf(n).trim());
-  eq(tds.join('|'), 'Refuses a demo commit.|' + STRINGS.noValue);
+  const tables = findAll(node, (n) => n.tag === 'table' && /\bstack\b/.test(n.attrs.class || '') && headsOf(n).includes(STRINGS.colCause));
+  ok(tables.length === 2, 'the recent and the older items stack');
+  const names = tables.flatMap((t) => findAll(t, (n) => n.tag === 'td' && n.attrs['data-label'] === STRINGS.colName));
+  ok(names.every((n) => n.attrs.class === 'name'), 'the name cell is the wide one');
+  // No description (an older document): the kind alone, never a stray colon.
+  eq(names.map((n) => flat(findAll(n, (x) => x.attrs && x.attrs.class === 'desc')[0]).trim()).join('|'), 'Check: Refuses a demo commit.|Skill');
 });
 
 // --- fixture requests (ported from dashboard/build.py's fixture_queue) ----------------------
@@ -518,12 +532,12 @@ const needs = (allow) => renderRoute(doc(), { name: 'needs', id: null }, { ext: 
 await test('C3: the allowance label names its basis and reset, and a bar over the cap is not red while there is room', () => {
   const full = (n) => findAll(n, (x) => x.tag === 'div' && String(x.attrs && x.attrs.class || '').split(' ').includes('over')).length;
   const rolling = needs(ALLOW({ measure: 'eval_spend_7d' }));
-  ok(textOf(rolling).includes('Eval use, last 7 days: 54.4 points (weekly cap 25)'), textOf(rolling));
+  ok(textOf(rolling).includes('54.4 of 25 points used in the last 7 days.'), textOf(rolling));
   eq(full(rolling), 0, 'room above 0, so no red bar');
   const reset = textOf(needs(ALLOW({ points: 7 }))).replace(/\s+/g, ' ');
-  ok(reset.includes('Eval use since the Monday noon ET reset: 7.0 of 25 points'), reset);
+  ok(reset.includes('7.0 of 25 points used since the Monday noon ET reset.'), reset);
   const midweek = textOf(needs(ALLOW({ points: 7, window_start: '2026-11-11T19:15:00Z' }))).replace(/\s+/g, ' ');
-  ok(midweek.includes('Eval use since the Wednesday 2:15 PM ET reset: 7.0 of 25 points'), 'a manual mid-week reset is labeled from window_start: ' + midweek);
+  ok(midweek.includes('7.0 of 25 points used since the Wednesday 2:15 PM ET reset.'), 'a manual mid-week reset is labeled from window_start: ' + midweek);
   const sinceOver = needs(ALLOW({ points: 54.4, room_points: 3 }));
   ok(textOf(sinceOver).includes(P_PACE), 'the since-reset basis gets the pace note too');
   eq(full(sinceOver), 0);
@@ -537,7 +551,8 @@ await test('C3: the guard\'s own room_points is used when present, and rows with
   eq(capUse(rows({ room_points: 0 }), budget).room, 0, 'zero room is zero, not the pace figure');
   eq(capUse(rows({}), budget).room, 14.1, 'old rows keep the derived room');
   const t = textOf(needs(ALLOW({ room_points: 0, points: 90 }))).replace(/\s+/g, ' ');
-  ok(t.includes('Room for new evals now: about 0.0 points'), t);
+  ok(t.includes('The limit is reached: no eval starts before the reset, Nov 16, 2026, 12:00 PM ET.'), t);
+  ok(flat(needs(ALLOW({ room_points: 3.5 }))).includes('Room for new evals now: about 3.5 points.'), 'room is stated while there is some');
 });
 await test('the account line says how much of its figure the guard carried over a reset the calendar lacks, only when there is some', () => {
   const rows = (extra) => [Object.assign({ points: 5, pace_room_points: 14.1, account_week_used: 52, account_reading_at: '2026-11-12T17:00:00Z', week_resets_at: '2026-11-16T17:00:00Z' }, extra)];
@@ -556,11 +571,11 @@ await test('C4: each panel prints its own block time, never one document time, a
     runs: [{ repo: 'example-adopter/skills-evals', run_id: 5, workflow: 'CI', title: 'CI', event: 'push', state: 'completed', conclusion: 'success', created_at: '2026-11-12T17:36:00Z', updated_at: '2026-11-12T17:40:00Z', url: 'https://github.com/Adam-S-Daniel/skills-evals/actions/runs/5' }],
     pulls: [], issues: [] }, fixture_queue: Object.assign({}, fqDoc().fixture_queue, { generated_at: '2026-11-12T17:45:00Z' }) });
   const ops = textOf(renderRoute(d, { name: 'activity', id: null }, {})).replace(/\s+/g, ' ');
-  ok(ops.includes('as of Nov 12, 2026, 12:45 PM ET'), ops);
   ok(ops.includes('Data times: GitHub activity Nov 12, 2026, 12:45 PM ET.'), ops);
   ok(!ops.includes('Data read between'), 'no page-wide range: ' + ops);
   const loop = textOf(renderRoute(d, { name: 'changes', id: null }, {})).replace(/\s+/g, ' ');
-  ok(loop.includes('Fixture requests From the results document, as of Nov 12, 2026, 12:45 PM ET'), loop);
+  ok(loop.includes('Fixture requests (') && /Data times: [^.]*fixture [^.]*Nov 12, 2026, 12:45 PM ET/.test(loop), 'the queue keeps its own time in the foot line: ' + loop);
+  ok(!loop.includes('From the results document') && !ops.includes('From the results document'), 'no per-panel source line');
 });
 await test('times line: the summary dates every source by its own time, and a page names only the sources it shows', () => {
   const d = doc({ generated_at: '2026-11-15T00:37:06Z', newest_run: '2026-11-12T02:26:42Z',
@@ -604,21 +619,6 @@ await test('times line: a subject page dates its own newest run, not the fleet\'
   ok(text.includes('its newest eval run Nov 5, 2026, 10:00 AM ET'), text);
   ok(!text.includes('newest eval run Nov 11'), text);
 });
-await test('C4 guard: no view prints the single document time for a panel (srcLine(STRINGS.srcDoc, refMs))', () => {
-  const dir = path.join(EXPLORER, 'src', 'views');
-  const found = [];
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
-    const ast = acorn.parse(fs.readFileSync(path.join(dir, f), 'utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
-    (function walk(n) {
-      if (!n || typeof n.type !== 'string') return;
-      if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'srcLine' && n.arguments.length === 2
-        && n.arguments[0].type === 'MemberExpression' && n.arguments[0].object.name === 'STRINGS' && n.arguments[0].property.name === 'srcDoc'
-        && n.arguments[1].type === 'Identifier' && n.arguments[1].name === 'refMs') found.push(f);
-      for (const [k, v] of Object.entries(n)) { if (k === 'type') continue; if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') walk(v); }
-    })(ast);
-  }
-  eq(found.join(','), '', 'use timesLine(doc, keys) or srcLineFor(doc, block)');
-});
 await test('money is printed with thousands separators everywhere', () => {
   eq(fmtUsd(5541.65), '$5,541.65'); eq(fmtUsd(0), '$0.00'); eq(fmtUsd(12.5), '$12.50');
   const dir = path.join(EXPLORER, 'src');
@@ -648,7 +648,7 @@ await test('C5: allowance spend reads as approximate points, the API credit stay
   ok(t.includes('Since Oct 19: \u22482040.0 points (eval runs \u22482000.0 points, scheduled tasks \u224840.0 points from Nov 2) and $214.00 API credit for 10 decided verdicts, \u2248204.0 points and $21.40 each.'), t);
   ok(t.includes(STRINGS.colRunPoints) && t.includes(STRINGS.colSchedPoints) && t.includes(STRINGS.colApi), 'points columns and the API credit column');
   ok(!t.includes('Thread points') && !t.includes('2440.0') && !t.includes('\u2248240.0 points'), 'no development in a system column or total');
-  ok(t.includes('Development (project threads building the system), apart from all of the above') && t.includes('\u2248400.0 points in all'), 'development is reported apart: ' + t);
+  ok(t.includes('Development (project threads building the system), at the usual rate and apart from all of the above') && t.includes('\u2248400.0 points in all'), 'development is reported apart: ' + t);
   ok(!t.includes('$5,214') && !t.includes('$1,000.00') && !t.includes('$4,000.00'), 'no allowance spend in dollars, and no grand total mixing the two');
   ok(!t.includes('Meter points'), 'the meter column is gone');
   const strip = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.endsWith('_points') || k === 'plan_meter_points'));
@@ -700,7 +700,7 @@ await test('the public bundle leaves out the dashboard adapter, the private entr
     ok(PRIVATE_INPUTS.has(m), 'the private bundle includes ' + m);
     ok(!PUBLIC_INPUTS.has(m), 'the public bundle includes ' + m);
   }
-  const privateOnly = ['Waiting on you', 'Half-built and broken features'];
+  const privateOnly = ['Nothing is waiting on you.', 'Half-built and broken features'];
   for (const t of privateOnly) {
     ok(stringsIn(privateJs).some((x) => x.includes(t)), 'the private bundle holds ' + t);
     ok(!stringsIn(publicJs).some((x) => x.includes(t)), 'the public bundle holds ' + t);
@@ -828,35 +828,43 @@ await test('dashboard/page/index.html is one self-contained Dashboard fragment',
 });
 
 await test('motion plays only for readers who have not asked for less', () => {
-  // Every animation and transition in base.css sits inside the one
-  // prefers-reduced-motion: no-preference block (found by brace depth).
+  // base.css ends with one reduce block that switches off everything under .ex;
+  // so every animation and transition must sit on a selector that block covers.
   const css = fs.readFileSync(path.join(HERE, '..', 'template', 'base.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const open = '@media (prefers-reduced-motion: no-preference) {';
-  const at = css.indexOf(open);
-  ok(at >= 0, 'base.css has a reduced-motion block');
-  let depth = 1, end = at + open.length;
-  while (depth && end < css.length) { if (css[end] === '{') depth++; else if (css[end] === '}') depth--; end++; }
-  const outside = css.slice(0, at) + css.slice(end);
-  eq((outside.match(/(?:^|[;{\s])(?:-webkit-)?(?:animation|transition)(?:-[a-z-]+)?\s*:/g) || []).length, 0, 'animation or transition outside the reduced-motion block');
+  ok(css.includes('@media (prefers-reduced-motion: reduce) { .ex *, .ex *::before { animation: none !important; transition: none !important; } }'), 'base.css has the reduced-motion block');
+  let moving = 0;
+  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const decls = body.match(/(?:^|[;\s])(?:-webkit-)?(?:animation|transition)(?:-[a-z-]+)?\s*:\s*[^;]+/g) || [];
+    if (!decls.some((d) => !/:\s*none/.test(d))) continue;
+    moving += 1;
+    for (const sel of selectors.split(',').map((x) => x.trim()).filter(Boolean)) {
+      ok(/^\.ex\s/.test(sel) && !/::(?!before)/.test(sel), 'motion the reduce block does not reach: ' + sel);
+    }
+  }
+  ok(moving >= 3, 'the check saw the moving rules: ' + moving);
 });
 await test('the private page lays out by its own width, not the window', () => {
-  // The dashboard pane can be ~400px on a wide window: a window-width rail
-  // breakpoint would squeeze the content beside a 212px rail.
+  // The dashboard pane can be ~400px on a wide window: a window-width
+  // breakpoint would leave the phone layout off there.
   const priv = fs.readFileSync(PRIVATE_PAGE, 'utf8');
   ok(/#ex-root \{[^}]*container-type: inline-size/.test(priv), '#ex-root is a size container');
   eq((priv.match(/@media \((?:max|min)-width/g) || []).length, 0, 'width @media left in the private page');
-  ok(/@container \(max-width: ?760px\)/.test(priv), 'the narrow layout is a container query');
+  ok(/@container \(max-width: ?620px\)/.test(priv), 'the narrow layout is a container query');
   const pub = fs.readFileSync(PAGE, 'utf8');
-  ok(/@media \(max-width: 760px\)/.test(pub) && !/@container/.test(pub), 'the public page still uses the window width');
+  ok(/@media \(max-width: 620px\)/.test(pub) && !/@container/.test(pub), 'the public page still uses the window width');
 });
 await test('both pages paint the whole window in the theme color, not only their column', () => {
   // Regression: the dark private page showed a white frame outside the column and below short pages.
   const pub = fs.readFileSync(PAGE, 'utf8'), priv = fs.readFileSync(PRIVATE_PAGE, 'utf8');
   ok(/html \{[^}]*background: var\(--page\)[^}]*min-height: 100%/.test(pub), 'public html background');
   ok(/body \{[^}]*background: var\(--page\)[^}]*min-height: 100vh/.test(pub), 'public body background');
-  ok(/html, body \{ background: var\(--color-bg, #E8ECF1\); \}/.test(priv), 'private light background');
-  ok(/prefers-color-scheme: dark\) \{ html, body \{ background: var\(--color-bg, #090A10\); \} \}/.test(priv), 'private dark background');
-  ok(/body \{ min-height: 100vh; \}/.test(priv), 'private body fills the window');
+  // The dashboard has its own palette, on :root so html and body see it, in the
+  // host's theme once followTheme has marked the root, else the system's.
+  ok(/html, body \{ background: var\(--page\); \}/.test(priv), 'private background');
+  ok(/:root \{[^}]*--page: #FFFFFF/.test(priv), 'private light page color');
+  ok(/prefers-color-scheme: dark\) \{ :root:not\(\[data-ex="light"\]\) \{[^}]*--page: #0B1411/.test(priv), 'private dark page color');
+  ok(/:root\[data-ex="dark"\] \{[^}]*--page: #0B1411/.test(priv), 'a dark host wins over a light system');
+  ok(/body \{ min-height: 100vh; margin: 0; \}/.test(priv), 'private body fills the window, edge to edge');
 });
 
 // --- the artifact build -------------------------------------------------------------
@@ -1022,14 +1030,14 @@ await test('a subject page shows run usefulness for the last 30 days, stranded o
   const none = textOf(renderRoute(doc({ skills: [{ name: 'demo-skill', status: 'covered', verdict: 'keep', runs: [], run_utility: null }] }), { name: 'skills', id: 'demo-skill' }, {}));
   ok(!none.includes('Eval run usefulness'), 'nothing when unknown');
 });
-await test('the summary shows run usefulness for every target, skills and guidance', () => {
+await test('Cost shows run usefulness for every target, skills and guidance', () => {
   const d = doc({ generated_at: '2026-11-07T20:00:00Z', spend: SPEND_RATES, skills: [{ name: 'a', run_utility: [U('2026-11-07', 'decisive', 2, 0.5)] }],
     guidance: { sections: [{ id: 's', run_utility: [U('2026-11-07', 'stranded', 4, 1, 'rest_changed')] }] } });
-  const text = textOf(renderRoute(d, { name: 'summary' }, {}));
-  ok(text.includes('Eval run usefulness, every target'), text);
+  const text = textOf(renderRoute(d, { name: 'spend' }, {}));
+  ok(text.includes(STRINGS.utilityFleetHeading), text);
   ok(text.includes('No use: 4 of 6 eval runs, ≈2.0 points of ≈3.0 points.'), text);
   ok(text.includes('All targets') && text.includes('Skills') && text.includes('Guidance'), text);
-  ok(!textOf(renderRoute(doc({}), { name: 'summary' }, {})).includes('Eval run usefulness'), 'nothing without a ledger');
+  ok(!textOf(renderRoute(doc({}), { name: 'spend' }, {})).includes(STRINGS.utilityFleetHeading), 'nothing without a ledger');
 });
 
 // Building into decisive (2026-11-08): building runs against decisive ones.
@@ -1060,9 +1068,9 @@ await test('conversion totals sum decided, building and stranded, group building
   const empty = conversionTotals(doc({ skills: [{ name: 'x', run_utility: [U('2026-11-05', 'building', 3, 1)] }] }));
   eq(empty.conversion, null); eq(empty.strandedPerDecided, null);
 });
-await test('the summary shows building into decisive with its lead, table, planner link and stranded segments', () => {
-  const node = renderRoute(CDOC(), { name: 'summary' }, { ext: makeExt(fakeDash({})) });
-  ok(!textOf(renderRoute(CDOC(), { name: 'summary' }, {})).includes('Building into decisive'), 'public render has no panel');
+await test('Cost shows building into decisive with its lead, table, planner link and stranded segments', () => {
+  const node = renderRoute(CDOC(), { name: 'spend' }, { ext: makeExt(fakeDash({})) });
+  ok(!textOf(renderRoute(CDOC(), { name: 'spend' }, {})).includes('Building into decisive'), 'public render has no panel');
   const text = textOf(node);
   ok(text.includes('Building into decisive'), text);
   ok(text.includes('Of 23 eval runs that have resolved, 15 helped decide keep or remove (65%) and 8 were stranded by a change first: 0.5 stranded for every one that decided. 46 eval runs (≈9.2 points) are still building.'), text);
@@ -1075,7 +1083,7 @@ await test('the summary shows building into decisive with its lead, table, plann
   ok(findAll(node, (n) => n.tag === 'rect' && n.attrs['data-group'] === 'stranded').length === 2, 'stranded segments');
 });
 await test('building into decisive toggles between percent and run counts', () => {
-  const node = renderRoute(CDOC(), { name: 'summary' }, { ext: makeExt(fakeDash({})) });
+  const node = renderRoute(CDOC(), { name: 'spend' }, { ext: makeExt(fakeDash({})) });
   const btns = findAll(node, (n) => n.tag === 'button' && n.attrs['data-mode']);
   eq(btns.map((b) => b.attrs['data-mode'] + ':' + b.attrs['aria-pressed']).join(','), 'share:true,count:false');
   const share = textOf(conversionBody(CDOC(), 'share'));
@@ -1092,7 +1100,7 @@ await test('building into decisive toggles between percent and run counts', () =
 });
 await test('no building into decisive panel when no subject has run_utility', () => {
   ok(conversionView(doc({ skills: [{ name: 'a' }] })) === null, 'null view');
-  ok(!textOf(renderRoute(doc({ skills: [{ name: 'a' }] }), { name: 'summary' }, { ext: makeExt(fakeDash({})) })).includes('Building into decisive'), 'no heading');
+  ok(!textOf(renderRoute(doc({ skills: [{ name: 'a' }] }), { name: 'spend' }, { ext: makeExt(fakeDash({})) })).includes('Building into decisive'), 'no heading');
 });
 
 await test('the judge cell says why a judge was skipped, with both check counts', () => {
@@ -1124,53 +1132,50 @@ const needsDash = (extra) => fakeDash(Object.assign({ eval_allowance: SNAP_OK(),
   routines: okData([routine('R1', 'OK'), routine('R2', 'OK')]),
   half_built_summary: okData([{ checked_at: '2026-11-12T10:00:00Z', incomplete: false, status: 'clear' }]) }, extra || {}));
 const needsPage = (dash, d) => renderRoute(d || doc({ newest_run: '2026-11-12T15:00:00Z', generated_at: '2026-11-12T19:00:00Z' }), { name: 'needs', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
-const flat = (node) => textOf(node).replace(/\s+/g, ' ');
 
 await test('a routine that has not run yet is left out of the on-time count, not counted as late', () => {
   const t = flat(needsPage(needsDash({ routines: okData([routine('R1', 'OK'), routine('R2', 'OK'), routine('R3', 'Not run yet')]) })));
-  ok(t.includes('Loop healthy:'), t);
-  ok(t.includes('2 of 2 routines on time (1 not run yet)'), t);
-  ok(!t.includes('2 of 3'), t);
   ok(t.includes('2 of 2 routines healthy; 0 late, failing or to check; 1 not run yet, so on time does not apply.'), t);
+  ok(!t.includes('2 of 3'), t);
   const late = flat(needsPage(needsDash({ routines: okData([routine('R1', 'OK'), routine('R2', 'Late'), routine('R3', 'Not run yet')]) })));
-  ok(late.includes('1 of 2 routines late, failing or to check (1 not run yet)'), late);
+  ok(late.includes('1 of 2 routines healthy; 1 late, failing or to check; 1 not run yet'), late);
   const none = flat(needsPage(needsDash({ routines: okData([routine('R1', 'Not run yet')]) })));
-  ok(none.includes('no routine due yet (1 not run yet)'), none);
+  ok(none.includes('0 of 0 routines healthy; 0 late, failing or to check; 1 not run yet'), none);
 });
-await test('R3 recommendation 3: with nothing waiting and every routine on time, Needs you says so, in order, and folds the healthy routines', () => {
+await test('R3 recommendation 3: with nothing waiting and every routine on time, Today says so, in order, and lists no healthy routine', () => {
   const node = needsPage(needsDash());
   const t = flat(node);
-  ok(t.includes('Nothing is waiting on you.'), t);
-  ok(t.includes('Loop healthy: last eval run Nov 12, 2026, 10:00 AM ET'), t);
-  ok(t.includes('2 of 2 routines on time') && t.includes('data read Nov 12, 2026, 2:00 PM ET'), t);
-  ok(t.includes('Show 2 healthy routines'), 'the healthy routines fold');
+  eq(flat(findAll(node, (n) => n.tag === 'h1')[0]).trim(), 'Nothing is waiting on you.');
+  eq(findAll(node, (n) => n.tag === 'mark').length, 0, 'nothing is marked yellow');
+  ok(t.includes('Data Refreshed Nov 12, 3:00 PM. Newest eval run Nov 12, 10:00 AM.'), t);
+  ok(t.includes('2 of 2 routines healthy') && !t.includes('R1'), 'healthy routines are a count; the Activity page lists them');
   ok(!t.includes(STRINGS.trendingHeading) && !t.includes('Half-built and broken features'), 'no trending table, and no half-built line at zero');
   const at = (x) => t.indexOf(x);
-  ok(at('Waiting on you') < at('Loop health') && at('Loop health') < at('Needs attention') && at('Needs attention') < at("This week's eval allowance") && at("This week's eval allowance") < at('Routine health'), 'the order');
+  const order = ['Nothing is waiting on you.', 'Needs attention', 'Scheduled tasks', 'Evals this week', 'Data Refreshed', STRINGS.frontFigures];
+  ok(order.every((x, i) => at(x) >= 0 && (!i || at(order[i - 1]) < at(x))), 'the order: ' + order.map(at).join(','));
   const hrefs = findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href);
-  for (const h of ['#/activity', '#/changes', '#/spend', '#/summary']) ok(hrefSet(hrefs).has(h), 'the strip links ' + h);
-  const folded = findAll(node, (n) => n.tag === 'details' && textOf(n).includes('R1'));
-  eq(folded.length, 1, 'both healthy routines sit under one fold');
+  for (const h of ['#/hooks', '#/skills', '#/guidance']) ok(hrefSet(hrefs).has(h), 'the figures link ' + h);
 });
-await test('R3 recommendation 3: a late routine reads as a problem outside the fold, and a waiting item shows why', () => {
+await test('R3 recommendation 3: a late routine reads as a problem outside any fold, and a waiting item shows why', () => {
   const dash = needsDash({ routines: okData([routine('Good', 'OK'), routine('Bad', 'Late')]),
     waiting: okData([{ id: 'w', item: 'Review the thing', why: 'Ready for your review', where: 'Thread', link: 'https://claude.ai/code/x', since: '2026-11-12T12:00:00Z' }]),
     half_built_issues: okData([{ key: 'k1', state: 'open', kind: 'partial', severity: 'high', title: 'One', url: null }]) });
   const node = needsPage(dash);
   const t = flat(node);
-  ok(t.includes('Loop needs a look: last eval run') && t.includes('1 of 2 routines late, failing or to check'), t);
-  ok(t.includes('Ready for your review') && t.includes('Review the thing') && !t.includes('Nothing is waiting on you.'), t);
+  ok(t.includes('1 of 2 routines healthy; 1 late, failing or to check') && t.includes('Late Bad') && !t.includes('Good'), t);
+  ok(t.includes('Ready for your review (1)') && t.includes('Review the thing') && t.includes('Nov 12, 7:00 AM') && !t.includes('Nothing is waiting on you.'), t);
+  eq(textOf(findAll(node, (n) => n.tag === 'mark')[0]).trim(), '1 thing', 'what waits on you is marked');
   ok(t.includes('Half-built and broken features: 1 open'), 'the half-built line shows when an issue is open');
   ok(findAll(node, (n) => n.tag === 'details').every((d) => !textOf(d).includes('Bad')), 'a problem is never inside a fold');
-  ok(t.includes('Show 1 healthy routine') && !t.includes('Show 1 healthy routines'), 'singular');
   const unknown = flat(needsPage(needsDash({ routines: { status: 'loading' } })));
-  ok(unknown.includes('Loop health unknown:') && !unknown.includes('Loop healthy'), 'no routine data is not a healthy loop');
+  ok(!unknown.includes('routines healthy'), 'no routine data is not a healthy loop');
 });
 await test('R3 recommendation 3: an empty address opens Needs you in the private build only', () => {
-  const priv = GROUPS, pub = ['summary', 'changes', 'results', 'spend', 'activity'];
+  const priv = GROUPS, pub = ['summary', 'results', 'changes', 'spend', 'activity', 'method'];
   eq(parseRoute('', '', priv, 'needs').name, 'needs');
   eq(parseRoute('', '', pub, 'needs').name, 'summary');
-  eq(parseRoute('#/summary', '', priv, 'needs').name, 'summary', 'a link to Summary still opens it');
+  eq(parseRoute('#/summary', '', priv, 'needs').name, 'needs', 'the dashboard has no Summary: an old link opens Today');
+  eq(parseRoute('#/summary', '', pub).name, 'summary');
   const src = fs.readFileSync(path.join(EXPLORER, 'src', 'entries', 'private.js'), 'utf8');
   ok(/home:\s*'needs'/.test(src), 'the private entry boots with home: needs');
 });
@@ -1224,13 +1229,15 @@ await test('R3 recommendation 9: a snapshot older than a refresh allows warns on
   for (const name of ['summary', 'needs', 'activity']) ok(!flat(renderRoute(doc(), { name, id: null }, { ext: makeExt(fresh, { now: () => NOW_ET4PM }) })).includes('last refreshed'), name + ' fresh');
   ok(!flat(renderRoute(doc(), { name: 'summary', id: null }, {})).includes('last refreshed'), 'the public build has no banner');
 });
-await test('R12: panels say "As of <time ET>" and keep the dataset id in the hover text, never in the words', () => {
+await test('R12: a page dates the dashboard snapshot once, at its foot, and names no dataset id', () => {
   const dash = needsDash({ routines: okData([routine('R1', 'OK')]) });
   const node = renderRoute(doc(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
-  const t = flat(node);
-  ok(t.includes('As of Nov 12, 2026, 3:00 PM ET.'), t.slice(0, 400));
-  ok(!/dashboard snapshot|\(routines\)/.test(t), 'no dataset id in the visible text');
-  ok(findAll(node, (n) => n.tag === 'p' && n.attrs.class === 'src' && n.attrs.title === 'routines').length === 1, 'the id is the hover text');
+  for (const page of [node, renderRoute(doc(), { name: 'spend', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })]) {
+    const t = flat(page);
+    ok(t.includes('dashboard snapshot Nov 12, 2026, 3:00 PM ET'), t.slice(-400));
+    eq(t.split('dashboard snapshot').length - 1, 1, 'once');
+    ok(!/\(routines\)|\bAs of\b/.test(t), 'no dataset id and no per-panel line');
+  }
   const strings = fs.readFileSync(path.join(EXPLORER, 'src', 'private', 'strings.js'), 'utf8');
   ok(!/From the dashboard snapshot/.test(strings), 'no per-panel snapshot line left');
 });
@@ -1267,15 +1274,21 @@ await test('R3 recommendation 5: the changes list is the last 30 days, newest fi
   ok(!flat(renderRoute(CHDOC(), { name: 'changes', id: null }, {})).includes('ancient'), 'removed before the window: only in the removals-only view');
   eq(changeRows(doc({})).length, 0);
 });
-await test('R3 recommendation 5: the page shows the list with When, Change, Target, Why, Pull request and Undo, and removals only on #/changes/removed', () => {
+await test('R3 recommendation 5: the page shows the list by day with change, target, reason, pull request and undo, and removals only on #/changes/removed', () => {
   const t = flat(renderRoute(CHDOC(), { name: 'changes', id: null }, {}));
-  for (const w of ['What the loop changed', 'Edited skill', 'New skill', 'Removed skill', 'New hard check', 'Removed guidance section', 'Why', 'Undo', 'Nov 10', 'acsi-agentskills #142', 'Revert']) ok(t.includes(w), w);
+  for (const w of ['What the loop changed', 'Edited skill', 'New skill', 'Removed skill', 'New hard check', 'Removed guidance section', STRINGS.changeWhy.checkRan(12, 3).slice(0, 12), STRINGS.changeUndo, 'Nov 10', 'acsi-agentskills #142', 'Revert']) ok(t.includes(w), w);
   ok(t.indexOf('Nov 10') < t.indexOf('Nov 7') && t.indexOf('Nov 7') < t.indexOf('Nov 5'), 'newest first');
+  const days = findAll(renderRoute(CHDOC(), { name: 'changes', id: null }, {}), (n) => n.tag === 'h3' && n.attrs.class === 'day').map((n) => textOf(n));
+  eq(new Set(days).size, days.length, 'one heading a day');
   const only = flat(renderRoute(CHDOC(), parseRoute('#/removed', '', Object.keys(ROUTE_GROUPS)), {}));
   ok(only.includes('old-skill') && only.includes('old-section') && only.includes('ancient'), 'every removal, whenever');
   ok(!only.includes('Edited skill') && !only.includes('New hard check'), 'nothing else');
   const hrefs = findAll(renderRoute(CHDOC(), { name: 'changes', id: null }, {}), (n) => n.tag === 'a').map((n) => n.attrs.href);
-  ok(hrefSet(hrefs).has('#/changes/removed') && hrefSet(hrefs).has('#/skills/workflow-path-audit'), 'the filter and the subject pages');
+  ok(hrefSet(hrefs).has('#/skills/workflow-path-audit'), 'the subject pages');
+  // The All / Removals switch is two buttons that keep their own addresses.
+  const seg = findAll(renderRoute(CHDOC(), { name: 'changes', id: null }, {}), (n) => n.tag === 'button' && 'aria-pressed' in n.attrs && [STRINGS.changesAll, STRINGS.changesRemovedOnly].includes(textOf(n).trim()));
+  const went = seg.map((b) => { const location = {}; b.attrs.onclick({ currentTarget: { ownerDocument: { defaultView: { location } } } }); return b.attrs['aria-pressed'] + ':' + location.hash; });
+  eq(went.join(' '), 'true:#/changes false:#/changes/removed');
 });
 await test('R3 recommendation 5: the private build adds its live merged pull requests, once each', () => {
   const live = { repo: 'acsi-agentskills', number: 142, title: 'Proposed workflow-path-audit SKILL.md edit (improvement run 20261110T1)', author: 'x', closed_at: '2026-11-10T15:00:00Z', url: 'https://github.com/' + 'example-adopter/acsi-agentskills/pull/142' };
@@ -1370,7 +1383,7 @@ await test('a check CI ran never reads as not run: blocks or counted runs show i
   // workflow-rules (CI only, 10 blocks) and privacy (counted locally, CI uncounted) read "not run yet" on Dec 15.
   const notRun = STRINGS.changeWhy.checkNew;
   ok(checkWhy({ runs: null, runs_counted: 0, blocked: 10 }) !== notRun && checkWhy({ runs: null, runs_counted: 0, blocked: 10 }).includes('10'), 'CI blocks count as runs');
-  ok(checkWhy({ runs: null, runs_counted: 5597, blocked: 10 }).includes('at least 5597'), 'counted runs are a floor');
+  ok(checkWhy({ runs: null, runs_counted: 5597, blocked: 10 }).includes('at least 5,597'), 'counted runs are a floor');
   ok(checkWhy({ runs: 12, runs_counted: 12, blocked: 3 }).includes('12 times'), 'a full count stays exact');
   eq(checkWhy({ runs: 0, runs_counted: 0, blocked: 0 }), notRun, 'nothing recorded');
   ok(!/has not run/.test(notRun), 'no claim the data cannot back: CI runs are not counted');
@@ -1381,7 +1394,7 @@ await test('PR 984: private Spend shows the weekly money once, the cost table fo
     cost_benefit_weeks: okData([{ week: '2026-11-09', run_count: 1, run_points_est: 1, sched_points: 1, total_points: 2, api_usd: 1, dev_usd: 1, dev_points: 1, changes: 0, real_work_reach: 0, owner_messages: 0 }]) });
   const node = renderRoute(doc({ generated_at: '2026-11-12T17:00:00Z', spend: { generated_at: '2026-11-12T01:00:00Z', weeks, rates: RATES } }), { name: 'spend', id: null }, { ext: makeExt(dash) });
   const t = flat(node);
-  eq(t.split('approximate points').length - 1, 1, 'approximate points explained once: ' + t.slice(0, 300));
+  eq(t.split('Points are approximate').length - 1, 1, 'approximate points explained once: ' + t.slice(0, 300));
   ok(t.includes('Summary measure'), 'the summary measures stay');
   const folds = findAll(node, (n) => n.tag === 'details').filter((d) => flat(d).includes('Cost by week'));
   eq(folds.length, 1, 'the weekly cost table sits under a fold');
@@ -1404,7 +1417,7 @@ await test('the standing-yes panel lists the rows with links, or says why there 
   const rows = [row('r5', 'Dec 8, 11:58 AM', 'Finish it', 'merged two bumps', [{ url: 'https://github.com/o/r/pull/1', label: 'r#1' }, { url: 'https://example.com/x', label: 'example.com' }])];
   const panel = (data) => flat(makeExt(fakeDash(data ? { standing_yes: okData(data) } : {})).changesBottom());
   const t = panel(rows);
-  ok(t.includes('Steps Claude took on its own judgment (last 7 days)') && t.includes('Part of the loop: actions threads took under your standing yes') && t.includes('Date (ET)') && t.includes('Dec 8, 11:58 AM') && t.includes('Finish it') && t.includes('merged two bumps'), t);
+  ok(t.includes('What Claude did on its own, last 7 days') && t.includes('Actions threads took under your standing yes, without asking first.') && t.includes('Part of the loop.') && t.includes('Dec 8') && t.includes('Finish it') && t.includes('merged two bumps'), t);
   const links = [];
   (function walk(n) { if (n && n.tag === 'a') links.push(n.attrs.href); if (n && n.children) n.children.forEach(walk); })({ children: [makeExt(fakeDash({ standing_yes: okData(rows) })).changesBottom()] });
   eq(links.length, 1, 'only the github link is an anchor; other hosts show as text');
@@ -1412,11 +1425,11 @@ await test('the standing-yes panel lists the rows with links, or says why there 
   eq(new URL(links[0]).pathname, '/o/r/pull/1');
   ok(panel([{ id: 'empty', what: 'No uses in the last 7 days', links: [] }]).includes('No uses in the last 7 days'));
   ok(panel([{ id: 'missing', what: 'Log not found', links: [] }]).includes('Log not found'));
-  ok(!panel(null).includes('Steps Claude took'), 'without the dataset the panel hides');
+  ok(!panel(null).includes('What Claude did on its own'), 'without the dataset the panel hides');
   const d = fakeDash({ standing_yes: okData(rows) });
   const ext = makeExt(d);
-  ok(flat(renderRoute(doc(), { name: 'changes', id: null }, { ext })).includes('Steps Claude took on its own judgment'), 'the Changes view shows the panel');
-  ok(!flat(renderRoute(doc(), { name: 'activity', id: null }, { ext })).includes('Steps Claude took'), 'the Activity log no longer shows it');
+  ok(flat(renderRoute(doc(), { name: 'changes', id: null }, { ext })).includes('What Claude did on its own'), 'the Changes view shows the panel');
+  ok(!flat(renderRoute(doc(), { name: 'activity', id: null }, { ext })).includes('What Claude did on its own'), 'the Activity log no longer shows it');
 });
 await test('the standing-yes links draw when the Dashboard hands them over as JSON text (Dec 9 phone error)', () => {
   // The Dashboard runtime gives a file dataset's nested list to the page as JSON text, not an array.
@@ -1426,7 +1439,7 @@ await test('the standing-yes links draw when the Dashboard hands them over as JS
   eq(hrefs.length, 1, 'the link from JSON text is an anchor');
   eq(new URL(hrefs[0]).pathname, '/o/r/pull/7');
   const t = flat(makeExt(fakeDash({ standing_yes: okData([Object.assign({}, rows[0], { links: '{not json' })]) })).changesBottom());
-  ok(t.includes('Steps Claude took') && !t.includes(STRINGS.panelFail('')), 'unreadable link text draws the row without links');
+  ok(t.includes('What Claude did on its own') && !t.includes(STRINGS.panelFail('')), 'unreadable link text draws the row without links');
 });
 await test('a panel that throws shows its own heading once, never the view name', () => {
   const quiet = console.error; console.error = () => {};
@@ -1493,7 +1506,7 @@ await test('the account checks show one line for each ratio and one for the unli
   const unknown = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks }, account: { ...account, unlisted_resets: null } }), { name: 'spend', id: null }, {}));
   ok(unknown.includes('Unlisted pressed resets, 4 weeks: unknown.'), 'an unknown count reads unknown, not zero');
 });
-await test('recommendation 6: spend shows this week and last week side by side in estimated points, with week starts in Eastern time and the share that bought nothing', () => {
+await test('recommendation 6: spend answers for this week and last week in estimated points, with week starts in Eastern time and the share that bought nothing', () => {
   const weeks = [{ week: '2026-11-02', eval_runs: 5, plan_meter_points: 2, api_usd: 200, thread_spend_usd: 4000, run_usd: 900, run_points: 1800 },
     { week: '2026-11-09', eval_runs: 3, plan_meter_points: 1, api_usd: 14.41, thread_spend_usd: 340, run_usd: 90, scheduled_usd: 68, run_points: 180, scheduled_points: 34 },
     { week: '2026-10-26', eval_runs: 1, plan_meter_points: 1, api_usd: 1, thread_spend_usd: 1, run_usd: 1, run_points: 2 }];
@@ -1502,30 +1515,29 @@ await test('recommendation 6: spend shows this week and last week side by side i
   eq([two[0].evals, two[0].sched, two[0].api, two[0].dev].join(','), '180,34,14.41,340', 'allowance parts in estimated points, API credit and development in dollars');
   const utility = [U('2026-11-10', 'decisive', 10, 59), U('2026-11-10', 'discarded', 4, 25, 'fixture_changed'), U('2026-11-10', 'discarded', 3, 15, 'fixture_off_main'), U('2026-11-10', 'stranded', 1, 1, 'subject_changed')];
   const d = doc({ generated_at: '2026-11-12T17:00:00Z', skills: [{ name: 'a', run_utility: utility }], spend: { generated_at: '2026-11-12T01:00:00Z', weeks, rates: RATES } });
-  const share = noUseShare(d, Date.parse(d.generated_at));
-  eq(Math.round(share.share * 100), 41);
-  eq(share.top.map((x) => x[0]).join(','), 'eval changed,eval no longer scheduled');
   const t = flat(renderRoute(d, { name: 'spend', id: null }, {}));
   ok(t.includes('this week from Nov 9, 2026, 12:00 PM ET, last week from Nov 2, 2026, 12:00 PM ET'), 'week starts in ET, in a note: ' + t.slice(0, 600));
-  ok(!t.includes('This week (from'), 'the starts are not in the column headers');
+  ok(t.includes('This week the loop has used \u2248214.0 points of the weekly allowance. Last week eval runs used \u22481800.0 points; scheduled tasks are not counted yet.'), t.slice(0, 600));
+  eq(spendAnswer(d, Date.parse(d.generated_at)), 'This week the loop has used \u2248214.0 points of the weekly allowance. Last week eval runs used \u22481800.0 points; scheduled tasks are not counted yet.');
   // The week's own estimated points (180 eval, 34 scheduled), never its dollars at a rate; the API credit apart, in dollars.
   ok(t.includes('\u2248180.0 points') && t.includes('\u224834.0 points') && t.includes('\u2248214.0 points') && t.includes('$14.41'), 'this week\'s parts and allowance total');
   ok(t.includes('this week \u224834.0 points, last week \u2248400.0 points'), 'development ($340 and $4,000 at $10 a point) apart');
   ok(!t.includes('$90.00') && !t.includes('$340.00') && !t.includes('$444.41'), 'no allowance dollars and no total across the two kinds of money');
-  ok(t.includes('In the last 30 days 41% of eval run spend bought nothing (\u224882.0 points of \u2248200.0 points), mostly eval changed (\u224850.0 points) and eval no longer scheduled (\u224830.0 points).'), t.slice(0, 2500));
+  ok(t.includes('No use: 8 of 18 eval runs, \u224882.0 points of \u2248200.0 points.'), t.slice(0, 2500));
+  ok(t.includes('eval changed 4 (\u224850.0 points), eval no longer scheduled 3 (\u224830.0 points)'), 'the largest reasons first: ' + t);
   eq(t.split('hover for the rate').length - 1, 1, 'the approximation is explained once');
   const old = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks: weeks.map((w) => ({ week: w.week, eval_runs: 1, plan_meter_points: 1, api_usd: 1, thread_spend_usd: 1 })) } }), { name: 'spend', id: null }, {}));
-  ok(old.includes('Mon Nov 9') && !old.includes('In the last 30 days'), 'data without points or a ledger still renders, with no total or share');
+  ok(old.includes('Mon Nov 9') && !old.includes('No use:'), 'data without points or a ledger still renders, with no total or share');
   eq(spendWeeks(doc({ spend: { weeks: [{ week: '2026-11-09', api_usd: 1, thread_spend_usd: 1 }] } }))[0].evals, null, 'a missing part is no value');
   // The current week, before the daily refresh has reached it: the eval parts are the ingest's, the rest null.
   const current = flat(renderRoute(doc({ generated_at: '2026-11-12T17:00:00Z', spend: { generated_at: '2026-11-12T01:00:00Z', weeks: [{ week: '2026-11-09', eval_runs: 2, plan_meter_points: null, api_usd: 0, thread_spend_usd: null, run_usd: 5, scheduled_usd: null, run_points: 12, scheduled_points: null, plan: null }], rates: RATES } }), { name: 'spend', id: null }, {}));
   ok(current.includes('\u224812.0 points') && current.includes(STRINGS.noValue), 'a week with null scheduled and development parts renders: ' + current.slice(0, 600));
-  ok(current.includes('counted whole in the week it fired') && current.includes('a week it has not reached yet reads no value'), 'the note says where each figure comes from');
+  ok(current.includes('counts whole in the week it started') && current.includes('a week it has not reached yet shows no value'), 'the note says where each figure comes from');
   // Old data does not call an old week this one: the label follows the data's own time.
   const stale = flat(renderRoute(doc({ generated_at: '2026-11-25T17:00:00Z', spend: { weeks } }), { name: 'spend', id: null }, {}));
-  ok(!stale.includes('This week') && !stale.includes('Last week') && stale.includes('Mon Nov 9 from Nov 9, 2026, 12:00 PM ET'), stale.slice(0, 500));
+  ok(!/this week (the|from)/i.test(stale) && !/last week/i.test(stale) && stale.includes('In the week of Mon Nov 9') && stale.includes('Mon Nov 9 from Nov 9, 2026, 12:00 PM ET'), stale.slice(0, 500));
   const prior = flat(renderRoute(doc({ generated_at: '2026-11-17T12:00:00Z', spend: { weeks } }), { name: 'spend', id: null }, {}));
-  ok(prior.includes('last week from Nov 9, 2026, 12:00 PM ET') && !prior.includes('This week'), 'the day before the new week starts: still last week');
+  ok(prior.includes('last week from Nov 9, 2026, 12:00 PM ET') && !prior.includes('This week the loop'), 'the day before the new week starts: still last week');
 });
 await test('golden: every spend week from the first cost week on starts where the hard-coded 17:00 UTC put it', () => {
   for (let week = Date.parse('2026-10-19T00:00:00Z'); week <= Date.parse('2027-06-28T00:00:00Z'); week += 7 * 86400000) {
@@ -1552,19 +1564,20 @@ await test('recommendation 19: every route of the old six groups still opens a p
     ok(r.name !== 'summary', hash + ' leaves Summary: ' + JSON.stringify(r));
     ok(textOf(renderRoute(doc(), r, { ext: makeExt(fakeDash({})) })).length > 0, hash + ' renders');
   }
-  eq(ROUTE_GROUPS.results.join(','), 'hooks,skills,guidance,method');
+  eq(ROUTE_GROUPS.results.join(','), 'hooks,skills,guidance');
+  eq(ROUTE_GROUPS.method.join(','), 'method', 'How it works is its own tab');
   ok(!Object.values(ROUTE_GROUPS).some((g) => g.includes('removed')), 'Removed is no route');
   eq(textOf(renderRoute(doc(), { name: 'hooks', id: null }, {})).includes('Removed'), false, 'no Removed sub-tab');
   const tabs = findAll(renderRoute(doc(), { name: 'hooks', id: null }, {}), (n) => n.tag === 'a' && /^sub-/.test(n.attrs.id || '')).map((n) => n.attrs.id);
-  eq(tabs.join(','), 'sub-hooks,sub-skills,sub-guidance,sub-method');
+  eq(tabs.join(','), 'sub-hooks,sub-skills,sub-guidance');
 });
 
 await test('the routine line counts every row of the routine table: healthy, not run yet and needing a look add up', () => {
   const dash = fakeDash({ routines: okData([routine('A', 'OK'), routine('B', 'Not run yet'), routine('C', 'Late')]), eval_allowance: SNAP_OK(), budget: BUDGET });
   const node = needsPage(dash);
   ok(flat(node).includes('1 of 2 routines healthy; 1 late, failing or to check; 1 not run yet, so on time does not apply.'), flat(node));
-  const sec = findAll(node, (n) => n.tag === 'section' && textOf(n).includes('Routine health'))[0];
-  eq(findAll(sec, (n) => n.tag === 'tbody').reduce((t, b) => t + findAll(b, (n) => n.tag === 'tr').length, 0), 3, 'the table lists all three');
+  const facts = findAll(node, (n) => n.tag === 'dd' && textOf(n).includes('routines healthy'))[0];
+  eq(findAll(facts, (n) => n.tag === 'p').map((n) => textOf(n).replace(/\s+/g, ' ').trim()).join('|'), 'Not run yet B|Late C', 'each one not healthy is listed under the count');
   ok(!flat(needsPage(needsDash())).includes('not run yet'), 'no clause when none');
 });
 
@@ -1660,6 +1673,12 @@ function manyRuns(n) {
     state: 'completed', conclusion: i % 9 === 0 ? 'failure' : 'success', created_at: '2026-11-1' + (i % 2) + 'T1' + (i % 10) + ':00:00Z', updated_at: '2026-11-12T12:00:00Z', url: 'https://github.com/o/r/actions/runs/' + (i + 1) }));
 }
 const ET_ROUTES = [['summary', null], ['changes', null], ['hooks', null], ['hooks', 'c1'], ['skills', null], ['skills', 'a'], ['guidance', null], ['method', null], ['spend', null], ['activity', null]];
+await test('C4 guard: no page prints a "from the results document" line with the single document time', () => {
+  for (const [name, id] of ET_ROUTES) {
+    const lines = findAll(renderRoute(ET_DOC(), { name, id }, {}), (n) => n.tag === 'p' && textOf(n).includes('From the results document'));
+    eq(lines.length, 0, name + ': use timesLine(doc, keys)');
+  }
+});
 await test('E10: no route shows an ISO date, and a route says UTC at most once, in the footnote', () => {
   for (const [name, id] of ET_ROUTES) {
     const t = textOf(renderRoute(ET_DOC(), { name, id }, {})).replace(/\s+/g, ' ');
@@ -1711,18 +1730,22 @@ await test('E10: the shared formatters give Eastern days, week labels and reset 
 });
 
 // Recommendation 11: Activity log, problems first, one Run column.
-const rowsOfTable = (node, i) => findAll(node, (n) => n.tag === 'table')[i || 0];
-const headsOf = (t) => findAll(t, (n) => n.tag === 'th').map((th) => th.children.map(textOf).join('').trim());
-await test('E11: the Activity log opens on problems only, one Run column, no cron expression, capped at 50', () => {
+await test('E11: the Activity log opens on problems only, one Run column, no cron expression, capped at 12', () => {
   const node = renderRoute(ET_DOC(), { name: 'activity', id: null }, {});
   const sec = findAll(node, (n) => n.tag === 'section' && textOf(n).includes(STRINGS.opsRuns))[0];
   ok(sec.attrs.class.split(' ').includes('problems-only'), 'the panel starts in problems-only mode');
   const box = findAll(sec, (n) => n.tag === 'input' && n.attrs.type === 'checkbox')[0];
   ok(box.attrs.checked === true, 'the switch starts on');
-  eq(headsOf(rowsOfTable(sec)).join(','), 'When,State,Repo,Workflow run');
+  eq(headsOf(rowsOfTable(sec)).join(','), 'Workflow run,State,When');
   const text = textOf(sec);
   ok(!/\d+ \d+ \* \* \*/.test(text), 'no cron expression');
   ok(text.includes('Nightly sweep'), 'a scheduled run takes its workflow name');
+  ok(textOf(findAll(rowsOfTable(sec), (n) => n.tag === 'td')[0]).includes('r'), 'the repo sits under the run name');
+  const quiet = ET_DOC();
+  quiet.activity.runs = manyRuns(3).map((r) => Object.assign(r, { conclusion: 'success' }));
+  const calm = findAll(renderRoute(quiet, { name: 'activity', id: null }, {}), (n) => n.tag === 'section' && textOf(n).includes(STRINGS.opsRuns))[0];
+  ok(textOf(calm).includes('No problems in 3 runs.') && findAll(calm, (n) => n.tag === 'input').length === 0, 'no problems: a line, no switch');
+  ok(findAll(calm, (n) => n.tag === 'details' && textOf(n).includes('All runs (3)')).length === 1, 'every run is in a fold');
 });
 await test('E11: an expected cancellation says why and is no problem; an unexplained one stays one', () => {
   const d = ET_DOC();
@@ -1735,13 +1758,13 @@ await test('E11: an expected cancellation says why and is no problem; an unexpla
   const pills = trs.map((r) => findAll(r, (n) => n.tag === 'span' && /^st /.test(n.attrs.class || ''))[0]);
   eq(pills.map((p) => p.attrs.class.trim() + '|' + textOf(p).trim()).join(';'), 'st bad|cancelled;st|' + STRINGS.cancelReasons.refused + ';st|' + STRINGS.cancelReasons.replaced);
 });
-await test('E11: a long runs table shows the first 50 counted rows and a Show all button', () => {
+await test('E11: a long runs table shows the first 12 counted rows and a Show all button', () => {
   const d = ET_DOC();
   d.activity.runs = manyRuns(300).map((r, i) => Object.assign(r, { conclusion: i % 2 ? 'failure' : 'success' }));
   const sec = findAll(renderRoute(d, { name: 'activity', id: null }, {}), (n) => n.tag === 'section' && textOf(n).includes(STRINGS.opsRuns))[0];
   const trs = findAll(rowsOfTable(sec), (n) => n.tag === 'tr' && n.children[0].tag === 'td');
   eq(trs.length, 300);
-  eq(trs.filter((r) => r.attrs.hidden && !('data-ok' in r.attrs)).length, 100, 'of 150 problems, 50 show and 100 are behind the button');
+  eq(trs.filter((r) => r.attrs.hidden && !('data-ok' in r.attrs)).length, 138, 'of 150 problems, 12 show and 138 are behind the button');
   const btn = findAll(sec, (n) => n.tag === 'button' && /show-all/.test(n.attrs.class || ''))[0];
   eq(textOf(btn).trim(), 'Show all 150');
   const small = findAll(renderRoute(Object.assign(ET_DOC()), { name: 'activity', id: null }, {}), (n) => n.tag === 'button' && /show-all/.test(n.attrs.class || ''));
@@ -1772,11 +1795,11 @@ await test('E11: clearing "Problems only" shows the Show all button, and it reve
   ok(btn.hidden, 'no button while they fit');
   wrap.only = false;
   refreshCap(wrap);
-  eq(rows.filter((r) => r.hidden).length, 30, 'the switch is off: 50 of 80 show');
+  eq(rows.filter((r) => r.hidden).length, 68, 'the switch is off: 12 of 80 show');
   ok(!btn.hidden && btn.textContent === 'Show all 80', 'the button appears: ' + btn.textContent);
   btnNode.attrs.onclick({ currentTarget: btn });
   eq(rows.filter((r) => r.hidden).length, 0, 'Show all shows every row');
-  eq(btn.textContent, 'Show first 50');
+  eq(btn.textContent, 'Show first 12');
   wrap.only = true;
   refreshCap(wrap);
   ok(btn.hidden, 'back to problems only, nothing to reveal');
@@ -1789,7 +1812,7 @@ await test('E11: the dashboard run console draws Show all after the switch is cl
   ok(btn.hidden, 'hidden while nine problems fit');
   wrap.only = false;
   refreshCap(wrap);
-  eq(rows.filter((r) => r.hidden).length, 30);
+  eq(rows.filter((r) => r.hidden).length, 68);
   ok(!btn.hidden, 'visible after clearing the switch');
 });
 await test('E11: applyCap counts only the rows the switch leaves showing', () => {
@@ -1811,8 +1834,9 @@ await test('E11: the dashboard runs table has one Run column, starts on problems
     threads: okData([{ title: 'Doing', state: 'Working', last_active: '2026-11-12T10:00:00Z', link: null }, { title: 'Finished', state: 'Done', last_active: '2026-11-12T09:00:00Z', link: null }]) });
   const node = renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
   const runs = findAll(node, (n) => n.tag === 'section' && textOf(n).includes('Workflow and routine runs'))[0];
-  eq(headsOf(rowsOfTable(runs)).join(','), 'When,State,Where,Workflow run,Took');
+  eq(headsOf(rowsOfTable(runs)).join(','), 'Run,State,When,Took');
   ok(runs.attrs.class.includes('problems-only'), 'problems first');
+  eq(flat(findAll(rowsOfTable(runs), (n) => n.tag === 'td')[0]).trim(), 'Nightly s', 'the run name, with where it ran under it');
   const th = findAll(node, (n) => n.tag === 'section' && textOf(n).includes('Project threads'))[0];
   const first = rowsOfTable(th, 0);
   ok(textOf(first).includes('Doing') && !textOf(first).includes('Finished'), 'open threads first');
@@ -1825,9 +1849,19 @@ const allTables = (node) => findAll(node, (n) => n.tag === 'table');
 function renderEverything() {
   const dash = fakeDash({ routines: okData([routine('A', 'OK'), routine('B', 'Late')]), run_stream: okData([{ key: 'k1', at: '2026-11-12T10:00:00Z', kind: 'workflow', source: 's', name: 'N', title: 'T', state: 'Failed', duration_s: 5, link: null }]),
     threads: okData([{ title: 'Doing', state: 'Working', last_active: '2026-11-12T10:00:00Z', link: null }]), eval_allowance: SNAP_OK(), budget: BUDGET,
-    waiting: okData([{ id: 'w', item: 'Do it', why: 'because', where: 'here', since: '2026-11-11T10:00:00Z' }]) });
+    waiting: okData([{ id: 'w', item: 'Do it', why: 'because', where: 'here', since: '2026-11-11T10:00:00Z' }]),
+    half_built_issues: okData([{ key: 'k', state: 'open', kind: 'broken', severity: 'low', title: 'T', url: null }]),
+    open_prs: okData(manyPulls(2)), merged_prs: okData(manyPulls(2)), open_issues: okData(manyIssues(2)),
+    eval_ingests: okData([{ run_id: 'r1', ingested_at: '2026-11-12T10:00:00Z', url: null }]),
+    usage_rows: okData([{ kind: 'skill', name: 'a', repo: 'o/r', week: '2026-11-09', surface: 'local', invocations: 2, sessions: 1, blocked: 0, overridden: 0 }]),
+    usage_sources: okData([{ file: 'f', surface: 's', scope: 'c', from: '2026-11-01T00:00:00Z', to: '2026-11-12T00:00:00Z', scanned: 1, generated_at: '2026-11-12T00:00:00Z' }]),
+    cost_benefit_summary: okData([{ key: 'k', label: 'M', value: 1, target: null, status: null, note: '' }]) });
+  const full = () => { const d = ET_DOC(); d.activity.pulls = manyPulls(2); d.activity.issues = manyIssues(2); return d; };
   const out = [];
-  for (const [name, id] of ET_ROUTES.concat([['needs', null]])) out.push(renderRoute(ET_DOC(), { name, id }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }));
+  for (const [name, id] of ET_ROUTES.concat([['needs', null]])) {
+    out.push(renderRoute(full(), { name, id }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }));
+    out.push(renderRoute(full(), { name, id }, {}));
+  }
   return out;
 }
 await test('E12: every cell of every rendered table carries the data-label of its column heading', () => {
@@ -1842,26 +1876,27 @@ await test('E12: every cell of every rendered table carries the data-label of it
   }
   ok(tables >= 20 && cells >= 100, 'the check saw real tables: ' + tables + ' tables, ' + cells + ' cells');
 });
-await test('E12: tables with more than three columns stack on a phone, except the numeric run table, which scrolls with a hint', () => {
+await test('E12: tables with more than three columns stack on a phone, and the run table has three, so it does not', () => {
   let stacked = 0;
   for (const node of renderEverything()) for (const t of allTables(node)) {
     const n = headsOf(t).length;
     const cls = (t.attrs.class || '').split(' ');
-    eq(cls.includes('stack'), n > 3, 'stack class on a ' + n + '-column table');
-    if (n > 3) stacked += 1;
+    if (n > 3) { ok(cls.includes('stack'), 'a ' + n + '-column table stacks: ' + headsOf(t).join('|')); stacked += 1; }
+    // A short table stacks only when it asks to (a list, or the trending table).
+    else if (cls.includes('stack')) ok(cls.includes('list') || cls.includes('trending-table'), 'a short table stacks unasked: ' + headsOf(t).join('|'));
   }
   ok(stacked >= 8, 'saw stacked tables: ' + stacked);
   const runs = runsTable([{ fired_at: '2026-11-10T10:00:00Z', fixture: 'f', model: 'claude-sonnet-4-5', with_share: 1, without_share: 0, judge: 'not run', cost_usd: 1 }], NaN);
-  ok(!(runsTable && findAll(runs, (n) => n.tag === 'table')[0].attrs.class || '').includes('stack'), 'run table does not stack');
-  ok(findAll(runs, (n) => n.tag === 'p' && n.attrs.class === 'scroll-hint').length === 1, 'a visible scroll hint');
+  eq(headsOf(findAll(runs, (n) => n.tag === 'table')[0]).join('|'), [STRINGS.colFixture, STRINGS.colWithWithout, STRINGS.colJudge].join('|'), 'three columns, side by side on a phone');
+  ok(!(findAll(runs, (n) => n.tag === 'table')[0].attrs.class || '').includes('stack'), 'run table does not stack');
 });
-await test('E12: under 560px the CSS stacks rows, prints the label above the value and drops the nested vertical scroll', () => {
+await test('E12: under 620px the CSS stacks rows, prints the column label beside the value and drops the nested vertical scroll', () => {
   const css = fs.readFileSync(path.join(EXPLORER, 'template', 'base.css'), 'utf8');
-  const start = css.indexOf('@media (max-width: 560px) {\n  .ex .tablewrap.tall');
-  ok(start >= 0, 'a phone block for tables');
+  const start = css.indexOf('@media (max-width: 620px) {');
+  ok(start >= 0, 'a phone block');
   const block = css.slice(start, css.indexOf('\n}\n', start));
   ok(/\.tablewrap\.tall \{ max-height: none; overflow-y: visible; \}/.test(block), 'no inner vertical scroll');
-  ok(/table\.stack tr[^{]*\{[^}]*display: block/.test(block) || /table\.stack tr,[^{]*\{[^}]*display: block/.test(block), 'rows are blocks');
+  ok(/table\.stack tr[^{]*\{[^}]*display: block/.test(block), 'rows are blocks');
   ok(/td\[data-label\][^{]*::before \{ content: attr\(data-label\)/.test(block), 'the label comes from data-label');
 });
 
@@ -1936,14 +1971,14 @@ await test('E20: Skip table lands on Show all when it is showing, else on the ne
 await test('E20: Tab reaches the second panel of the Activity log in under 15 presses, public and private', () => {
   const focusable = (n) => (n.tag === 'a' && n.attrs.href) || ['button', 'input', 'select', 'textarea', 'summary'].includes(n.tag) || (typeof n.attrs.tabindex === 'number' && n.attrs.tabindex >= 0);
   // Tab presses from the top of the page (the top bar's brand, six group links and the search box come first)
-  // to the first stop in the second panel, pressing "Skip table" wherever it is offered.
+  // to the first stop in or past the second panel (check-ins are plain lines, with none), pressing "Skip table" wherever it is offered.
   function presses(node) {
     let stops = 8, panels = 0, found = null;
     (function walk(n, skipping) {
       if (found !== null || typeof n === 'string' || skipping) return;
       if (n.attrs && n.attrs.hidden) return;
       if (n.tag === 'h2') panels += 1;
-      if (panels === 2 && found === null && focusable(n)) { found = stops + 1; return; }
+      if (panels >= 2 && found === null && focusable(n)) { found = stops + 1; return; }
       if (focusable(n)) stops += 1;
       const pressed = n.tag === 'button' && n.attrs.class === 'skip-table';
       let skip = false;
@@ -1980,48 +2015,53 @@ await test('E20: Tab reaches the second panel of the Activity log in under 15 pr
 });
 await test('E20: the CSS gives every keyboard stop a visible focus style, and nothing hides it', () => {
   const css = fs.readFileSync(path.join(EXPLORER, 'template', 'base.css'), 'utf8').replace(/\n/g, ' ');
-  for (const sel of ['.ex th:focus-visible', '.ex .tablewrap:focus-visible', '.ex .skip-table:focus-visible', '.ex .mark:focus-visible', '.ex .n:focus-visible', '.ex .show-all:focus-visible', '.ex a:focus-visible']) ok(css.includes(sel), sel);
-  const rule = /\.ex \.tablewrap:focus-visible[^{]*\{([^}]*)\}/.exec(css);
-  ok(rule && /outline: 3px solid/.test(rule[1]), 'a 3px outline');
+  const rule = /\.ex :is\(([^)]*)\):focus-visible \{([^}]*)\}/.exec(css);
+  ok(rule && /outline: 2px solid var\(--focus\)/.test(rule[2]), 'one outline rule for every stop');
+  const covered = rule[1].split(',').map((x) => x.trim());
+  for (const sel of ['a', 'button', 'input', 'select', 'summary', '.tablewrap', '.n', 'th', '[tabindex="0"]']) ok(covered.includes(sel), sel);
   ok(!/\.tablewrap[^{]*\{[^}]*outline: none/.test(css), 'no table rule removes the outline');
-  ok(/\.skip-table:focus \{[^}]*position: static/.test(css), 'the skip button appears when focused');
+  ok(/\.skip-table \{[^}]*transform: translateY\(-200%\)/.test(css) && /\.skip-table:focus \{ transform: none; \}/.test(css), 'the skip button appears when focused');
   ok(!/\.ex th[^{,]*\{[^}]*outline: none/.test(css), 'headings keep their ring');
 });
 
 // ---- Review fixes: list caps, short headers, accurate notes, ET days, no duplicated helpers ----
-const manyPulls = (n) => Array.from({ length: n }, (_, i) => ({ repo: 'o/r', number: i + 1, title: 'T' + i, head_ref: 'b', state: i % 2 ? 'merged' : 'open', created_at: '2026-11-10T00:00:00Z',
-  updated_at: '2026-11-11T00:00:00Z', merged_at: i % 2 ? '2026-11-11T00:00:00Z' : null, url: 'https://github.com/o/r/pull/' + (i + 1) }));
-const manyIssues = (n) => Array.from({ length: n }, (_, i) => ({ repo: 'o/r', number: i + 1, title: 'I' + i, state: 'open', created_at: '2026-11-10T00:00:00Z', updated_at: '2026-11-11T00:00:00Z', url: 'https://github.com/o/r/issues/' + (i + 1) }));
-const listCheck = (node, heading, rows) => {
+const listCheck = (node, heading, rows, heads) => {
   const sec = findAll(node, (n) => n.tag === 'section' && textOf(n).includes(heading))[0];
   const t = rowsOfTable(sec, 0);
-  eq(headsOf(t).join(','), 'Repo and #,Title,' + (headsOf(t)[2]), heading + ' headings');
-  ok(!(t.attrs.class || '').includes('stack'), heading + ' has three columns, so it does not stack on a phone');
+  eq(headsOf(t).join(','), heads, heading + ' headings');
+  ok((t.attrs.class || '').includes('stack'), heading + ' stacks on a phone');
   const trs = findAll(t, (n) => n.tag === 'tr' && n.children[0].tag === 'td');
   eq(trs.length, rows);
   eq(trs.filter((r) => r.attrs.hidden).length, rows - LIST_CAP, heading + ': ' + LIST_CAP + ' show, the rest wait behind Show all');
   ok(findAll(sec, (n) => n.tag === 'button' && /show-all/.test(n.attrs.class || '') && !n.attrs.hidden).length === 1, heading + ' has Show all');
+  ok(hrefSet(findAll(trs[0], (n) => n.tag === 'a').map((n) => n.attrs.href)).size >= 1 && textOf(trs[0]).includes('r #'), heading + ': the row names and links its repo and number');
 };
-await test('the Pull requests and Open issues tables are three columns capped at LIST_CAP rows, public and private', () => {
+await test('the Pull requests and Open issues tables put the title first, capped at LIST_CAP rows, public and private', () => {
   const d = ET_DOC();
   d.activity.pulls = manyPulls(40); d.activity.issues = manyIssues(40);
   const pub = renderRoute(d, { name: 'activity', id: null }, {});
-  listCheck(pub, STRINGS.opsPrs, 40); listCheck(pub, STRINGS.opsIssues, 40);
+  const two = STRINGS.colTitle + ',' + STRINGS.colUpdated;
+  listCheck(pub, STRINGS.opsPrs, 40, two); listCheck(pub, STRINGS.opsIssues, 40, two);
   const dash = fakeDash({ open_prs: okData(manyPulls(40).map((p) => Object.assign(p, { author: 'a', checks: 'ok', labels: 'x' }))), merged_prs: okData(manyPulls(40).map((p) => Object.assign(p, { closed_at: '2026-11-11T00:00:00Z' }))),
     open_issues: okData(manyIssues(40).map((i) => Object.assign(i, { labels: 'x' }))) });
   const priv = renderRoute(d, { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
   const sec = findAll(priv, (n) => n.tag === 'section' && textOf(n).includes('Pull requests'))[0];
-  for (const t of findAll(sec, (n) => n.tag === 'table')) {
-    eq(headsOf(t).length, 3, 'private PR table columns');
-    eq(findAll(t, (n) => n.tag === 'tr' && n.children[0].tag === 'td' && n.attrs.hidden).length, 40 - LIST_CAP);
-  }
-  listCheck(priv, 'Open issues', 40);
+  const tables = findAll(sec, (n) => n.tag === 'table');
+  eq(tables.map((t) => headsOf(t).join(',')).join(';'), 'Title,Checks,Opened;Title,Merged', 'private PR table columns');
+  for (const t of tables) eq(findAll(t, (n) => n.tag === 'tr' && n.children[0].tag === 'td' && n.attrs.hidden).length, 40 - LIST_CAP);
+  listCheck(priv, 'Open issues', 40, two);
 });
 await test('no table heading is long enough to widen a phone table, and the Spend weeks are plain headings', () => {
-  for (const node of renderEverything()) for (const t of allTables(node)) for (const head of headsOf(t)) ok(head.length <= 28, 'heading too long: ' + head);
+  // A stacked table hides its head on a phone and wraps each label in a fixed
+  // column (checked below), so only a table that keeps its head can be widened.
+  for (const node of renderEverything()) for (const t of allTables(node)) {
+    if (!(t.attrs.class || '').split(' ').includes('stack')) for (const head of headsOf(t)) ok(head.length <= 28, 'heading too long: ' + head);
+  }
+  const css = fs.readFileSync(path.join(EXPLORER, 'template', 'base.css'), 'utf8');
+  ok(/table\.stack thead \{[^}]*clip-path: inset\(50%\)/.test(css) && /table\.stack td \{[^}]*white-space: normal/.test(css) && /::before \{ content: attr\(data-label\); float: left; width: 8\.2rem;/.test(css), 'stacked labels wrap');
   const spend = renderRoute(Object.assign(ET_DOC(), { generated_at: '2026-11-12T17:00:00Z' }), { name: 'spend', id: null }, {});
   const sec = findAll(spend, (n) => n.tag === 'section' && textOf(n).includes(STRINGS.impactSpend))[0];
-  eq(headsOf(rowsOfTable(sec, 0)).join('|'), '|This week|Last week');
+  eq(headsOf(rowsOfTable(sec, 0)).join('|'), [STRINGS.colWeek, STRINGS.colRunPoints, STRINGS.colSchedPoints, STRINGS.colApi].join('|'));
   const t = flat(spend);
   ok(t.includes('this week from Nov 9, 2026, 12:00 PM ET'), 'the start time is in a note');
 });
@@ -2568,6 +2608,113 @@ await test('the zone guard fails on the shapes it exists for', () => {
   eq(lits.join(','), 'America/New_York,Europe/Berlin');
 });
 
+
+// --- the redesigned pages' new pieces ------------------------------------------------------
+const share = (wp, wt, op, ot) => ({ w: { p: wp, t: wt }, o: { p: op, t: ot } });
+const classed = (node, c) => findAll(node, (n) => n.attrs && String(n.attrs.class || '').split(' ').includes(c));
+await test('range bar: it takes the drop class only when fewer checks pass with it, and says both counts', () => {
+  const up = rangeBar(share(9, 10, 5, 10)), down = rangeBar(share(4, 10, 8, 10)), level = rangeBar(share(5, 10, 5, 10), { thin: true });
+  eq(up.attrs.class, 'rb'); eq(down.attrs.class, 'rb down'); eq(level.attrs.class, 'rb thin');
+  eq(findAll(down, (n) => n.tag === 'i')[0].attrs.style, 'left:40%;width:40%', 'the line spans the two shares');
+  eq(findAll(down, (n) => n.tag === 'u')[0].attrs.style, 'left:80%', 'hollow: without');
+  eq(findAll(down, (n) => n.tag === 'b')[0].attrs.style, 'left:40%', 'solid: with');
+  eq(down.attrs['aria-label'], STRINGS.gainLine('4', '10', '8', '10'));
+});
+await test('range rows show N of M both ways, with thousands separators', () => {
+  const t = flat(rangeRows([{ name: 'Model', s: share(1200, 1500, 900, 1500) }]));
+  ok(t.includes('Model') && t.includes('1,200 of 1,500 with,') && t.includes('900 of 1,500 without'), t);
+});
+await test('the gain picture links each column to its page, and is nothing with no evaluated item', () => {
+  const item = (id, chip, s) => ({ id, name: id, chip, s, gain: (s.w.p / s.w.t - s.o.p / s.o.t) * 100, route: 'skills' });
+  const node = gainField([{ name: 'Skills', href: '#/skills', rows: [item('a', 'helps', share(9, 10, 5, 10)), item('b', 'early', share(3, 10, 6, 10))] }]);
+  const cols = classed(node, 'col');
+  eq(cols.map((c) => c.attrs.href + '|' + c.attrs.class).join(';'), '#/skills/a|col on;#/skills/b|col down thin');
+  eq(cols.map((c) => c.attrs.tabindex).join(','), '0,-1', 'one tab stop');
+  ok(cols[1].attrs['aria-label'].startsWith('b. '), 'each column is named');
+  eq(gainField([{ name: 'Skills', href: '#/skills', rows: [] }]), null);
+});
+await test('label filter: one button per label held, each with its count, and none with a single label', () => {
+  const items = [{ chip: 'helps' }, { chip: 'helps' }, { chip: 'worse' }];
+  const btns = findAll(labelFilter(items), (n) => n.tag === 'button');
+  eq(btns.map((b) => b.attrs['data-k'] + ':' + flat(b).trim() + ':' + b.attrs['aria-pressed']).join(';'),
+    ':' + STRINGS.filterAll(3) + ':true;helps:' + STRINGS.chips.helps + ' 2:false;worse:' + STRINGS.chips.worse + ' 1:false');
+  eq(labelFilter([{ chip: 'helps' }]), null);
+});
+await test('sharesOf: with and without for a skill, all guidance and all but it for a section, null on a missing side', () => {
+  const acc = { wp: 3, wt: 4, op: 1, ot: 4, fp: 7, ft: 8, ap: 5, at: 8 };
+  eq(JSON.stringify(sharesOf(acc, 'skills')), JSON.stringify(share(3, 4, 1, 4)));
+  eq(JSON.stringify(sharesOf(acc, 'guidance')), JSON.stringify(share(7, 8, 5, 8)));
+  eq(sharesOf(Object.assign({}, acc, { ot: 0 }), 'skills'), null);
+});
+await test('the gate\'s reason reads in plain words when known, else capitalized with a stop', () => {
+  const [start, plain] = STRINGS.verdictWhy[0];
+  eq(verdictWhy(start + ' and more'), plain);
+  eq(verdictWhy('something new happened'), 'Something new happened.');
+  eq(verdictWhy('Already a sentence?'), 'Already a sentence?');
+});
+await test('a change sent to many repos on one day with one state is one row naming every repo', () => {
+  const pull = (repo, number, extra) => Object.assign({ repo: 'o/' + repo, number, title: 'Bump x', state: 'merged', merged_at: '2026-11-11T10:00:00Z', url: 'https://github.com/o/' + repo + '/pull/' + number }, extra);
+  const table1 = prTable([pull('one', 1), pull('two', 2), pull('three', 3, { state: 'open' }), pull('four', 4, { merged_at: '2026-11-10T10:00:00Z' })], NaN);
+  const rows = findAll(table1, (n) => n.tag === 'tr' && n.children[0].tag === 'td');
+  eq(rows.length, 3, 'another state or day stays its own row');
+  ok(flat(rows[0]).includes('one #1') && flat(rows[0]).includes('two #2'), flat(rows[0]));
+  eq(hrefsIn(rows[0]).join(' '), 'https://github.com/o/one/pull/1 https://github.com/o/two/pull/2', 'a link to each, none on the shared title');
+});
+await test('the private build counts what waits on the owner for its tab, and reads the host theme from its background', () => {
+  eq(makeExt(fakeDash({ waiting: okData([{ id: 'a', item: 'x' }, { id: 'b', item: 'y' }]) })).due(), 2);
+  eq(makeExt(fakeDash({ waiting: okData([{ id: 'none', item: 'Nothing waiting on you' }]) })).due(), 0);
+  eq(makeExt(fakeDash({})).due(), 0);
+  const { themeOf } = PRIVATE_EXPORTS;
+  eq([themeOf('rgb(9, 10, 16)'), themeOf('rgba(232, 236, 241, 1)'), themeOf(''), themeOf('transparent')].join(','), 'dark,light,,');
+});
+await test('evals on their own weekly limit: the line and the bar use that limit, not the loop\'s cap', () => {
+  const t = flat(needs(ALLOW({ eval_used_points: 3, eval_limit_points: 10 })));
+  ok(t.includes('3.0 of 10 points used since the Monday noon ET reset.') && t.includes('An eval runs only when asked for.'), t);
+});
+await test('the standing-yes rows group by their day, one entry for each thread', () => {
+  const row = (id, date, thread, what) => ({ id, day: '2026-12-08', date, thread, what, links: [] });
+  const node = makeExt(fakeDash({ standing_yes: okData([row('r2', 'Dec 8, 11:58 AM', '[Finish it](https://claude.ai/x)', 'merged'), row('r1', 'Dec 8, 9:00 AM', '[Finish it](https://claude.ai/x)', 'rebased')]) })).changesBottom();
+  ok(flat(node).includes('Finish it') && !flat(node).includes('](') && flat(node).includes('rebased'), flat(node));
+  eq(findAll(node, (n) => n.tag === 'h3').length, 1, 'two steps on one day get one day heading');
+  eq(findAll(node, (n) => n.tag === 'li').length, 1, 'and one entry for the thread');
+});
+// --- the Evolution tab (the owner, 2026-12-30) ---------------------------------------
+const STORY = () => ({
+  weeks: [['2026-08-31', 0, 2, 8900, 0], ['2026-09-07', 0, 3, 3500, 4000], ['2026-09-14', 5, 3, 3600, null]].map(([week, checks, skills, words, evals]) => ({ week, words, sections: 4, skills, checks, evals })),
+  eras: [{ from: '2026-09-02', title: 'Rules pile up', text: 'One page for the owner\'s agents.', events: [{ date: '2026-09-03', text: 'A page.', url: 'https://github.com/example-owner/r/pull/1' }] },
+    { from: '2026-09-15', title: 'Cut back', text: 'Shorter.', events: [] }],
+  dropped: [{ what: 'ZIP uploads', from: null, to: '2026-09-10', why: 'Slow.', url: 'https://github.com/example-owner/r/pull/2' }],
+  decisions: [{ date: '2026-09-09', title: 'Keep one page', repo: 'example-owner/r', url: 'https://github.com/example-owner/r/blob/main/docs/decisions/0001-x.md' }]
+});
+const evolutionPage = (story) => renderRoute(doc({ evolution: story }), { name: 'evolution', id: null }, {});
+await test('Evolution draws one bar per week and count, and marks the week each period begins in', () => {
+  const node = evolutionPage(STORY());
+  const rows = findAll(node, (n) => n.attrs && n.attrs.class === 'bars');
+  eq(rows.map((r) => r.children.length).join(','), '3,3,3,3', 'four rows of three weeks');
+  eq(rows[2].children.map((b) => b.attrs.style).join('|'), 'height:100%|height:39.3%|height:40.4%', 'each row on its own scale');
+  eq(rows[0].children[0].attrs.style, null, 'a week with none has no bar');
+  const hit = findAll(node, (n) => n.attrs && n.attrs.class === 'hit')[0].children;
+  eq(hit.map((c) => flat(c.children[0] || '').trim()).join('|'), '1||2', 'the period numbers');
+  eq(hit[1].attrs['data-tip'], 'Week of Sep 7: hard checks 0, skills 3, words of guidance 3,500, eval runs 4,000');
+  eq(hit[2].attrs['data-tip'], 'Week of Sep 14: hard checks 5, skills 3, words of guidance 3,600', 'a count nobody has is left out');
+  eq(hit.map((c) => c.attrs.tabindex).join(','), '-1,-1,0', 'one tab stop');
+});
+await test('Evolution tells the periods in order, what was dropped and every record, each with its link', () => {
+  const node = evolutionPage(STORY());
+  const t = flat(node);
+  ok(t.includes('Sep 2 to Sep 15') && t.includes('Since Sep 15') && t.includes('Until Sep 10'), t);
+  ok(t.includes('from one 8,900-word page of rules to 5 hard checks, 3 skills and 3,600 words of guidance'), t);
+  const hrefs = findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href);
+  for (const end of ['pull/1', 'pull/2', '0001-x.md']) ok(hrefs.some((u) => u.endsWith(end)), end);
+  ok(t.includes('the owner\'s agents'), 'the public voice');
+  useVoice('you');
+  try { ok(flat(evolutionPage(STORY())).includes('One page for your agents.'), 'the private voice'); } finally { useVoice('owner'); }
+});
+await test('Evolution without the written words shows the counts and the records; without the block it says so', () => {
+  const t = flat(evolutionPage(Object.assign(STORY(), { eras: null, dropped: [] })));
+  ok(t.includes(STRINGS.evo.chart) && !t.includes(STRINGS.evo.eras) && !t.includes(STRINGS.evo.dropped) && !t.includes(STRINGS.evo.chartNote), t);
+  for (const none of [undefined, null, { weeks: [], eras: null, dropped: [], decisions: [] }]) ok(flat(evolutionPage(none)).includes(STRINGS.evo.none), String(none));
+});
 for (const f of failures) console.log('FAIL ' + f);
 console.log(passed + ' passed, ' + failures.length + ' failed');
 process.exit(failures.length ? 1 : 0);
