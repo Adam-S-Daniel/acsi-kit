@@ -89,6 +89,15 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
+      # Pinned, not the runner's system Python: ubuntu-latest moves to Ubuntu
+      # 26.04 from 2026-10-19 (https://github.com/actions/runner-images/issues/14748),
+      # taking system Python from 3.12 to 3.14 and pip with it. 3.12 is what
+      # eval.yml and propagation.yml already run.
+      # First, because the salient step runs test/scope.py with it.
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
       - name: Check out skills-evals
         uses: actions/checkout@v7.0.1
         with:
@@ -101,6 +110,7 @@ jobs:
         working-directory: skills-evals
         env:
           EVENT_NAME: ${{ github.event_name }}
+          SHARD: ${{ matrix.shard }}
           SALIENT_PATHS: |
             .github/workflows/ci.yml
             .github/workflows/eval.yml
@@ -216,6 +226,18 @@ jobs:
             done <<<"$SALIENT_PATHS"
           done <<<"$changed"
 
+          # Hand-written words (a story on the explorer's front page, a doc no
+          # code reads) need a few seconds of tests, not every shard. test/scope.py
+          # names them; any doubt or error is the whole suite. Shard 1 runs them.
+          if [ "$run" = "true" ] && scope=$(python3 test/scope.py <<<"$changed") \
+             && [ -n "$scope" ] && [ "$scope" != "full" ]; then
+            if [ "$SHARD" = 1 ]; then run=words; else run=false; fi
+            echo "tests=${scope}" >> "$GITHUB_OUTPUT"
+            echo "run=${run}" >> "$GITHUB_OUTPUT"
+            echo "only hand-written words changed — shard 1 runs just their tests: ${scope}"
+            exit 0
+          fi
+
           echo "run=${run}" >> "$GITHUB_OUTPUT"
           if [ "$run" = "true" ]; then
             echo "a salient path changed — running the suite"
@@ -254,17 +276,8 @@ jobs:
           path: _agent-guidance
           persist-credentials: false
 
-      # Pinned, not the runner's system Python: ubuntu-latest moves to Ubuntu
-      # 26.04 from 2026-10-19 (https://github.com/actions/runner-images/issues/14748),
-      # taking system Python from 3.12 to 3.14 and pip with it. 3.12 is what
-      # eval.yml and propagation.yml already run.
-      - name: Set up Python
-        if: steps.salient.outputs.run == 'true'
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version: "3.12"
       - name: Install dependencies
-        if: steps.salient.outputs.run == 'true'
+        if: steps.salient.outputs.run != 'false'
         # markdown-it-py is what harness/guidance.py parses a guidance
         # section's extent with, and the hermetic suite imports it. Pinned
         # exact, same convention as eval.yml. pytest + pytest-xdist are what
@@ -406,9 +419,21 @@ jobs:
         # (#182).
         run: python3 test/run_tests.py --jobs auto --shard "$SHARD"
 
-      - name: No salient path changed
+      # Two of these targets check the text of every tracked file, so they
+      # cover what shard 1's "No rule restatement" step covers in a full run.
+      - name: Run the tests that read the changed words
+        if: steps.salient.outputs.run == 'words'
+        working-directory: skills-evals
+        env:
+          TESTS: ${{ steps.salient.outputs.tests }}
+        run: |
+          set -euo pipefail
+          read -ra tests <<<"$TESTS"
+          python3 -m pytest "${tests[@]}" -q -n auto -p no:cacheprovider
+
+      - name: The full suite was not needed
         if: steps.salient.outputs.run != 'true'
-        run: echo "::notice::No salient path changed on this pull request — skipping the suite; this step's success is what keeps the required \`test\` context present."
+        run: echo "::notice::This pull request does not need the full suite (the salient step says why); this step's success is what keeps the required \`test\` context present."
 
   # The REQUIRED context (cms-platform#437). A matrix publishes one context
   # per shard, `suite (1)` and so on, so branch protection names this job

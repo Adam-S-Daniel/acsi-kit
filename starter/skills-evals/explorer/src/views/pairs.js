@@ -1,13 +1,14 @@
 /* Two models on the same tasks: the document's `model_pairs`, whose sentences
    and words come with it (scripts/model_pairs.py). The front page's chart, and
    the Models list of Results: each skill and section, where a mark a task says
-   which model passed more. */
+   which model passed more, then the models themselves. */
 import { STRINGS } from '../core/strings.js';
 import { clean, fmtCount } from '../core/format.js';
 import { h, second } from '../core/h.js';
 import { hashFor } from '../core/route.js';
 import { navLink, how, panel, fold, table } from './bits.js';
 import { rangeBar, rangeKey } from './gain.js';
+import { rosterView } from './roster.js';
 
 const SIDES = ['a', 'b'], ARMS = ['without', 'with'];
 const whole = (x) => Math.round(x * 100);
@@ -51,8 +52,9 @@ function pairView(p, W) {
 
 export function modelsView(doc) {
   const M = doc.model_pairs;
-  if (!M) return h('p', null, STRINGS.noCards);
+  const roster = rosterView(doc);
+  if (!M) return h('div', null, h('p', null, STRINGS.noCards), roster);
   const W = M.words;
   return h('div', null, h('section', null, h('h2', null, W.heading), h('p', { class: 'lead' }, M.finding), h('p', { class: 'note' }, W.note),
-    pairsChart(M, true), how(W.how.map((t) => h('p', null, t)))), M.pairs.map((p) => pairView(p, W)));
+    pairsChart(M, true), how(W.how.map((t) => h('p', null, t)))), M.pairs.map((p) => pairView(p, W)), roster);
 }

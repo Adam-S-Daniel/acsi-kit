@@ -2,6 +2,7 @@
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtDay, fmtCount } from '../core/format.js';
 import { h } from '../core/h.js';
+import { history } from './bits.js';
 import { guidanceSections, skillList } from '../core/util.js';
 
 export function coverageView(doc, mode) {
@@ -20,5 +21,5 @@ export function coverageView(doc, mode) {
     : null;
   return h('section', null, h('h2', null, STRINGS.coverageHeading),
     census || h('p', null, mode === 'guidance' ? STRINGS.coverageIntroGuidance : STRINGS.coverageIntroSkills),
-    h('details', { class: 'history' }, h('summary', null, STRINGS.coverageLists), h('div', { class: 'cols' }, group('covered', STRINGS.covered), group('skipped', STRINGS.skipped), group('gap', STRINGS.gap))));
+    history(STRINGS.coverageLists, h('div', { class: 'cols' }, group('covered', STRINGS.covered), group('skipped', STRINGS.skipped), group('gap', STRINGS.gap))));
 }

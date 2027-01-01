@@ -308,6 +308,18 @@ class ExplorerPublicTests(unittest.TestCase):
         self.assertEqual(hooks["totals"]["local"][0]["invocations"], 9)
         self.assertEqual(hooks["cloud_from"], "2026-08-24")
 
+    def test_the_runs_the_census_left_out_are_said_over_both_sources(self):
+        local = {"surface": "local", "scope": "hooks", "from": "2026-08-24T00:00:00Z",
+                 "to": "2026-09-04T00:00:00Z", "runs_scanned": 9,
+                 "left_out_runs": {"2026-W35": 1200, "2026-W36": 30}}
+        cloud = {**CLOUD_SOURCE, "left_out_runs": {"2026-W36": 4}}
+        self.assertEqual(self.build(self.rows(), [local, cloud])["left_out"],
+                         "Jobs that push on a timer are left out: 1,234 runs.")
+        # No list, or a list that kept nothing out, says nothing.
+        self.assertNotIn("left_out", self.build(self.rows(), [CLOUD_SOURCE]))
+        self.assertNotIn("left_out", self.build(
+            self.rows(), [{**CLOUD_SOURCE, "left_out_runs": {}}]))
+
     def test_read_at_dates_each_count_file_by_its_own_time(self):
         # 2026-11-15: the page's one read range left the hook counts out, so
         # each count file now carries its own time.

@@ -7,7 +7,7 @@ import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtCount, fmtCalendarDay, fmtDayKey, dayKeyMs } from '../core/format.js';
 import { h, link } from '../core/h.js';
 import { yours } from '../core/glosses.js';
-import { panel, fold, how, table } from './bits.js';
+import { panel, fold, how, table, basisLine } from './bits.js';
 import { rove } from './gain.js';
 
 const ROWS = ['checks', 'skills', 'words', 'evals'];
@@ -109,7 +109,7 @@ export function evolutionView(doc) {
   const count = (k) => ({ label: S.rows[k], num: true, sort: (w) => w[k], cell: (w) => (isNum(w[k]) ? fmtCount(w[k]) : STRINGS.unknown) });
   return h('div', null,
     whole ? h('p', { class: 'lead' }, S.lead(Math.round((refMs - dayKeyMs(a.week)) / MONTH_MS), fmtCount(a.words), fmtCount(z.checks), fmtCount(z.skills), fmtCount(z.words))) : null,
-    panel(S.chart, [eras.length ? h('p', { class: 'note' }, S.chartNote) : null, chart(weeks, eras, day, L, best), how(h('p', null, S.how), L ? h('p', null, say(L.words.how)) : null), L ? plansView(L, best, day) : null]),
+    panel(S.chart, [eras.length ? h('p', { class: 'note' }, S.chartNote) : null, L ? basisLine(doc, 'evolution', 'spend') : null, chart(weeks, eras, day, L, best), how(h('p', null, S.how), L ? h('p', null, say(L.words.how)) : null), L ? plansView(L, best, day) : null]),
     eras.length ? panel(S.eras, [h('p', { class: 'note' }, S.dates), h('ol', { class: 'eras' }, eras.map((x, i) => h('li', null,
       h('div', { class: 'era' }, h('b', { 'aria-hidden': 'true' }, String(i + 1)), h('h3', null, say(x.title)),
         h('span', { class: 't' }, eras[i + 1] ? S.span(on(x.from), on(eras[i + 1].from)) : S.since(on(x.from)))),

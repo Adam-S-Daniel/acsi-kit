@@ -2,7 +2,7 @@
 import { STRINGS } from '../core/strings.js';
 import { clean, githubLink, parseTime, dayKeyMs, fmtCalendarDay } from '../core/format.js';
 import { h, link, second } from '../core/h.js';
-import { table, how } from './bits.js';
+import { table, history, how } from './bits.js';
 import { has, guidanceSections } from '../core/util.js';
 
 export const listWords = (parts) => parts.length < 2 ? parts.join('')
@@ -140,7 +140,7 @@ export function lessonsView(doc, mode) {
     { label: STRINGS.colLast, num: true, cell: (r) => r.last }
   ], list, { label: STRINGS.lessonsHeading, cap: 8 });
   const open = rows.filter((r) => !r.closed), shut = rows.filter((r) => r.closed);
-  const tables = rows.length ? [open.length ? grid(open) : null, shut.length ? h('details', { class: 'history' }, h('summary', null, STRINGS.lessonClosed + ' (' + shut.length + ')'), grid(shut)) : null]
+  const tables = rows.length ? [open.length ? grid(open) : null, shut.length ? history(STRINGS.lessonClosed + ' (' + shut.length + ')', grid(shut)) : null]
     : h('p', null, mode === 'guidance' ? STRINGS.lessonsEmptyGuidance : STRINGS.lessonsEmptySkills);
   return h('section', null, head,
     h('p', { class: 'note' }, miner ? STRINGS.lessonsLead(day(L.date)) : STRINGS.lessonMinerNone), tables,

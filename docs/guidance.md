@@ -44,7 +44,8 @@ specs the standing routines follow.
   your privacy denylist when you have one (see the `privacy` check below).
 - `templates/` holds the other files the sync delivers: the agent-checks
   runner and its `privacy-denylist.py`, its guard hook, its warning-only `dated-phrasing` pass and its CI
-  workflow, and the Dependabot auto-merge sweep.
+  workflow, a pull request description template (added once, to a repo with none of its own, so you
+  can edit it), and the Dependabot auto-merge sweep.
 - `docs/routines/` and `docs/reference/` hold the routine specs
   ([routines](routines.md)), `docs/decisions/` the ADRs.
 
@@ -97,11 +98,11 @@ miss. Two gates apply:
   CI): any edit resets a section's or skill's eval evidence, so one with
   evidence for its current text can change only through a marked correctness
   fix (ADR 0033 and 0034).
-- **The weekly merge window** (ADR 0039): every merge to `base.md` or
-  `agents-md/sections/` restarts each section's eval evidence, so automation
-  merges those changes only on Monday from noon to 2 PM in your `TIME_ZONE`
-  (`scripts/base-md-merge-window.yml`). You can merge at any time, at that
-  cost.
+- **The weekly merge window** (ADR 0039): automation merges
+  changes to `base.md` or `agents-md/sections/` only on Monday from noon to
+  2 PM in your `TIME_ZONE` (`scripts/base-md-merge-window.yml`). You can merge
+  at any time, but outside the window the edited section's own eval evidence
+  restarts, and decisions to remove other sections need new test pairs.
 
 ## Checks before skills, skills before guidance
 

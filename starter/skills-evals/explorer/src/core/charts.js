@@ -12,6 +12,9 @@ export function barPath(x, y, w, hgt, r) {
     + 'V' + (y + hgt - rr) + 'A' + rr + ',' + rr + ' 0 0 1 ' + (x + w - rr) + ',' + (y + hgt) + 'H' + x + 'Z';
 }
 
+/* The whole column of one day or week, T to B, as the target that opens its tip. */
+export const columnHit = (cx, step, T, B, tip) => h('rect', { x: (cx - step / 2).toFixed(1), y: T, width: step.toFixed(1), height: B - T, fill: 'transparent', class: 'mark', tabindex: 0, 'data-tip': tip });
+
 /* rows: [{label, p, t, color}] */
 export function barChart(rows, label) {
   const W = 330, L = 112, R = 230, BH = 12, GAP = 8, TOP = 4;

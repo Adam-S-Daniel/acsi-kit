@@ -357,7 +357,8 @@ artifact, and a refresh republishes it.
 2. **The dashboard.** Follow `skills-evals`'
    [`dashboard/README.md`](../starter/skills-evals/dashboard/README.md),
    "Adopting it". Put the explorer's address in `config/site.json` as
-   `explorer_url`; the build stops while that key is missing. Then create a
+   `explorer_url`, or `null` to have no links to results; the build stops
+   while that key is missing. Then create a
    Dashboard artifact with `dashboard/page/index.html` as its page and every
    entry of `dashboard/page/datasets.json` as a dataset. Use your owner and
    repo names in the live queries.

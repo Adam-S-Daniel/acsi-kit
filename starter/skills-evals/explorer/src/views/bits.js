@@ -1,5 +1,6 @@
 /* Small shared pieces: sortable tables, tiles, source lines, internal links. */
 import { STRINGS } from '../core/strings.js';
+import { hashFor } from '../core/route.js';
 import { fmtDateTime, fmtUtcDay, parseTime } from '../core/format.js';
 import { h, findAll } from '../core/h.js';
 
@@ -80,13 +81,13 @@ export function badge(text, kind) {
   return h('span', { class: 'badge' + (kind ? ' ' + kind : '') }, text);
 }
 
-/* tile({label, value, note, tip, href, small}); `small` for a long value such as a time. */
+/* tile({label, lead, value, note, tip, href, small}); `lead` says what the thing is, `small` is for a long value such as a time. */
 export function tile(t) {
   // A tile that links stretches its label's link over the whole tile, so the
   // definition buttons inside it stay real buttons, never nested in a link.
   const label = t.href ? h('a', { class: 'tile-label tile-link', href: t.href }, t.label) : h('span', { class: 'tile-label' }, t.label);
   const plain = typeof t.value === 'string';
-  const kids = [label,
+  const kids = [label, t.lead ? h('span', { class: 'tile-lead' }, t.lead) : null,
     h('span', { class: 'tile-num' + (t.small ? ' small' : ''), tabindex: t.tip && plain ? 0 : null, 'data-tip': t.tip && plain ? t.tip : null }, t.value),
     t.note ? h('span', { class: 'tile-note' }, t.note) : null];
   return h('div', { class: 'tile' + (t.href ? ' linked' : '') }, kids);
@@ -142,6 +143,12 @@ function cellValue(td) {
 export function foldSummary(shut, open) {
   return h('summary', null, h('span', { class: 'fold-shut' }, shut), h('span', { class: 'fold-open' }, open || STRINGS.foldLess));
 }
+
+/* A weekly bar's height, in proportion to its count; the tallest is 58px. */
+export const barHeight = (n, top) => 'height:' + Math.ceil(n / top * 58) + 'px';
+
+/* A plain closed fold: `summary` is its words, or a foldSummary. */
+export const history = (summary, ...kids) => h('details', { class: 'history' }, summary.tag ? summary : h('summary', null, summary), kids);
 
 /* Rows a table shows before "Show all <n>". Every table taller than this is
    capped, so a page of hundreds of rows opens as a short one. */
@@ -288,3 +295,9 @@ export function table(cols, rows, opts) {
   visible > SKIP_OVER ? h('span', { class: 'table-end', tabindex: -1 }) : null);
   return wrap;
 }
+
+/* Which of two figures for one week a page shows (the words come with the data), and the page with the other. */
+export const basisLine = (doc, page, other) => {
+  const said = doc.tour && doc.tour.words[page + '_basis'];
+  return said ? h('p', { class: 'note' }, said, ' ', navLink(hashFor(other), STRINGS.groups[other]), '.') : null;
+};

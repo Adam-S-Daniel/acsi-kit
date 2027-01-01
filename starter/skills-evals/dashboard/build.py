@@ -16,8 +16,8 @@ typed by hand that a read could supply:
 
 The repo's own evals/budget.yml and evals/roster.yml are read directly.
 
-It also uploads the public evals document unchanged as the `explorer`
-dataset, which most of the page reads, and with --spend writes the weekly cost
+It also uploads the part of the public evals document the page reads as the
+`explorer` dataset (page_document), and with --spend writes the weekly cost
 totals in the shape of `spend/weekly.json` (explorer/schema.json, `spend_file`)
 for the refresh to put on the results branch.
 
@@ -32,6 +32,7 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
@@ -41,6 +42,7 @@ import allowance_points  # noqa: E402
 from eval_facts import (add_costs, arm_model, cli_version, cost, fired_at, iso, judge,  # noqa: E402,F401
                         objective, scored_runs)
 import loop_activity  # noqa: E402
+import store_space  # noqa: E402
 from spend_weeks import (API_BILLED, api_billed_usd, eval_rate as measured_eval_rate, eval_run_points,  # noqa: E402,F401
                          fires_wait, label_start, lock_due, locked_rows, parse, run_counts, week_of, week_starts,
                          week_table)
@@ -524,7 +526,7 @@ def standing_yes(text, now):
                      "what": "No uses in the last 7 days", "links": []}]
 
 
-def waiting(snap, needs_owner, reviews, open_heads, thread_dump, link_states, site):
+def waiting(snap, needs_owner, reviews, open_heads, thread_dump, link_states, site, store=None):
     """Everything that waits on the owner, from reads first and the manual list last.
 
     A run waiting on an environment review counts only on the current head of an open
@@ -562,6 +564,9 @@ def waiting(snap, needs_owner, reviews, open_heads, thread_dump, link_states, si
         if m.get("link") and link_states.get(m["link"]) in ("closed", "merged"):
             continue
         rows.append(m)
+    if store:
+        rows.append({"item": store, "why": "When it is full, the page can no longer be updated", "since": None,
+                     "link": None, "where": "Dashboard"})
     for r in rows:
         r["id"] = r.get("link") or r["item"]
     return rows or [{"item": "Nothing waiting on you", "why": None, "since": None, "link": None,
@@ -1237,9 +1242,67 @@ def eval_routine(inputs, config, workflows_root, now, ledger=None, window_days=1
 # Datasets the page reads only when they exist: build() never writes them.
 OPTIONAL_DATASETS = {"explorer_private"}
 
+#: The `explorer` dataset is the public document cut to what the private page
+#: reads. The public Explorer shows the rest. A new field the page reads needs
+#: a line here (test_the_explorer_dataset_is_cut_to_what_the_page_reads).
+PAGE_KEEP = ("schema_version", "generated_at", "newest_run", "eval_mode", "alerts", "fires_without_results",
+             "calendar", "policy", "removal_policy", "usage", "lessons", "roster")
+#: Blocks kept in part: {block: fields}.
+PAGE_PARTS = {"spend": ("rates",), "tour": ("words",), "fixture_queue": ("findings",)}
+PAGE_TOUR_WORDS = ("sure",)
+#: Per skill (keyed by name) and guidance section (keyed by id).
+PAGE_SUBJECT = ("status", "verdict")
+PAGE_SUBJECT_ROWS = {"run_utility": ("class", "date", "runs", "cost_usd", "cost_unknown"), "decisions": ("decided",)}
+PAGE_CONFIDENCE = ("helps", "no_help")
+
+
+def _pick(row, keys):
+    return {k: row[k] for k in keys if k in row}
+
+
+def page_document(doc):
+    """`doc` (explorer/latest.json) with only what the private page reads."""
+    def subject(row, key):
+        if not isinstance(row, dict):
+            return row
+        out = _pick(row, (key,) + PAGE_SUBJECT)
+        if isinstance(row.get("confidence"), dict):
+            out["confidence"] = _pick(row["confidence"], PAGE_CONFIDENCE)
+        for name, keys in PAGE_SUBJECT_ROWS.items():
+            if isinstance(row.get(name), list):
+                out[name] = [_pick(r, keys) for r in row[name] if isinstance(r, dict)]
+        return out
+
+    out = _pick(doc, PAGE_KEEP)
+    for name, keys in PAGE_PARTS.items():
+        if isinstance(doc.get(name), dict):
+            out[name] = _pick(doc[name], keys)
+    if "tour" in out:
+        out["tour"] = {"words": _pick(out["tour"].get("words") or {}, PAGE_TOUR_WORDS)}
+    if isinstance(doc.get("skills"), list):
+        out["skills"] = [subject(s, "name") for s in doc["skills"]]
+    guidance = doc.get("guidance")
+    if isinstance(guidance, dict) and isinstance(guidance.get("sections"), list):
+        out["guidance"] = {"sections": [subject(s, "id") for s in guidance["sections"]]}
+    return out
+
+
+def explorer_url(site, path):
+    """site.json `explorer_url`: the https address of the ACSI Explorer, or null when there is none yet."""
+    value = site.get("explorer_url") if "explorer_url" in site else False
+    if value is None:
+        return None
+    parts = urlsplit(value) if isinstance(value, str) and not any(c.isspace() for c in value) else None
+    if not parts or parts.scheme != "https" or not parts.netloc:
+        sys.exit(f'{path}: "explorer_url" is missing or invalid. Put the https address of your ACSI Explorer '
+                 '(the page your results are on), or null if you have none yet.')
+    return value
+
+
 def build(results, inputs, config, now, raw=None, tb=None):
     """Every dataset. `tb` is task_breakdown's result (None: scheduled-task cost reads as no value)."""
     site = load(os.path.join(config, "site.json"))
+    link = explorer_url(site, os.path.join(config, "site.json"))
     snap = load(os.path.join(config, "snapshots.json"))
     inp = lambda name, default=None: load(os.path.join(inputs, name), default)
     thread_dump = inp("threads.json", [])
@@ -1249,7 +1312,8 @@ def build(results, inputs, config, now, raw=None, tb=None):
     # feed the cost weeks.
     plan_rows, _ = eval_rows(results, site["report_base"])
     # Always uploaded: the page reads the refresh clock from here, not from a dataset a quiet day leaves unchanged.
-    out["refresh"] = [{"refreshed_at": iso(now), "refresh_every_hours": REFRESH_INTERVAL_HOURS}]
+    # The page links the Explorer from here too.
+    out["refresh"] = [{"refreshed_at": iso(now), "refresh_every_hours": REFRESH_INTERVAL_HOURS, "explorer_url": link}]
     out["eval_allowance"] = allowance(results, now)
     out["budget"] = budget()
     out["roster"] = roster(load(os.path.join(config, "roster.json"), {}))
@@ -1262,13 +1326,14 @@ def build(results, inputs, config, now, raw=None, tb=None):
     out["run_stream"] = run_stream(inp("run_stream.json", {}), now)
     out["checkins"] = checkins(inp("trigger_list.json", []), site.get("project_channel_id"), now)
     out["waiting"] = waiting(snap, inp("needs_owner.json", []), inp("waiting_reviews.json", []),
-                             inp("open_pr_heads.json", {}), thread_dump, inp("link_states.json", {}), site)
+                             inp("open_pr_heads.json", {}), thread_dump, inp("link_states.json", {}), site,
+                             store_space.problem(load_jsonl(os.path.join(inputs, "store_usage.jsonl")), now))
     log = os.path.join(inputs, "standing_yes.md")
     out["standing_yes"] = standing_yes(Path(log).read_text(encoding="utf-8", errors="replace") if os.path.isfile(log) else None, now)
     explorer = load(os.path.join(results, "explorer", "latest.json"), {})
     if not isinstance(explorer, dict) or not isinstance(explorer.get("schema_version"), int):
         sys.exit("explorer: results/explorer/latest.json is missing or not an explorer document")
-    out["explorer"] = explorer
+    out["explorer"] = page_document(explorer)
     out["cost_benefit_weeks"], out["cost_benefit_summary"] = cost_benefit(
         results, plan_rows, out["usage_rows"],
         load_jsonl(os.path.join(inputs, "session_costs.jsonl")),

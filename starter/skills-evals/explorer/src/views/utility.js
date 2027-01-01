@@ -6,7 +6,7 @@ import { STRINGS } from '../core/strings.js';
 import { clean, fmtCount, dayKeyOf, dayKeysBetween, fmtDayKey, isDayKey } from '../core/format.js';
 import { spendText } from '../core/points.js';
 import { h, second, toDom } from '../core/h.js';
-import { legend, chartTitle } from '../core/charts.js';
+import { legend, chartTitle, columnHit } from '../core/charts.js';
 import { term } from '../core/terms.js';
 import { table, how } from './bits.js';
 import { has, guidanceSections, skillList } from '../core/util.js';
@@ -98,8 +98,7 @@ export function dayChart(days) {
         fill: UTILITY_COLORS[c], 'data-class': c, 'pointer-events': 'none' }));
       y -= hgt;
     }
-    kids.push(h('rect', { x: (cx - step / 2).toFixed(1), y: T, width: step.toFixed(1), height: B - T, fill: 'transparent', class: 'mark', tabindex: 0,
-      'data-tip': fmtDayKey(d.date) + ': ' + UTILITY_CLASSES.filter((c) => d[c]).map((c) => STRINGS.utilityClasses[c] + ' ' + fmtCount(d[c])).join(', ') }));
+    kids.push(columnHit(cx, step, T, B, fmtDayKey(d.date) + ': ' + UTILITY_CLASSES.filter((c) => d[c]).map((c) => STRINGS.utilityClasses[c] + ' ' + fmtCount(d[c])).join(', ')));
     if (days.length <= 8 || i === 0 || i === days.length - 1) {
       kids.push(h('text', Object.assign({ x: cx.toFixed(1), y: B + 17, 'text-anchor': 'middle' }, lab), fmtDayKey(d.date)));
     }

@@ -139,6 +139,8 @@ if grep -q explorer_private dashboard/page/datasets.json 2>/dev/null; then
   P=${AGENTSKILLS_PRIVATE:-$(dirname "$SE")/acsi-agentskills-private}
   ( cd "$P" && git fetch -q origin +persistent/eval-results:refs/remotes/origin/persistent/eval-results && git show origin/persistent/eval-results:explorer/private.json ) > $DS/explorer_private.json 2>/dev/null || { rm -f $DS/explorer_private.json; echo "STOP: cannot read explorer/private.json from acsi-agentskills-private at $P; attach that repo (add_repo) and run again."; exit 1; }
 fi
+# The big datasets are uploaded compressed: every upload stays in the artifact's file store (skills-evals#1617).
+python3 -I dashboard/refresh/pack_datasets.py "$DS"
 # Baseline = what was last published: $DASHBOARD_HOME/ds and watch/page_published.sha256,
 # both written by dashboard/refresh/mark_published.sh after the uploads.
 B=$DASHBOARD_HOME/ds

@@ -8,6 +8,7 @@ import { table, navLink, panel, fold, badge, timesLine, how } from './bits.js';
 import { labelFilter } from './cards.js';
 import { weekChart } from './weekchart.js';
 import { has } from '../core/util.js';
+import { followLine } from './story.js';
 
 const pct = (x) => Math.round(x * 100) + '%';
 /* The window's weeks from the data (evals/hook-policy.yml), or null. */
@@ -87,13 +88,14 @@ export function hooksList(doc) {
   timesLine(doc, ['hooksLocal', 'hooksCi', 'hooksCloud']));
 }
 
-/* Whether cloud Claude Code sessions are in the counts, said wherever hook
-   counts appear; null when the document has no hook totals. */
+/* Whether cloud Claude Code sessions are in the counts, and how many runs of
+   automated jobs are not, said wherever hook counts appear; null when the
+   document has no hook totals. */
 export function cloudNote(doc) {
   const c = cloudCounted(doc);
   if (c === null) return null;
   const from = doc.hooks && typeof doc.hooks.cloud_from === 'string' ? fmtDayKey(doc.hooks.cloud_from) : null;
-  return h('p', { class: 'note' }, c ? STRINGS.hooksCloudFrom(from) : STRINGS.hooksCloudNotLong);
+  return h('p', { class: 'note' }, c ? STRINGS.hooksCloudFrom(from) : STRINGS.hooksCloudNotLong, ' ', doc.hooks.left_out);
 }
 
 /* One check's weeks, oldest first, summed over repos. */
@@ -134,7 +136,7 @@ export function hiddenPrivate(it, w) {
 
 const fact = (label, value) => (value === null || value === undefined ? null : h('div', null, h('dt', null, label), h('dd', null, value)));
 
-export function hookPage(doc, name, ctx) {
+export function hookPage(doc, name) {
   const refMs = parseTime(doc.generated_at);
   const all = hookItems(doc);
   const it = all.find((x) => idOf(x, all) === name) || all.find((x) => x.name === name);
@@ -152,7 +154,6 @@ export function hookPage(doc, name, ctx) {
     r.runs = r.runs === null || !Number.isInteger(u.invocations) ? null : r.runs + u.invocations;
     r.blocked += Number(u.blocked) || 0;
   }
-  const extra = ctx && ctx.ext && ctx.ext.hookPage ? ctx.ext.hookPage(ctx, it) : null;
   const hidden = hiddenPrivate(it, doc.hooks && doc.hooks.window);
   const next = ['young', 'due', 'overridden', 'unknown'].includes(hookNext(it, weeksOf(win), refMs).key) ? nextStep(it, weeksOf(win), refMs) : null;
   // "4 blocked of 30 runs" for a surface; a CI week has no run count.
@@ -166,7 +167,7 @@ export function hookPage(doc, name, ctx) {
   ].filter(Boolean), weeks.slice().reverse(), { cap: 12 }) : null;
   return h('div', null, back,
     h('div', { class: 'subject-head' }, h('h2', { class: 'title' }, clean(it.name)), hookVerdict(it)),
-    h('p', { class: 'lead' }, describe(it) || STRINGS.hookEnforcesMissing),
+    h('p', { class: 'lead' }, describe(it) || STRINGS.hookEnforcesMissing), followLine(doc, 'hooks', it.name),
     h('div', { class: 'grid2' },
       h('section', null,
         h('p', { class: 'headline-num' }, STRINGS.hookAnswer(it.blocked === null ? null : fmtCount(it.blocked), it.runs === null ? null : fmtCount(it.runs), weeksOf(win))),
@@ -187,5 +188,5 @@ export function hookPage(doc, name, ctx) {
       { label: STRINGS.colRuns, num: true, sort: (r) => (r.runs === null ? -1 : r.runs), cell: (r) => (r.runs === null ? STRINGS.runsNotCounted : fmtCount(r.runs)) },
       { label: STRINGS.colBlocked, num: true, sort: (r) => r.blocked, cell: (r) => fmtCount(r.blocked) }
     ], Array.from(byRepo.values()).sort((a, b) => (b.runs === null ? -1 : b.runs) - (a.runs === null ? -1 : a.runs) || b.blocked - a.blocked), { cap: 12 }) : null),
-    extra, timesLine(doc, ['hooksLocal', 'hooksCi', 'hooksCloud']));
+    timesLine(doc, ['hooksLocal', 'hooksCi', 'hooksCloud']));
 }

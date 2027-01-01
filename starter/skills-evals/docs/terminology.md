@@ -11,7 +11,7 @@ and issue text all use the words in the first column.
 | **ACSI** | Automatic continuous self-improvement: the whole system. Hard checks, skills, guidance and memory, the evals that measure them, the loop that changes them, and the pages that show it. Spell it out at its first mention on a page; after that, "ACSI" with no "the" | self-improvement system, self-improvement project, continuous improvement system |
 | **the ACSI loop**, then **the loop** | The part of ACSI that runs on its own: signal, proposal, eval, verdict, then merge or remove | improvement loop, self-improvement loop, evals loop |
 | **ACSI Explorer** | The public page, [example-site-a/tools/evals](https://example-site-a/tools/evals/): the window into ACSI | Improvement Loop Explorer, Evals Explorer |
-| **ACSI Dashboard** | The private build of the same page, a claude.ai artifact | Self-Improvement Project Dashboard, project dashboard, evals dashboard |
+| **ACSI Dashboard** | The private companion of the explorer, a claude.ai artifact: what waits on the owner, what is running, and private use and cost | Self-Improvement Project Dashboard, project dashboard, evals dashboard |
 | **ACSI Kit** (the repo is `acsi-kit`) | [ACSI, packaged](https://github.com/Adam-S-Daniel/acsi-kit) for anyone to set up | adopt kit |
 
 "ACSI" alone is the system, never one page or one repo. "Skill improvement" and

@@ -3951,3 +3951,25 @@ The owner chose this for https://github.com/Adam-S-Daniel/acsi-kit/issues/246: "
 - **Removed as unused:** Pro's sizing (the 5-hour stop and `judge_exclude_tiers`). `export/owner_forms.py` now sizes the suites' trees for Max 5x. `LOOP_WORKER_EVERY_HOURS` stays 168 on Pro, where nothing fires it.
 
 Reverse: revert this change.
+
+## Re-pin round 48 (2027-01-01): follow all five public sources to their heads
+
+The daily re-sync held `skills-evals` back. The other four public sources move in the same round.
+
+- **`skills-evals` live pull request test (`explorer/test/suite.js`).** The source dropped the test that compared one live pull request with the document's, so its `edits` entry is gone. The remaining live pull request keeps its split URL.
+- **`skills-evals` "names no person" test (`tool/test/run.js`).** The source rewrote the check to ignore the data file's address. The `edits` entry is re-anchored on the new line and still points it at the invented person.
+- **`skills-evals` front-page stories (`explorer/tour.yml`), new.** Left out. The stories follow the source owner's own mistakes, quoting them and linking their commits, and two name fixtures the kit does not ship, so the committed tests failed. Without the file the front page names what it is. Edits reword two passages of `README.md` and skip the tests of the committed words, which run again once an adopter writes the file.
+- **`skills-evals` words-only CI shortcut (`test/scope.py`), new.** Its test listed `explorer/tour.yml` and `explorer/evolution.yml`, neither shipped. An edit skips a words file that is absent; `test/scope.py` already runs the whole suite for one.
+- **`skills-evals` private dashboard.** It now has three tabs and repeats none of the Explorer, and `config/site.json` needs `explorer_url`. `docs/routines.md`, `docs/quick-start.md` and its row in `bootstrap/steps.json` say so and put the Explorer first.
+- **`_agent-guidance` pull request template.** The sync now adds `.github/pull_request_template.md` to a repo with none. The starters carry it, and `docs/guidance.md` names it.
+- **Everything else** (the fleet worker's one reviewer per pull request, the guidance-experiment hold, `skills.lock` bumps and renamed Explorer labels) ships with no new edit.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `1723463d5251` | `0fb574eae769` |
+| agentskills | `6dfa31fb0e33` | `c7ac52ecb5c5` |
+| repo-settings | `0ea62d49efcc` | `bbeb31b44fe6` |
+| skills-evals | `9ad17b2729b2` | `54f336a48d9f` |
+| wsl-automation | `876b32c538b7` | `2a9ddbb76eba` |
+
+Reverse: revert this round's commit and re-run the export.

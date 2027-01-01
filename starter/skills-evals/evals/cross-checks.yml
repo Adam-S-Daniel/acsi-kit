@@ -353,3 +353,55 @@ checks:
       explorer: evolution.loop.watch.kept[]
     right_as: set
     relation: subset
+
+  - id: front-page-story-left-out
+    kind: agree
+    description: >-
+      Every story of explorer/tour.yml must be on the front page. The build
+      leaves out one it cannot tell and gives the reason in the document's
+      `tour.skipped`; fix the story in tour.yml, or replace it.
+    caught:
+      case: >-
+        A story names a skill or section the loop may remove with no person
+        involved, and the build then leaves the story out with only a warning
+        in a green run's log.
+      ref: scripts/explorer_tour.py
+      date: 2027-01-01
+    since: 2027-01-01
+    relation: subset
+    left:
+      # With no story left the document has no `tour` at all.
+      explorer: tour.skipped[].id
+      if_missing: every story
+    left_as: set
+    # Always empty: no removed skill has an empty name.
+    right:
+      explorer: removed_skills[name=].name
+    right_as: set
+
+  - id: older-item-shown-as-new
+    kind: agree
+    description: >-
+      No hard check, skill or guidance section may be shown as new when its own
+      history says it existed before: its creating commit says it moved, was
+      renamed, ported or copied, its name matches an older section or a removed
+      skill, its traced origin no longer applies, or only an edit's trailer dates
+      it. The reason for each is in the document's `agent_made.unexplained`. To
+      work the finding, trace the item and add its row to
+      evals/agent-made-origins.yml, or list it under `confirmed_new` there.
+    caught:
+      case: >-
+        The explorer listed pinning-github-actions as a new skill on Dec 29,
+        when it had moved out of the guidance and began as a skill in March.
+        The owner noticed on Jan 1.
+      ref: https://github.com/Adam-S-Daniel/adam-agentskills/commit/9e7466eba287
+      date: 2027-01-01
+    since: 2027-01-01
+    relation: subset
+    left:
+      explorer: agent_made.unexplained[].id
+    left_as: set
+    # Always empty: no removed skill has an empty name.
+    right:
+      explorer: removed_skills[name=].name
+    right_as: set

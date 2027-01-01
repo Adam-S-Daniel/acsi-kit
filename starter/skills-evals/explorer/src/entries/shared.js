@@ -5,7 +5,7 @@ import { STRINGS, useVoice } from '../core/strings.js';
 import { glossOf, GLOSS_MISSING } from '../core/glosses.js';
 import { clean, githubLink, friendlyModel, fmtDay, fmtDateTime, fmtCount, wordsFor } from '../core/format.js';
 import { validateDoc } from '../core/validate.js';
-import { VERDICT_CHIPS, poolRuns, chipFor, sentenceFor, weeklyGains, gainPer100Words, hasRegression, sectionSpread, weekPairs } from '../core/stats.js';
+import { VERDICT_CHIPS, poolRuns, chipFor, weeklyGains, gainPer100Words, hasRegression, sectionSpread, weekPairs } from '../core/stats.js';
 import { h, textOf, findAll, toDom } from '../core/h.js';
 import { purposeOf, skillItems, sectionItems, wholeGuidance } from '../core/items.js';
 import { DEFAULT_DATA_URL, allowedDataUrl, dataUrlFromSearch, cacheBust, loadData } from '../adapters/web.js';
@@ -38,7 +38,7 @@ export const EXPORTS = {
   STRINGS, glossOf, GLOSS_MISSING, purposeOf,
   clean, githubLink, friendlyModel, alertText, fmtDay, fmtDateTime, fmtCount, wordsFor,
   allowedDataUrl, dataUrlFromSearch, cacheBust, validateDoc, loadData,
-  poolRuns, chipFor, sentenceFor, weeklyGains, sectionSpread, weekPairs, sectionSpreadChart, weekPairsChart, gainPer100Words, hasRegression, hasAlone, subjectPage, weekChart, weekScale, hookNext,
+  poolRuns, chipFor, weeklyGains, sectionSpread, weekPairs, sectionSpreadChart, weekPairsChart, gainPer100Words, hasRegression, hasAlone, subjectPage, weekChart, weekScale, hookNext,
   skillItems, sectionItems, wholeGuidance, lessonTitle, lessonItem, lessonIssue, lessonsView, buildPage, renderRoute, buildFailure, confidenceView, clipName, h, textOf, findAll, toDom,
   useVoice, parseRoute, hashFor, groupOf, GROUPS, hookItems, hookWeeks, hookTile, cloudCounted, checkWeeks,
   fixtureQueue, searchItems, filterItems, runsOf, LOOP_TITLE,

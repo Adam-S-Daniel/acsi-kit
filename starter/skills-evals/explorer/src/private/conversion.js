@@ -7,7 +7,7 @@ import { P } from './strings.js';
 import { fmtCount, dayKeysBetween, fmtDayKey, isDayKey } from '../core/format.js';
 import { spendText } from '../core/points.js';
 import { h, toDom } from '../core/h.js';
-import { legend, chartTitle } from '../core/charts.js';
+import { legend, chartTitle, columnHit } from '../core/charts.js';
 import { table } from '../views/bits.js';
 import { DATA_REPO } from '../config.js';
 import { UTILITY_CLASSES, UTILITY_COLORS } from '../views/utility.js';
@@ -141,7 +141,7 @@ function dayChart(days, mode) {
     }
     const tip = total ? P.conversionTip(fmtDayKey(d.date), fmtCount(total), SEGMENTS.filter((k) => d[k])
       .map((k) => P.conversionLegend[k].toLowerCase() + ' ' + (count ? fmtCount(d[k]) : pct(d[k], total))).join(', ')) : fmtDayKey(d.date) + ': 0 eval runs';
-    kids.push(h('rect', { x: (cx - step / 2).toFixed(1), y: T, width: step.toFixed(1), height: B - T, fill: 'transparent', class: 'mark', tabindex: 0, 'data-tip': tip }));
+    kids.push(columnHit(cx, step, T, B, tip));
     if (days.length <= 8 || i === 0 || i === days.length - 1) {
       kids.push(h('text', Object.assign({ x: cx.toFixed(1), y: B + 17, 'text-anchor': 'middle' }, lab), fmtDayKey(d.date)));
     }

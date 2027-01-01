@@ -3,7 +3,9 @@
    palette (each template's own block) gives every color one job: green is
    checks gained, vermilion is checks lost, gray is "without it", and marker
    yellow is only ever something the owner has to do. Colors for text sit at
-   4.5:1 or better on the page; --base and --grid draw rules, never words. */
+   4.5:1 or better on the page; --base and --grid draw rules, never words.
+   What stands between @public and @end is left out of the private page, which
+   has no such picture and a size cap (build.js). */
 @import url("https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..800&display=swap");
 
 .ex, .ex-tip { --sans: "Mona Sans", "Segoe UI Variable Text", "Avenir Next", "Trebuchet MS", sans-serif; --code: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; }
@@ -11,6 +13,7 @@
 .ex { color: var(--ink); background: var(--page); font: 400 16.5px/1.55 var(--sans); overflow-wrap: break-word; }
 .ex h1, .ex h2, .ex h3 { font-family: var(--sans); text-wrap: balance; color: var(--ink); }
 .ex h1 { font-size: clamp(1.6rem, 1.2rem + 1.5vw, 2.15rem); font-stretch: 112%; font-weight: 700; line-height: 1.14; letter-spacing: -0.015em; margin: 0 0 12px; max-width: 26em; }
+.ex h1 > span { display: inline-block; }
 .ex h2 { font-size: 1.32rem; font-stretch: 108%; font-weight: 700; line-height: 1.25; letter-spacing: -0.008em; margin: 0 0 6px; }
 .ex h3 { font-size: 1.05rem; font-weight: 700; line-height: 1.35; margin: 24px 0 6px; }
 .ex p { margin: 0 0 10px; max-width: 72ch; }
@@ -66,7 +69,6 @@
 .ex .content > div > section:first-child, .ex .subnav + div > section:first-child { margin-top: 0; }
 .ex .grid2 { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 0 56px; align-items: start; }
 .ex .grid2 > div > section + section { margin-top: 32px; }
-.ex .grid2.lately { margin-top: 44px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ex .panel { background: var(--surface); border-radius: 8px; padding: 16px 20px; }
 .ex .failure { background: var(--surface); border: 1px solid var(--critical); border-radius: 8px; padding: 12px 16px; color: var(--ink); max-width: none; }
 .ex summary { cursor: pointer; }
@@ -84,7 +86,8 @@
 .ex .asof { margin-top: 44px; border-top: 1px solid var(--grid); padding-top: 12px; }
 .ex .asof-times ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 0.93rem; color: var(--ink-2); }
 .ex .asof-times li { margin: 3px 0; }
-.ex .utc-note { margin-top: 28px; font-size: 0.88rem; }
+.ex .foot { margin-top: 20px; }
+.ex .utc-note { margin-top: 20px; font-size: 0.88rem; }
 .ex dl.gloss { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: 8px 24px; margin: 12px 0; font-size: 0.97rem; }
 .ex dl.gloss dt { font-weight: 700; }
 .ex dl.gloss dd { margin: 0; color: var(--ink-2); max-width: 68ch; }
@@ -99,12 +102,62 @@
 .ex .rb.thin i { opacity: 0.4; }
 .ex .rb.thin b { opacity: 0.55; }
 .ex .rbkey { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; font-size: 0.93rem; color: var(--ink-2); margin: 0 0 8px; }
-.ex .seg + .rbkey { margin-top: 14px; }
+.ex .rule { color: var(--ink-2); min-height: 1.55em; margin: 0 0 6px; }
 .ex .rbkey span { display: inline-flex; align-items: center; gap: 7px; }
 .ex .rbkey i { width: 12px; height: 12px; border-radius: 50%; background: var(--s1); flex: none; }
+.ex .rbkey i.sq { border-radius: 2px; background: var(--base); border: 0; }
 .ex .rbkey i.o { background: var(--page); border: 2.5px solid var(--axis); }
 .ex .rbkey i.x { background: var(--critical); }
 
+/* One mistake followed to its end (views/story.js): the picker, then numbered
+   steps down a rail. Left is the telling; right, on a tint, the real thing. */
+.ex .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 0 28px; margin: 26px 0 34px; border-bottom: 1px solid var(--base); scroll-margin-top: 104px; }
+.ex .picks a { display: flex; flex-direction: column; justify-content: space-between; margin-bottom: -1px; padding: 9px 0 13px; border-bottom: 4px solid transparent; color: var(--ink-2); font-weight: 600; line-height: 1.3; text-decoration: none; }
+.ex .picks a:hover { color: var(--ink); border-color: var(--base); }
+.ex .picks a[aria-current] { color: var(--ink); border-color: var(--s1); }
+.ex .picks small { margin-top: 3px; color: var(--muted); font-size: 0.9rem; font-weight: 400; }
+.ex .steps { list-style: none; margin: 0; padding: 0; counter-reset: n; }
+.ex .steps > li, .ex .grid2.tell { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px 52px; }
+.ex .steps > li { position: relative; padding: 0 0 44px 56px; counter-increment: n; background: linear-gradient(var(--base), var(--base)) 16px 0 / 2px 100% no-repeat; }
+.ex .steps > li:last-child { background: none; padding-bottom: 0; }
+.ex .steps > li::before { content: counter(n); position: absolute; left: 0; top: -3px; width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: var(--page); box-shadow: 0 0 0 6px var(--page); font-weight: 700; line-height: 34px; text-align: center; }
+.ex .steps .wide { grid-column: 1 / -1; }
+.ex .steps h2 .sub { font-size: 0.97rem; font-stretch: 100%; font-weight: 400; letter-spacing: 0; margin-left: 4px; }
+.ex .steps .pb > span:not(.rb) { width: auto; }
+.ex .steps .end { font-size: 1.12rem; }
+.ex .more.next { margin: 26px 0 0 56px; }
+.ex .said { padding: 13px 18px; border-radius: 8px; background: var(--surface); }
+.ex .said p { margin: 0; white-space: pre-line; }
+.ex .said .lab { margin-bottom: 3px; color: var(--muted); font-size: 0.9rem; }
+.ex .tog { display: inline-flex; padding: 3px; border: 1px solid var(--axis); border-radius: 22px; margin-bottom: 14px; }
+.ex .tog button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: none; color: var(--ink-2); font: 600 0.97rem var(--sans); cursor: pointer; transition: background 0.15s; }
+.ex .tog button:hover { color: var(--ink); }
+.ex .tog button:focus-visible { border-radius: 18px; }
+.ex .tog button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+.ex .tog i { width: 12px; height: 12px; border-radius: 50%; background: var(--s1); }
+.ex .tog i.o { background: var(--page); border: 2.5px solid var(--axis); }
+/* Both sides share one cell and the shorter reply's box takes up the slack, so
+   turning the switch changes the squares where they stand. */
+.ex .arms { display: grid; }
+.ex .arm { grid-area: 1 / 1; display: flex; flex-direction: column; }
+.ex .arm .said { flex: 1; }
+.ex .arm.off { visibility: hidden; }
+.ex .cks { display: grid; gap: 14px 36px; list-style: none; margin: 16px 0 12px; padding: 0; }
+.ex .cks.many { grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); }
+.ex .cks li { display: flex; flex-wrap: wrap; align-items: baseline; align-content: end; gap: 5px 9px; line-height: 1.35; }
+.ex .cks .ck { flex: 1; }
+.ex .cks b { font-weight: 600; font-size: 0.97rem; white-space: nowrap; }
+.ex .cks .tick { color: var(--s1); }
+.ex .cks .no { color: var(--critical); }
+.ex .sqs { display: grid; flex: 1 0 100%; grid-template-columns: repeat(var(--n), minmax(0, 26px)); gap: 3px; }
+.ex .many .sqs { gap: 2px; }
+.ex .sqs i, .ex i.sq { aspect-ratio: 1; border-radius: 2px; border: 1.5px solid var(--axis); }
+.ex .sqs .on { background: var(--s2); border-color: var(--s2); animation: on 0.01s backwards; }
+.ex .with .sqs .on, .ex .looks .on, .ex i.sq.on { background: var(--s1); border-color: var(--s1); }
+.ex .off .on { animation: none; }
+@keyframes on { from { background: none; border-color: var(--axis); } }
+
+/*@public*/
 /* The front picture: every evaluated skill and section as one upright range
    bar. HTML columns, so it fits any width; one tab stop, arrow keys move. */
 .ex .field { position: relative; margin: 10px 0 0; padding-left: 40px; }
@@ -130,6 +183,7 @@
 .ex .readout p { margin: 0; color: var(--ink-2); }
 .ex .readout .gain { grid-row: span 2; font-size: 1.7rem; font-stretch: 112%; font-weight: 700; align-self: center; white-space: nowrap; }
 .ex .readout .gain small { font-size: 0.93rem; font-weight: 400; font-stretch: 100%; color: var(--muted); }
+/*@end*/
 
 /* Share-of-checks rows, one per model or one per section. */
 .ex .rows { display: grid; grid-template-columns: max-content minmax(90px, 1fr) max-content; gap: 9px 18px; align-items: center; margin: 6px 0 12px; font-size: 0.97rem; }
@@ -146,6 +200,7 @@
 .ex a.tile-label::after { content: ""; position: absolute; inset: 0; }
 .ex .tile.linked:hover a.tile-label { text-decoration: underline; text-decoration-thickness: 2px; }
 .ex .tile .term { position: relative; z-index: 1; }
+.ex .tile-lead { display: block; margin: 4px 0 10px; color: var(--ink-2); font-size: 0.97rem; }
 .ex .tile-num { display: block; font-size: 2.3rem; font-stretch: 112%; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; margin: 6px 0 2px; }
 .ex .tile-num.small { font-size: 1.3rem; }
 .ex .tile-num .unit { font-size: 1rem; font-weight: 400; font-stretch: 100%; letter-spacing: 0; color: var(--muted); }
@@ -167,11 +222,16 @@
 .ex .sb.canttell, .ex .sw.canttell, .ex .chip.canttell .ic { background: repeating-linear-gradient(135deg, var(--axis) 0 2px, var(--page) 2px 4px); }
 .ex .sb.insufficient, .ex .sw.insufficient, .ex .chip.insufficient .ic { background: var(--base); }
 .ex .sb.skipped, .ex .sw.skipped, .ex .sb.gap, .ex .sw.gap { background: none; box-shadow: inset 0 0 0 1.5px var(--base); }
-.ex .weekbars { display: flex; align-items: flex-end; gap: 6px; height: 104px; margin-top: 12px; }
-.ex .weekbars .wk { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; font-size: 0.88rem; }
+.ex .weekbars { display: flex; align-items: flex-end; gap: 6px; margin-top: 12px; }
+.ex .weekbars .wk { flex: 1; display: flex; flex-direction: column; text-align: center; font-size: 0.88rem; }
 .ex .weekbars .wn { font-weight: 600; }
-.ex .weekbars .wb { background: var(--s1); border-radius: 3px 3px 0 0; max-height: 58px; }
+.ex .weekbars .wb { background: var(--s1); border-radius: 3px 3px 0 0; }
 .ex .weekbars .partial .wb { background: repeating-linear-gradient(135deg, var(--s1) 0 3px, var(--page) 3px 5px); }
+.ex .weekbars.looks { max-width: 560px; }
+.ex .looks .sqs { display: flex; flex-wrap: wrap; justify-content: center; flex: none; margin-bottom: 3px; }
+.ex .looks .sqs i { width: 12px; }
+.ex .looks .wb { background: var(--base); }
+.ex .looks .partial .wb { background: repeating-linear-gradient(135deg, var(--axis) 0 2px, var(--page) 2px 5px); }
 .ex .weekbars .wd { color: var(--muted); white-space: nowrap; padding-top: 4px; font-size: 0.84rem; }
 
 /* Plain lists: what waits on the owner, what changed. One row, one link. */
@@ -207,6 +267,7 @@
 .ex .chart.spend { max-width: 520px; }
 .ex .times-line { margin-top: 26px; }
 .ex .chart-title { font-weight: 600; margin: 14px 0 2px; }
+.ex .tell .chart-title { margin-top: 0; }
 /* Two models on the same tasks: a group of two bars a pair, and a mark a task,
    above its line when the first model passed more, below it for the second. */
 .ex .mps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px 56px; }
@@ -239,17 +300,15 @@
 .ex dl.kinds dd { margin: 0; color: var(--ink-2); font-size: 0.97rem; }
 .ex .blk { display: block; min-width: 100px; }
 .ex .blk i { display: block; height: 5px; border-radius: 2px; background: var(--s1); }
-.ex ol.stages.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 16px 28px; padding: 0; list-style-position: inside; }
-.ex ol.stages.row strong { display: block; }
 .ex .pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 24px 40px; margin-top: 10px; }
 .ex .pair { border-top: 1px solid var(--base); padding-top: 8px; }
 .ex .pair-head { font-weight: 600; font-size: 0.97rem; margin: 0; }
 .ex .pair-chart { max-width: 240px; }
 .ex .pair-gap { margin: 4px 0; font-size: 0.97rem; }
 .ex .weekmix { font-size: 0.97rem; }
-.ex ul.plain, .ex ol.stages { margin: 0 0 10px; padding-left: 1.15em; }
-.ex ul.plain li, .ex ol.stages li { margin: 4px 0; max-width: 72ch; }
-.ex ul.plain li::marker, .ex ol.stages li::marker { color: var(--muted); }
+.ex ul.plain { margin: 0 0 10px; padding-left: 1.15em; }
+.ex ul.plain li { margin: 4px 0; max-width: 72ch; }
+.ex ul.plain li::marker { color: var(--muted); }
 .ex .conf { margin-top: 14px; }
 .ex .subject-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; }
 .ex .subject-head .title { font-size: clamp(1.6rem, 1.2rem + 1.5vw, 2.15rem); font-stretch: 112%; font-weight: 700; line-height: 1.14; letter-spacing: -0.015em; }
@@ -368,7 +427,7 @@
   .ex a.group { padding: 0 9px; }
   .ex .content { padding: 26px 18px 56px; }
   .ex > h1, .ex #loading { margin-left: 18px; }
-  .ex .grid2, .ex .grid2.lately { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .ex .grid2, .ex .grid2.tell { grid-template-columns: minmax(0, 1fr); gap: 32px; }
 }
 @media (max-width: 620px) {
   .ex { font-size: 16px; }
@@ -376,10 +435,20 @@
   .ex .brand { font-stretch: 100%; font-size: 0.97rem; }
   .ex .content section { margin-top: 36px; }
   .ex .content .grid2 > section + section { margin-top: 0; }
+  .ex .picks { grid-template-columns: minmax(0, 1fr); border: 0; margin: 18px 0 30px; }
+  .ex .picks a { margin: 0; padding: 7px 0 8px 14px; border: solid var(--grid); border-width: 0 0 0 4px; }
+  .ex .steps > li { grid-template-columns: minmax(0, 1fr); padding: 0 0 34px 40px; background-position: 12px 0; }
+  .ex .steps > li::before { top: 0; width: 26px; height: 26px; line-height: 26px; font-size: 0.93rem; }
+  .ex .more.next { margin-left: 40px; }
+  .ex .tog { display: flex; }
+  .ex .tog button { flex: 1; justify-content: center; padding: 0 6px; }
+  .ex .sqs { gap: 2px; }
+  /*@public*/
   .ex .field { padding-left: 34px; }
   .ex .field .set + .set { margin-left: 12px; }
   .ex .readout { grid-template-columns: minmax(0, 1fr); padding: 12px 14px; min-height: 148px; align-content: start; }
   .ex .readout .gain { grid-row: auto; justify-self: start; font-size: 1.35rem; }
+  /*@end*/
   .ex .rows { grid-template-columns: minmax(0, 1fr) max-content; gap: 2px 12px; grid-auto-flow: row dense; }
   .ex .rows > .rb { grid-column: 1 / -1; margin-bottom: 8px; }
   .ex .grid2 .rows > .v > span { display: inline; }
@@ -410,4 +479,4 @@
   .ex table:not(.stack) th, .ex table:not(.stack) td { padding-right: 8px; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) { .ex *, .ex *::before { animation: none !important; transition: none !important; } }
-@media (forced-colors: active) { .ex .term { text-decoration: underline; } .ex .rb i, .ex .rb b, .ex .field i, .ex .field b, .ex .sb, .ex .sw, .ex .ic, .ex .meter .fill, .ex .wb { forced-color-adjust: none; } }
+@media (forced-colors: active) { .ex .term { text-decoration: underline; } .ex .rb i, .ex .rb b, .ex .field i, .ex .field b, .ex .sb, .ex .sw, .ex .ic, .ex .meter .fill, .ex .wb, .ex .sqs i, .ex .tog i { forced-color-adjust: none; } }

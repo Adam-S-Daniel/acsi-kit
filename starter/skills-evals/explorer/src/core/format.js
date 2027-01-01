@@ -40,12 +40,16 @@ export function parseTime(s) {
   return Date.parse(s);
 }
 
-export function fmtDay(ms, refMs) {
+/* "Nov 12", with the year when the day is in another year than the reference's,
+   unless it is in the half year before it: on January 1, "Dec 21" is last
+   week, and a year on every label makes a chart's labels overlap. */
+export function fmtDay(ms, refMs, zone) {
   if (!isFinite(ms)) return STRINGS.unknown;
   const opts = { month: 'short', day: 'numeric' };
-  const year = (t) => inZone(t, { year: 'numeric' });
-  if (isFinite(refMs) && year(ms) !== year(refMs)) opts.year = 'numeric';
-  return inZone(ms, opts);
+  const year = (t) => inZone(t, { year: 'numeric' }, zone);
+  const age = refMs - ms;
+  if ((age < 0 || age > 183 * DAY_MS) && year(ms) !== year(refMs)) opts.year = 'numeric';
+  return inZone(ms, opts, zone);
 }
 
 export function fmtDateTime(ms) {
@@ -98,7 +102,7 @@ export function dayKeysBetween(first, last) {
   return out;
 }
 
-/* "Nov 12", with the year only when it differs from the reference's. */
+/* "Nov 12", with the year when fmtDay gives one. */
 export function fmtDayKey(key, refMs) {
   return isDayKey(key) ? fmtUtcDay(dayKeyMs(key), refMs) : STRINGS.unknown;
 }
@@ -147,12 +151,7 @@ export function utcMomentToEt(mon, day, hour, minute, refMs) {
 
 /* A UTC calendar day (a census window edge, which is a UTC Monday), shown
    as that day rather than shifted into the display zone. */
-export function fmtUtcDay(ms, refMs) {
-  if (!isFinite(ms)) return STRINGS.unknown;
-  const opts = { month: 'short', day: 'numeric' };
-  if (isFinite(refMs) && new Date(ms).getUTCFullYear() !== new Date(refMs).getUTCFullYear()) opts.year = 'numeric';
-  return inZone(ms, opts, 'UTC');
-}
+export const fmtUtcDay = (ms, refMs) => fmtDay(ms, refMs, 'UTC');
 
 /* Dollars with thousands separators and cents: $5,541.65. The one place that
    formats money, so no view prints "$5541.65". */

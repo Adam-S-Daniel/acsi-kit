@@ -110,7 +110,7 @@ function policyFigures(policy) {
 
 const whole = (x) => (x === null ? STRINGS.unknown : Math.round(x * 100) + '%');
 
-export function confidenceView(c, policy, subject) {
+export function confidenceView(c, policy, subject, heading = STRINGS.confHeading) {
   const ok = isNum;
   if (!c || !ok(c.helps)) return h('p', { class: 'meta' }, STRINGS.confidenceNone);
   const { margin, keep, remove, versions, cap } = policyFigures(policy);
@@ -120,7 +120,7 @@ export function confidenceView(c, policy, subject) {
   let noRoom = null;
   if (c.no_help === null) noRoom = h('p', { class: 'meta' }, STRINGS.confNoRoom(margin));
   else if (ok(c.no_help)) removeEst = estimateLine(STRINGS.confRemoveWord, c.no_help, remove, c.no_help_pairs, cap);
-  return h('div', { class: 'conf' }, h('h2', null, STRINGS.confHeading),
+  return h('div', { class: 'conf' }, h('h2', null, heading),
     chart ? [chartTitle(STRINGS.rangeTitle), chart] : null,
     keepEst.node, noRoom, removeEst.node,
     how(chart ? [h('p', null, STRINGS.rangeWhat), h('p', null, STRINGS.rangeRule(margin)), h('p', null, STRINGS.rangeLevels(whole(keep), whole(remove), subject, versions))] : null,
