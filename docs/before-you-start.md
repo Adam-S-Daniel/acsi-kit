@@ -27,6 +27,9 @@ secrets, two more Apps, and the loop that acts on what it finds. Evals run
 only when you ask for one, or in one capped batch after a new Opus or Sonnet
 ([when evals run](evals-and-loop.md#when-evals-run)).
 
+**Evals need Claude Max 5x or Ultra** ([which plan](#which-plan)). On Pro, run
+the base alone.
+
 **Start without evals.** Add them once you have skills or guidance worth
 protecting: ones you use often, where a bad edit or a wrong removal would
 cost you real work. A new setup has little of its own to measure yet, and
@@ -46,7 +49,7 @@ promotion, which turn facts from Claude's memory into pull requests. Until
 you add evals, a change to a skill or rule is only as good as your own
 review, and one that stops helping stays until you notice.
 
-The advice to get Max and the eval budget below apply to evals. The base's
+The eval budget below applies only to evals. The base's
 routines still draw on your plan's allowance, like any session: about 7% of a
 Max 5x or Ultra week, and about 18% of a Pro week ([which
 plan](#which-plan)).
@@ -80,10 +83,9 @@ plan](#which-plan)).
   In a week when you ask for no eval and no new model arrives, evals use
   nothing.
 - **What evals add even then:** the Loop worker, and the private [dashboard
-  refresh](routines.md#dashboard-refresh). The refresh is not optional once
-  you want evals. It records what the loop's own tasks use, and the guard
-  refuses every eval while that record is missing or more than 3 days old
-  ([issue 246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)).
+  refresh](routines.md#dashboard-refresh) if you choose to run it. Evals run
+  without it: setup writes an estimate of what the loop's own tasks use
+  ([the budget](evals-and-loop.md#the-budget)).
 - **Hourly limits:** the fire API allows 30 fires an hour per routine and
   100 an hour per account.
 - **API credit:** if you set up the optional federation, `credit-lane.yml`
@@ -96,60 +98,60 @@ plan](#which-plan)).
 Set `CLAUDE_PLAN` in `fleet.env` to `pro`, `max5x`, or `ultra`. Ultra is
 the plan Anthropic used to call Max 20x, and `max20x` still means it. It is
 required because the kit's numbers come from the owner's Ultra account,
-and a smaller plan has a smaller week. `copy-starter.sh` uses it to size the
+and a smaller plan has a smaller week. **Evals need Max 5x or Ultra.** On
+Pro the kit runs the base alone ([why](#on-pro-and-max-5x)). `copy-starter.sh` uses it to size the
 `skills-evals` tree it copies (`bootstrap/lib/plan_sizing.py`), and
 `create-environments.sh` uses it to set how often the fleet worker fires. A
 point is 1% of the plan's own weekly allowance.
 
 | `CLAUDE_PLAN` | `pro` ($20) | `max5x` ($100) | `ultra` ($200) |
 |---|---|---|---|
-| `claude_plan` in `evals/budget.yml` | `pro` | `max5x` | `ultra` |
-| Allowance scale skills-evals applies (`ALLOWANCE_SCALE`) | 10 | 2 | 1 |
-| `stop_when_session_above` (5-hour window) | `0.90` | `0.90` | not set |
-| `judge_exclude_tiers` in `evals/roster-policy.yml` | `[fable, mythos]` | not set | not set |
+| `claude_plan` in `evals/budget.yml` | no evals | `max5x` | `ultra` |
+| Allowance scale skills-evals applies (`ALLOWANCE_SCALE`) | no evals | 2 | 1 |
+| `stop_when_session_above` (5-hour window) | no evals | `0.90` | not set |
+| `loop_jobs_estimate`, the loop's own tasks, as a fraction of the week | no evals | `0.067` | `0.034` |
 | Fleet worker (`FLEET_WORKER_EVERY_HOURS` on `_agent-guidance`) | weekly (`168`) | every 12 hours | every 3 hours |
-| Loop worker, with evals (`LOOP_WORKER_EVERY_HOURS` on `_agent-guidance`) | weekly (`168`) | daily (`24`) | daily (`24`) |
+| Loop worker, with evals (`LOOP_WORKER_EVERY_HOURS` on `_agent-guidance`) | no evals | daily (`24`) | daily (`24`) |
 | Agent changelog watcher (you set its schedule, [routines](routines.md#agent-changelog-watcher)) | weekly | daily | daily |
 | One week of the plan, in API-equivalent dollars (model) | about $200 ($120 to $370) | about $980 ($620 to $1,300) | about $2,000 ($1,200 to $2,200) |
 | Base routines, a week | about $35 | about $66 | about $140 |
 | Base routines, share of the week (model) | ~18% (10% to 28%) | ~7% (5% to 11%) | ~7% (6% to 11%) |
-| With evals, the Loop worker and dashboard refresh, a week | about $35: ~18% | about $42: ~4% | about $42: ~2% |
-| Evals, at most, in an ordinary week | about $6 to $10: 5 to 8 runs | about $31 to $49: 26 to 42 runs | about $62 to $98: 53 to 84 runs |
-| Evals, at most, in a new model's one week | about $19 to $30: 16 to 25 runs | about $93 to $150: 79 to 126 runs | about $190 to $300: 158 to 253 runs |
+| With evals, the Loop worker, a week | no evals | about $8: ~0.9% | about $8: ~0.4% |
+| With evals, the optional dashboard refresh, daily, a week | no evals | about $34: ~3% | about $34: ~2% |
+| Evals, at most, in an ordinary week | no evals | about $31 to $49: 26 to 42 runs | about $62 to $98: 53 to 84 runs |
+| Evals, at most, in a new model's one week | no evals | about $93 to $150: 79 to 126 runs | about $190 to $300: 158 to 253 runs |
 
 The two eval limits (5 and 15 points), the loop's 30% cap and the 80% account
-stop are the same on every plan. A run is one task on one model, with and
+stop are the same on Max 5x and Ultra. A run is one task on one model, with and
 without the skill or section. The lower count is what fits when the guard
 has no token weights for the model and charges its dollars instead; the
 higher is what fits once it has them.
 
 The guard also takes the loop's own tasks out of the 30% cap before any
-eval: the changelog watcher, the two daily memory tasks in the cloud, the
-Loop worker and the dashboard refresh. That leaves plenty on Ultra and enough
-on Max 5x. On Pro, at the owner's measured costs, it sets aside about 48 points,
-more than the whole cap, so no eval would run ([issue
-246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)).
+eval: the changelog watcher, the two daily memory tasks in the cloud and the
+Loop worker. Setup sets aside 6.7 points on Max 5x and 3.4 on Ultra, an
+estimate from the owner's measured costs. If you run the dashboard refresh,
+the figure it measures, its own use included, replaces the estimate.
 
 Why each setting differs:
 
 - **`claude_plan` and the allowance scale.** The budget's numbers are
-  fractions of your own plan's weekly allowance, so a Pro or Max 5x budget is
+  fractions of your own plan's weekly allowance, so a Max 5x budget is
   in points of that smaller week. skills-evals prices a run from its token
   counts as if it ran on Ultra and multiplies by `ALLOWANCE_SCALE` for the
-  budget's `claude_plan` (`harness/budget.py`): 10 on Pro and 2 on Max 5x,
-  because Anthropic gives Ultra 10 times Pro's weekly allowance and Max 5x 5
-  times. The kit sets only `claude_plan`; it no longer rewrites a per-plan
-  rate. For calls recorded without token counts, `legacy_usd_per_point` (an
+  budget's `claude_plan` (`harness/budget.py`): 2 on Max 5x, because
+  Anthropic gives Ultra 10 times Pro's weekly allowance and Max 5x 5 times.
+  The kit no longer rewrites a per-plan rate. For calls recorded without token counts, `legacy_usd_per_point` (an
   exported $12.35 per Ultra point) stands in, divided by the same scale.
 - **The 5-hour stop.** A sweep fires many runs in a few hours, which can use
   up a smaller plan's whole 5-hour window. Once the window reads 90%, no new
-  fire starts, and a run already going stops taking on work. Pro and Max 5x
-  have a 5-hour window; a verified Ultra account does not
+  fire starts, and a run already going stops taking on work. Max 5x has a
+  5-hour window; a verified Ultra account does not
   ([What is the Ultra plan?](https://support.claude.com/en/articles/17728952)),
   so Ultra sets no 5-hour stop. skills-evals' `harness/budget.py` checks
   `claude_plan` against the stop and fails, saying which key to fix, when a
   plan with a window has none.
-- **Working hours (optional).** On Pro or Max 5x you can keep the loop from
+- **Working hours (optional).** On Max 5x you can keep the loop from
   leaving you a nearly spent window when your day starts. Add a
   `working_hours` block to `evals/budget.yml` in your skills-evals repo, with
   `timezone` (an IANA name such as America/New_York), `days` (such as
@@ -158,8 +160,6 @@ Why each setting differs:
   `start` until `end`, no fire starts and runs stop taking on work once the
   window reads `session_stop`. At other times the 90% stop applies. Without
   the block, the 90% stop applies at all hours.
-- **The judge.** Pro bills Fable as usage credits from the first call, so
-  the roster picks a judge from another tier.
 - **The fleet worker.** One fire costs about $1.74. Every 3 hours, that is 56
   fires and about $97 a week, or half of a Pro week at the middle estimate.
   Even daily it would take 6%, which is still more than a smaller plan needs,
@@ -239,11 +239,16 @@ a half above it on the Max plans.
 Max 5x runs the whole kit, and Pro runs the base, both more slowly than Ultra:
 
 - **Max 5x.** The fleet worker fires twice a day. At the worst end of the
-  ranges, the base routines, the Loop worker, the dashboard refresh and a full
-  5 points of evals together take about 23% of an ordinary week.
+  ranges, the base routines, the Loop worker and a full 5 points of evals
+  together take about 17% of an ordinary week, and about 23% with a daily
+  dashboard refresh.
 - **Pro.** The fleet worker fires once a week, and the base routines take
-  about 18% of the week, 28% at the worst end. Evals don't fit as the kit
-  ships ([why](#which-plan)). [What to set, and what to leave
+  about 18% of the week, 28% at the worst end. Evals need a bigger plan. The
+  loop's own tasks would take about 20 of the 30 points the loop may use, and
+  the weekly limit on evals would fit 5 to 8 runs, too few to settle most
+  questions. So `add-evals.sh` and `copy-starter.sh` stop on
+  `CLAUDE_PLAN=pro`, and `status.sh` lists only the base's steps. To add evals
+  after you upgrade, change `CLAUDE_PLAN` and run `/adopt-evals`. [What to set, and what to leave
   off](#on-pro-what-to-set-and-what-to-leave-off) is below.
 
 ### On Pro: what to set, and what to leave off
@@ -251,10 +256,8 @@ Max 5x runs the whole kit, and Pro runs the base, both more slowly than Ultra:
 These are the settings that keep the kit inside a Pro week. "Every task on
 this page" means every routine and scheduled task in [routines](routines.md).
 
-- **`CLAUDE_PLAN=pro` in `fleet.env`.** It sets the eval budget in points of
-  a Pro week, the 90% five-hour stop, no Fable judge, and a weekly fleet
-  worker (see the [table above](#which-plan)).
-- **`LOOP_WORKER_EVERY_HOURS=168`.** `create-environments.sh` sets it for you on Pro, and it only matters once you add evals.
+- **`CLAUDE_PLAN=pro` in `fleet.env`.** It sets a weekly fleet worker (see the [table
+  above](#which-plan)) and keeps the kit to the base.
 - **Pick Sonnet on every task on this page.** When you save each scheduled
   task, choose Sonnet in its model selector instead of leaving the default.
   Claude Code's default model on Pro has been Opus since CLI v2.1.280
@@ -279,21 +282,15 @@ this page" means every routine and scheduled task in [routines](routines.md).
   as threads in that project, a new project runs Opus, and that setting is
   the one that sets the model for new threads
   ([memory curation](routines.md#memory-curation)). Pick Sonnet on the memory
-  promotion task too. Leave the dashboard refresh off while you run the base
-  alone: daily, it takes about 17% of a Pro week. [Article lift](routines.md#article-lift) is off by default:
+  promotion task too. Leave the dashboard refresh off: it comes with the evals
+  track, and daily it would take about 17% of a Pro week. [Article lift](routines.md#article-lift) is off by default:
   `create-environments.sh` sets `ARTICLE_WATCH_FEED_URL` to `none`, so each
   hourly run is skipped with a notice. Leave it that way.
-- **Start with the base track only**, as on [every
-  plan](#with-or-without-evals). On Pro, also watch the meter for a week
-  before you add evals (`/adopt-evals`). At the worst end the base routines
-  take 28% of a Pro week, and the Loop worker and a daily dashboard refresh
-  another 28%. Evals themselves are limited to 5% (15% in a new model's
-  week), but the guard has no room to start one until the loop's own tasks
-  use less ([which plan](#which-plan)).
+- **Run the base track only.** At the worst end the base routines take 28% of
+  a Pro week. Evals need Max 5x or Ultra ([why](#on-pro-and-max-5x)).
 - **What Pro changes about pace.** A weekly fleet worker takes at most three
   `agent-ready` issues a week, so press **Run now** on its routine when you
-  want a pass sooner. If evals do fit, a week's limit is 5 to 8 runs, so
-  most verdicts take more than one week.
+  want a pass sooner.
 - **What is the same on every plan.** The limits are hourly: 100 scheduled
   runs per account, 30 API fires per task and 100 API fires per account.
   There is no daily cap, and a schedule can't run more often than hourly.
@@ -304,7 +301,7 @@ this page" means every routine and scheduled task in [routines](routines.md).
   read 2026-11-25).
 
 If the first week's meter shows the worst end, turn things off in this
-order: first evals (the base works without `skills-evals`), then the fleet
+order: first evals, on Max 5x (the base works without `skills-evals`), then the fleet
 worker (disable `fleet-worker-fire.yml` in `_agent-guidance` and press **Run
 now** when you want a pass), and finally the changelog watcher.
 
@@ -323,7 +320,7 @@ cp bootstrap/fleet.env.example fleet.env
 | `OWNER_TWO` | The second owner the exports name, or the same as `OWNER` ([one owner or two](#one-owner-or-two)). |
 | `OWNER_TYPE` | `user` or `org` (default `user`). An org creates Apps under `organizations/<OWNER>/settings/apps`. |
 | `PLAN` | `free` or `paid`. Required. |
-| `CLAUDE_PLAN` | `pro`, `max5x` or `ultra` (`max20x` is its old name): your Claude plan. Required. Sizes the eval budget and the fleet worker's schedule ([which plan](#which-plan)). |
+| `CLAUDE_PLAN` | `pro`, `max5x` or `ultra` (`max20x` is its old name): your Claude plan. Required. Sizes the eval budget and the fleet worker's schedule; evals need `max5x` or `ultra` ([which plan](#which-plan)). |
 | `TIME_ZONE` | Your IANA time zone, such as `Europe/Berlin`. Required, no default. It is the zone of the weekly window (Monday noon to 2 PM) in which fleet guidance changes may merge; `copy-starter.sh` writes it into `_agent-guidance`'s `scripts/base-md-merge-window.yml`. Find yours with `timedatectl show -p Timezone --value` (Linux), `readlink /etc/localtime` (macOS; the name after `zoneinfo/`) or the [tz database list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). **Already copied the starter?** The key is new. Your `fleet.env` still loads, `verify.sh` stays green and `status.sh` keeps step 0 done once the copy step (4) is done (while it is not, step 0 asks for `TIME_ZONE`, because `copy-starter.sh` refuses without it), but your `_agent-guidance` has the previous kit's zone in that file: change the one `timezone:` line in `scripts/base-md-merge-window.yml` by pull request, and set `TIME_ZONE` so a later `copy-starter.sh` run does not refuse (`preflight.sh` warns while it is empty). If your python3 has no time zone database, the name is checked for shape only, with a warning to `pip install tzdata`. |
 | `REVIEWER` | Who approves `fleet-apply` and `plugin-runtime-review` (default `OWNER`). |
 | `OWNER_NAME` | Fills `Example Adopter` and `<your name>` in public plugin manifests and notices (default `OWNER`). Letters, digits, spaces, `.` and `-` only (no apostrophe). Use a public handle, not your legal name, or the privacy check will flag it. |

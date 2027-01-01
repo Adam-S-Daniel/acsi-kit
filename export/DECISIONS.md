@@ -3923,3 +3923,13 @@ Reverse: revert this change. No export output depends on it.
 - **The Loop worker and the dashboard refresh have a row.** The guard needs the refresh before it lets an eval fire, which the pages did not say, and on Pro the loop's tasks use the whole cap (https://github.com/Adam-S-Daniel/acsi-kit/issues/246). The model's figure for those tasks on Ultra, 6.1 points a week, is close to the 5.8 the owner's own record gives.
 
 Reverse: revert this change.
+
+## Evals run without the dashboard, and need Max 5x or Ultra (2026-12-31)
+
+The owner chose this for https://github.com/Adam-S-Daniel/acsi-kit/issues/246: "Estimate at setup; no evals on Pro".
+
+- **The estimate.** `bootstrap/lib/plan_sizing.py` adds `loop_jobs_estimate` to `evals/budget.yml`: 0.067 on Max 5x and 0.034 on Ultra, from `export/plan_shares.py` (`loop_tasks_points`), rounded up. `skills-evals`' allowance guard reserves it only while no measured figure was ever written. A stale or broken measured figure still refuses. The dashboard refresh is left out of the estimate, because whoever runs it has the measured figure. The owner's own budget sets no estimate.
+- **Pro.** `add-evals.sh` and `plan_sizing.py` refuse `CLAUDE_PLAN=pro`, and `status.sh` lists only the base there. Without the refresh the loop's tasks would take about 20 of a Pro week's 30 points, so a few evals would fit, but 5 to 8 runs a week settle too little.
+- **Removed as unused:** Pro's sizing (the 5-hour stop and `judge_exclude_tiers`). `export/owner_forms.py` now sizes the suites' trees for Max 5x. `LOOP_WORKER_EVERY_HOURS` stays 168 on Pro, where nothing fires it.
+
+Reverse: revert this change.

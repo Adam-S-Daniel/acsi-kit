@@ -22,7 +22,8 @@ Each step belongs to a track. `/adopt` runs the **base** steps: guidance,
 the skills registries, repo settings, git hooks, machines, and the routines
 that maintain them. `/adopt-evals` adds the **evals** steps: the eval
 runner, its secrets and Apps, and the loop that measures, improves, and
-removes skills and guidance.
+removes skills and guidance. Evals need Claude Max 5x or Ultra ([which
+plan](before-you-start.md#which-plan)).
 
 Start with the base alone, and add evals once you have skills or guidance
 worth protecting. Until then, nothing measures, improves, or removes your
@@ -75,7 +76,7 @@ failures to expect. Don't add collaborators before step 20 is done.
 | 36 | Merge the skills-evals pull request | Review and merge the pull request `bootstrap/add-evals.sh` opened in `<you>/skills-evals`; the script waits and continues by itself | 20 min | evals | [evals](evals-and-loop.md#what-skills-evals-holds) |
 | 24 | Create the eval runner routine | `bootstrap/add-evals.sh` pauses here. At https://claude.ai/code/routines, create an API-triggered routine with the prompt in skills-evals' `docs/routine/eval-runner-prompt.md`; paste the bearer it shows once and its `trig_...` id at the prompts. Pick the model its table in docs/routines.md names (Sonnet on Pro) instead of leaving the selector on Default, which follows the account default (Opus on Pro, by Anthropic's model page); remove the connectors it does not need | 15 min | evals | [routines](routines.md#the-eval-runner) |
 | 35 | Add skills-evals | `bootstrap/add-evals.sh`, again if it stopped (it resumes). It is done once you merge the two pull requests it prints last (in `repo-settings` and `_agent-guidance`). By then it has created `skills-evals` with its labels and results branch, stored the privacy list, run `bootstrap/create-environments.sh` (only after the Loop worker's values are stored), stored the eval runner's values, declared `skills-evals` in `fleet.yml`, applied the settings, and turned on the session miner and usage census on this machine | 10 min | evals | [evals](evals-and-loop.md#adding-skills-evals) |
-| 32 | Optional: the dashboard and the explorer page | Create two claude.ai artifacts: the private build as a Dashboard artifact (skills-evals' `dashboard/README.md`, Adopting it), refreshed daily (without that refresh the allowance guard refuses every eval), and the public build `explorer/dist/artifact/index.html` as an artifact with your `latest.json` beside it; both start private | 30 min | evals | [routines (optional)](routines.md#dashboard-refresh) |
+| 32 | Optional: the dashboard and the explorer page | Create two claude.ai artifacts: the private build as a Dashboard artifact (skills-evals' `dashboard/README.md`, Adopting it), refreshed daily, and the public build `explorer/dist/artifact/index.html` as an artifact with your `latest.json` beside it; both start private | 30 min | evals | [routines (optional)](routines.md#dashboard-refresh) |
 | any | Check | `bootstrap/status.sh` for where you are; `bootstrap/verify.sh` for the fast checks, `--only settings` or `--only regen:<task>` for the slow ones | | | [quick start](#where-you-are) |
 <!-- quickstart:end -->
 

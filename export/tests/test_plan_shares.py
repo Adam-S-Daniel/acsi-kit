@@ -12,6 +12,7 @@ Run: python3 -m pytest KIT/export/tests -q
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 from pathlib import Path
@@ -53,12 +54,22 @@ def test_the_base_counts_the_fleet_worker_at_its_cadence(monkeypatch):
         + plan_shares.SWEEP_PER_WEEK * fire["sweep"])
 
 
-def test_the_docs_quote_what_the_guard_reserves_on_pro():
-    # Lexical: one number in one sentence of prose.
-    found = re.findall(r"sets aside about (\d+) points", " ".join(DOC))
-    want = f"{plan_shares.model()['pro']['loop_reserve_points']:.0f}"
-    assert found and set(found) == {want}, (
-        f"docs/before-you-start.md quotes {found}; the model says {want}")
+@pytest.mark.parametrize("plan", ["max5x", "max20x"])
+def test_setup_writes_the_models_estimate_of_the_loops_tasks(plan):
+    # plan_sizing.py runs without this model, so its figures are typed there.
+    points = plan_shares.model()[plan]["loop_tasks_points"]
+    assert round(plan_shares.estimate_points(plan), 6) == math.ceil(points * 10) / 10, (
+        f"bootstrap/lib/plan_sizing.py LOOP_JOBS_ESTIMATE must be {math.ceil(points * 10) / 1000} "
+        f"for {plan}: the model says {points} points")
+
+
+def test_the_docs_quote_what_setup_sets_aside_and_what_pro_would_need():
+    # Lexical: three numbers in two sentences of prose.
+    text = " ".join(DOC)
+    found = re.findall(r"sets aside ([\d.]+) points on Max 5x and ([\d.]+) on Ultra", text)
+    assert found == [tuple(f"{plan_shares.estimate_points(p):.1f}" for p in ("max5x", "max20x"))]
+    found = re.findall(r"would take about (\d+) of the 30 points", text)
+    assert found == [f"{plan_shares.model()['pro']['loop_tasks_points']:.0f}"]
 
 
 @pytest.mark.parametrize("plan, scale", [("pro", 10), ("max5x", 2), ("max20x", 1)])

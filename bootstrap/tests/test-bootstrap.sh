@@ -604,22 +604,28 @@ assert "it says node is required and where to look" has "$ERR" "node is required
 assert_not "and prints no traceback" grep -q Traceback "$OUT" "$ERR"
 
 # ======================================================== plan sizing (acsi-kit#28)
-# The real exported budget and roster policy, sized for each plan and read back with the YAML parser.
+# The real exported budget, sized for each plan and read back with the YAML parser.
 sized() { # plan key file: the key's value in the sized file, as JSON
   rm -rf "$T/size" && mkdir -p "$T/size/evals"
-  cp "$B/../starter/skills-evals/evals/budget.yml" "$B/../starter/skills-evals/evals/roster-policy.yml" "$T/size/evals/"
+  cp "$B/../starter/skills-evals/evals/budget.yml" "$T/size/evals/"
   python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan "$1" >/dev/null || return 1
   python3 -I -c 'import json, sys, yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))[sys.argv[2]] if sys.argv[2] in yaml.safe_load(open(sys.argv[1])) else None))' \
     "$T/size/evals/$3" "$2"
 }
-assert_eq "Pro: claude_plan pro" "$(sized pro claude_plan budget.yml)" '"pro"'
-assert_eq "Pro: no points_per_usd is written" "$(sized pro points_per_usd budget.yml)" null
-assert_eq "Pro: a 5-hour stop at 0.9" "$(sized pro stop_when_session_above budget.yml)" 0.9
-assert_eq "Pro: no Fable judge" "$(sized pro judge_exclude_tiers roster-policy.yml)" '["fable", "mythos"]'
+sized pro claude_plan budget.yml >/dev/null 2>"$ERR"; rc=$?
+assert_eq "Pro: an evals tree is refused" "$rc" 1
+assert "and the refusal names the plans evals need" has "$ERR" "evals need Claude Max 5x or Ultra"
+assert "and leaves the budget as it was" cmp -s "$T/size/evals/budget.yml" "$B/../starter/skills-evals/evals/budget.yml"
 assert_eq "Max 5x: claude_plan max5x" "$(sized max5x claude_plan budget.yml)" '"max5x"'
 assert_eq "Max 5x: no points_per_usd is written" "$(sized max5x points_per_usd budget.yml)" null
 assert_eq "Max 5x: a 5-hour stop at 0.9" "$(sized max5x stop_when_session_above budget.yml)" 0.9
-assert_eq "Max 5x: the judge is left alone" "$(sized max5x judge_exclude_tiers roster-policy.yml)" null
+assert_eq "Max 5x: the loop's own tasks are estimated" "$(sized max5x loop_jobs_estimate budget.yml)" 0.067
+assert_eq "Ultra: the loop's own tasks are estimated" "$(sized max20x loop_jobs_estimate budget.yml)" 0.034
+for plan in max5x ultra; do
+  sized $plan claude_plan budget.yml >/dev/null
+  assert "$plan: the starter's own budget reader takes the sized budget" python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import budget; assert budget.parse_budget(open(sys.argv[2]).read())["loop_jobs_estimate"] > 0' \
+    "$B/../starter/skills-evals/harness" "$T/size/evals/budget.yml"
+done
 assert_eq "Max 20x: claude_plan ultra" "$(sized max20x claude_plan budget.yml)" '"ultra"'
 assert_eq "Max 20x: the exported legacy rate stays" "$(sized max20x legacy_usd_per_point budget.yml)" \
   "$(python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["legacy_usd_per_point"])' "$B/../starter/skills-evals/evals/budget.yml")"
@@ -632,28 +638,27 @@ plan_of() { # plan: claude_plan lines in the exported budget, sized for plan
   sized "$1" claude_plan budget.yml >/dev/null || return 1
   grep '^claude_plan:' "$T/size/evals/budget.yml" | sed 's/ *#.*//'
 }
-for plan in pro max5x ultra; do
+for plan in max5x ultra; do
   assert_eq "$plan: claude_plan names it" "$(plan_of $plan)" "claude_plan: $plan"
 done
 assert_eq "max20x is sized as Ultra" "$(plan_of max20x)" "claude_plan: ultra"
 refuses() { # label, then a budget.yml built by the command in $2: sizing exits 2
   rm -rf "$T/size" && mkdir -p "$T/size/evals"
-  cp "$B/../starter/skills-evals/evals/roster-policy.yml" "$T/size/evals/"
   eval "$2" > "$T/size/evals/budget.yml"
-  python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan pro >/dev/null 2>&1; rc=$?
+  python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan max5x >/dev/null 2>&1; rc=$?
   assert_eq "$1" "$rc" 2
 }
 refuses "a budget without claude_plan is refused" "grep -v '^claude_plan:' '$B/../starter/skills-evals/evals/budget.yml'"
-refuses "a claude_plan that is not one plain line is refused" "grep -v '^claude_plan:' '$B/../starter/skills-evals/evals/budget.yml'; printf 'claude_plan: ultra\\nclaude_plan: pro\\n'"
+refuses "a claude_plan that is not one plain line is refused" "grep -v '^claude_plan:' '$B/../starter/skills-evals/evals/budget.yml'; printf 'claude_plan: ultra\\nclaude_plan: max5x\\n'"
 refuses "a claude_plan with a comment is refused" "grep -v '^claude_plan:' '$B/../starter/skills-evals/evals/budget.yml'; printf 'claude_plan: ultra  # note\\n'"
-for plan in pro max5x ultra; do
+for plan in max5x ultra; do
   assert_eq "$plan: the weekly cap stays" "$(sized $plan weekly_cap budget.yml)" \
     "$(python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["weekly_cap"])' "$B/../starter/skills-evals/evals/budget.yml")"
   assert_eq "$plan: the account stop stays" "$(sized $plan stop_when_account_above budget.yml)" \
     "$(python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["stop_when_account_above"])' "$B/../starter/skills-evals/evals/budget.yml")"
 done
-sized pro claude_plan budget.yml >/dev/null
-python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan pro >/dev/null 2>&1; rc=$?
+sized max5x claude_plan budget.yml >/dev/null
+python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan max5x >/dev/null 2>&1; rc=$?
 assert_eq "sizing an already sized tree is refused" "$rc" 2
 rm -rf "$T/size" && mkdir -p "$T/size"
 python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan pro >/dev/null; rc=$?
@@ -1933,6 +1938,16 @@ assert "it prints the recorded ids" has "$ERR" "Your recorded content choices:"
 run bash "$B/status.sh" --config "$T/none.env"; rc=$?
 assert_eq "status with no config exits 0" "$rc" 0
 assert "status with no config names step 0 next" grep -q '^Next: 0 ' "$OUT"
+# On Pro the evals track is closed: no evals step is listed, and none is next.
+sed 's/^CLAUDE_PLAN=.*/CLAUDE_PLAN=pro/' "$CFGP" > "$T/pro.env"
+run env ADOPT_STATE_FILE="$T/state-pro.json" bash "$B/status.sh" --config "$T/pro.env" --track evals; rc=$?
+assert_eq "status.sh --track evals on Pro exits 0" "$rc" 0
+assert "and says evals need Max 5x or Ultra" has "$OUT" "Evals need Claude Max 5x or Ultra"
+assert_not "and lists no step" grep -qE '^(next|todo|done|optional) ' "$OUT"
+run env ADOPT_STATE_FILE="$T/state-pro.json" bash "$B/status.sh" --config "$T/pro.env"; rc=$?
+assert_eq "status.sh on Pro exits 0" "$rc" 0
+assert "its summary says evals are not on Pro" has "$OUT" "evals: not on Pro"
+assert_not "and it lists no evals step" grep -qE '^[a-z: ]+ 33 ' "$OUT"
 n0=$(wc -l < "$GH_LOG")
 run bash "$B/status.sh" --config "$CFGP"; rc=$?
 # status.sh shares each "not renamed" answer, and each read of

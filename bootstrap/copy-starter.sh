@@ -18,8 +18,9 @@
 #      <id>+<login>@users.noreply.github.com, the id read from GitHub. A tree
 #      that names the second owner is refused while OWNER_TWO is unset;
 #   2b. sizes a skills-evals tree for CLAUDE_PLAN with lib/plan_sizing.py:
-#      the eval budget's claude_plan, a 5-hour stop on Pro and Max 5x, and
-#      no Fable judge on Pro (docs/before-you-start.md#which-plan);
+#      the eval budget's claude_plan, a 5-hour stop on Max 5x, and an
+#      estimate of what the loop's own tasks use. It refuses Pro, because
+#      evals need Max 5x or Ultra (docs/before-you-start.md#which-plan);
 #   2c. writes TIME_ZONE into _agent-guidance's scripts/base-md-merge-window.yml
 #      (the one `timezone: UTC` line the export ships) and skills-evals'
 #      explorer/display.json (its one "time_zone": "UTC") with

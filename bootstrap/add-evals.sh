@@ -5,6 +5,7 @@
 # the other bootstrap scripts in order. Every stage skips what is already
 # done, so after a failure or Ctrl-C, run it again and it resumes. It never
 # merges a pull request: it prints the links and waits for you to merge.
+# It stops at once on CLAUDE_PLAN=pro: evals need Max 5x or Ultra.
 #
 #   1. create-repos.sh skills-evals
 #   2. set-secrets.sh --only privacy (--denylist, default
@@ -52,6 +53,7 @@ while [ $# -gt 0 ]; do
 done
 require_tools git jq python3 "$GH"
 load_config "$CONFIG"
+evals_fit_plan || die "$EVALS_NEED_MAX"
 O=$CFG_OWNER
 POLL=${ADD_EVALS_POLL_SECONDS:-10}
 [[ $POLL =~ ^[0-9]{1,4}$ ]] || die "ADD_EVALS_POLL_SECONDS wants a number of seconds"
