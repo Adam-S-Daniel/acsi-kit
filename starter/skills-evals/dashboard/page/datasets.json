@@ -39,10 +39,10 @@
    "url": "/_blob/<uploaded id>"
   },
   "staleAfterHours": 50,
-  "title": "Steps Claude took on its own judgment (last 7 days)"
+  "title": "What Claude did on its own (last 7 days)"
  },
  "cost_benefit_summary": {
-  "description": "The system's use (eval runs and scheduled tasks in approximate points, API credit in dollars) per decided verdict, decision yield, real-work reach, the Dec 15 bars and the dollars-per-point rates; rows in group development cover project threads apart. Built by Claude with the weekly rows.",
+  "description": "ACSI's own use (eval runs and scheduled tasks in approximate points, API credit in dollars) per verdict, loop changes against verdicts, real-work reach, the two Dec 15 goals and the dollars-per-point rates; rows in group development cover project threads apart. Built by Claude with the weekly rows.",
   "schedule": "Rebuilt on every refresh",
   "source": {
    "kind": "file",
@@ -117,7 +117,7 @@
   "title": "Half-built and broken features, summary"
  },
  "merged_prs": {
-  "description": "The improvement loop's pull requests among the 30 most recently updated merged ones in the same three repos (head branch rule in skills-evals evals/loop-activity.json). Reads GitHub pull request search, then each PR's head branch.",
+  "description": "The loop's pull requests among the 30 most recently updated merged ones in the same three repos (head branch rule in skills-evals evals/loop-activity.json). Reads GitHub pull request search, then each PR's head branch.",
   "source": {
    "args": {
     "fields": [
@@ -140,7 +140,7 @@
   "title": "Recently merged PRs"
  },
  "open_issues": {
-  "description": "The improvement loop's open issues in skills-evals, _agent-guidance and acsi-agentskills (title and label rule in skills-evals evals/loop-activity.json). Reads GitHub issue lists, one call per repo.",
+  "description": "The loop's open issues in skills-evals, _agent-guidance and acsi-agentskills (title and label rule in skills-evals evals/loop-activity.json). Reads GitHub issue lists, one call per repo.",
   "source": {
    "args": {
     "fields": [
@@ -162,7 +162,7 @@
   "title": "Open issues"
  },
  "open_prs": {
-  "description": "The improvement loop's open pull requests in skills-evals, _agent-guidance and acsi-agentskills (head branch rule in skills-evals evals/loop-activity.json). Reads GitHub pull request search, then each PR's head branch, check runs and commit statuses.",
+  "description": "The loop's open pull requests in skills-evals, _agent-guidance and acsi-agentskills (head branch rule in skills-evals evals/loop-activity.json). Reads GitHub pull request search, then each PR's head branch, check runs and commit statuses.",
   "source": {
    "args": {
     "fields": [
@@ -196,7 +196,7 @@
    "url": "/_blob/<uploaded id>"
   },
   "staleAfterHours": 50,
-  "title": "Models on the roster"
+  "title": "Models in use"
  },
  "routines": {
   "description": "The project's automatic jobs and their last runs, read by Claude from the scheduled task list and project threads, with each scheduled task's runs a week and approximate points a run and a week from the fire ledger.",
@@ -207,10 +207,10 @@
    "url": "/_blob/<uploaded id>"
   },
   "staleAfterHours": 50,
-  "title": "Routines"
+  "title": "Scheduled tasks"
  },
  "run_stream": {
-  "description": "The improvement loop's GitHub Actions runs in the attached repos and its scheduled-task runs from the last 7 days (jobs evals/automatic-spend.yml marks in_loop), gathered by Claude's watcher every hour.",
+  "description": "The loop's GitHub Actions runs in the attached repos and its scheduled-task runs from the last 7 days (jobs evals/automatic-spend.yml marks in_loop), gathered by Claude's watcher every hour.",
   "schedule": "Rebuilt on every refresh",
   "source": {
    "kind": "file",
@@ -232,7 +232,7 @@
   "title": "Project threads"
  },
  "usage_rows": {
-  "description": "Weekly counts of skill uses and git hook check runs, blocks and bypasses, per repo and place, with PR outcomes where CI reports them. Concatenated by Claude from skills-evals persistent/eval-results usage/weekly-*.json (schema 1). Empty until the first file lands.",
+  "description": "Weekly counts of skill uses and hard check runs, blocks and bypasses, per repo and place, with PR outcomes where CI reports them. Concatenated by Claude from skills-evals persistent/eval-results usage/weekly-*.json (schema 1). Empty until the first file lands.",
   "schedule": "Rebuilt on every refresh",
   "source": {
    "kind": "file",
@@ -298,7 +298,7 @@
   "title": "Refresh clock"
  },
  "setup": {
-  "description": "Every component of the system, the pieces each needs, and whether each piece is in place, with what showed it. The list is dashboard/setup.yml; the readings come from GitHub, the scheduled tasks and the usage counts.",
+  "description": "Every component of ACSI, the pieces each needs, and whether each piece is in place, with what showed it. The list is dashboard/setup.yml; the readings come from GitHub, the scheduled tasks and the usage counts.",
   "schedule": "Rebuilt on every refresh",
   "source": {
    "kind": "file",

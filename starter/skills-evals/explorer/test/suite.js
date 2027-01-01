@@ -580,10 +580,10 @@ await test('the account line says how much of its figure the guard carried over 
   eq(capUse(rows({ account_carried_points: 38 }), budget).carried, 38, 'passed through');
   for (const none of [{}, { account_carried_points: 0 }, { account_carried_points: null }]) eq(capUse(rows(none), budget).carried, 0, JSON.stringify(none));
   const t = textOf(needs(ALLOW({ account_week_used: 52, account_carried_points: 38 }))).replace(/\s+/g, ' ');
-  ok(t.includes('Whole account this week: 52 points, including 38 points from before a reset that is not on the loop\'s calendar, stop line 90 points.'), t);
+  ok(t.includes('Whole account this week: 52 points, including 38 points from before a limit reset the loop\'s calendar does not list, evals stop at 90 points.'), t);
   for (const none of [{}, { account_carried_points: 0 }]) {
     const u = textOf(needs(ALLOW(Object.assign({ account_week_used: 52 }, none)))).replace(/\s+/g, ' ');
-    ok(u.includes('Whole account this week: 52 points, stop line 90 points.') && !u.includes('before a reset'), u);
+    ok(u.includes('Whole account this week: 52 points, evals stop at 90 points.') && !u.includes('before a limit reset'), u);
   }
 });
 await test('C4: each panel prints its own block time, never one document time, and the page names its own sources\' times', () => {
@@ -608,7 +608,7 @@ await test('times line: the summary dates every source by its own time, and a pa
   const fold = findAll(node, (n) => n.tag === 'details' && String(n.attrs && n.attrs.class || '').includes('asof-times'))[0];
   ok(fold && !fold.attrs.open, 'the data times fold is shut by default');
   const days = findAll(fold, (n) => n.tag === 'li').map((n) => textOf(n).replace(/\s+/g, ' ').trim());
-  eq(days[0], 'Nov 14 removal PRs (opened by "remove" verdicts), where lessons went, checks on new evals 7:37 PM \u00b7 local skill use 12:37 PM \u00b7 local hard check counts 12:37 PM \u00b7 CI hard check counts 8:49 AM', 'newest Eastern day first, newest time first, what the build read merged into its day: ' + days.join(' | '));
+  eq(days[0], 'Nov 14 removal pull requests (opened by "remove" verdicts), where lessons went, checks on new evals 7:37 PM \u00b7 local skill use 12:37 PM \u00b7 local hard check counts 12:37 PM \u00b7 CI hard check counts 8:49 AM', 'newest Eastern day first, newest time first, what the build read merged into its day: ' + days.join(' | '));
   eq(days[1], 'Nov 12 skill coverage count 11:53 AM');
   eq(days[2], 'Nov 11 newest eval run 9:26 PM');
   eq(days.length, 3, 'no "Read at build" row: ' + days.join(' | '));
@@ -823,6 +823,8 @@ await test('evals only when needed: the next-test line, the notes and the glossa
   ok(!STRINGS.onDemand, 'the strings are restored');
   renderRoute(d, { name: 'method', id: null }, {});
   ok(STRINGS.settledNote.includes('no re-check is planned') && STRINGS.trendingCols.recheck === 'Next eval', 'the trending tables');
+  ok([STRINGS.chipRules.worse, STRINGS.chipRules.none, STRINGS.trendingNote].every((s) => s.includes('only when its eval was asked for')), 'no label says a removal follows by itself');
+  ok(STRINGS.fqNote.includes('only for a target someone asks about') && STRINGS.lessonWaiting['fixture-candidate'].startsWith('Waiting'), 'new evals wait for a request');
   renderRoute(doc({ eval_mode: 'continuous' }), { name: 'method', id: null }, {});
   ok(STRINGS.settledNote.includes('its re-check retests it') && STRINGS.trendingCols.recheck === 'Next re-check', 'continuous is unchanged');
 });
@@ -1090,14 +1092,14 @@ await test('conversion totals sum decided, building and stranded, group building
 });
 await test('Cost shows building into decisive with its lead, table, planner link and stranded segments', () => {
   const node = renderPrivate(CDOC(), { name: 'private' }, { ext: makeExt(fakeDash({})) });
-  ok(!textOf(renderRoute(CDOC(), { name: 'spend' }, {})).includes('Building into decisive'), 'public render has no panel');
+  ok(!textOf(renderRoute(CDOC(), { name: 'spend' }, {})).includes('Do eval runs end in a verdict?'), 'public render has no panel');
   const text = textOf(node);
-  ok(text.includes('Building into decisive'), text);
-  ok(text.includes('Of 23 eval runs that have resolved, 15 helped decide keep or remove (65%) and 8 were stranded by a change first: 0.5 stranded for every one that decided. 46 eval runs (≈9.2 points) are still building.'), text);
+  ok(text.includes('Do eval runs end in a verdict?'), text);
+  ok(text.includes('Of 23 eval runs whose use is settled, 15 helped decide keep or remove (65%) and 8 were stranded, because a change came before the verdict: 0.5 for every one that helped decide. 46 eval runs (≈9.2 points) still count toward a verdict not reached yet.'), text);
   for (const l of ['Near a verdict (confidence 65% or more)', 'Partway (30% to 65%)', 'Far (under 30%)', 'Never (target no longer evaluated)', 'Total']) ok(text.includes(l), l);
   ok(text.includes('~18') && text.includes('~21'), 'expected counts');
   ok(text.includes('Comparisons that reached a verdict, by day: Nov 5 2, Nov 7 1.'), text);
-  ok(text.includes('Since the deep-before-wide planner change (') && text.includes(', Nov 8): 17 eval runs, 29% near a verdict, 59% partway, 0% far, 12% never.') && text.includes('Before it: 54 eval runs, 56% near a verdict, 22% partway, 7% far, 15% never.'), text);
+  ok(text.includes('Since the planner began to finish the targets nearest a verdict first (') && text.includes(', Nov 8): 17 eval runs, 29% near a verdict, 59% partway, 0% far, 12% never.') && text.includes('Before it: 54 eval runs, 56% near a verdict, 22% partway, 7% far, 15% never.'), text);
   const a = findAll(node, (n) => n.tag === 'a' && n.attrs.href === PLANNER_CHANGE.url);
   eq(a.length, 1);
   ok(findAll(node, (n) => n.tag === 'rect' && n.attrs['data-group'] === 'stranded').length === 2, 'stranded segments');
@@ -1111,7 +1113,7 @@ await test('building into decisive toggles between percent and run counts', () =
   const count = textOf(conversionBody(CDOC(), 'count'));
   ok(count.includes(', Nov 8): 17 eval runs: 5 near a verdict, 10 partway, 0 far, 2 never.'), count);
   ok(count.includes('Before it: 54 eval runs: 30 near a verdict, 12 partway, 4 far, 8 never.'), count);
-  ok(count.includes('Eval runs by the day they ran, and where they stand now.') && !count.includes('fills from decided'), count);
+  ok(count.includes('Eval runs by the day they ran, and where they stand now.') && !count.includes('from building to decided'), count);
   // The busiest day (2026-11-05) has 30 runs, so the axis tops out there.
   const top = findAll(conversionBody(CDOC(), 'count'), (n) => n.tag === 'text' && n.children[0] === '30');
   eq(top.length, 1);
@@ -1120,7 +1122,7 @@ await test('building into decisive toggles between percent and run counts', () =
 });
 await test('no building into decisive panel when no subject has run_utility', () => {
   ok(conversionView(doc({ skills: [{ name: 'a' }] })) === null, 'null view');
-  ok(!textOf(renderPrivate(doc({ skills: [{ name: 'a' }] }), { name: 'private' }, { ext: makeExt(fakeDash({})) })).includes('Building into decisive'), 'no heading');
+  ok(!textOf(renderPrivate(doc({ skills: [{ name: 'a' }] }), { name: 'private' }, { ext: makeExt(fakeDash({})) })).includes('Do eval runs end in a verdict?'), 'no heading');
 });
 
 await test('the judge cell says why a judge was skipped, with both check counts', () => {
@@ -1212,7 +1214,7 @@ await test('R3 recommendation 4: 29 context-drift rows are one row that says who
   const g = groups.find((r) => r.children);
   eq(g.children.length, 29);
   eq(g.what, 'Re-pin 29 evals across 14 skills');
-  ok(/eval supply task re-pins them/.test(g.note) && g.note.includes('Nov 2'), g.note);
+  ok(/task that writes evals re-pins them/.test(g.note) && g.note.includes('Nov 2'), g.note);
   const node = needsPage(dash, d);
   const fold = findAll(node, (n) => n.tag === 'details' && textOf(n).includes('Show all 29'))[0];
   ok(fold, 'a fold labeled with the count');
@@ -1450,7 +1452,7 @@ await test('the standing-yes panel lists the rows with links, or says why there 
   const rows = [row('r5', 'Dec 8, 11:58 AM', 'Finish it', 'merged two bumps', [{ url: 'https://github.com/o/r/pull/1', label: 'r#1' }, { url: 'https://example.com/x', label: 'example.com' }])];
   const panel = (data) => flat(makeExt(fakeDash(data ? { standing_yes: okData(data) } : {})).standingYes());
   const t = panel(rows);
-  ok(t.includes('What Claude did on its own, last 7 days') && t.includes('Actions threads took under your standing yes, without asking first.') && t.includes('Part of the loop.') && t.includes('Dec 8') && t.includes('Finish it') && t.includes('merged two bumps'), t);
+  ok(t.includes('What Claude did on its own, last 7 days') && t.includes('Steps threads took under your standing yes, without asking first.') && t.includes('Each step is one line in standing-yes/log.md.') && t.includes('Dec 8') && t.includes('Finish it') && t.includes('merged two bumps'), t);
   const links = [];
   (function walk(n) { if (n && n.tag === 'a') links.push(n.attrs.href); if (n && n.children) n.children.forEach(walk); })({ children: [makeExt(fakeDash({ standing_yes: okData(rows) })).standingYes()] });
   eq(links.length, 1, 'only the github link is an anchor; other hosts show as text');
@@ -1529,15 +1531,15 @@ await test('the account checks show one line for each ratio and one for the unli
     account_ratio: { days: 7, low: 0.8123, high: 0.9} ,
     loop_ratio: { days: 28, points: 31.5, low: null, high: null } };
   const t = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks }, account }), { name: 'spend', id: null }, {}));
-  ok(t.includes('account, 7 days: 0.81 to 0.90.'), 'the whole account line: ' + t.slice(0, 900));
-  ok(t.includes('loop hours, 28 days: too little, 32 points of rise.'), 'the loop line says too little rise and shows its points');
-  ok(t.includes('Unlisted pressed resets, 4 weeks: 1.'), 'the count');
+  ok(t.includes('all hours, 7 days: 0.81 to 0.90.'), 'the whole account line: ' + t.slice(0, 900));
+  ok(t.includes('only hours the loop ran, 28 days: too little, 32 points of rise.'), 'the loop line says too little rise and shows its points');
+  ok(t.includes('Limit resets not yet on the loop\'s calendar, last 4 weeks: 1.'), 'the count');
   const none = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks }, account: null }), { name: 'spend', id: null }, {}));
-  ok(!none.includes('Rise per logged point') && !none.includes('Unlisted pressed resets'), 'no account section, no lines');
+  ok(!none.includes('per point the loop logged') && !none.includes('Limit resets not yet on'), 'no account section, no lines');
   const old = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks } }), { name: 'spend', id: null }, {}));
-  ok(!old.includes('Unlisted pressed resets'), 'a document from before the section shows none');
+  ok(!old.includes('Limit resets not yet on'), 'a document from before the section shows none');
   const unknown = flat(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks }, account: { ...account, unlisted_resets: null } }), { name: 'spend', id: null }, {}));
-  ok(unknown.includes('Unlisted pressed resets, 4 weeks: unknown.'), 'an unknown count reads unknown, not zero');
+  ok(unknown.includes('Limit resets not yet on the loop\'s calendar, last 4 weeks: unknown.'), 'an unknown count reads unknown, not zero');
 });
 await test('recommendation 6: spend answers for this week and last week in estimated points, with week starts in Eastern time and the share that bought nothing', () => {
   const weeks = [{ week: '2026-11-02', eval_runs: 5, plan_meter_points: 2, api_usd: 200, thread_spend_usd: 4000, run_usd: 900, run_points: 1800 },

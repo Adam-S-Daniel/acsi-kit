@@ -16,6 +16,8 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "dashboard"))
+sys.path.insert(0, str(REPO / "scripts"))
+import on_demand  # noqa: E402
 import setup_status as st  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("setup_probe", REPO / "dashboard" / "refresh" / "setup_probe.py")
@@ -52,6 +54,11 @@ class Manifest(unittest.TestCase):
                 self.assertTrue(st.where(p))
         self.assertTrue(st.reads(doc))
 
+    def test_a_text_per_mode_covers_every_eval_mode(self) -> None:
+        for c in st.components(st.manifest()):
+            if isinstance(c["what"], dict):
+                self.assertEqual(set(c["what"]), set(on_demand.MODES), c["id"])
+
     def test_an_optional_component_is_never_needed_by_a_required_one(self) -> None:
         parts = {c["id"]: c for c in st.components(st.manifest())}
         for c in parts.values():
@@ -76,9 +83,22 @@ class Manifest(unittest.TestCase):
 
 
 class Judging(unittest.TestCase):
+    def test_the_page_follows_the_eval_mode(self) -> None:
+        routines = [{"name": "Scope review", "only_in_mode": "continuous", "source": {"kind": "trigger", "id": "t"}}]
+        said = {}
+        for mode in ("on-demand", "continuous"):
+            rows = {r["id"]: r for r in st.rows(st.manifest(), {}, now=NOW, site={}, routines=routines, run_watch={},
+                                                triggers={"t": {"enabled": True}}, sources=[], mode=mode)}
+            said[mode] = (rows["loop"]["what"], rows["own-tasks"]["pieces"][0]["why"])
+        self.assertIn("only after you ask", said["on-demand"][0])
+        self.assertNotIn("ask for", said["continuous"][0])
+        self.assertIn("switched off", said["on-demand"][1])
+        self.assertIsNone(said["continuous"][1])
+        self.assertIn(st.eval_mode(), said)
+
     def test_what_nothing_could_read_is_unknown_never_missing(self) -> None:
         doc = st.manifest()
-        rows = st.rows(doc, {}, now=NOW, site={}, routines=[], triggers={}, run_watch={}, sources=[])
+        rows = st.rows(doc, {}, now=NOW, site={}, routines=[], triggers={}, run_watch={}, sources=[], mode="on-demand")
         github = [p for r in rows for p in r["pieces"] if p["kind"] not in ("usage", "config", "switch")]
         self.assertEqual({p["state"] for p in github}, {"unknown"})
 
@@ -110,7 +130,7 @@ class Judging(unittest.TestCase):
         self.assertEqual(st._task("Fleet worker", tasks, True)["state"], "failing")
         self.assertEqual(st._task("Prompt audit", tasks, True)["state"], "off")
         self.assertEqual(st._task("Loop worker", tasks, True)["state"], "missing")
-        rows = st.rows(st.manifest(), {}, now=NOW, site={}, routines=routines, triggers=triggers, run_watch=watch, sources=[])
+        rows = st.rows(st.manifest(), {}, now=NOW, site={}, routines=routines, triggers=triggers, run_watch=watch, sources=[], mode="on-demand")
         own = next(r for r in rows if r["id"] == "own-tasks")
         self.assertEqual([p["what"] for p in own["pieces"]], ["My report"])
         src = [{"surface": "cloud", "scope": "s", "to": "2026-01-01T00:00:00Z"}]

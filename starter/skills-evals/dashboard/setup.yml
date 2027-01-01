@@ -3,11 +3,12 @@
 # dashboard/setup_status.py (which says how each piece is judged) and
 # dashboard/refresh/setup_probe.py (which reads GitHub for it). Scheduled tasks
 # in your config/routines.json that no component names are listed on the page
-# under "Your own tasks", so a task only you have never goes here.
+# under "Your other scheduled tasks", so a task only you have never goes here.
 #
 # A component: id, title, what (what you get from it), optional, needs (ids of
 # components it cannot work without), guide (a page of the ACSI Kit's docs/),
-# pieces. A piece: what, why (shown under it), optional, and ONE check:
+# pieces. Where the eval mode (evals/on-demand.yml) changes what it does, `what`
+# is one text per mode, so the page never says a switched-off part is running. A piece: what, why (shown under it), optional, and ONE check:
 #   repo         the repository exists
 #   file         {repo, path}: on the default branch
 #   branch       {repo, name}
@@ -35,7 +36,7 @@ groups:
     components:
       - id: settings
         title: Repository settings as code
-        what: One file sets the rules, labels and required checks of every repository.
+        what: One file sets the branch rules, labels and required CI checks of every repository.
         guide: settings-and-apps.md#repo-settings-as-code
         pieces:
           - what: Settings repository
@@ -46,19 +47,19 @@ groups:
             app: {name: settings-read, repo: repo-settings, names: ["variable:REPO_SETTINGS_READ_APP_CLIENT_ID", "secret:REPO_SETTINGS_READ_APP_PRIVATE_KEY"]}
             proof: {workflow: repo-settings.yml, step: Mint read-only GitHub App token}
           - what: GitHub App that changes settings
-            why: Needs a paid GitHub plan. Without it you apply the file from your own computer.
+            why: Needs a paid GitHub plan while this repository is private. Without it you apply the file from your own computer.
             optional: true
             app: {name: settings-admin, repo: repo-settings, environment: fleet-apply, names: ["variable:REPO_SETTINGS_APP_CLIENT_ID", "secret:REPO_SETTINGS_APP_PRIVATE_KEY"]}
             proof: {workflow: repo-settings.yml, step: Mint GitHub App token}
-          - what: Approval step before a change applies
-            why: Needs a paid GitHub plan, like the App above.
+          - what: Your approval before a change applies
+            why: Needs a paid GitHub plan, like the App above. A change that only tightens a rule can skip it.
             optional: true
             environment: {repo: repo-settings, name: fleet-apply}
           - what: Workflow that compares and applies
             workflow: {repo: repo-settings, name: repo-settings.yml}
       - id: guidance
         title: Guidance
-        what: One set of always-on rules, delivered to every repository and session.
+        what: One set of always-on rules that every session loads and every repository points to.
         needs: [settings]
         guide: guidance.md#the-sync
         pieces:
@@ -66,12 +67,12 @@ groups:
             repo: _agent-guidance
           - what: The rules
             file: {repo: _agent-guidance, path: agents-md/base.md}
-          - what: GitHub App that delivers them
+          - what: GitHub App that updates your repositories
             app: {name: guidance-sync, repo: _agent-guidance, names: ["variable:APP_CLIENT_ID", "secret:APP_PRIVATE_KEY"]}
             proof: {workflow: sync.yml, step: Mint installation token}
-          - what: Permission for that App to write to main
+          - what: Permission for that App to push to a protected branch
             values: {repo: repo-settings, names: ["variable:GUIDANCE_SYNC_APP_ID"], used_in: repo-settings.yml}
-          - what: Workflow that delivers them
+          - what: Workflow that sends the shared files to them
             workflow: {repo: _agent-guidance, name: sync.yml}
       - id: checks
         title: Hard checks
@@ -81,11 +82,11 @@ groups:
         pieces:
           - what: The check runner
             file: {repo: _agent-guidance, path: templates/agent-checks/agent-checks}
-          - what: The check on every pull request
+          - what: The CI check on every pull request
             workflow: {repo: _agent-guidance, name: agent-checks.yml}
       - id: privacy
         title: Privacy check
-        what: Stops a pull request that would publish your name, email or private ids.
+        what: Stops a pull request that would publish your real name, email or private ids.
         needs: [checks]
         guide: skills.md#the-privacy-check
         pieces:
@@ -138,8 +139,8 @@ groups:
         pieces:
           - what: Repository of the computer's jobs
             repo: wsl-automation
-          - what: Sessions counted on a computer
-            why: The daily usage count ran there and reached GitHub.
+          - what: Usage counts from a computer
+            why: The daily count of your sessions ran there and reached GitHub.
             usage: {surface: local, scope: transcripts, within_days: 4}
           - what: Hard checks running on a computer
             usage: {surface: local, scope: hooks, within_days: 4}
@@ -155,12 +156,12 @@ groups:
             usage: {surface: cloud, scope: hook-records, within_days: 7}
 
   - id: tasks
-    title: Standing tasks
+    title: Scheduled tasks
     about: Claude sessions that start on a schedule or when GitHub calls them.
     components:
       - id: fleet-worker
         title: Fleet worker
-        what: Fixes the issues the checks and audits file, and reviews the fixes.
+        what: Turns the issues that checks and audits file into reviewed fixes.
         needs: [guidance]
         guide: routines.md#fleet-worker
         pieces:
@@ -173,7 +174,7 @@ groups:
             workflow: {repo: _agent-guidance, name: fleet-worker-fire.yml}
       - id: changelog-watcher
         title: Changelog watcher
-        what: Reads new Claude Code releases and files what should change here.
+        what: Reads each Claude Code and Codex release and files an issue for what should change here.
         needs: [guidance]
         guide: routines.md#agent-changelog-watcher
         pieces:
@@ -181,7 +182,7 @@ groups:
             task: Changelog watcher
       - id: prompt-audit
         title: Prompt audit
-        what: Checks every prompt and rule after a model or harness change.
+        what: Checks every prompt and guidance file when a release changes what the audit looks for.
         needs: [changelog-watcher]
         guide: routines.md#prompt-audit-sweep
         pieces:
@@ -194,7 +195,7 @@ groups:
             workflow: {repo: _agent-guidance, name: prompt-audit-fire.yml}
       - id: memory
         title: Memory upkeep
-        what: Tidies Claude's notes and moves what should last into a repository.
+        what: Tidies Claude's notes and turns the ones that should last into pull requests.
         needs: [guidance]
         guide: routines.md#memory-curation
         pieces:
@@ -204,7 +205,7 @@ groups:
             task: Memory promotion
       - id: article-lift
         title: Article lift
-        what: Tries ideas from new engineering articles on your own setup.
+        what: Reads new Anthropic articles about agents and opens pull requests for what would help you.
         optional: true
         needs: [guidance]
         guide: routines.md#article-lift
@@ -218,11 +219,13 @@ groups:
 
   - id: evals
     title: Evals and the loop
-    about: Measure what each rule and skill is worth, and act on it. Add these once you have some worth protecting.
+    about: Measure what each skill and guidance section is worth, and act on it. Add these once you have some worth protecting.
     components:
       - id: eval-runs
         title: Evals
-        what: Run the same task with and without a skill or rule, and score both.
+        what:
+          on-demand: The same task done with and without a skill or guidance section, and scored. They run only when you ask, or after a new Opus or Sonnet.
+          continuous: The same task done with and without each skill and guidance section, scored, and repeated over time.
         optional: true
         needs: [guidance, skills]
         guide: evals-and-loop.md#adding-skills-evals
@@ -241,8 +244,10 @@ groups:
           - what: Workflow that saves the results
             workflow: {repo: skills-evals, name: routine-eval-ingest.yml}
       - id: loop
-        title: Improvement loop
-        what: Turns eval results into pull requests that improve or remove a skill or rule.
+        title: ACSI loop
+        what:
+          on-demand: Drafts skills and hard checks from your lessons, and removes unused skills, on its own. It rewrites or removes anything else only after you ask for its eval.
+          continuous: Drafts skills and hard checks from your lessons, and rewrites or removes skills and guidance sections as eval results come in.
         optional: true
         needs: [eval-runs]
         guide: evals-and-loop.md#the-loop
@@ -250,10 +255,11 @@ groups:
           - what: GitHub App that opens those pull requests
             app: {name: eval-improve, repo: skills-evals, names: ["secret:EVAL_IMPROVE_APP_CLIENT_ID", "secret:EVAL_IMPROVE_APP_PEM"]}
             proof: {workflow: loop-pr-refresh.yml, step: Mint the registry App token}
-          - what: Write access to the evals repository
+          - what: GitHub App that writes to the evals repository
+            why: It can be the same App as the one above.
             app: {name: roster-writer, repo: skills-evals, names: ["variable:ROSTER_APP_CLIENT_ID", "secret:ROSTER_APP_PRIVATE_KEY"]}
             proof: {workflow: draft-fixtures-follow.yml, step: Mint the roster App token}
-          - what: GitHub App that reads your private skills
+          - what: GitHub App that reads your private skills and lessons
             app: {name: registry-read, repo: skills-evals, names: ["variable:REGISTRY_READ_APP_CLIENT_ID", "secret:REGISTRY_READ_APP_PEM"]}
             proof: {workflow: explorer-data.yml, step: Mint the read-only token}
           - what: Loop worker task
@@ -265,7 +271,9 @@ groups:
             workflow: {repo: skills-evals, name: loop-pr-refresh.yml}
       - id: credit
         title: Evals on API credit
-        what: Spends your plan's monthly API credit on evals, apart from your allowance.
+        what:
+          on-demand: Runs guidance evals on your plan's monthly API credit instead of your allowance, when you ask for one or a new model needs it.
+          continuous: Runs the waiting guidance evals on your plan's monthly API credit instead of your allowance.
         optional: true
         needs: [eval-runs]
         guide: evals-and-loop.md#workload-identity-federation
@@ -284,7 +292,7 @@ groups:
     components:
       - id: explorer
         title: ACSI Explorer
-        what: Every result, check, skill and rule, on a page you can share.
+        what: Every hard check, skill and guidance section with its eval results, on a page you can share.
         optional: true
         needs: [eval-runs]
         guide: routines.md#dashboard-refresh
@@ -295,7 +303,7 @@ groups:
             workflow: {repo: skills-evals, name: explorer-data.yml}
       - id: website
         title: Explorer on your website
-        what: Copies the Explorer to your own site and checks that it stays current.
+        what: Copies ACSI Explorer to your own site and checks that it stays current.
         optional: true
         needs: [explorer, loop]
         guide: routines.md#dashboard-refresh
@@ -313,7 +321,7 @@ groups:
             values: {repo: skills-evals, names: ["variable:SITE_FRESHNESS_ROUTINE_ID", "secret:SITE_FRESHNESS_FIRE_BEARER"]}
       - id: dashboard
         title: ACSI Dashboard
-        what: This page. What waits on you, what is running, and this list.
+        what: "This page: what waits on you, what is running, private use and cost, and this list."
         optional: true
         needs: [eval-runs]
         guide: routines.md#dashboard-refresh

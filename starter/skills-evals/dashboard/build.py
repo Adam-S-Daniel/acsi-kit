@@ -916,26 +916,26 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
     sched_since = day_text(starts[min(sched_pts)].date()) if sched_pts else None
     sched_week = sched.get("points_per_week") if sched else None
     summary = [
-        {"key": "points_per_verdict", "label": "Allowance per decided verdict",
+        {"key": "points_per_verdict", "label": "Allowance per verdict",
          "value": cur_points / verdicts if verdicts and cur_points is not None else None, "target": None,
          "status": None,
          "note": f"At the usual rate and today's prices, so a week the limits counted at half counts in full; since {since}: "
                  f"{approx(cur_points, 'points')} (eval runs {approx(cur_run_points, 'points')}, scheduled tasks "
                  + (f"{approx(cur_sched_points, 'points')} from {sched_since}" if sched_pts else "no value")
-                 + f") over {verdicts} decided verdicts. Development is not included"},
-        {"key": "api_usd_per_verdict", "label": "API credit per decided verdict",
+                 + f") over {verdicts} verdicts. Development is not included"},
+        {"key": "api_usd_per_verdict", "label": "API credit per verdict",
          "value": api_usd / verdicts if verdicts else None, "target": None, "status": None,
          "note": f"API-billed eval runs, paid from the monthly API credit, not the allowance: {approx(api_usd, 'usd')} "
-                 f"since {since} over {verdicts} decided verdicts"},
+                 f"since {since} over {verdicts} verdicts"},
         {"key": "sched_points_per_week", "label": "Scheduled tasks a week", "value": sched_week, "target": None,
          "status": None, "note": "Estimated: each task's runs a week times its median run's points, from its token "
                                  "counts by type, on its current model"
                                  + (f"; {len(sched['unmeasured'])} unmeasured" if sched and sched.get("unmeasured") else "")
                                  + ". The eval runner is counted in eval runs"},
-        {"key": "decision_yield", "label": "Decision yield", "value": f"{len(changes)} of {verdicts}",
+        {"key": "decision_yield", "label": "Loop changes and verdicts", "value": f"{len(changes)} of {verdicts}",
          "target": None, "status": None,
-         "note": "Loop changes merged since " + since + " out of decided verdicts"
-                 + ("" if verdicts else " (no decided verdicts yet)")},
+         "note": "Loop changes merged since " + since + ", against the keep and remove verdicts reached"
+                 + ("" if verdicts else " (none yet)")},
         {"key": "real_work_reach", "label": "Real-work reach, latest complete week",
          "value": last["real_work_reach"] if last else None, "target": None, "status": None,
          "note": "Uses of changed skills and guidance in the " + week_text(last["week"]) if last else "No complete week yet"},
@@ -950,7 +950,7 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
                  if sched_rate is not None else "No scheduled-task estimate yet"},
         {"key": "dev_points", "label": "Development since " + since, "value": dev_points, "target": None,
          "status": None, "group": "development",
-         "note": "Approximate. Project threads: you building and refining the system, not its own use"},
+         "note": "Approximate. Project threads: you building and refining ACSI, not its own use"},
         {"key": "bar_build", "label": "Development, latest complete week", "group": "development",
          "value": last["dev_points"] if last else None,
          "target": f"< {BAR_MAX_BUILD_POINTS} points a week", "status": status(bar_build) if dev_known else None,
@@ -962,9 +962,9 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
     for row in summary:
         row.setdefault("group", "system")
     if now >= BAR_JUDGED_AT:
-        summary.append({"key": "bar_verdict", "label": "Dec 15 bar", "target": None, "status": None, "group": "system",
+        summary.append({"key": "bar_verdict", "label": "Dec 15 goals", "target": None, "status": None, "group": "system",
                         "value": "Met: keep the eval system" if bar_changes and bar_build
-                        else "Missed: cut back to guidance-only evals", "note": f"Both bars were due {day_text(BAR_DUE)}"})
+                        else "Missed: cut back to guidance-only evals", "note": f"Both goals were due {day_text(BAR_DUE)}"})
     if raw is not None:
         fires, as_of = explorer.get("fires_without_results"), parse(explorer.get("generated_at"))
         healthy = bool(samples) and sched is not None and os.path.isdir(os.path.join(er, "routine-results"))
@@ -1323,7 +1323,8 @@ def build(results, inputs, config, now, raw=None, tb=None):
     out["setup"] = setup_status.rows(
         setup_status.manifest(), inp(setup_status.PROBE_FILE, {}), now=now, site=site,
         routines=load(os.path.join(config, "routines.json")), triggers=trigger_dump,
-        run_watch=inp("run_watch.json", {}), sources=out["usage_sources"])
+        run_watch=inp("run_watch.json", {}), sources=out["usage_sources"],
+        mode=setup_status.eval_mode())
     out["threads"] = threads(thread_dump, site, inp("thread_branches.json", {}))
     out["routines"] = routines(load(os.path.join(config, "routines.json")), trigger_dump,
                                inp("workflow_runs.json", {}), now, inp("workflow_states.json", {}))

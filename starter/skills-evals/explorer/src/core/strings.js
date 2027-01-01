@@ -50,7 +50,7 @@ function buildStrings(you) {
   chipRules: {
     helps: 'The loop keeps it: its statistical test is confident that, on at least one model and task, Claude passes more checks with it than without it.',
     alone: 'It helps when it is the only section present, but adds less than ' + pts(HELPS_MIN_GAIN) + ' percentage points once the rest of the guidance is there.',
-    none: 'On every model and task with room to show a gain, the likely gain is below the margin shown on its page, so the loop removes it or, with too little to go on, proposes the removal to a person.',
+    none: 'On every model and task with room to show a gain, the likely gain is below the margin shown on its page, so the loop removes it or, with too few eval runs to be sure, asks a person to decide.',
     canttell: 'Claude already passes this eval without it, so the eval cannot show whether it helps. It needs a harder eval.',
     worse: 'Recent results are worse than before, or it stopped beating the arm without it. Nothing is needed from ' + W.obj + ': if the trend holds, the loop removes it.',
     early: 'Not decided yet, but every model tried so far passed at least ' + pts(HELPS_MIN_GAIN) + ' percentage points more checks with it than without it.',
@@ -231,7 +231,7 @@ function buildStrings(you) {
 
   wholeHeading: 'Does the guidance help at all?',
   wholeNote: 'All the guidance compared with none, pooled across every section\'s task. "Helps" once a model with at least ' + MIN_PAIRED_RUNS + ' comparison runs passed at least ' + pts(HELPS_MIN_GAIN) + ' percentage points more checks with the guidance, and no such model did more than ' + pts(WORSE_TOLERANCE) + ' points worse.',
-  wholeRule: 'The simple test in the note above — not a verdict of the loop.',
+  wholeRule: 'The simple rule in the note above, not a verdict of the loop.',
   wholeAnswer: {
     helps: 'Yes. With the guidance, Claude passed measurably more checks.',
     alone: 'Yes. With the guidance, Claude passed measurably more checks.',
@@ -412,7 +412,7 @@ function buildStrings(you) {
     activity: 'GitHub activity', queue: 'new eval requests', spend: 'spend', lessons: 'lessons' },
   subjectNewestRun: 'its newest eval run',
   timesFold: 'Data times',
-  timesAtBuildList: 'removal PRs (opened by "remove" verdicts), where lessons went, checks on new evals',
+  timesAtBuildList: 'removal pull requests (opened by "remove" verdicts), where lessons went, checks on new evals',
   srcTip: (source, when) => 'Source: ' + source + '.' + (when ? ' As of ' + when + '.' : ''),
   noValue: '—',
   privateBadge: 'Private',
@@ -479,7 +479,7 @@ function buildStrings(you) {
   hookNext: { earning: () => '\u2014', overridden: () => 'Overridden often: its rule may need a fix',
     young: (d) => 'Too new to judge: a candidate for removal if it has blocked nothing by ' + d, due: (d, w) => 'Blocked nothing in its first ' + w + ' weeks (to ' + d + '): a candidate for removal',
     unknown: () => 'Not enough data yet' },
-  hookWhereLine: (where, repo) => where === 'repo' ? 'Runs from ' + (repo || 'one repo') + '\'s own hard checks (repo-local).' : 'Runs in every fleet repo from the shared template.',
+  hookWhereLine: (where, repo) => where === 'repo' ? 'Runs from ' + (repo || 'one repo') + '\'s own hard checks (repo-local).' : 'Runs in every repo ACSI covers, from one shared file.',
   colCheck: 'Hard check', colWhere: 'Where it runs', colRuns: 'Hook runs', colBlocked: 'Blocked', colOverrides: 'Overrides',
   runsNotCounted: 'not counted',
   blockedOf: (blocked, runs) => blocked + ' blocked of ' + runs + (runs === '1' ? ' run' : ' runs'),
@@ -525,11 +525,11 @@ function buildStrings(you) {
   discardedReasons: {
     invalid_run: 'did not validate', after_as_of: 'after this build', duplicate: 'duplicate copy',
     bare_run: 'model-alone eval run, reported apart', verdict_raised: 'verdict failed to compute',
-    subject_removed: 'skill removed', fixture_off_main: 'eval no longer scheduled', model_off_roster: 'model off the roster',
-    content_unknown: 'content on main unknown', fixture_changed: 'eval changed', subject_changed: 'text changed',
-    context_unknown: 'no context recorded', hooked_run: 'eval run with fleet hooks', rest_changed: 'rest of the guidance changed',
+    subject_removed: 'skill removed', fixture_off_main: 'eval no longer scheduled', model_off_roster: 'model no longer used in evals',
+    content_unknown: 'text on main unknown', fixture_changed: 'eval changed', subject_changed: 'text changed',
+    context_unknown: 'no context recorded', hooked_run: 'eval run with hard checks switched on', rest_changed: 'rest of the guidance changed',
     context_unmatched: 'different context', no_check_results: 'no check results', no_scored_trials: 'no scored trial',
-    unpaired: 'no partner arm', over_cap: 'past the eval run cap', no_objective_score: 'no check results',
+    unpaired: 'the other arm is missing', over_cap: 'past the eval run cap', no_objective_score: 'no check results',
     cannot_discriminate: 'eval looks broken'
   },
   utilityHeading: 'Eval run usefulness',
@@ -588,7 +588,7 @@ function buildStrings(you) {
   funnelMissing: (list) => 'Not counted, because their records could not be read: ' + list + '.',
   changesHeading: 'What the loop changed',
   changesNote: (days) => 'Changes by the loop or an agent in the last ' + days + ' days, newest first.',
-  changesRemovedNote: 'Every skill and section the loop removed. Revert opens the pull request that restores it.',
+  changesRemovedNote: 'Every skill and guidance section the loop removed. Revert opens the pull request that restores it.',
   changesNone: (days) => 'Nothing changed in the last ' + days + ' days.',
   changesAll: 'All', changesRemovedOnly: 'Removed',
   changesShow: 'Which changes to show',
@@ -596,8 +596,8 @@ function buildStrings(you) {
   changeKinds: { newCheck: 'New hard check', newSkill: 'New skill', editSkill: 'Edited skill', removeSkill: 'Removed skill', removeSection: 'Removed guidance section',
     editGuidance: 'Edited guidance', newSection: 'New guidance section' },
   changeWhy: {
-    newSkill: 'Drafted by the loop, then evaluated.',
-    newSkillLessons: (n) => 'Drafted from ' + n + ' lessons in real sessions, then evaluated.',
+    newSkill: 'Drafted by the loop from lessons in real sessions.',
+    newSkillLessons: (n) => 'Drafted from ' + n + ' lessons in real sessions.',
     editSkill: 'The edit passed an eval it had not seen.',
     editGuidance: 'The edit passed its evals.',
     removeNoBenefit: 'Its eval runs showed no clear gain.',
@@ -621,7 +621,7 @@ function buildStrings(you) {
   afterRuleMark: 'since the rule',
   agentMadeUnmatched: (parts) => 'Not counted: ' + parts + ' name nothing this page lists.',
   agentMadeKinds: { check: 'Hard checks', skill: 'Skills', section: 'Guidance sections' },
-  agentMadeKind: { check: 'Hard check', skill: 'Skill', section: 'Section' },
+  agentMadeKind: { check: 'Hard check', skill: 'Skill', section: 'Guidance section' },
   colUnclassified: 'Not yet classified', colCause: 'Cause',
   agentCause: { asked: 'Asked', approved: 'Approved', unasked: 'Unasked', session: 'session', memory: 'memory' },
   colMade: 'Made', colImpact: 'Impact',
@@ -646,8 +646,8 @@ function buildStrings(you) {
   impactUse: 'Real-work use',
   impactUseSee: 'How often each hard check ran and blocked, and each skill was used, is on its Results list:',
   impactSpendTotal: (since, pts, evals, sched, schedFrom, api, verdicts, each, apiEach) => 'Since ' + since + ': ' + pts + ' (eval runs ' + evals + ', scheduled tasks ' + sched + (schedFrom ? ' from ' + schedFrom : '') + ') and ' + api + ' API credit for ' + verdicts + ' verdicts, ' + each + ' and ' + apiEach + ' each.',
-  accountRatio: (w, r) => 'Rise per logged point, ' + w + ', ' + r.days + ' days: ' + (r.low === null ? 'too little' : r.low.toFixed(2) + ' to ' + r.high.toFixed(2)) + (r.points == null ? '' : ', ' + r.points.toFixed(0) + ' points of rise') + '.',
-  accountResets: (n) => 'Unlisted pressed resets, 4 weeks: ' + (n === null ? 'unknown' : n) + '.',
+  accountRatio: (w, r) => 'Rise of the account\'s meter per point the loop logged, ' + w + ', ' + r.days + ' days: ' + (r.low === null ? 'too little' : r.low.toFixed(2) + ' to ' + r.high.toFixed(2)) + (r.points == null ? '' : ', ' + r.points.toFixed(0) + ' points of rise') + '.',
+  accountResets: (n) => 'Limit resets not yet on the loop\'s calendar, last 4 weeks: ' + (n === null ? 'unknown' : n) + '.',
   impactSpendNote: 'ACSI\'s own use. Points are approximate (≈; hover for the rate) and API credit is in dollars. Scheduled tasks and development come from the daily refresh, so a week it has not reached yet shows no value. Scheduled-task figures are estimates: runs a week times the median run\'s cost. An eval run counts whole in the week it started.',
   spendTests: 'Eval runs', spendScheduled: 'Scheduled tasks (estimate)', 
   spendDev: (weeks, since) => 'Development (project threads building ACSI), at the usual rate and apart from all of the above: ' + weeks + (since ? '; ' + since + ' in all' : '') + '.',
@@ -691,10 +691,16 @@ function onDemandStrings(base, you) {
     stakesHigh: (reason) => 'High stakes: ' + reason + '. It is evaluated first after a new model, and otherwise when asked for.',
     spreadOn: (n) => (n === 1 ? 'One section' : n + ' sections') + ' still on the eval schedule',
     spreadOff: (n) => (n === 1 ? 'One section' : n + ' sections') + ' off the eval schedule',
+    chipRules: Object.assign({}, base.chipRules, {
+      none: 'On every model and task with room to show a gain, the likely gain is below the margin shown on its page. The loop removes it only when its eval was asked for.',
+      worse: 'Recent results are worse than before, or it stopped beating the arm without it. Nothing is needed from ' + obj + ': an eval result removes a target only when its eval was asked for.'
+    }),
+    fqNote: 'Each request for a harder eval is followed to the evals that ran. ' + asked + ', so a new one is written only for a target someone asks about.',
     trendingNote: 'Expected: these targets scored worse in recent eval runs. ' + asked + ', and an eval result removes a target only when its eval was asked for. Nothing is needed from ' + obj + '.',
     settledNote: 'Already decided: a fall against a target\'s own earlier eval runs cannot reverse a verdict. ' + asked + ', so no re-check is planned. Nothing is needed from ' + obj + '.',
     trendingCols: Object.assign({}, base.trendingCols, { recheck: 'Next eval' }),
-    lessonWaiting: Object.assign({}, base.lessonWaiting, { 'skill-edit': 'Waiting: the loop revises a skill only when someone asks for a rewrite' })
+    lessonWaiting: Object.assign({}, base.lessonWaiting, { 'skill-edit': 'Waiting: the loop rewrites a skill only when someone asks for it',
+      'fixture-candidate': 'Waiting: a new eval is written only for a target someone asks about' })
   };
 }
 

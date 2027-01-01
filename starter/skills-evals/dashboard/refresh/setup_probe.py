@@ -145,7 +145,7 @@ def read(gh: Github, key: str, now: str, since: str | None) -> Reading | None:
     if kind in ("secret", "variable"):
         env, name, used_in = rest
         if used_in and not mentions(gh, repo, used_in, name):
-            return {"state": "in", "detail": "Not needed: your files name it directly", "at": now}
+            return {"state": "in", "detail": "Not needed: its workflow does not ask for it", "at": now}
         found = names(gh, repo, env, kind)
         # An environment's job also sees the repository's own.
         if env and name not in (found or {}):

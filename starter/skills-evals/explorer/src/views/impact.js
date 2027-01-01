@@ -90,7 +90,7 @@ const weekWhich = (w, refMs, doc) => {
 
 /* The account checks (checks/account.json), one line for each ratio and one for the pressed resets the calendar
    lacks; information only, applied to no figure. A document without them shows none. */
-const accountLines = (a) => (a ? [['account', a.account_ratio], ['loop hours', a.loop_ratio]].map(([what, r]) => h('p', null, STRINGS.accountRatio(what, r)))
+const accountLines = (a) => (a ? [['all hours', a.account_ratio], ['only hours the loop ran', a.loop_ratio]].map(([what, r]) => h('p', null, STRINGS.accountRatio(what, r)))
   .concat(h('p', null, STRINGS.accountResets(a.unlisted_resets))) : []);
 
 /* The newest two weeks in words: the answer the page opens with. */
