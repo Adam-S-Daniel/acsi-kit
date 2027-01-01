@@ -1,13 +1,14 @@
-# How it works
+# How ACSI works
 
-Four kinds of agent context are managed as code, measured, and changed by
+ACSI (automatic continuous self-improvement) is the whole system this kit
+builds. The **loop** is the part of it that runs on its own. Four kinds of agent context are managed as code, measured, and changed by
 automation:
 
 - **Guidance:** always-on rules, one central file delivered into every
   session.
 - **Skills:** `SKILL.md` folders that load when a task matches their
   description.
-- **Git-hook checks:** rules a commit can fail. A check costs no context
+- **Hard checks:** rules a commit can fail. A check costs no context
   until it refuses a commit, and the refusal says what is wrong and how to
   fix it.
 - **Memory:** notes Claude Code writes between sessions. Here, each note
@@ -16,7 +17,7 @@ automation:
 Each goes through the same five stages:
 
 ```
-signal ──► proposal ──► evaluation ──► decision ──► merge or retire
+signal ──► proposal ──► evaluation ──► verdict ───► merge or remove
   ▲                                                       │
   └───────────────────────────────────────────────────────┘
 ```
@@ -24,15 +25,15 @@ signal ──► proposal ──► evaluation ──► decision ──► merg
 | Stage | What does it |
 |---|---|
 | Signal | Merged pull requests, your own session transcripts (read only on your machine), the weekly count of which skills and models you used, vendor changelogs, memory notes, CI failures |
-| Proposal | An edit to a skill or a guidance section, a new skill, a new git-hook check, a new eval fixture, or a removal |
-| Evaluation | The same task, run with and without the skill or section, scored by scripted checks and a judge model. A git-hook check is measured by use instead: how often it blocked, and how often it was overridden |
-| Decision | Fixed rules over the numbers, generated from the policy files into `skills-evals`' [`docs/rules.md`](../starter/skills-evals/docs/rules.md): accept an edit, keep or retire a skill or section, or pause evals for a skill nobody uses. Check verdicts are reported, but no rule removes a check |
-| Merge or retire | A gate workflow opens a pull request with a GitHub App token, and it auto-merges when required checks pass. A removal must first pass review by a fresh-context agent. A fleet-guidance change merges only during a weekly window. Anything that needs your approval, such as a plugin that runs code, becomes an issue for you instead |
+| Proposal | An edit to a skill or a guidance section, a new skill, a new hard check, a new eval fixture, or a removal |
+| Evaluation | The same task, run with and without the skill or section, scored by scripted checks and a judge model. A hard check is measured by use instead: how often it blocked, and how often it was overridden |
+| Verdict | Fixed rules over the numbers, generated from the policy files into `skills-evals`' [`docs/rules.md`](../starter/skills-evals/docs/rules.md): accept an edit, keep or remove a skill or section, or pause evals for a skill nobody uses. Hard check verdicts are reported, but no rule removes a check |
+| Merge or remove | A gate workflow opens a pull request with a GitHub App token, and it auto-merges when required checks pass. A removal must first pass review by a fresh-context agent. A fleet-guidance change merges only during a weekly window. Anything that needs your approval, such as a plugin that runs code, becomes an issue for you instead |
 
 ## The six repos
 
 [`starter/`](../starter/README.md) holds an export of each of the six repos
-that run the owner's system. They keep the owner's repo names, except that
+that run the owner's ACSI. They keep the owner's repo names, except that
 the two registries use the generic prefix `acsi-` (automatic continuous
 self-improvement; [`export/DECISIONS.md`](../export/DECISIONS.md) C1).
 
@@ -52,7 +53,7 @@ owner's fleet spans two accounts ([one owner or
 two](before-you-start.md#one-owner-or-two)).
 
 **The content comes in tiers** (DECISIONS, "Content tiers"). The core
-skills, guidance sections, and git-hook checks the system depends on are
+skills, guidance sections, and hard checks ACSI depends on are
 copied unchanged from the owner's setup, with their eval fixtures. You
 choose the recommended and opinionated items in step 1 ([choosing optional
 content](skills.md#choosing-optional-content)), and each kind also has an
@@ -69,7 +70,7 @@ shipped items as worked examples.
   session-start hook then installs the full guidance into user memory once
   per session, but only in a cloud session or on a machine set up with
   `install-machine.sh` ([guidance](guidance.md)).
-- **Checks.** Every git-hook check lives in a single runner, agent-checks,
+- **Hard checks.** Every hard check lives in a single runner, agent-checks,
   which the sync delivers to every repo. A git hook runs it on your machine
   (Git 2.54+), and the required `agent-checks` job runs it in CI
   ([guidance](guidance.md#checks-before-skills-skills-before-guidance)).
@@ -105,7 +106,7 @@ Each rule exists because ignoring it broke something.
    a routine's prompt or a cloud setup script, also gets a copy in git, and
    the UI copy says where to find it.
 2. **A check before a skill, a skill before guidance text.** If a commit can
-   show that a rule was broken, make the rule a git-hook check backed by a
+   show that a rule was broken, make the rule a hard check backed by a
    required CI job. If not, make it a skill. Always-on guidance is the last
    resort, because it costs context in every session and fails silently.
 3. **CI enforces; local hooks give feedback.** Anyone can skip a hook with

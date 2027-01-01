@@ -25,7 +25,7 @@ guidance sections and acts on the numbers:
 - `.github/workflows/` holds the workflows that fire the eval runner routine
   and turn what it pushes into pull requests.
 - `explorer/` is the source of three pages, built with esbuild
-  (`npm run build`): the public Evals Explorer for a website
+  (`npm run build`): the public ACSI Explorer for a website
   (`tool/index.html`), the same Explorer as a claude.ai artifact
   (`explorer/dist/artifact/index.html`), and the optional private project
   dashboard (`dashboard/page/index.html`). `dashboard/` holds the
@@ -307,7 +307,7 @@ request for that week, then put it back.
   removed skill's fixtures off the schedule, and puts them back if the skill
   returns. The change is an `eval-scope/<run id>` pull request that merges on
   its own.
-- **Retire:** every day, `skill-coverage.yml` computes each skill's verdict.
+- **Remove:** every day, `skill-coverage.yml` computes each skill's verdict.
   A `retire` verdict on a skill or section you asked about gets a removal pull request (`retirement_mode: auto`)
   or an issue. The pull request merges only after a fresh-context agent
   reviews it and writes `Adversarial-review: pass` into its body. Any other
