@@ -312,10 +312,15 @@ worker takes these issues, so without this task they wait.
 
 ## Dashboard refresh
 
-Both pages are optional, and evals run without them. The private dashboard's
-refresh also measures what the loop's own tasks use, and that figure replaces
-the estimate setup wrote. Once you start the refresh, keep it running: the
-allowance guard refuses every eval while the measured figure is more than 3
+Both pages are optional, and evals run without them. They come as a pair: the
+explorer shows every result, and the dashboard shows only what the explorer
+does not, which is what waits on you, what is running, and private use and
+cost. Set up the explorer first, because the dashboard links to it. To see
+results alone, set up only the explorer.
+
+The dashboard's refresh also measures what the loop's own tasks use, and that
+figure replaces the estimate setup wrote. Once you start the refresh, keep it
+running: the allowance guard refuses every eval while the measured figure is more than 3
 days old ([the budget](evals-and-loop.md#the-budget)). A run costs about
 $4.85 ([what the shares rest
 on](before-you-start.md#what-the-shares-rest-on)). One source tree in
@@ -332,33 +337,36 @@ builds three pages. Run `npm run build` in `explorer/` to build them.
   is the same public Explorer as a claude.ai artifact. It reads a
   `latest.json` file beside the page instead of GitHub.
 - [`dashboard/page/index.html`](../starter/skills-evals/dashboard/page/index.html)
-  is the private build: the same views plus "Today", the loop,
-  operations, and your own datasets, read from a claude.ai Dashboard
-  artifact.
+  is the private dashboard. It has three tabs (Today, Activity, and Private
+  use and cost), reads your own datasets from a claude.ai Dashboard artifact,
+  and links to your explorer for results.
 
 The private dashboard and the artifact build are both claude.ai artifacts,
 and both start private. An artifact's content security policy allows only
 `'self'`, so neither page can fetch from GitHub. The data travels with the
 artifact, and a refresh republishes it.
 
-1. **The private dashboard.** Follow `skills-evals`'
-   [`dashboard/README.md`](../starter/skills-evals/dashboard/README.md),
-   "Adopting it". Create a Dashboard artifact with
-   `dashboard/page/index.html` as its page and every entry of
-   `dashboard/page/datasets.json` as a dataset, including `explorer`
-   (`build.py` copies `explorer/latest.json` into it). Use your owner and
-   repo names in the live queries. A scheduled task bound to the dashboard's
-   project thread refreshes it daily from
-   `dashboard/tasks/refresh.md`.
-2. **The public explorer page.** Publish `explorer/dist/artifact/index.html`
-   as a claude.ai artifact, with your `persistent/eval-results` branch's
+1. **Your explorer.** Publish `explorer/dist/artifact/index.html` as a
+   claude.ai artifact, with your `persistent/eval-results` branch's
    `explorer/latest.json` beside it as a file named `latest.json`. In Claude
    Code, use the Artifact tool's `publish` with
-   `files: {"latest.json": "<your local copy>"}`. Both start private,
-   visible only to you. For a public link, turn it on from the artifact's
-   Share menu, since nothing in the kit does that for you. To refresh the
-   page, republish `latest.json`. The refresh routine can do this if you add
-   the step to your copy of `dashboard/tasks/refresh.md`.
+   `files: {"latest.json": "<your local copy>"}`. It is visible only to you
+   until you turn on a public link from the artifact's Share menu; nothing in
+   the kit does that for you. Keep its address for the next step. If you
+   already show the explorer on your own website, use that address instead.
+2. **The dashboard.** Follow `skills-evals`'
+   [`dashboard/README.md`](../starter/skills-evals/dashboard/README.md),
+   "Adopting it". Put the explorer's address in `config/site.json` as
+   `explorer_url`; the build stops while that key is missing. Then create a
+   Dashboard artifact with `dashboard/page/index.html` as its page and every
+   entry of `dashboard/page/datasets.json` as a dataset. Use your owner and
+   repo names in the live queries.
+3. **One daily refresh for both.** A scheduled task in the dashboard's project
+   runs `dashboard/tasks/refresh.md`. It updates the dashboard, and when
+   `explorer_url` is a claude.ai address it also republishes your explorer
+   with the newest results. A website updates itself. Without the dashboard
+   there is no refresh: republish the explorer's `latest.json` yourself when
+   you want newer results.
 
 The public document leaves out your spend, because the kit ships
 `evals/public-export.yml` with `include_spend: false`. To publish your
