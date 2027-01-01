@@ -1,7 +1,7 @@
 /* Operations: workflow runs, pull requests and issues. */
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtDay, fmtDateTime } from '../core/format.js';
-import { h, link } from '../core/h.js';
+import { h, link, second } from '../core/h.js';
 import { table, panel, fold, timesLine, refreshCap, guard } from './bits.js';
 import { prTable, repoNumber, LIST_CAP } from './loop.js';
 
@@ -50,7 +50,7 @@ export function runsBlock(cols, rows, problem) {
 function runCell(r) {
   const name = clean(runName(r.title, r.workflow));
   const flow = clean(r.workflow || '');
-  return [link(r.url, name) || name, h('span', { class: 'sub', style: 'display:block' }, [clean(String(r.repo).split('/').pop()), flow && flow !== name && !hasCron(flow) ? flow : null].filter(Boolean).join(' \u00b7 '))];
+  return [link(r.url, name) || name, second([clean(String(r.repo).split('/').pop()), flow && flow !== name && !hasCron(flow) ? flow : null].filter(Boolean).join(' \u00b7 '))];
 }
 
 function runsView(doc) {
@@ -74,7 +74,7 @@ function issuesView(doc, refMs) {
   const a = doc.activity;
   if (!a || !Array.isArray(a.issues) || !a.issues.length) return null;
   return table([
-    { label: STRINGS.colTitle, cls: 'name', sort: (i) => i.title, cell: (i) => [link(i.url, clean(i.title)) || clean(i.title), h('span', { class: 'sub', style: 'display:block' }, repoNumber(i.repo, i.number, i.url))] },
+    { label: STRINGS.colTitle, cls: 'name', sort: (i) => i.title, cell: (i) => [link(i.url, clean(i.title)) || clean(i.title), second(repoNumber(i.repo, i.number, i.url))] },
     { label: STRINGS.colUpdated, sort: (i) => i.updated_at, cell: (i) => fmtDay(parseTime(i.updated_at), refMs) }
   ], a.issues.filter(Boolean).slice().sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at))), { cls: 'list stack', tall: true, cap: LIST_CAP });
 }

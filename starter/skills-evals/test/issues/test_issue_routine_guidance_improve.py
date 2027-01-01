@@ -217,7 +217,7 @@ class OutcomeAndGuardTests(unittest.TestCase):
         # PENDING_FULL_HOLD (90 minutes).
         self.assertEqual(guard.improve_counts(self.runs(), NOW), (3, 1))
         self.assertEqual(len(guard.improve_starts(self.runs(), NOW)), 3)
-        state = {"cap": 1.0, "spent": 0.0, "pending": 0.0, "pace_room": 0.0,
+        state = {"cap": 1.0, "spent": 0.0, "pending": 0.0,
                  "improve_charge": 0.5, "reservation": 0.05, "runs": 0}
         # 0.4 left: eight eval reservations fit, one improve charge does not.
         self.assertIsNone(guard.check({**state, "pending": 0.6}, "eval"))

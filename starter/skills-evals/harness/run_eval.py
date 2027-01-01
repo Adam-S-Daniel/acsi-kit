@@ -4631,7 +4631,7 @@ def _entry_total(counts) -> float | None:
 
 
 def model_usage_total(tokens: dict, complete: bool) -> float | None:
-    """Every model's four counts summed: the improvement loop's tokens
+    """Every model's four counts summed: the skill improvement loop's tokens
     (ADR 0005, 2026-10-07 addendum). None when the accounting is incomplete,
     empty, any count is missing, or the total is past MAX_TOKEN_COUNT."""
     if not complete or not isinstance(tokens, dict) or not tokens:

@@ -9,11 +9,13 @@ import { rangeBar } from './gain.js';
 
 /* `key` picks the pair of arms: 'guidance' is all the guidance against all but
    the section; anything else is with against without. The judge scores belong
-   to the second pair. Null with no eval run of that pair. */
-export function answerRows(pooled, key) {
+   to the second pair. `pooledOnly` leaves out the rows per model, for a pair
+   each model ran on different tasks. Null with no eval run of that pair. */
+export function answerRows(pooled, key, pooledOnly) {
   const list = pooled.models.map((m) => ({ name: friendlyModel(m.model), acc: m, s: sharesOf(m, key) })).filter((x) => x.s);
   if (!list.length) return null;
   if (list.length > 1) list.unshift({ name: STRINGS.allModels, acc: pooled.all, s: sharesOf(pooled.all, key) });
+  if (pooledOnly) list.length = 1;
   return h('div', { class: 'rows arms' }, list.flatMap(({ name, acc, s }) => {
     const n = key === 'guidance' ? acc.nAbl : acc.n;
     const judged = key !== 'guidance' && acc.judgeWith !== null && acc.judgeWithout !== null;

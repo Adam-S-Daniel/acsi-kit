@@ -10,7 +10,7 @@ CLI's meter reports it (`unifiedWindows.seven_day.utilization`, 0 to 1).
 
 Strict, because a typo here is a spending decision nobody made: exactly the
 four fraction keys plus `legacy_usd_per_point` (and the optional
-`stop_when_session_above`), no duplicates, each fraction a finite number above
+`stop_when_session_above` and `loop_jobs_estimate`), no duplicates, each fraction a finite number above
 0 and at most 1 (a bool is not a number), and `per_run_cap` no larger than
 `weekly_cap`. A
 problem is a BudgetError whose message names the key and the rule, never a
@@ -41,7 +41,13 @@ KEYS = ("weekly_cap", "per_run_cap", "per_run_overrun", "stop_when_account_above
 #: 5-hour window (`unifiedWindows.five_hour.utilization`): a smaller plan's
 #: sweep can use up a whole 5-hour window long before the week's meter moves
 #: much. Absent, the 5-hour window is not read.
-OPTIONAL_KEYS = ("stop_when_session_above",)
+#: `loop_jobs_estimate` is what the loop's own scheduled tasks are expected to
+#: use in a week, for an account that has never measured it: the allowance
+#: guard reserves it until spend/weekly.json carries a `loop_jobs` block
+#: (scripts/allowance_guard.py, "Loop reserve estimate"). Absent, the guard
+#: refuses until the measured figure is there.
+LOOP_JOBS_ESTIMATE = "loop_jobs_estimate"
+OPTIONAL_KEYS = ("stop_when_session_above", LOOP_JOBS_ESTIMATE)
 #: The subscription plan (required): it decides whether the 5-hour stop
 #: applies. Not a fraction, so not in KEYS.
 PLAN_KEY = "claude_plan"
@@ -80,6 +86,13 @@ FIVE_HOUR_WINDOW = {"pro": "yes", "max5x": "yes", "ultra": "unverified",
 #: Max 20x naming. Only these plans are supported: the project runs on Claude
 #: Pro and Max.
 ALLOWANCE_SCALE = {"pro": 10, "max5x": 2, "ultra": 1}
+#: How the explorer names those plans: (today's name, the name before
+#: 2026-10-30 or None, the page that states its weekly use against Pro's).
+#: Team and Enterprise seats are absent: their pages give a multiple of Pro's
+#: use per session and none per week (read 2026-12-30).
+PLAN_NAMES = {"ultra": ("Ultra", "Max 20x", "https://support.claude.com/en/articles/17728952"),
+              "max5x": ("Max", "Max 5x", "https://support.claude.com/en/articles/11049741"),
+              "pro": ("Pro", None, None)}
 #: How long a 5-hour window lasts: a window opened this long before the
 #: working day starts can still be open when it does.
 SESSION_WINDOW = timedelta(hours=5)

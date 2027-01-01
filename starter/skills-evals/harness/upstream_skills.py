@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Skills made by Anthropic, which the self-improvement loop never touches.
+"""Skills made by Anthropic, which the ACSI loop never touches.
 
 The owner's decision of 2026-11-03: no loop evaluates, improves, trims, retires or
 drafts an Anthropic skill, whether one of the claude.ai account skills

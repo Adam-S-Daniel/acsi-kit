@@ -155,6 +155,7 @@ function answer(it, guidance) {
   const D = STRINGS.barDefs;
   const keys = guidance ? [[STRINGS.barAll, D.all], [STRINGS.barAblated, D.ablated]] : [[STRINGS.barWith, D.with], [STRINGS.barWithout, D.without]];
   if (alone) keys.push([STRINGS.barSection, D.section], [STRINGS.barNone, D.none]);
+  keys.push([STRINGS.subTabs.models, D.models]);
   return h('section', null, h('h2', null, guidance ? STRINGS.answerSection : STRINGS.answerSkill),
     main ? [rangeKey(keys[0][0], keys[1][0]), main] : h('p', null, STRINGS.notTried),
     alone ? [h('h3', null, STRINGS.aloneHeading), h('p', { class: 'note' }, STRINGS.aloneShown), rangeKey(STRINGS.barSection, STRINGS.barNone), alone] : null,

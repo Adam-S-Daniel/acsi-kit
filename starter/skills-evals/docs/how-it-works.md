@@ -226,16 +226,16 @@ A weekly-meter reading is a whole percent, so it is a range, not a value
 41; the usage endpoint the dev box's collector stores rounds, so 40% means 39.5 to
 40.5. A delta between two readings is the later range less the earlier one,
 so a one-run delta of 0 or 1 point says almost nothing about that run's own
-use. The guard's pace room is taken from the top of the reading's range, and
-a clean bracket's ceiling on an improve run is the top of its delta's range.
+use. The guard's pace hold reads the top of the reading's range, and a clean
+bracket's ceiling on an improve run is the top of its delta's range.
 
 The switch did not change any cap. It changed what a run is charged: about
 half of what the flat rate charged, so the same 25% cap holds roughly twice
 as many eval runs.
 
-That made the cap's floor matter more: the guard let the loop spend its whole
-share whatever the account's own pace. Since 2026-11-20 (the owner: "I am far ahead
-of usage pace") a **pace hold** in
+The cap alone let the loop spend its whole share even while the account was
+ahead of its own pace. Since 2026-11-20 (the owner: "I am far ahead of usage
+pace") a **pace hold** in
 [`scripts/allowance_guard.py`](../scripts/allowance_guard.py) refuses every
 fire, in every mode, while the newest account reading (top of its range) is
 above the pace line, `stop_when_account_above` times the share of the week
@@ -250,11 +250,16 @@ inside a week, so that reading settles the hold without spending a fire
 (no GitHub API call) and is not fired while it holds. The module docstring's
 "Pace hold" section has the details.
 
+The other way round gives nothing: an account behind its pace gets no room
+above the cap. From 2026-10-25 to 2026-12-31 the guard let fires past the cap
+late in such a week; the owner removed that
+([ADR 0021](decisions/0021-the-loops-cap-has-no-late-week-exception.md)).
+
 Until the instant in `evals/budget.yml`'s `evals_ahead_of_pace_until`, eval
 fires alone may go while the account is ahead of the line (the owner, 2026-12-22,
 for the holiday usage offer). The weekly cap and the account stop still bound
-them, evals get no pace room above the cap meanwhile, and every other mode and
-the Loop worker still wait. The key is a date, so the exception ends by itself.
+them, and every other mode and the Loop worker still wait. The key is a date,
+so the exception ends by itself.
 
 `evals_past_weekly_cap` in the same file is a wider, shorter one (the owner,
 2026-12-23): inside its window an eval fire is bounded only by the account's
@@ -1582,7 +1587,7 @@ guidance already covers it. A `retire` whose alone check has not finished
 (no alone cell yet, or one still undecided) gets verdict `insufficient`
 (`in_situ_verdict` stays `retire`), neither
 removed nor proposed to the owner (2026-11-13), since the alone check could
-still turn it into `shorten-or-merge`; the planner fires the alone arm. The Improvement Loop Explorer shows a section's alone results only
+still turn it into `shorten-or-merge`; the planner fires the alone arm. The ACSI Explorer shows a section's alone results only
 when its in-situ verdict is `retire`, because only then do they count; its
 whole-guidance headline still pools every run with no guidance (under it,
 one line per section and week-to-week panels that compare only the tasks

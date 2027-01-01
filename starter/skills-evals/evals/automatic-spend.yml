@@ -7,8 +7,8 @@
 # register-tasks.ps1); this file only names the categories and the few facts
 # no source file states. Nothing here is a count or a cost.
 #
-# Each category says whether its jobs are part of the continuous improvement
-# system (`in_loop`); `outside_loop` and `inside_loop` (job-name regexes,
+# Each category says whether its jobs are part of ACSI
+# (`in_loop`); `outside_loop` and `inside_loop` (job-name regexes,
 # checked in that order) override it for single jobs (the owner, 2026-11-15).
 # `other_in_loop` marks the jobs no category matches (site builds, tests,
 # deploys and the like).
@@ -56,7 +56,7 @@ categories:
 
 # Jobs outside the loop even though their category is in it (the owner,
 # 2026-11-15: security alert triage, the fleet health audit and the "work
-# locally" feature watch are not part of the continuous improvement system).
+# locally" feature watch are not part of ACSI).
 # The fleet worker is the maintenance half of the split fleet worker
 # (_agent-guidance ADR 0046); its loop half is the loop worker. Dependabot
 # work is the maintenance half's too (the owner, 2026-11-15), so Dependabot's own

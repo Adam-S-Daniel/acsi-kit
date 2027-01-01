@@ -291,8 +291,9 @@ class SpendBranchTests(GitCase):
         # The ingest still accepts the retired per-verdict week field, so a file
         # from a dashboard build older than the total is not rejected.
         # `locked_at` is the refresh's own bookkeeping (skills-evals#1274, W4), not published.
+        # `scheduled_loop_points` is published as evolution.loop's `tasks` (scripts/loop_share.py).
         self.assertEqual(ingest.SPEND_WEEK_KEYS,
-                         set(explorer_public.SPEND_WEEK_KEYS) | {"cost_per_verdict", "locked_at"})
+                         set(explorer_public.SPEND_WEEK_KEYS) | {"cost_per_verdict", "locked_at", "scheduled_loop_points"})
         self.assertEqual(ingest.SPEND_TOTAL_KEYS, set(explorer_public.SPEND_TOTAL_KEYS))
         self.assertEqual(ingest.SPEND_TABLE_RE.pattern, explorer_public._TABLE_RE.pattern)
         schema = json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]["spend_file"]
@@ -515,6 +516,8 @@ class LockedWeekGateTests(GitCase):
         row = {"week": "2026-10-26", "table": "2026-11-20", **FIGURES, "locked_at": LOCKED_AT}
         self.assertTrue(ingest.is_locked_row(row))
         self.assertTrue(ingest.is_locked_row({**row, "scheduled_usd": 1.5, "scheduled_points": 2}))
+        self.assertTrue(ingest.is_locked_row({**row, "scheduled_loop_points": 1.5}))
+        self.assertFalse(ingest.is_locked_row({**row, "scheduled_loop_points": "1.5"}))
         self.assertFalse(ingest.is_locked_row({k: v for k, v in row.items() if k != "locked_at"}))
         self.assertFalse(ingest.is_locked_row({**row, "locked_at": "2026-11-09"}))
         self.assertFalse(ingest.is_locked_row({**row, "run_usd": float("nan")}))

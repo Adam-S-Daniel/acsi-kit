@@ -1,10 +1,21 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://github.com/example-adopter/skills-evals/blob/main/explorer/schema.json",
- "title": "Improvement Loop Explorer public data (explorer/latest.json)",
- "description": "The single public data contract behind the Improvement Loop Explorer and the project dashboard, written by scripts/explorer_data.py. It is schema_version 1: the contract only added fields to the earlier document. Every field comes from a public input; null means unknown, never zero or empty. scripts/explorer_data.py validates its output against this schema, after `finish`, before writing.",
+ "title": "ACSI Explorer public data (explorer/latest.json)",
+ "description": "The single public data contract behind the ACSI Explorer and the ACSI Dashboard, written by scripts/explorer_data.py. It is schema_version 1: the contract only added fields to the earlier document. Every field comes from a public input; null means unknown, never zero or empty. scripts/explorer_data.py validates its output against this schema, after `finish`, before writing.",
  "type": "object",
  "properties": {
+  "model_pairs": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/model_pairs"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "The models compared in pairs on the tasks both ran; null while no two share one. Absent from an older document."
+  },
   "schema_version": {
    "const": 1
   },
@@ -574,6 +585,7 @@
   "hooks",
   "lesson_funnel",
   "lessons",
+  "model_pairs",
   "newest_run",
   "policy",
   "removal_policy",
@@ -587,6 +599,531 @@
  ],
  "additionalProperties": false,
  "$defs": {
+  "model_pairs": {
+   "description": "Two models at a time on the same tasks (scripts/model_pairs.py).",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "finding",
+    "pairs",
+    "words"
+   ],
+   "properties": {
+    "finding": {
+     "type": "string",
+     "minLength": 1,
+     "description": "What the pairs say, in a few plain sentences."
+    },
+    "pairs": {
+     "type": "array",
+     "minItems": 1,
+     "description": "The roster's models against each other (`current`), each against the version before it (`version`) and those earlier versions against each other (`previous`); a pair that shares no task is left out.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "a",
+       "b",
+       "calls",
+       "changed",
+       "kind",
+       "names",
+       "overall",
+       "rows",
+       "said",
+       "sections",
+       "share",
+       "skills",
+       "tasks"
+      ],
+      "properties": {
+       "a": {
+        "type": "string",
+        "minLength": 1
+       },
+       "b": {
+        "type": "string",
+        "minLength": 1
+       },
+       "kind": {
+        "enum": [
+         "current",
+         "version",
+         "previous"
+        ]
+       },
+       "names": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "a",
+         "b"
+        ],
+        "properties": {
+         "a": {
+          "type": "string",
+          "minLength": 1
+         },
+         "b": {
+          "type": "string",
+          "minLength": 1
+         }
+        }
+       },
+       "tasks": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Tasks both models ran while the task and its target's text were the same; each counts once."
+       },
+       "skills": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "sections": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "changed": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Tasks both ran, but never in the same version; not compared."
+       },
+       "share": {
+        "description": "Mean over the tasks of each one's share of checks passed.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "with",
+         "without"
+        ],
+        "properties": {
+         "without": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "a",
+           "b"
+          ],
+          "properties": {
+           "a": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+           },
+           "b": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+           }
+          }
+         },
+         "with": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "a",
+           "b"
+          ],
+          "properties": {
+           "a": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+           },
+           "b": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+           }
+          }
+         }
+        }
+       },
+       "calls": {
+        "description": "Tasks by call: no clear difference, `a` or `b` passed more, or too few runs to tell. They sum to `tasks`.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "with",
+         "without"
+        ],
+        "properties": {
+         "without": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "a",
+           "b",
+           "close",
+           "few"
+          ],
+          "properties": {
+           "close": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "a": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "b": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "few": {
+            "type": "integer",
+            "minimum": 0
+           }
+          }
+         },
+         "with": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "a",
+           "b",
+           "close",
+           "few"
+          ],
+          "properties": {
+           "close": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "a": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "b": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "few": {
+            "type": "integer",
+            "minimum": 0
+           }
+          }
+         }
+        }
+       },
+       "overall": {
+        "description": "The call over all tasks.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "with",
+         "without"
+        ],
+        "properties": {
+         "without": {
+          "enum": [
+           "a",
+           "b",
+           "close",
+           "unsure"
+          ]
+         },
+         "with": {
+          "enum": [
+           "a",
+           "b",
+           "close",
+           "unsure"
+          ]
+         }
+        }
+       },
+       "said": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "left",
+         "over",
+         "title",
+         "with",
+         "without"
+        ],
+        "properties": {
+         "title": {
+          "type": "string",
+          "minLength": 1
+         },
+         "over": {
+          "type": "string",
+          "minLength": 1
+         },
+         "left": {
+          "type": "string"
+         },
+         "without": {
+          "type": "string",
+          "minLength": 1
+         },
+         "with": {
+          "type": "string",
+          "minLength": 1
+         }
+        }
+       },
+       "rows": {
+        "type": "array",
+        "minItems": 1,
+        "description": "One per target, the one whose tasks differ most first.",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "id",
+          "kind",
+          "name",
+          "share",
+          "tasks"
+         ],
+         "properties": {
+          "kind": {
+           "enum": [
+            "skills",
+            "guidance"
+           ]
+          },
+          "id": {
+           "type": "string",
+           "minLength": 1
+          },
+          "name": {
+           "type": "string",
+           "minLength": 1
+          },
+          "share": {
+           "description": "Mean over the tasks of each one's share of checks passed.",
+           "type": "object",
+           "additionalProperties": false,
+           "required": [
+            "with",
+            "without"
+           ],
+           "properties": {
+            "without": {
+             "type": "object",
+             "additionalProperties": false,
+             "required": [
+              "a",
+              "b"
+             ],
+             "properties": {
+              "a": {
+               "type": "number",
+               "minimum": 0,
+               "maximum": 1
+              },
+              "b": {
+               "type": "number",
+               "minimum": 0,
+               "maximum": 1
+              }
+             }
+            },
+            "with": {
+             "type": "object",
+             "additionalProperties": false,
+             "required": [
+              "a",
+              "b"
+             ],
+             "properties": {
+              "a": {
+               "type": "number",
+               "minimum": 0,
+               "maximum": 1
+              },
+              "b": {
+               "type": "number",
+               "minimum": 0,
+               "maximum": 1
+              }
+             }
+            }
+           }
+          },
+          "tasks": {
+           "type": "array",
+           "minItems": 1,
+           "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "task",
+             "with",
+             "without"
+            ],
+            "properties": {
+             "task": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "description": "The fixture's name; null for a target's one unnamed task."
+             },
+             "without": {
+              "$ref": "#/$defs/model_pairs_arm"
+             },
+             "with": {
+              "$ref": "#/$defs/model_pairs_arm"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "words": {
+     "description": "The page's fixed sentences.",
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "better",
+      "close",
+      "few",
+      "heading",
+      "how",
+      "more",
+      "note",
+      "strip",
+      "table",
+      "task",
+      "title",
+      "with",
+      "without"
+     ],
+     "properties": {
+      "title": {
+       "type": "string",
+       "minLength": 1
+      },
+      "note": {
+       "type": "string",
+       "minLength": 1
+      },
+      "more": {
+       "type": "string",
+       "minLength": 1
+      },
+      "heading": {
+       "type": "string",
+       "minLength": 1
+      },
+      "without": {
+       "type": "string",
+       "minLength": 1
+      },
+      "with": {
+       "type": "string",
+       "minLength": 1
+      },
+      "strip": {
+       "type": "string",
+       "minLength": 1
+      },
+      "few": {
+       "type": "string",
+       "minLength": 1
+      },
+      "close": {
+       "type": "string",
+       "minLength": 1
+      },
+      "better": {
+       "type": "string",
+       "minLength": 1
+      },
+      "table": {
+       "type": "string",
+       "minLength": 1
+      },
+      "task": {
+       "type": "string",
+       "minLength": 1
+      },
+      "how": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      }
+     }
+    }
+   }
+  },
+  "model_pairs_arm": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "a",
+    "b",
+    "call"
+   ],
+   "properties": {
+    "a": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "checks",
+      "passed",
+      "runs"
+     ],
+     "properties": {
+      "passed": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "checks": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "runs": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    },
+    "b": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "checks",
+      "passed",
+      "runs"
+     ],
+     "properties": {
+      "passed": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "checks": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "runs": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    },
+    "call": {
+     "enum": [
+      "a",
+      "b",
+      "close",
+      "few"
+     ]
+    }
+   }
+  },
   "activity": {
    "type": "object",
    "properties": {
@@ -3703,6 +4240,10 @@
         "description": "approximate allowance points of the week's scheduled-task runs; null before the fire ledger",
         "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }]
        },
+       "scheduled_loop_points": {
+        "description": "the part of scheduled_points that is the loop's own tasks (evals/automatic-spend.yml in_loop), which weekly_cap covers; absent before 2026-12-31",
+        "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }]
+       },
        "plan": {
         "description": "the plan name; defaults to the top-level plan",
         "type": "string"
@@ -3834,11 +4375,92 @@
    "additionalProperties": false,
    "required": [
     "weeks",
+    "loop",
     "eras",
     "dropped",
     "decisions"
    ],
    "properties": {
+    "loop": {
+     "description": "The loop's share of each weekly limit, that week's caps, and the paid plans to compare with (scripts/loop_share.py); null without spend, words or the caps' history.",
+     "anyOf": [
+      { "type": "null" },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["plans", "ratio", "weeks", "watch", "words"],
+       "properties": {
+        "plans": {
+         "description": "The account's own plan first. scale: percent of this plan's week that one percent of the account's week is, from Anthropic's published multiples.",
+         "type": "array",
+         "minItems": 1,
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "was", "url", "scale"],
+          "properties": {
+           "name": { "type": "string", "minLength": 1 },
+           "was": { "type": ["string", "null"] },
+           "url": { "anyOf": [{ "type": "string", "pattern": "^https://support\\.claude\\.com/" }, { "type": "null" }] },
+           "scale": { "type": "number", "exclusiveMinimum": 0 }
+          }
+         }
+        },
+        "ratio": { "description": "How many weeks of each smaller plan one week of the account's holds, in words.", "type": "string" },
+        "weeks": {
+         "description": "Oldest first; only weeks with a spend record.",
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["week", "evals", "tasks", "caps", "lifted", "evals_cap", "marks", "note"],
+          "properties": {
+           "week": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+           "evals": { "description": "eval runs' use, in percent of one weekly limit, at the newest measured weights", "type": "number", "minimum": 0 },
+           "tasks": { "description": "the loop's own scheduled tasks' use; null when not recorded", "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+           "caps": { "description": "the loop's own caps, in the order they applied", "type": "array", "items": { "type": "number", "minimum": 0 } },
+           "lifted": { "description": "the highest account-wide stop in force while the loop had no cap of its own", "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+           "evals_cap": { "description": "the limit on evals alone (evals/on-demand.yml)", "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+           "marks": { "description": "the caps the chart draws, each [kind, percent]: all of them, or in a week when one changed only the lowest that the week's use never passed; none when that was the account-wide stop", "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2, "prefixItems": [{ "enum": ["caps", "evals_cap"] }, { "type": "number", "minimum": 0 }] } },
+           "note": { "description": "the caps in words, and what else the figure needs", "type": "string" }
+          }
+         }
+        },
+        "watch": {
+         "description": "For the cross-check loop-share-within-its-cap: every limit that held in the newest two weeks (capped), and the ones the use stayed within (kept), in words.",
+         "type": "object",
+         "additionalProperties": false,
+         "required": ["capped", "kept"],
+         "properties": {
+          "capped": { "type": "array", "items": { "type": "string" } },
+          "kept": { "type": "array", "items": { "type": "string" } }
+         }
+        },
+        "words": {
+         "description": "explorer/evolution.yml loop.words",
+         "type": "object",
+         "additionalProperties": false,
+         "required": ["row", "missing", "key", "plans", "was", "rows", "weeks", "evals", "tasks", "caps", "source", "how", "plans_how"],
+         "properties": {
+          "row": { "type": "string" },
+          "missing": { "type": "string" },
+          "key": { "type": "object", "additionalProperties": false, "required": ["caps", "evals_cap"], "properties": { "caps": { "type": "string" }, "evals_cap": { "type": "string" } } },
+          "plans": { "type": "string" },
+          "was": { "type": "string" },
+          "rows": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "string" } },
+          "weeks": { "type": "string" },
+          "evals": { "type": "string" },
+          "tasks": { "type": "string" },
+          "caps": { "type": "string" },
+          "source": { "type": "string" },
+          "how": { "type": "string" },
+          "plans_how": { "type": "string" }
+         }
+        }
+       }
+      }
+     ]
+    },
     "weeks": {
      "type": "array",
      "items": {

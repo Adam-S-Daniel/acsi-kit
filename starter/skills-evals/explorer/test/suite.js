@@ -8,7 +8,7 @@ import * as acorn from 'acorn';
 import vm from 'node:vm';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { bundle, bundleResult, bundleModule, loadDisplay, applyIssueRepos, buildDatasets, buildPublicPage, buildPrivatePage, buildArtifactPage, singleQuoted, compactCss } from '../build.js';
+import { bundle, bundleResult, bundleModule, loadDisplay, applyIssueRepos, buildDatasets, buildPublicPage, buildPrivatePage, buildArtifactPage, singleQuoted, compactCss, nestScope } from '../build.js';
 import { validateDisplay } from '../display-check.js';
 import { registerLoaders } from '../src/private/loaders.js';
 import { readDashboard, dashboardSource, DATASET_ID } from '../src/adapters/dashboard.js';
@@ -23,13 +23,15 @@ import { makeExt, attentionRows, attentionGroups, capUse, routineHealth, snapsho
 import { mergePrivate } from '../src/private/merge.js';
 import { rowsOf, some } from '../src/private/datasets.js';
 import { judgeCell } from '../src/views/subject.js';
-import { rangeBar, rangeRows, gainField } from '../src/views/gain.js';
+import { rangeBar, gainField } from '../src/views/gain.js';
+import { answerRows } from '../src/views/models.js';
 import { labelFilter, verdictWhy } from '../src/views/cards.js';
 import { prTable } from '../src/views/loop.js';
 import { sharesOf } from '../src/core/stats.js';
 import { EXPORTS as PRIVATE_EXPORTS } from '../src/entries/private.js';
 import { useByLine, useBySort, useByCell } from '../src/views/cards.js';
-import { renderRoute, usesUtcDays } from '../src/views/page.js';
+import { renderRoute, useFront, usesUtcDays } from '../src/views/page.js';
+import { summaryView } from '../src/views/front.js';
 import { buildFailure } from '../src/views/failure.js';
 import { runName, hasCron } from '../src/views/ops.js';
 import { applyCap, SKIP_OVER, refreshCap, markScroller, skipTarget } from '../src/views/bits.js';
@@ -48,6 +50,9 @@ import { LOOP_KINDS, LOOP_TITLE, LOOP_BRANCH, isLoopPull, LIST_CAP } from '../sr
 import { fmtUsd, fmtDay, fmtCalendarDay, fmtDayKey, fmtWeekStart, fmtResetLabel, weekKeyOf, dayKeysBetween } from '../src/core/format.js';
 import { weekChart } from '../src/views/weekchart.js';
 import { STRINGS, useVoice } from '../src/core/strings.js';
+
+// The front page is set by the public entries (src/entries/public.js, artifact.js).
+useFront(summaryView);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /* The display file the suite runs under (test/run.js pins explorer/display.json to it for every src import). */
@@ -327,7 +332,7 @@ await test('an alert filed as a half-built issue is listed once, as the issue', 
   eq(rows[0].family, 'half-built', 'the issue is the row');
 });
 await test('the allowance and routine health come from their datasets', () => {
-  const cap = capUse([{ points: 40.5, account_week_used: 70, pace_room_points: 3, account_reading_at: '2026-11-04T03:30:10Z', week_resets_at: '2026-11-09T17:00:00Z' }],
+  const cap = capUse([{ points: 40.5, account_week_used: 70, account_reading_at: '2026-11-04T03:30:10Z', week_resets_at: '2026-11-09T17:00:00Z' }],
     [{ setting: 'weekly_cap', value: 1 }, { setting: 'stop_when_account_above', value: 0.9 }, { setting: 'per_run_cap', value: 0.01 }, { setting: 'per_run_overrun', value: 0.002 }]);
   eq(cap.spent, 40.5); eq(cap.cap, 100); eq(cap.stop, 90); eq(cap.room, 59.5);
   eq(Math.round(cap.reservation * 1000) / 1000, 1.2);
@@ -361,7 +366,7 @@ await test('the private build has seven groups, Today first, and speaks to "you"
 });
 await test('every route renders with the private overlays and every dataset empty or loading', () => {
   const ext = makeExt(fakeDash({}));
-  for (const name of ['summary', 'needs', 'hooks', 'skills', 'guidance', 'method', 'changes', 'evolution', 'spend', 'activity']) {
+  for (const name of ['summary', 'needs', 'hooks', 'skills', 'guidance', 'models', 'method', 'changes', 'evolution', 'spend', 'activity']) {
     ok(textOf(renderRoute(doc(), { name, id: null }, { ext })).length > 0, name);
   }
 });
@@ -430,7 +435,7 @@ await test('made by agents: each item says what it enforces under its name, and 
   const names = tables.flatMap((t) => findAll(t, (n) => n.tag === 'td' && n.attrs['data-label'] === STRINGS.colName));
   ok(names.every((n) => n.attrs.class === 'name'), 'the name cell is the wide one');
   // No description (an older document): the kind alone, never a stray colon.
-  eq(names.map((n) => flat(findAll(n, (x) => x.attrs && x.attrs.class === 'desc')[0]).trim()).join('|'), 'Check: Refuses a demo commit.|Skill');
+  eq(names.map((n) => flat(findAll(n, (x) => x.attrs && x.attrs.class === 'desc')[0]).trim()).join('|'), 'Hard check: Refuses a demo commit.|Skill');
 });
 
 // --- fixture requests (ported from dashboard/build.py's fixture_queue) ----------------------
@@ -525,13 +530,13 @@ await test('C2: loop pull requests are selected by head-branch prefix, with the 
   ok(!listed.includes(8), 'an ordinary pull request is not');
   ok(!listed.includes(9), 'a known non-loop branch decides, whatever the title says');
 });
-const ALLOW = (over) => okData([Object.assign({ measure: 'eval_spend_since_reset', points: 54.4, pace_room_points: 14.1, account_week_used: 40, account_reading_at: '2026-11-12T17:00:00Z', week_resets_at: '2026-11-16T17:00:00Z' }, over || {})]);
+const ALLOW = (over) => okData([Object.assign({ measure: 'eval_spend_since_reset', points: 54.4, account_week_used: 40, account_reading_at: '2026-11-12T17:00:00Z', week_resets_at: '2026-11-16T17:00:00Z' }, over || {})]);
 const BUDGET = okData([{ setting: 'weekly_cap', value: 0.25 }, { setting: 'stop_when_account_above', value: 0.9 }, { setting: 'per_run_cap', value: 0.01 }, { setting: 'per_run_overrun', value: 0.002 }]);
-const P_PACE = 'Use is above the weekly cap, but the guard still reports room';
+const P_PAST_CAP = 'Use is above the weekly cap, but the guard still reports room';
 const needs = (allow) => renderRoute(doc(), { name: 'needs', id: null }, { ext: makeExt(fakeDash({ eval_allowance: allow, budget: BUDGET })) });
 await test('C3: the allowance label names its basis and reset, and a bar over the cap is not red while there is room', () => {
   const full = (n) => findAll(n, (x) => x.tag === 'div' && String(x.attrs && x.attrs.class || '').split(' ').includes('over')).length;
-  const rolling = needs(ALLOW({ measure: 'eval_spend_7d' }));
+  const rolling = needs(ALLOW({ measure: 'eval_spend_7d', room_points: 3 }));
   ok(textOf(rolling).includes('54.4 of 25 points used in the last 7 days.'), textOf(rolling));
   eq(full(rolling), 0, 'room above 0, so no red bar');
   const reset = textOf(needs(ALLOW({ points: 7 }))).replace(/\s+/g, ' ');
@@ -539,23 +544,24 @@ await test('C3: the allowance label names its basis and reset, and a bar over th
   const midweek = textOf(needs(ALLOW({ points: 7, window_start: '2026-11-11T19:15:00Z' }))).replace(/\s+/g, ' ');
   ok(midweek.includes('7.0 of 25 points used since the Wednesday 2:15 PM ET reset.'), 'a manual mid-week reset is labeled from window_start: ' + midweek);
   const sinceOver = needs(ALLOW({ points: 54.4, room_points: 3 }));
-  ok(textOf(sinceOver).includes(P_PACE), 'the since-reset basis gets the pace note too');
+  ok(textOf(sinceOver).includes(P_PAST_CAP), 'the since-reset basis gets the note too');
   eq(full(sinceOver), 0);
-  const none = needs(ALLOW({ measure: 'eval_spend_7d', points: 90, pace_room_points: 0 }));
+  const none = needs(ALLOW({ measure: 'eval_spend_7d', points: 90 }));
   eq(full(none), 1, 'no room and over the cap is red');
 });
 await test('C3: the guard\'s own room_points is used when present, and rows without it still re-derive room', () => {
   const rows = (extra) => [Object.assign({ points: 54.4, pace_room_points: 14.1, account_reading_at: '2026-11-12T17:00:00Z', week_resets_at: '2026-11-16T17:00:00Z' }, extra)];
   const budget = BUDGET.data;
   eq(capUse(rows({ room_points: 3.5 }), budget).room, 3.5, 'room_points wins');
-  eq(capUse(rows({ room_points: 0 }), budget).room, 0, 'zero room is zero, not the pace figure');
-  eq(capUse(rows({}), budget).room, 14.1, 'old rows keep the derived room');
+  eq(capUse(rows({ room_points: 0, points: 5 }), budget).room, 0, 'zero room is zero, not the cap left');
+  eq(capUse(rows({}), budget).room, 0, 'past the cap a row without it has no room, whatever pace_room_points an old row carries');
+  eq(capUse(rows({ points: 5 }), budget).room, 20, 'under the cap it is the cap left');
   const t = textOf(needs(ALLOW({ room_points: 0, points: 90 }))).replace(/\s+/g, ' ');
   ok(t.includes('The limit is reached: no eval starts before the reset, Nov 16, 2026, 12:00 PM ET.'), t);
   ok(flat(needs(ALLOW({ room_points: 3.5 }))).includes('Room for new evals now: about 3.5 points.'), 'room is stated while there is some');
 });
 await test('the account line says how much of its figure the guard carried over a reset the calendar lacks, only when there is some', () => {
-  const rows = (extra) => [Object.assign({ points: 5, pace_room_points: 14.1, account_week_used: 52, account_reading_at: '2026-11-12T17:00:00Z', week_resets_at: '2026-11-16T17:00:00Z' }, extra)];
+  const rows = (extra) => [Object.assign({ points: 5, account_week_used: 52, account_reading_at: '2026-11-12T17:00:00Z', week_resets_at: '2026-11-16T17:00:00Z' }, extra)];
   const budget = BUDGET.data;
   eq(capUse(rows({ account_carried_points: 38 }), budget).carried, 38, 'passed through');
   for (const none of [{}, { account_carried_points: 0 }, { account_carried_points: null }]) eq(capUse(rows(none), budget).carried, 0, JSON.stringify(none));
@@ -574,7 +580,7 @@ await test('C4: each panel prints its own block time, never one document time, a
   ok(ops.includes('Data times: GitHub activity Nov 12, 2026, 12:45 PM ET.'), ops);
   ok(!ops.includes('Data read between'), 'no page-wide range: ' + ops);
   const loop = textOf(renderRoute(d, { name: 'changes', id: null }, {})).replace(/\s+/g, ' ');
-  ok(loop.includes('Fixture requests (') && /Data times: [^.]*fixture [^.]*Nov 12, 2026, 12:45 PM ET/.test(loop), 'the queue keeps its own time in the foot line: ' + loop);
+  ok(loop.includes('Requests for new evals (') && /Data times: [^.]*new eval requests [^.]*Nov 12, 2026, 12:45 PM ET/.test(loop), 'the queue keeps its own time in the foot line: ' + loop);
   ok(!loop.includes('From the results document') && !ops.includes('From the results document'), 'no per-panel source line');
 });
 await test('times line: the summary dates every source by its own time, and a page names only the sources it shows', () => {
@@ -588,17 +594,17 @@ await test('times line: the summary dates every source by its own time, and a pa
   const fold = findAll(node, (n) => n.tag === 'details' && String(n.attrs && n.attrs.class || '').includes('asof-times'))[0];
   ok(fold && !fold.attrs.open, 'the data times fold is shut by default');
   const days = findAll(fold, (n) => n.tag === 'li').map((n) => textOf(n).replace(/\s+/g, ' ').trim());
-  eq(days[0], 'Nov 14 removal PRs (opened by "remove" verdicts), lesson funnel, fixture checks 7:37 PM \u00b7 local skill use 12:37 PM \u00b7 local check counts 12:37 PM \u00b7 CI check counts 8:49 AM', 'newest Eastern day first, newest time first, what the build read merged into its day: ' + days.join(' | '));
-  eq(days[1], 'Nov 12 skills census 11:53 AM');
+  eq(days[0], 'Nov 14 removal PRs (opened by "remove" verdicts), where lessons went, checks on new evals 7:37 PM \u00b7 local skill use 12:37 PM \u00b7 local hard check counts 12:37 PM \u00b7 CI hard check counts 8:49 AM', 'newest Eastern day first, newest time first, what the build read merged into its day: ' + days.join(' | '));
+  eq(days[1], 'Nov 12 skill coverage count 11:53 AM');
   eq(days[2], 'Nov 11 newest eval run 9:26 PM');
   eq(days.length, 3, 'no "Read at build" row: ' + days.join(' | '));
-  const alone = findAll(renderRoute(doc({ generated_at: '2026-11-15T00:37:06Z', newest_run: '2026-11-12T02:26:42Z' }), { name: 'summary', id: null }, {}), (n) => n.tag === 'li' && /fixture checks/.test(textOf(n))).map((n) => textOf(n).replace(/\s+/g, ' ').trim());
-  ok(alone.length === 1 && /^Nov 14 .*fixture checks 7:37 PM/.test(alone[0]), 'the build day gets a row when no source shares it: ' + alone.join(' | '));
+  const alone = findAll(renderRoute(doc({ generated_at: '2026-11-15T00:37:06Z', newest_run: '2026-11-12T02:26:42Z' }), { name: 'summary', id: null }, {}), (n) => n.tag === 'li' && /checks on new evals/.test(textOf(n))).map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+  ok(alone.length === 1 && /^Nov 14 .*checks on new evals 7:37 PM/.test(alone[0]), 'the build day gets a row when no source shares it: ' + alone.join(' | '));
   ok(!sum.includes('Data read between'), sum);
-  ok(!sum.includes('cloud check counts'), 'an undated source is left out, never given the document time: ' + sum);
+  ok(!sum.includes('cloud hard check counts'), 'an undated source is left out, never given the document time: ' + sum);
   const hooks = textOf(renderRoute(d, { name: 'hooks', id: null }, {})).replace(/\s+/g, ' ');
-  ok(hooks.includes('Data times: local check counts Nov 14, 2026, 12:37 PM ET \u00b7 CI check counts Nov 14, 2026, 8:49 AM ET.'), hooks);
-  ok(!hooks.includes('skills census'), 'the hooks page does not date the census: ' + hooks);
+  ok(hooks.includes('Data times: local hard check counts Nov 14, 2026, 12:37 PM ET \u00b7 CI hard check counts Nov 14, 2026, 8:49 AM ET.'), hooks);
+  ok(!hooks.includes('skill coverage count'), 'the hooks page does not date the census: ' + hooks);
   const old = textOf(renderRoute(doc({ generated_at: '2026-11-15T00:37:06Z', hooks: Object.assign({}, d.hooks, { read_at: undefined }) }), { name: 'hooks', id: null }, {})).replace(/\s+/g, ' ');
   ok(old.includes('carries no time of its own; the results document was built Nov 14, 2026, 7:37 PM ET.'), 'undated hook counts are not stamped with the build time as if it were theirs: ' + old);
 });
@@ -607,10 +613,10 @@ await test('data times fold: newest day first even when a day-only source (lesso
     (n) => n.tag === 'li' && n.children && findAll(n, (x) => x.tag === 'b').length).map((n) => textOf(n).replace(/\s+/g, ' ').trim());
   // A run at 01:00Z on Nov 15 is Nov 14 in Eastern time; lessons dated Nov 15 is the newer day.
   const a = rows({ newest_run: '2026-11-15T01:00:00Z', lessons: Object.assign({}, doc().lessons, { date: '2026-11-15' }) });
-  ok(a[0].startsWith('Nov 15 lessons') && a[1].startsWith('Nov 14 ') && a[1].endsWith('fixture checks 9:00 PM \u00b7 newest eval run 8:00 PM'), a.join(' | '));
+  ok(a[0].startsWith('Nov 15 lessons') && a[1].startsWith('Nov 14 ') && a[1].endsWith('checks on new evals 9:00 PM \u00b7 newest eval run 8:00 PM'), a.join(' | '));
   // Same day: the timed source first, the day-only one last.
   const c = rows({ newest_run: '2026-11-14T20:00:00Z', lessons: Object.assign({}, doc().lessons, { date: '2026-11-14' }) });
-  ok(c[0].startsWith('Nov 14 ') && c[0].endsWith('fixture checks 9:00 PM \u00b7 newest eval run 3:00 PM \u00b7 lessons'), c.join(' | '));
+  ok(c[0].startsWith('Nov 14 ') && c[0].endsWith('checks on new evals 9:00 PM \u00b7 newest eval run 3:00 PM \u00b7 lessons'), c.join(' | '));
 });
 await test('times line: a subject page dates its own newest run, not the fleet\'s', () => {
   const d = doc({ generated_at: '2026-11-15T00:37:06Z', newest_run: '2026-11-12T02:26:42Z',
@@ -645,10 +651,10 @@ await test('C5: allowance spend reads as approximate points, the API credit stay
   const t = textOf(renderRoute(doc({ spend: { generated_at: '2026-11-12T01:00:00Z', weeks, total, rates: RATES } }), { name: 'spend', id: null }, {})).replace(/\s+/g, ' ');
   // The estimated points the data carries (2,000 eval + 40 scheduled), not dollars at a rate. Development
   // ($4,000 of threads at $10 a point) is never in it.
-  ok(t.includes('Since Oct 19: \u22482040.0 points (eval runs \u22482000.0 points, scheduled tasks \u224840.0 points from Nov 2) and $214.00 API credit for 10 decided verdicts, \u2248204.0 points and $21.40 each.'), t);
+  ok(t.includes('Since Oct 19: \u22482040.0 points (eval runs \u22482000.0 points, scheduled tasks \u224840.0 points from Nov 2) and $214.00 API credit for 10 verdicts, \u2248204.0 points and $21.40 each.'), t);
   ok(t.includes(STRINGS.colRunPoints) && t.includes(STRINGS.colSchedPoints) && t.includes(STRINGS.colApi), 'points columns and the API credit column');
   ok(!t.includes('Thread points') && !t.includes('2440.0') && !t.includes('\u2248240.0 points'), 'no development in a system column or total');
-  ok(t.includes('Development (project threads building the system), at the usual rate and apart from all of the above') && t.includes('\u2248400.0 points in all'), 'development is reported apart: ' + t);
+  ok(t.includes('Development (project threads building ACSI), at the usual rate and apart from all of the above') && t.includes('\u2248400.0 points in all'), 'development is reported apart: ' + t);
   ok(!t.includes('$5,214') && !t.includes('$1,000.00') && !t.includes('$4,000.00'), 'no allowance spend in dollars, and no grand total mixing the two');
   ok(!t.includes('Meter points'), 'the meter column is gone');
   const strip = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.endsWith('_points') || k === 'plan_meter_points'));
@@ -847,11 +853,11 @@ await test('the private page lays out by its own width, not the window', () => {
   // The dashboard pane can be ~400px on a wide window: a window-width
   // breakpoint would leave the phone layout off there.
   const priv = fs.readFileSync(PRIVATE_PAGE, 'utf8');
-  ok(/#ex-root \{[^}]*container-type: inline-size/.test(priv), '#ex-root is a size container');
+  ok(/#ex-root ?\{[^}]*container-type: ?inline-size/.test(priv), '#ex-root is a size container');
   eq((priv.match(/@media \((?:max|min)-width/g) || []).length, 0, 'width @media left in the private page');
   ok(/@container \(max-width: ?620px\)/.test(priv), 'the narrow layout is a container query');
   const pub = fs.readFileSync(PAGE, 'utf8');
-  ok(/@media \(max-width: 620px\)/.test(pub) && !/@container/.test(pub), 'the public page still uses the window width');
+  ok(/@media \(max-width: ?620px\)/.test(pub) && !/@container/.test(pub), 'the public page still uses the window width');
 });
 await test('both pages paint the whole window in the theme color, not only their column', () => {
   // Regression: the dark private page showed a white frame outside the column and below short pages.
@@ -860,11 +866,11 @@ await test('both pages paint the whole window in the theme color, not only their
   ok(/body \{[^}]*background: var\(--page\)[^}]*min-height: 100vh/.test(pub), 'public body background');
   // The dashboard has its own palette, on :root so html and body see it, in the
   // host's theme once followTheme has marked the root, else the system's.
-  ok(/html, body \{ background: var\(--page\); \}/.test(priv), 'private background');
-  ok(/:root \{[^}]*--page: #FFFFFF/.test(priv), 'private light page color');
-  ok(/prefers-color-scheme: dark\) \{ :root:not\(\[data-ex="light"\]\) \{[^}]*--page: #0B1411/.test(priv), 'private dark page color');
-  ok(/:root\[data-ex="dark"\] \{[^}]*--page: #0B1411/.test(priv), 'a dark host wins over a light system');
-  ok(/body \{ min-height: 100vh; margin: 0; \}/.test(priv), 'private body fills the window, edge to edge');
+  ok(/html, ?body ?\{ ?background: ?var\(--page\);? ?\}/.test(priv), 'private background');
+  ok(/:root ?\{[^}]*--page: ?#FFFFFF/.test(priv), 'private light page color');
+  ok(/prefers-color-scheme:dark\)\{:root:not\(\[data-ex="light"\]\)\{[^}]*--page:#0B1411/.test(priv), 'private dark page color');
+  ok(/:root\[data-ex="dark"\]\{[^}]*--page:#0B1411/.test(priv), 'a dark host wins over a light system');
+  ok(/body ?\{ ?min-height: ?100vh; ?margin: ?0;? ?\}/.test(priv), 'private body fills the window, edge to edge');
 });
 
 // --- the artifact build -------------------------------------------------------------
@@ -975,10 +981,10 @@ await test('a subject page shows its discarded runs, their cost and top reasons,
   const text = page({ total: 9, cost_usd: 1.23456, cost_unknown: 1, by_reason: {
     over_cap: { runs: 2, cost_usd: 0.2, cost_unknown: 0 }, fixture_changed: { runs: 5, cost_usd: 1, cost_unknown: 1 },
     unpaired: { runs: 1, cost_usd: 0.03456, cost_unknown: 0 }, duplicate: { runs: 1, cost_usd: 0, cost_unknown: 0 } } });
-  ok(text.includes('Discarded: 9 eval runs not counted toward this decision, ≈2.5 points (1 with no recorded cost)'), text);
+  ok(text.includes('Discarded: 9 eval runs not counted toward this verdict, ≈2.5 points (1 with no recorded cost)'), text);
   ok(text.includes('Most often: eval changed (5), past the eval run cap (2), duplicate copy (1)'), text);
   ok(!text.includes('no partner arm'), 'three reasons at most');
-  for (const d of [null, { total: 0, cost_usd: 0, cost_unknown: 0, by_reason: {} }]) ok(!page(d).includes('not counted toward this decision'), JSON.stringify(d));
+  for (const d of [null, { total: 0, cost_usd: 0, cost_unknown: 0, by_reason: {} }]) ok(!page(d).includes('not counted toward this verdict'), JSON.stringify(d));
 });
 
 // Run usefulness (the owner, 2026-11-07): rows of `run_utility`, summed over a period
@@ -1076,7 +1082,7 @@ await test('Cost shows building into decisive with its lead, table, planner link
   ok(text.includes('Of 23 eval runs that have resolved, 15 helped decide keep or remove (65%) and 8 were stranded by a change first: 0.5 stranded for every one that decided. 46 eval runs (≈9.2 points) are still building.'), text);
   for (const l of ['Near a verdict (confidence 65% or more)', 'Partway (30% to 65%)', 'Far (under 30%)', 'Never (target no longer evaluated)', 'Total']) ok(text.includes(l), l);
   ok(text.includes('~18') && text.includes('~21'), 'expected counts');
-  ok(text.includes('Cells that reached a verdict, by day: Nov 5 2, Nov 7 1.'), text);
+  ok(text.includes('Comparisons that reached a verdict, by day: Nov 5 2, Nov 7 1.'), text);
   ok(text.includes('Since the deep-before-wide planner change (') && text.includes(', Nov 8): 17 eval runs, 29% near a verdict, 59% partway, 0% far, 12% never.') && text.includes('Before it: 54 eval runs, 56% near a verdict, 22% partway, 7% far, 15% never.'), text);
   const a = findAll(node, (n) => n.tag === 'a' && n.attrs.href === PLANNER_CHANGE.url);
   eq(a.length, 1);
@@ -1125,7 +1131,7 @@ await test('the judge cell says why a judge was skipped, with both check counts'
 
 // --- review 2026-11-12, batch C: Needs you, changes, spend, data age, groups ---------------
 const NOW_ET4PM = Date.parse('2026-11-12T21:00:00Z');
-const SNAP_OK = () => okData([{ measure: 'eval_spend_since_reset', points: 10, pace_room_points: 5, room_points: 5, account_reading_at: '2026-11-12T12:00:00Z',
+const SNAP_OK = () => okData([{ measure: 'eval_spend_since_reset', points: 10, room_points: 5, account_reading_at: '2026-11-12T12:00:00Z',
   week_resets_at: '2026-11-16T17:00:00Z', computed_at: '2026-11-12T20:00:00Z' }]);
 const routine = (name, health) => ({ name, health, last_run: '2026-11-12T10:00:00Z', link: null });
 const needsDash = (extra) => fakeDash(Object.assign({ eval_allowance: SNAP_OK(), budget: BUDGET, waiting: okData([{ id: 'none', item: 'Nothing waiting on you' }]),
@@ -1135,12 +1141,12 @@ const needsPage = (dash, d) => renderRoute(d || doc({ newest_run: '2026-11-12T15
 
 await test('a routine that has not run yet is left out of the on-time count, not counted as late', () => {
   const t = flat(needsPage(needsDash({ routines: okData([routine('R1', 'OK'), routine('R2', 'OK'), routine('R3', 'Not run yet')]) })));
-  ok(t.includes('2 of 2 routines healthy; 0 late, failing or to check; 1 not run yet, so on time does not apply.'), t);
+  ok(t.includes('2 of 2 scheduled tasks healthy; 0 late, failing or to check; 1 not run yet, so on time does not apply.'), t);
   ok(!t.includes('2 of 3'), t);
   const late = flat(needsPage(needsDash({ routines: okData([routine('R1', 'OK'), routine('R2', 'Late'), routine('R3', 'Not run yet')]) })));
-  ok(late.includes('1 of 2 routines healthy; 1 late, failing or to check; 1 not run yet'), late);
+  ok(late.includes('1 of 2 scheduled tasks healthy; 1 late, failing or to check; 1 not run yet'), late);
   const none = flat(needsPage(needsDash({ routines: okData([routine('R1', 'Not run yet')]) })));
-  ok(none.includes('0 of 0 routines healthy; 0 late, failing or to check; 1 not run yet'), none);
+  ok(none.includes('0 of 0 scheduled tasks healthy; 0 late, failing or to check; 1 not run yet'), none);
 });
 await test('R3 recommendation 3: with nothing waiting and every routine on time, Today says so, in order, and lists no healthy routine', () => {
   const node = needsPage(needsDash());
@@ -1148,7 +1154,7 @@ await test('R3 recommendation 3: with nothing waiting and every routine on time,
   eq(flat(findAll(node, (n) => n.tag === 'h1')[0]).trim(), 'Nothing is waiting on you.');
   eq(findAll(node, (n) => n.tag === 'mark').length, 0, 'nothing is marked yellow');
   ok(t.includes('Data Refreshed Nov 12, 3:00 PM. Newest eval run Nov 12, 10:00 AM.'), t);
-  ok(t.includes('2 of 2 routines healthy') && !t.includes('R1'), 'healthy routines are a count; the Activity page lists them');
+  ok(t.includes('2 of 2 scheduled tasks healthy') && !t.includes('R1'), 'healthy routines are a count; the Activity page lists them');
   ok(!t.includes(STRINGS.trendingHeading) && !t.includes('Half-built and broken features'), 'no trending table, and no half-built line at zero');
   const at = (x) => t.indexOf(x);
   const order = ['Nothing is waiting on you.', 'Needs attention', 'Scheduled tasks', 'Evals this week', 'Data Refreshed', STRINGS.frontFigures];
@@ -1162,13 +1168,13 @@ await test('R3 recommendation 3: a late routine reads as a problem outside any f
     half_built_issues: okData([{ key: 'k1', state: 'open', kind: 'partial', severity: 'high', title: 'One', url: null }]) });
   const node = needsPage(dash);
   const t = flat(node);
-  ok(t.includes('1 of 2 routines healthy; 1 late, failing or to check') && t.includes('Late Bad') && !t.includes('Good'), t);
+  ok(t.includes('1 of 2 scheduled tasks healthy; 1 late, failing or to check') && t.includes('Late Bad') && !t.includes('Good'), t);
   ok(t.includes('Ready for your review (1)') && t.includes('Review the thing') && t.includes('Nov 12, 7:00 AM') && !t.includes('Nothing is waiting on you.'), t);
   eq(textOf(findAll(node, (n) => n.tag === 'mark')[0]).trim(), '1 thing', 'what waits on you is marked');
   ok(t.includes('Half-built and broken features: 1 open'), 'the half-built line shows when an issue is open');
   ok(findAll(node, (n) => n.tag === 'details').every((d) => !textOf(d).includes('Bad')), 'a problem is never inside a fold');
   const unknown = flat(needsPage(needsDash({ routines: { status: 'loading' } })));
-  ok(!unknown.includes('routines healthy'), 'no routine data is not a healthy loop');
+  ok(!unknown.includes('scheduled tasks healthy'), 'no routine data is not a healthy loop');
 });
 await test('R3 recommendation 3: an empty address opens Needs you in the private build only', () => {
   const priv = GROUPS, pub = ['summary', 'results', 'changes', 'spend', 'activity', 'method'];
@@ -1191,7 +1197,7 @@ await test('R3 recommendation 4: 29 context-drift rows are one row that says who
   const g = groups.find((r) => r.children);
   eq(g.children.length, 29);
   eq(g.what, 'Re-pin 29 evals across 14 skills');
-  ok(/fixture supply routine re-pins them/.test(g.note) && g.note.includes('Nov 2'), g.note);
+  ok(/eval supply task re-pins them/.test(g.note) && g.note.includes('Nov 2'), g.note);
   const node = needsPage(dash, d);
   const fold = findAll(node, (n) => n.tag === 'details' && textOf(n).includes('Show all 29'))[0];
   ok(fold, 'a fold labeled with the count');
@@ -1201,7 +1207,7 @@ await test('R3 recommendation 4: 29 context-drift rows are one row that says who
   eq(attentionGroups(attentionRows(fakeDash({}), doc({ alerts: alerts.slice(0, 4) }))).length, 1);
 });
 await test('PR 984: the refresh clock, not the allowance row, decides the banner', () => {
-  const ALLOW = okData([{ measure: 'eval_spend_since_reset', points: 1, pace_room_points: 1, computed_at: '2026-11-12T00:00:00Z' }]);
+  const ALLOW = okData([{ measure: 'eval_spend_since_reset', points: 1, computed_at: '2026-11-12T00:00:00Z' }]);
   const refresh = (iso, every) => okData([{ refreshed_at: iso, refresh_every_hours: every }]);
   const banner = (dash) => flat(renderRoute(doc(), { name: 'summary', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })).includes('last refreshed');
   // An unchanged allowance row for 20 hours (the Compare step skips unchanged datasets) is not a failed refresh.
@@ -1212,7 +1218,7 @@ await test('PR 984: the refresh clock, not the allowance row, decides the banner
   ok(banner(fakeDash({ eval_allowance: ALLOW })), 'no refresh row falls back to the allowance time and 12 hours');
 });
 await test('R3 recommendation 9: a snapshot older than a refresh allows warns on every group; a fresh one does not', () => {
-  const SNAP = (iso) => okData([{ measure: 'eval_spend_since_reset', points: 1, pace_room_points: 1, computed_at: iso }]);
+  const SNAP = (iso) => okData([{ measure: 'eval_spend_since_reset', points: 1, computed_at: iso }]);
   const old = fakeDash({ eval_allowance: SNAP('2026-11-12T01:16:00Z') });
   eq(snapshotMs(old), Date.parse('2026-11-12T01:16:00Z'));
   eq(staleHours(snapshotMs(old), NOW_ET4PM), 19);
@@ -1564,19 +1570,19 @@ await test('recommendation 19: every route of the old six groups still opens a p
     ok(r.name !== 'summary', hash + ' leaves Summary: ' + JSON.stringify(r));
     ok(textOf(renderRoute(doc(), r, { ext: makeExt(fakeDash({})) })).length > 0, hash + ' renders');
   }
-  eq(ROUTE_GROUPS.results.join(','), 'hooks,skills,guidance');
+  eq(ROUTE_GROUPS.results.join(','), 'hooks,skills,guidance,models');
   eq(ROUTE_GROUPS.method.join(','), 'method', 'How it works is its own tab');
   ok(!Object.values(ROUTE_GROUPS).some((g) => g.includes('removed')), 'Removed is no route');
   eq(textOf(renderRoute(doc(), { name: 'hooks', id: null }, {})).includes('Removed'), false, 'no Removed sub-tab');
   const tabs = findAll(renderRoute(doc(), { name: 'hooks', id: null }, {}), (n) => n.tag === 'a' && /^sub-/.test(n.attrs.id || '')).map((n) => n.attrs.id);
-  eq(tabs.join(','), 'sub-hooks,sub-skills,sub-guidance');
+  eq(tabs.join(','), 'sub-hooks,sub-skills,sub-guidance,sub-models');
 });
 
 await test('the routine line counts every row of the routine table: healthy, not run yet and needing a look add up', () => {
   const dash = fakeDash({ routines: okData([routine('A', 'OK'), routine('B', 'Not run yet'), routine('C', 'Late')]), eval_allowance: SNAP_OK(), budget: BUDGET });
   const node = needsPage(dash);
-  ok(flat(node).includes('1 of 2 routines healthy; 1 late, failing or to check; 1 not run yet, so on time does not apply.'), flat(node));
-  const facts = findAll(node, (n) => n.tag === 'dd' && textOf(n).includes('routines healthy'))[0];
+  ok(flat(node).includes('1 of 2 scheduled tasks healthy; 1 late, failing or to check; 1 not run yet, so on time does not apply.'), flat(node));
+  const facts = findAll(node, (n) => n.tag === 'dd' && textOf(n).includes('scheduled tasks healthy'))[0];
   eq(findAll(facts, (n) => n.tag === 'p').map((n) => textOf(n).replace(/\s+/g, ' ').trim()).join('|'), 'Not run yet B|Late C', 'each one not healthy is listed under the count');
   ok(!flat(needsPage(needsDash())).includes('not run yet'), 'no clause when none');
 });
@@ -1672,7 +1678,7 @@ function manyRuns(n) {
   return Array.from({ length: n }, (_, i) => ({ repo: 'o/r', run_id: i + 1, workflow: i % 2 ? 'Nightly sweep' : 'CI', title: i % 2 ? 'scheduled — 47 8 * * *' : 'CI', event: i % 2 ? 'schedule' : 'push',
     state: 'completed', conclusion: i % 9 === 0 ? 'failure' : 'success', created_at: '2026-11-1' + (i % 2) + 'T1' + (i % 10) + ':00:00Z', updated_at: '2026-11-12T12:00:00Z', url: 'https://github.com/o/r/actions/runs/' + (i + 1) }));
 }
-const ET_ROUTES = [['summary', null], ['changes', null], ['hooks', null], ['hooks', 'c1'], ['skills', null], ['skills', 'a'], ['guidance', null], ['method', null], ['spend', null], ['activity', null]];
+const ET_ROUTES = [['summary', null], ['changes', null], ['hooks', null], ['hooks', 'c1'], ['skills', null], ['skills', 'a'], ['guidance', null], ['models', null], ['method', null], ['spend', null], ['activity', null]];
 await test('C4 guard: no page prints a "from the results document" line with the single document time', () => {
   for (const [name, id] of ET_ROUTES) {
     const lines = findAll(renderRoute(ET_DOC(), { name, id }, {}), (n) => n.tag === 'p' && textOf(n).includes('From the results document'));
@@ -1807,7 +1813,7 @@ await test('E11: clearing "Problems only" shows the Show all button, and it reve
 await test('E11: the dashboard run console draws Show all after the switch is cleared too', () => {
   const run = (i) => ({ key: 'k' + i, at: '2026-11-12T10:00:00Z', kind: 'workflow', source: 's', name: 'N', title: 'T' + i, state: i < 9 ? 'Failed' : 'Succeeded', duration_s: 5, link: null });
   const dash = fakeDash({ run_stream: okData(Array.from({ length: 80 }, (_, i) => run(i))) });
-  const sec = findAll(renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }), (n) => n.tag === 'section' && textOf(n).includes('Workflow and routine runs'))[0];
+  const sec = findAll(renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }), (n) => n.tag === 'section' && textOf(n).includes('Workflow and scheduled task runs'))[0];
   const { wrap, rows, btn } = stubWrap(sec, true);
   ok(btn.hidden, 'hidden while nine problems fit');
   wrap.only = false;
@@ -1827,13 +1833,13 @@ await test('E11: runName never returns a cron expression', () => {
   eq(runName('47 8 * * *', null), STRINGS.scheduledRun);
   eq(runName('Fix the thing', 'CI'), 'Fix the thing');
   eq(runName('', 'CI'), 'CI');
-  ok(hasCron('scheduled — 47 8 * * *') && !hasCron('PR #4743 — tools: sync Improvement Loop Explorer to e805c6e'), 'cron detection');
+  ok(hasCron('scheduled — 47 8 * * *') && !hasCron('PR #4743 — tools: sync ACSI Explorer to e805c6e'), 'cron detection');
 });
 await test('E11: the dashboard runs table has one Run column, starts on problems and the threads list leads with the ones not done', () => {
   const dash = fakeDash({ run_stream: okData([{ key: 'k1', at: '2026-11-12T10:00:00Z', kind: 'workflow', source: 's', name: 'Nightly', title: 'scheduled — 47 8 * * *', state: 'Failed', duration_s: 5, link: 'https://github.com/o/r/actions/runs/1' }]),
     threads: okData([{ title: 'Doing', state: 'Working', last_active: '2026-11-12T10:00:00Z', link: null }, { title: 'Finished', state: 'Done', last_active: '2026-11-12T09:00:00Z', link: null }]) });
   const node = renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
-  const runs = findAll(node, (n) => n.tag === 'section' && textOf(n).includes('Workflow and routine runs'))[0];
+  const runs = findAll(node, (n) => n.tag === 'section' && textOf(n).includes('Workflow and scheduled task runs'))[0];
   eq(headsOf(rowsOfTable(runs)).join(','), 'Run,State,When,Took');
   ok(runs.attrs.class.includes('problems-only'), 'problems first');
   eq(flat(findAll(rowsOfTable(runs), (n) => n.tag === 'td')[0]).trim(), 'Nightly s', 'the run name, with where it ran under it');
@@ -2047,7 +2053,7 @@ await test('the Pull requests and Open issues tables put the title first, capped
   const priv = renderRoute(d, { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
   const sec = findAll(priv, (n) => n.tag === 'section' && textOf(n).includes('Pull requests'))[0];
   const tables = findAll(sec, (n) => n.tag === 'table');
-  eq(tables.map((t) => headsOf(t).join(',')).join(';'), 'Title,Checks,Opened;Title,Merged', 'private PR table columns');
+  eq(tables.map((t) => headsOf(t).join(',')).join(';'), 'Title,CI checks,Opened;Title,Merged', 'private PR table columns');
   for (const t of tables) eq(findAll(t, (n) => n.tag === 'tr' && n.children[0].tag === 'td' && n.attrs.hidden).length, 40 - LIST_CAP);
   listCheck(priv, 'Open issues', 40, two);
 });
@@ -2110,7 +2116,7 @@ await test('the use-by line says each state in plain words, from the policy numb
   eq(line({ state: 'not-at-pace' }), 'No use-by date: at today\'s session pace its description never costs the $10.00 a use is worth (removal rule)');
   eq(line({ state: 'exempt' }), 'Exempt: removed only by its eval verdict (removal rule)');
   eq(line({ state: 'local-only' }), 'Local-only: never removed for lack of use (removal rule)');
-  eq(line({ state: 'unknown' }), 'Unknown: usage census can\'t say yet (removal rule)');
+  eq(line({ state: 'unknown' }), 'Unknown: the usage count can\'t say yet (removal rule)');
   ok(!/\$10|8 weeks/.test(line({ state: 'due' }, null) + line({ state: 'not-at-pace' }, null)), 'a null policy names no number');
   eq(line({ state: 'not-at-pace' }, null), 'No use-by date: at today\'s session pace its description never costs what a use is worth (removal rule)');
   eq(useByLine(null, pol, ref), null);
@@ -2256,7 +2262,7 @@ await test('Needs you: every row links to its evidence, a folded row while still
   const rows = attentionRows(dash, d);
   eq(rows.find((r) => r.name === 'demo-skill').url, '#/skills/demo-skill', 'an alert with no url links to its subject page');
   const groups = attentionGroups(rows);
-  const fixGroup = groups.find((g) => /Fixture queue/.test(g.kind));
+  const fixGroup = groups.find((g) => /New evals/.test(g.kind));
   eq(fixGroup.url, '#/changes', 'the fixture group links to the fixture requests on Changes');
   const hbGroup = groups.find((g) => /Half-built/.test(g.kind));
   ok(hbGroup.url.startsWith('https://github.com/search?') && decodeURIComponent(hbGroup.url).includes('label:half-built-or-broken') && decodeURIComponent(hbGroup.url).includes('user:example-owner') && decodeURIComponent(hbGroup.url).includes('"Kind: broken" in:body'), hbGroup.url);
@@ -2277,8 +2283,8 @@ await test('Needs you: every row links to its evidence, a folded row while still
 });
 await test('Folds swap their label on open in every build', async () => {
   const rules = ['details[open] > summary > .fold-open { display: inline; }', '.ex details > summary > .fold-open, .ex details[open] > summary > .fold-shut { display: none; }'];
-  // The private page ships its stylesheet compacted.
-  for (const [html, form] of [[await buildPublicPage(), (r) => r], [await buildPrivatePage(), compactCss], [await buildArtifactPage(), (r) => r]]) {
+  // Every page ships its stylesheet compacted; the private one writes the .ex prefix once.
+  for (const [html, form] of [[await buildPublicPage(), compactCss], [await buildPrivatePage(), (r) => compactCss(r).replaceAll('.ex ', '& ')], [await buildArtifactPage(), compactCss]]) {
     ok(rules.every((r) => html.includes(form(r))), 'the swap rules ship');
   }
 });
@@ -2620,9 +2626,13 @@ await test('range bar: it takes the drop class only when fewer checks pass with 
   eq(findAll(down, (n) => n.tag === 'b')[0].attrs.style, 'left:40%', 'solid: with');
   eq(down.attrs['aria-label'], STRINGS.gainLine('4', '10', '8', '10'));
 });
-await test('range rows show N of M both ways, with thousands separators', () => {
-  const t = flat(rangeRows([{ name: 'Model', s: share(1200, 1500, 900, 1500) }]));
-  ok(t.includes('Model') && t.includes('1,200 of 1,500 with,') && t.includes('900 of 1,500 without'), t);
+await test('rows per model show N of M both ways, with thousands separators, or all models alone where each ran other tasks', () => {
+  const acc = (m, n) => ({ model: m, n, nAbl: n, wp: 1200 * n, wt: 1500 * n, op: 900 * n, ot: 1500 * n, judgeWith: null, judgeWithout: null });
+  const pooled = { all: acc('', 2), models: [acc('claude-one-2', 1), acc('claude-two-2', 1)] };
+  const t = flat(answerRows(pooled, 'whole'));
+  ok(t.includes('1,200 of 1,500 with') && t.includes('900 of 1,500 without') && t.includes('One 2') && t.includes('Two 2'), t);
+  const only = flat(answerRows(pooled, 'whole', true));
+  ok(only.includes(STRINGS.allModels) && only.includes('2,400 of 3,000') && !only.includes('One 2') && !only.includes('Two 2'), only);
 });
 await test('the gain picture links each column to its page, and is nothing with no evaluated item', () => {
   const item = (id, chip, s) => ({ id, name: id, chip, s, gain: (s.w.p / s.w.t - s.o.p / s.o.t) * 100, route: 'skills' });
@@ -2690,7 +2700,7 @@ const evolutionPage = (story) => renderRoute(doc({ evolution: story }), { name: 
 await test('Evolution draws one bar per week and count, and marks the week each period begins in', () => {
   const node = evolutionPage(STORY());
   const rows = findAll(node, (n) => n.attrs && n.attrs.class === 'bars');
-  eq(rows.map((r) => r.children.length).join(','), '3,3,3,3', 'four rows of three weeks');
+  eq(rows.map((r) => r.children.filter((n) => n.tag === 'i').length).join(','), '3,3,3,3', 'four rows of three weeks');
   eq(rows[2].children.map((b) => b.attrs.style).join('|'), 'height:100%|height:39.3%|height:40.4%', 'each row on its own scale');
   eq(rows[0].children[0].attrs.style, null, 'a week with none has no bar');
   const hit = findAll(node, (n) => n.attrs && n.attrs.class === 'hit')[0].children;
@@ -2714,6 +2724,138 @@ await test('Evolution without the written words shows the counts and the records
   const t = flat(evolutionPage(Object.assign(STORY(), { eras: null, dropped: [] })));
   ok(t.includes(STRINGS.evo.chart) && !t.includes(STRINGS.evo.eras) && !t.includes(STRINGS.evo.dropped) && !t.includes(STRINGS.evo.chartNote), t);
   for (const none of [undefined, null, { weeks: [], eras: null, dropped: [], decisions: [] }]) ok(flat(evolutionPage(none)).includes(STRINGS.evo.none), String(none));
+});
+// --- the loop's share of a week, on the same tab (the owner, 2026-12-30) -------------
+const SHARE = () => ({
+  ratio: 'One Ultra week holds about as much use as 2 Max weeks or 10 Pro weeks.',
+  plans: [{ name: 'Ultra', was: 'Max 20x', url: 'https://support.claude.com/en/articles/1', scale: 1 }, { name: 'Max', was: null, url: 'https://example.com/x', scale: 2 }, { name: 'Pro', was: null, url: null, scale: 10 }],
+  weeks: [{ week: '2026-09-07', evals: 60.4, tasks: null, caps: [30, 55], lifted: 95, evals_cap: null, marks: [], note: 'Cap: 30%, then 55%.' },
+    { week: '2026-09-14', evals: 1.25, tasks: 2, caps: [25], lifted: null, evals_cap: 5, marks: [['caps', 25], ['evals_cap', 5]], note: 'Cap: 25%.' }],
+  words: { row: 'Share', missing: 'Not before', key: { caps: 'Cap', evals_cap: 'Evals cap' }, plans: 'On each plan', was: 'was', rows: ['Cap today', 'So far', 'Typical', 'Highest'],
+    weeks: 'Every week', evals: 'Evals', tasks: 'Tasks', caps: 'Caps', source: 'limits', how: 'Leaves out the owner\'s sessions.', plans_how: 'Approximate.' }
+});
+await test('Evolution draws the loop\'s share of each week with the marks its data names, and a gap where nothing was recorded', () => {
+  const node = evolutionPage(Object.assign(STORY(), { loop: SHARE() }));
+  const share = classed(node, 'share')[0];
+  const bars = classed(share, 'bars')[0].children.filter((n) => n.tag === 'i');
+  eq(bars.length, 3, 'the same weeks as the rows above');
+  eq(bars[0].children.length, 0, 'an unrecorded week is a gap, not a zero');
+  const marks = (b) => b.children.filter((n) => n.tag === 'u').map((n) => n.attrs.class + ' ' + n.attrs.style).join('|');
+  eq(marks(bars[1]), '', 'no mark in a week the loop had no cap of its own (the owner, 2026-12-31)');
+  eq(marks(bars[2]), 'caps bottom:41.4%|evals_cap bottom:8.3%', 'the bar and its caps share one scale');
+  eq(bars[1].children[0].attrs.style, 'height:100%');
+  eq(flat(classed(share, 'ax')[0]).trim(), '60%', 'the axis says what the top of that scale is');
+  eq(bars[2].children[0].attrs.class, 'on part', 'the week that is still running is hatched');
+  const key = flat(classed(share, 'key')[0]);
+  eq(key.replace(/\s+/g, ' ').trim(), 'Not before Sep 7 Cap Evals cap', 'names only');
+  ok(flat(classed(share, 'k')[0]).includes('\u22483.3% this week so far') && flat(share).includes('Most: \u224860%, week of Sep 7'), flat(share));
+  const tips = classed(node, 'hit')[0].children.map((c) => c.attrs['data-tip']);
+  ok(tips[2].endsWith('. Share \u22483.3% Ultra, \u22486.5% Max, \u224833% Pro. Cap: 25%.'), tips[2]);
+  ok(!tips[0].includes('Share'), tips[0]);
+});
+await test('Evolution keys only the marks it draws, and data from before the marks shows the bars alone', () => {
+  const old = SHARE();
+  old.weeks[0].marks = [];
+  delete old.weeks[1].marks;
+  const share = classed(evolutionPage(Object.assign(STORY(), { loop: old })), 'share')[0];
+  eq(findAll(share, (n) => n.tag === 'u').length, 0);
+  eq(flat(classed(share, 'ax')[0]).trim(), '60%', 'the highest week sets the scale');
+});
+await test('Evolution gives each row an axis with its highest value, and says where the hard checks and eval runs begin', () => {
+  const rows = classed(evolutionPage(STORY()), 'er');
+  eq(rows.map((r) => flat(classed(r, 'ax')[0]).trim()).join('|'), '5|3|8,900|4,000');
+  eq(rows.map((r) => classed(r, 'key').map((n) => flat(n).trim() + ' ' + n.attrs.style).join()).join('|'),
+    STRINGS.evo.before.checks + ' Sep 14 width:66.66666666666666%|||' + STRINGS.evo.before.evals + ' Sep 7 width:33.33333333333333%');
+  const full = STORY();
+  full.weeks[0].checks = 1;
+  eq(classed(classed(evolutionPage(full), 'er')[0], 'key').length, 0, 'nothing to say when the first week has some');
+});
+await test('Evolution turns the loop\'s share into percents of each paid plan, and links only the plans\' own pages', () => {
+  const node = evolutionPage(Object.assign(STORY(), { loop: SHARE() }));
+  const table = classed(node, 'plans')[0];
+  eq(findAll(table, (n) => n.tag === 'th').map((n) => flat(n).replace(STRINGS.sortHint, '').trim()).join('|'), '|Ultra (was Max 20x)|Max|Pro');
+  const rows = findAll(table, (n) => n.tag === 'tr').slice(1).map((r) => findAll(r, (n) => n.tag === 'td').map((n) => flat(n).trim()).join('|'));
+  eq(rows.join(' / '), 'Cap today|25%|\u224850%|\u2248250% / So far|\u22483.3%|\u22486.5%|\u224833% / Highest|\u224860%|\u2248121%|\u2248604%', 'no typical week: the only full one has no record of its tasks');
+  eq(findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href).filter((u) => !u.startsWith('https://github.com/')).join(), 'https://support.claude.com/en/articles/1');
+  const t = flat(node);
+  ok(t.includes('One Ultra week holds') && t.includes('Leaves out the owner\'s sessions.') && t.includes('Cap: 30%, then 55%.'), t);
+  const full = SHARE();
+  full.weeks.unshift({ week: '2026-08-31', evals: 8, tasks: 4, caps: [], lifted: 95, evals_cap: null, marks: [], note: 'n' });
+  ok(/Typical ?\u224812% ?\u224824%/.test(flat(classed(evolutionPage(Object.assign(STORY(), { loop: full })), 'plans')[0])), 'the middle of the full weeks');
+});
+await test('Evolution without the loop\'s share keeps its four rows', () => {
+  for (const loop of [undefined, null, { plans: [], weeks: [], words: {}, ratio: '' }]) eq(classed(evolutionPage(Object.assign(STORY(), { loop })), 'bars').length, 4, String(loop));
+});
+// --- two models on the same tasks (the owner, 2026-12-30) ------------------------------
+const PAIRS = () => {
+  const arm = (ap, at, bp, bt, call) => ({ a: { passed: ap, checks: at, runs: 3 }, b: { passed: bp, checks: bt, runs: 4 }, call });
+  const shares = (oa, ob, wa, wb) => ({ without: { a: oa, b: ob }, with: { a: wa, b: wb } });
+  const pair = (a, b, kind, rows) => ({ a, b, kind, names: { a: a.toUpperCase(), b: b.toUpperCase() }, tasks: 3, skills: 1, sections: 1, changed: 2, share: shares(0.4, 0.6, 0.931, 0.934),
+    calls: {}, overall: {}, said: { title: a + ' and ' + b, over: '3 tasks from ' + a + ' and ' + b + '.', left: '2 more tasks changed.', without: 'Without: 1 of 3.', with: 'With: 2 of 3.' }, rows });
+  const rows = [{ kind: 'guidance', id: 'sec', name: 'A section', share: shares(0.2, 0.9, 0.9, 0.7), tasks: [
+    { task: 'task-one', without: arm(2, 12, 1400, 1600, 'b'), with: arm(12, 12, 8, 16, 'a') }, { task: 'task-two', without: arm(3, 12, 15, 16, 'few'), with: arm(10, 12, 13, 16, 'close') }] },
+  { kind: 'skills', id: 'sk', name: 'sk', share: shares(0.5, 0.5, 1, 1), tasks: [{ task: null, without: arm(6, 12, 8, 16, 'close'), with: arm(12, 12, 16, 16, 'close') }] }];
+  return { finding: 'The two pass about the same.', pairs: [pair('m2', 'n2', 'current', rows), pair('m1', 'm2', 'version', rows.slice(1)), pair('m1', 'n1', 'previous', rows.slice(1))],
+    words: { title: 'Same tasks', note: 'Average share.', more: 'Where', heading: 'How much?', without: 'without it', with: 'with it', strip: 'Tasks', few: 'Too few runs', close: 'No clear difference', better: 'better', table: 'Every task', task: 'Task', how: ['Only shared tasks.', 'One in 20.'] } };
+};
+const pairsPage = (name, block) => renderRoute(doc(block === undefined ? {} : { model_pairs: block }), { name, id: null }, {});
+await test('the front page leads with the models finding and draws two bars a pair, on one scale, without the older versions', () => {
+  const node = pairsPage('summary', PAIRS());
+  const t = flat(node);
+  ok(t.includes('The two pass about the same.') && t.includes('Same tasks') && t.includes('Average share.'), t);
+  ok(findAll(node, (n) => n.tag === 'a' && n.attrs.href === '#/models' && flat(n).trim() === 'Where').length === 1, 'a link to the fuller view');
+  const groups = classed(node, 'mp');
+  eq(groups.map((g) => findAll(g, (n) => n.tag === 'b' && !n.attrs.style).map((n) => flat(n).trim()).join('+')).join(','), 'M2+N2,M1+M2');
+  eq(groups.map((g) => flat(classed(g, 'note')[0]).trim()).join(' '), '3 tasks from m2 and n2. 3 tasks from m1 and m2.', 'how many tasks each pair rests on');
+  const bars = classed(groups[0], 'pb');
+  eq(bars.map((b) => [b.children[0], b.children[2]].map((x) => flat(x).trim()).join(' ')).join(','), '40% 93%,60% 93%', 'the share without at one end, with at the other');
+  eq(bars[1].attrs['data-tip'], 'N2: 60% without it, 93% with it');
+  eq(findAll(bars[1], (n) => n.attrs && n.attrs.role === 'img')[0].attrs['aria-label'], bars[1].attrs['data-tip'], 'said aloud too');
+  ok(!t.includes(STRINGS.keyWorse), 'no key for a drop where no bar drops');
+});
+await test('Models lists every pair, each target with a mark a task that says which model passed more, and every figure in a table', () => {
+  const node = pairsPage('models', PAIRS());
+  const t = flat(node);
+  ok(t.includes('How much?') && t.includes('The two pass about the same.') && t.includes('Only shared tasks.') && t.includes('One in 20.'), t);
+  eq(classed(node, 'mp').length, 3, 'the older versions are here');
+  ok(t.includes('Without: 1 of 3.') && t.includes('With: 2 of 3.') && t.includes('2 more tasks changed.'), t);
+  const row = findAll(node, (n) => n.tag === 'tr' && flat(n).includes('A section') && classed(n, 'wl').length)[0];
+  const strips = classed(row, 'wl');
+  eq(strips.map((x) => x.children.map((i) => i.attrs.class).join('+')).join(','), 'b+few,a+close');
+  eq(strips[0].attrs['aria-label'], 'task-one: N2 better. task-two: Too few runs', 'never by the drawing alone');
+  eq(strips[0].children[0].attrs['data-tip'], 'task-one: N2 better without it. M2: 2 of 12 checks (17%), N2: 1,400 of 1,600 checks (88%)');
+  eq(findAll(row, (n) => n.tag === 'a')[0].attrs.href, '#/guidance/sec', 'to the target\'s own page');
+  const down = classed(row, 'down');
+  eq(down.length, 1, 'red only where the share is lower with it');
+  eq(down[0].attrs['aria-label'], 'N2: 90% without it, 70% with it');
+  eq(strips.length, 2);
+  const cells = findAll(node, (n) => n.tag === 'tr' && flat(n).includes('task-one') && !classed(n, 'wl').length).map((r) => findAll(r, (n) => n.tag === 'td').map((n) => flat(n).trim().replace(/\s+/g, ' ')).join('|'));
+  eq(cells.join('/'), 'task-one A section|2 of 12 3 runs|1,400 of 1,600 4 runs|N2 better|12 of 12 3 runs|8 of 16 4 runs|M2 better', 'the table view');
+  ok(classed(node, 'wl').some((x) => x.attrs['aria-label'] === 'sk: No clear difference'), 'a task with no name goes by its target');
+});
+await test('equal shares are never drawn as a drop: a bar draws the percents it prints', () => {
+  const block = PAIRS();
+  block.pairs[0].share.without.a = 0.934; block.pairs[0].share.with.a = 0.931;
+  eq(classed(classed(pairsPage('summary', block), 'mp')[0], 'down').length, 0);
+});
+await test('a document without the models block, or with none to compare, keeps both pages and shows no chart', () => {
+  for (const block of [undefined, null]) {
+    const front = pairsPage('summary', block);
+    eq(classed(front, 'mp').length + classed(front, 'chart-title').length, 0, String(block));
+    ok(flat(front).includes(STRINGS.frontLead), 'the rest of the front page stands');
+    ok(flat(pairsPage('models', block)).includes(STRINGS.noCards), 'Models says there is nothing yet');
+  }
+});
+await test('only the public builds carry the front page: the private page opens on Today and has a size cap', () => {
+  const front = 'src/views/front.js';
+  eq([PUBLIC_INPUTS, ARTIFACT_INPUTS, PRIVATE_INPUTS].map((x) => x.has(front)).join(','), 'true,true,false');
+  for (const x of [PUBLIC_INPUTS, ARTIFACT_INPUTS, PRIVATE_INPUTS]) ok(x.has('src/views/pairs.js'), 'every build has the Models list');
+});
+await test('the private page writes the shared prefix once and keeps every rule', () => {
+  const css = '.ex a,.ex b>.ex-c{color:red}@media print{.ex i{margin:0}}.host{x:y}.ex.dark u{c:d}';
+  const nested = nestScope(css, '.ex');
+  ok(nested.split('.ex ').length - 1 === 0 && nested.length <= css.length + 8, nested);
+  for (const part of ['a,', '{color:red}', 'i{margin:0}', '.host{x:y}', 'u{c:d}']) ok(nested.includes(part), part + ' in ' + nested);
 });
 for (const f of failures) console.log('FAIL ' + f);
 console.log(passed + ' passed, ' + failures.length + ' failed');

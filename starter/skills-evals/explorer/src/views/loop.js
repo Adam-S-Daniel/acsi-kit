@@ -3,7 +3,7 @@
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtDay, fmtCount } from '../core/format.js';
 import { spendCell } from '../core/points.js';
-import { h, link } from '../core/h.js';
+import { h, link, second } from '../core/h.js';
 import { fixtureQueue } from '../core/fixtures.js';
 import { table, fold, how } from './bits.js';
 import { barChart, chartTitle } from '../core/charts.js';
@@ -22,8 +22,6 @@ function findingsView(list) {
   return [h('p', { class: 'warn' }, STRINGS.fqFindings(kinds)),
     h('ul', { class: 'plain' }, list.map((f) => h('li', null, link(f.url, clean(f.subject || f.finding_id)) || clean(f.subject || f.finding_id))))];
 }
-
-const second = (text) => h('span', { class: 'sub', style: 'display:block' }, text);
 
 /* The fixture requests under a closed fold: evals run only on request, so
    this is history. */

@@ -9,7 +9,7 @@ import { how } from './bits.js';
 
 /* `whole` is core/items.js wholeGuidance(doc). */
 export function wholeView(whole, refMs) {
-  const rows = answerRows(whole.pooled, 'whole');
+  const rows = answerRows(whole.pooled, 'whole', true);
   return h('section', { class: 'headline' },
     h('div', { class: 'subject-head' }, h('h2', null, STRINGS.wholeHeading), chip(whole.chip, STRINGS.wholeRule)),
     h('p', { class: 'answer' }, STRINGS.wholeAnswer[whole.chip]),

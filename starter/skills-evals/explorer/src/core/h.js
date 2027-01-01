@@ -15,6 +15,9 @@ export function h(tag, attrs) {
   return { tag: tag, attrs: attrs || {}, children: kids };
 }
 
+/* A quieter second line under a table cell's main text. */
+export const second = (kids) => h('span', { class: 'sub', style: 'display:block' }, kids);
+
 export function link(url, text) {
   const ok = githubLink(url);
   if (!ok) return null;

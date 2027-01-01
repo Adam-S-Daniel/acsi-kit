@@ -40,7 +40,7 @@ def base_state(**extra):
              "spent": 0.10, "pending": 0.01, "committed": 0.11, "bound": None,
              "stop_left": None, "stop": 0.8, "runs": 4, "fires": 5, "recent": 0,
              "reservation": 0.0105, "cap": 0.16, "cap_configured": 0.25,
-             "loop_reserve": 0.09, "pace_room": 0.0, "account_used": None,
+             "loop_reserve": 0.09, "account_used": None,
              "week_elapsed": None, "improve_fires": 0, "improve_charge": 0.1,
              "improve_finished": 0, "improve_finished_held": 0.0}
     state.update(extra)

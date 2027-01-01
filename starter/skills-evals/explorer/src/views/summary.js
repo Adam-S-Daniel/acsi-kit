@@ -1,18 +1,15 @@
-/* The public front page: what the guidance does for Claude, every evaluated
-   skill and section in one picture, the three figures and the latest changes. */
+/* What both front pages show: the three figures, the latest changes and when
+   each source was read. */
 import { STRINGS } from '../core/strings.js';
-import { clean, parseTime, fmtCount, fmtUtcDay, fmtDay, fmtDayKey, fmtTime, etDayKey, dayKeyOf, friendlyModel } from '../core/format.js';
+import { clean, parseTime, fmtCount, fmtUtcDay, fmtDay, fmtDayKey, fmtTime, etDayKey, dayKeyOf } from '../core/format.js';
 import { h, link } from '../core/h.js';
 import { skillItems, sectionItems, wholeGuidance } from '../core/items.js';
 import { hookTile } from '../core/hooks.js';
 import { hashFor } from '../core/route.js';
 import { term } from '../core/terms.js';
-import { tile, srcTip, panel, navLink, sourceTimes, TIME_KEYS } from './bits.js';
-import { trendingView } from './trending.js';
+import { tile, srcTip, navLink, sourceTimes, TIME_KEYS } from './bits.js';
 import { changeRows, KIND_ROUTE } from './changes.js';
-import { rangeRows, gainField, fieldItems, shareOf } from './gain.js';
-import { poolRuns, sharesOf } from '../core/stats.js';
-import { has, guidanceSections } from '../core/util.js';
+import { has } from '../core/util.js';
 
 /* A fold (shut by default) listing every dated source grouped by its display-zone
    day, newest day first. What the build itself read (removal PRs, the lesson
@@ -128,36 +125,4 @@ export function latestChanges(doc, extra, n) {
     h('span', null, STRINGS.changeKinds[r.kind] + ': ', r.subject ? navLink(hashFor(KIND_ROUTE[r.kind], r.subject), clean(r.subject)) : r.pr ? link(r.pr.url, clean(r.pr.title)) : STRINGS.noValue),
     h('span', { class: 't' }, fmtDay(r.when, refMs)), h('span', { class: 'w' }, r.why)))),
   h('p', { class: 'more' }, navLink(hashFor('changes'), STRINGS.frontAllChanges))] : null;
-}
-
-/* The share of checks passed on the models the evals use now, said apart when
-   it gains less than every model pooled: the headline must not hide it. */
-function nowLine(doc, all) {
-  const arms = doc.roster && Array.isArray(doc.roster.arms) ? doc.roster.arms.map((a) => a && a.model).filter(Boolean) : [];
-  const secs = guidanceSections(doc).filter(Boolean);
-  const runs = secs.flatMap((x) => (Array.isArray(x.runs) ? x.runs : []).filter((r) => r && arms.includes(r.model)));
-  const s = sharesOf(poolRuns(runs, 'whole', parseTime(doc.generated_at), arms).all, 'whole');
-  if (!s || shareOf(s.w) - shareOf(s.o) >= shareOf(all.w) - shareOf(all.o)) return null;
-  const refMs = parseTime(doc.generated_at);
-  const n = secs.filter((x) => sharesOf(poolRuns((x.runs || []).filter((r) => r && arms.includes(r.model)), 'whole', refMs, arms).all, 'whole')).length;
-  return h('p', null, STRINGS.frontNow(arms.map(friendlyModel).join(STRINGS.frontAnd), fmtCount(s.w.p), fmtCount(s.w.t), fmtCount(s.o.p), fmtCount(s.o.t), n));
-}
-
-export function summaryView(doc) {
-  const whole = wholeGuidance(doc);
-  const all = sharesOf(whole.pooled.all, 'whole');
-  const models = whole.pooled.models.map((m) => ({ name: friendlyModel(m.model).replace(/^Claude /, ''), s: sharesOf(m, 'whole') })).filter((r) => r.s);
-  const whole100 = (x) => Math.round(shareOf(x) * 100) + '%';
-  return h('div', null,
-    h('div', { class: 'grid2' },
-      h('div', null, h('h1', null, all ? STRINGS.frontHead(whole100(all.w), whole100(all.o)) : STRINGS.frontHeadNone),
-        h('p', { class: 'lead' }, STRINGS.frontLead), all ? nowLine(doc, all) : null),
-      models.length ? h('div', null, h('p', { class: 'chart-title' }, STRINGS.frontModels), rangeRows(models)) : null),
-    panel(STRINGS.fieldHeading, [h('p', { class: 'note' }, STRINGS.fieldNote), gainField([
-      { name: STRINGS.tileSkills, href: hashFor('skills'), rows: fieldItems(skillItems(doc), 'skills') },
-      { name: STRINGS.tileGuidance, href: hashFor('guidance'), rows: fieldItems(sectionItems(doc), 'guidance') }])]),
-    panel(STRINGS.frontFigures, figures(doc)),
-    panel(STRINGS.frontLately, latestChanges(doc, [], 6)),
-    trendingView(doc, 'all'),
-    asOfLine(doc, parseTime(doc.generated_at)));
 }

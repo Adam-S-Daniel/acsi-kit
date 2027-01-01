@@ -720,7 +720,7 @@ HISTORY.
 
 ## Explorer
 
-[`tool/index.html`](tool/index.html) is the Improvement Loop Explorer: one
+[`tool/index.html`](tool/index.html) is the ACSI Explorer: one
 self-contained public page that explains the published results in plain
 language for someone who has never opened a terminal (issues
 [#72](https://github.com/Adam-S-Daniel/skills-evals/issues/72) and
@@ -741,8 +741,8 @@ repositories whose issues and pull requests the private dashboard lists, the
 first being the one holding the data; the build also writes them into
 `dashboard/page/datasets.json`).
 example-site-a iframes it once, at `/tools/evals/` (the owner, 2026-11-02: one
-Improvement Loop Explorer, not two pages). It
-opens on the Overview; the Results tab holds hard checks, skills and guidance
+ACSI Explorer, not two pages). It
+opens on the Overview; the Results tab holds hard checks, skills, guidance and models
 (`?subject=guidance` opens guidance directly).
 
 The page's `boot()` runs only in a browser, so the Node tests never execute
@@ -791,7 +791,17 @@ its list of decision records are read from Git by
 [`scripts/evolution.py`](scripts/evolution.py). Its periods, key changes and
 dropped ideas are written by hand in
 `explorer/evolution.yml`, which is not shipped: you can write your own, and then
-a pull request that changes how the system works adds its line there.
+a pull request that changes how the system works adds its line there. The loop's share of each week's usage
+limit, the caps it ran under (from the Git history of `evals/budget.yml` and
+`evals/on-demand.yml`) and what that share is on each paid Claude plan come from
+[`scripts/loop_share.py`](scripts/loop_share.py).
+
+The front page's model chart and the Models list under Results compare models two
+at a time, only on tasks both ran while the task and the text it tests were the
+same, each task counted once. The figures, the sentence that leads them and the
+page's words come ready made from
+[`scripts/model_pairs.py`](scripts/model_pairs.py) as `model_pairs`; its docstring
+gives the rules, including when a gap counts as a clear difference.
 
 Preview locally against the invented test data:
 

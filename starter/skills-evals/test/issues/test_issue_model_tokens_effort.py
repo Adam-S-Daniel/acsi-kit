@@ -6,7 +6,7 @@ summary carries `model_tokens` (the four token counts per model, from the CLI
 result's `modelUsage`) and `cross_model` (whether that accounting is
 complete, and the share of its tokens spent on other models, flagged above
 `CROSS_MODEL_SHARE_THRESHOLD`); an arm's aggregate carries both per arm. The
-improvement loop's `tokens` are the total across every model (ADR 0005,
+skill improvement loop's `tokens` are the total across every model (ADR 0005,
 2026-10-07 addendum), and a record says which basis it measured.
 
 Every agent arm can also be launched with an explicit `--effort` (the run's
@@ -751,7 +751,7 @@ class GuidanceArmTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# The improvement loop's tokens: the total across every model
+# The skill improvement loop's tokens: the total across every model
 
 class FixtureMetricsTests(unittest.TestCase):
     """`fixture_metrics`' `tokens` are the total across every model in

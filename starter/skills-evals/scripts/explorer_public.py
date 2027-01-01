@@ -33,7 +33,7 @@ field again before the document is written.
     repository. The verdicts follow evals/hook-policy.yml.
   * `lesson_funnel`: how lessons ended (a check, a skill, guidance, nothing,
     still open), counted over public issues and pull requests only.
-  * `activity`: the continuous improvement loop's own activity
+  * `activity`: the ACSI loop's own activity
     (scripts/loop_activity.py) in the last ACTIVITY_DAYS: its pull requests
     (open, or merged in the window), open issues and workflow runs in the
     fleet owners' public repositories, from `--activity`, leaving out

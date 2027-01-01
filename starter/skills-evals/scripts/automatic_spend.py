@@ -40,8 +40,8 @@ evals/usage-weights.lock pins (harness/allowance_points.py), a fire with no
 token counts at evals/budget.yml `legacy_usd_per_point`; the median over the
 same current-model fires. Dollars stay beside them for reference.
 
-Loop membership: every job is marked `in_loop` true (part of the continuous
-improvement system) or false, from its category's `in_loop` (`other_in_loop` for a job no category
+Loop membership: every job is marked `in_loop` true (part of
+ACSI) or false, from its category's `in_loop` (`other_in_loop` for a job no category
 matches) unless a regex in `outside_loop` or `inside_loop` names it. A job
 left `null` is listed under `loop_unassigned`. Totals split meter spend by it.
 

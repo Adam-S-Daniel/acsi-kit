@@ -1,7 +1,7 @@
 name: Publish explorer data
 
 # #72: publish `explorer/latest.json` on `persistent/eval-results`, the public
-# data behind the Improvement Loop Explorer page (scripts/explorer_data.py says what
+# data behind the ACSI Explorer page (scripts/explorer_data.py says what
 # it carries and what it never does).
 #
 # * Triggers: after a routine's results are ingested, daily (the census and the

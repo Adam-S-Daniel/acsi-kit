@@ -3,7 +3,7 @@
    table of its own, one row per subject, not an alert that needs action. */
 import { STRINGS } from '../core/strings.js';
 import { clean, friendlyModel, fmt2, fmtCount, roundDecimals, parseTime, fmtDay } from '../core/format.js';
-import { h, link } from '../core/h.js';
+import { h, link, second } from '../core/h.js';
 import { skillTerm, sectionTerm, fixtureTerm, defn } from '../core/terms.js';
 import { table, how } from './bits.js';
 import { isTrending, isSettled, subjectOf } from '../core/stats.js';
@@ -136,7 +136,7 @@ export function trendingView(doc, mode, folded, settled) {
   // On the Skills and Guidance lists the table sits under a closed fold.
   const body = [h('p', { class: 'note' }, settled ? STRINGS.settledLead : STRINGS.trendingLead),
     table([
-      { label: C.subject, sort: (r) => r.name, cell: (r) => [subjectCell(r), r.models.length ? h('span', { class: 'sub', style: 'display:block' }, r.models.join(', ')) : null] },
+      { label: C.subject, sort: (r) => r.name, cell: (r) => [subjectCell(r), r.models.length ? second(r.models.join(', ')) : null] },
       { label: C.what, cell: (r) => h('ul', { class: 'plain' }, r.changes.map((c) => h('li', null, cap(changeNodes(c.alert)),
         r.models.length > 1 && c.model ? STRINGS.trendModelSuffix(c.model) : null))) },
       // A decided subject's issue is closed (scripts/regression_issue.py): its re-check is what comes next.

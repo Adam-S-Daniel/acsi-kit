@@ -278,7 +278,7 @@ export function table(cols, rows, opts) {
     if (!to.hasAttribute('tabindex') && !/^(BUTTON|A|INPUT)$/.test(to.tagName)) to.setAttribute('tabindex', '-1');
     to.focus();
   } }, STRINGS.skipTable) : null,
-  h('table', { class: [o.cls || null, cols.length > STACK_OVER && !o.scroll ? 'stack' : null].filter(Boolean).join(' ') || null }, h('thead', null, head), h('tbody', null, body),
+  h('table', { class: [o.cls || null, cols.length > STACK_OVER && !o.scroll && !o.flat ? 'stack' : null].filter(Boolean).join(' ') || null }, h('thead', null, head), h('tbody', null, body),
     o.foot && o.foot.length ? h('tfoot', null, o.foot.map((r) => h('tr', null, cols.map((c) => h('td', { class: c.num ? 'num' : null, 'data-label': c.label }, c.cell(r)))))) : null),
   more ? h('button', { type: 'button', class: 'linkish show-all', hidden: counted.length <= cap ? true : null, onclick: (e) => {
     const w = e.currentTarget.closest('.tablewrap');

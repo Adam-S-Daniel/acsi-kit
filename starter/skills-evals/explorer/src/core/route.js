@@ -1,6 +1,6 @@
 /* Hash routes, the same in both builds: #/summary, #/needs, #/changes,
    #/changes/removed, #/hooks, #/hooks/<check>, #/skills, #/skills/<name>,
-   #/guidance, #/guidance/<id>, #/evolution, #/method, #/spend, #/activity.
+   #/guidance, #/guidance/<id>, #/models, #/evolution, #/method, #/spend, #/activity.
    The private build's front page is #/needs, so there #/summary opens it. */
 import { has } from './util.js';
 
@@ -10,7 +10,7 @@ import { has } from './util.js';
 export const GROUPS = {
   summary: ['summary'],
   needs: ['needs'],
-  results: ['hooks', 'skills', 'guidance'],
+  results: ['hooks', 'skills', 'guidance', 'models'],
   changes: ['changes'],
   evolution: ['evolution'],
   spend: ['spend'],

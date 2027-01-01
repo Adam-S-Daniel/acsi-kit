@@ -1,7 +1,7 @@
 /* Lessons from my sessions (the owner, 2026-11-03). */
 import { STRINGS } from '../core/strings.js';
 import { clean, githubLink, parseTime, dayKeyMs, fmtCalendarDay } from '../core/format.js';
-import { h, link } from '../core/h.js';
+import { h, link, second } from '../core/h.js';
 import { table, how } from './bits.js';
 import { has, guidanceSections } from '../core/util.js';
 
@@ -125,7 +125,6 @@ export function lessonsView(doc, mode) {
     ? it.subject.startsWith('guidance:')
     : it.kind === 'new-skill' || it.subject.startsWith('skill:'))));
   const day = (d) => fmtCalendarDay(d, refMs);
-  const second = (kids) => h('span', { class: 'sub', style: 'display:block' }, kids);
   const entry = (closed, n, name, about, status, last) => ({ closed, n, name, about, status, last });
   const minerRows = items.map((it) => entry(!!it.draft && it.draft.state !== 'open', it.n, lessonTitle(it.subject, headings),
     [second([STRINGS.lessonKinds[it.kind], ' \u00b7 ', STRINGS.lessonFirst(day(it.first))]), second(lessonSource(it))], lessonStatus(it), day(it.last)));

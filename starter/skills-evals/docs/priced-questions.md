@@ -1,4 +1,4 @@
-# Priced open questions about the self-improvement loop
+# Priced open questions about the ACSI loop
 
 Refreshed: 2026-12-08
 

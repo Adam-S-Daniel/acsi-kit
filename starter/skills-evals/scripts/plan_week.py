@@ -593,7 +593,7 @@ GUIDANCE_REPO = "example-adopter/_agent-guidance"
 #: scripts/guidance_improve_gate.py) and removals (scripts/retire_skill.py).
 GUIDANCE_IMPROVE_PREFIX = "eval-guidance-improve/"
 GUIDANCE_REMOVAL_PREFIX = "retire-guidance/"
-#: The fire modes that run the improvement loop (held IMPROVE_FLIGHT).
+#: The fire modes that run the skill improvement loop (held IMPROVE_FLIGHT).
 IMPROVE_MODES = ("improve", "guidance-improve")
 MIN_IMPROVE_FIXTURES = 4
 MIN_GAIN = 0.10

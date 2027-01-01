@@ -622,7 +622,7 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual((pending["state"], pending["duration_s"]), ("Running", None))
 
     def test_run_stream_keeps_only_the_loops_runs(self):
-        # The owner, 2026-11-18: the Activity log shows the improvement loop's runs only,
+        # The owner, 2026-11-18: the Activity log shows the ACSI loop's runs only,
         # judged by evals/automatic-spend.yml's in_loop marks on the workflow's own
         # name and file, never on a run's title.
         def wf(url, repo, path, title):
@@ -907,6 +907,21 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual(raw["total"]["usd"], 10 + 4 + 4 + 4 * 68 / 168 + 1.0)
         self.assertEqual((raw["total"]["thread_spend_usd"], raw["total"]["scheduled_since"]), (10.0, "2026-10-19"))
 
+    def test_the_loops_own_scheduled_tasks_are_kept_apart_from_every_scheduled_task(self):
+        """the owner, 2026-12-30: the loop's share of a week leaves out the scheduled tasks outside the loop."""
+        jobs = [{"kind": "scheduled task", "name": name, "lane": lane, "in_loop": loop, "usd_per_week": 4.0,
+                 "points_per_week": points} for name, lane, loop, points in (
+                     ("In", "meter", True, 3.0), ("Out", "meter", False, 2.0), ("Unmeasured", "meter", True, None),
+                     ("Eval runner", "eval_cap", True, 9.0))]
+        fires = [{"fired_at": "2026-10-28T00:00:00Z"}]
+        sched = build.scheduled_tasks(({"jobs": jobs}, fires))
+        self.assertEqual((sched["points_per_week"], sched["loop_points_per_week"]), (5.0, 3.0))
+        raw = {}
+        self.cb(sched=sched, raw=raw)
+        weeks = build.spend_file(raw, NOW)["weeks"]
+        self.assertEqual([w["scheduled_loop_points"] for w in weeks], [None, 3.0, 3.0 * (68 / 168)])
+        self.assertEqual([w["scheduled_points"] for w in weeks][:2], [None, 5.0])
+
     def test_scheduled_tasks_before_the_fire_ledger_read_as_no_value(self):
         sched = {"usd_per_week": 7.0, "points_per_week": 1.0, "since": datetime(2026, 10, 28, tzinfo=timezone.utc),
                  "unmeasured": ["New"]}
@@ -1071,7 +1086,8 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual([w["week"] for w in doc["weeks"]], ["2026-10-19", "2026-10-26"])
         for w in doc["weeks"]:
             self.assertEqual(set(w), {"week", "table", "eval_runs", "plan_meter_points", "run_usd", "scheduled_usd",
-                                      "api_usd", "run_points", "scheduled_points", "thread_spend_usd"})
+                                      "api_usd", "run_points", "scheduled_points", "scheduled_loop_points",
+                                      "thread_spend_usd"})
             self.assertEqual(w["table"], allowance_points.read_lock()["tables"][0])
             self.assertIsInstance(w["eval_runs"], int)
         total = doc["total"]
@@ -1221,7 +1237,8 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in w.items() if k != "table"},
                          {"week": "2026-10-19", "eval_runs": 3, "plan_meter_points": 1.23456,
                           "run_usd": 0.1234567, "scheduled_usd": 0.7654321, "api_usd": 0.333333,
-                          "run_points": None, "scheduled_points": None, "thread_spend_usd": 2.0000001})
+                          "run_points": None, "scheduled_points": None, "scheduled_loop_points": None,
+                          "thread_spend_usd": 2.0000001})
         self.assertEqual(doc["total"]["cost_per_verdict"], 1 / 3)
         self.assertEqual(doc["plan"], "Example plan")
         self.assertNotIn("plan", build.spend_file(raw, NOW))

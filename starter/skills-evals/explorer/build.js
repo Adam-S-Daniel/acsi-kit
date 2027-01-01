@@ -1,6 +1,6 @@
 // Builds three pages from src/, each ONE self-contained file with its entry
 // bundled inline and no external scripts:
-//   ../tool/index.html            the public Improvement Loop Explorer (template/public.html)
+//   ../tool/index.html            the public ACSI Explorer (template/public.html)
 //   ../dashboard/page/index.html  the private dashboard page (template/private.html)
 //   ../dashboard/page/datasets.json  its dataset list, with the repo lists written from display.json
 //   dist/artifact/index.html      the public Explorer as a claude.ai artifact
@@ -128,23 +128,62 @@ export function widthQueriesToContainer(css) {
 }
 
 /* `css` without the whitespace no rule needs: line breaks become one space,
-   and spaces around { } ; , > and after a colon go, as does the last
-   semicolon of a block. Quoted strings (font names, data URLs) are kept as
+   and spaces around { } ; , > and after a colon go, as do the last
+   semicolon of a block and the 0 before a decimal point. Quoted strings (font names, data URLs) are kept as
    written. Exported for test/run.js. */
 export function compactCss(css) {
   return css.split(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/).map((part, i) => (i % 2 ? part
-    : part.replace(/\s+/g, ' ').replace(/ ?([{};,>]) ?/g, '$1').replace(/: /g, ':').replace(/;}/g, '}'))).join('').trim();
+    : part.replace(/\s+/g, ' ').replace(/ ?([{};,>]) ?/g, '$1').replace(/: /g, ':').replace(/;}/g, '}').replace(/(?<![\w.#-])(-?)0\.(?=\d)/g, '$1.'))).join('').trim();
+}
+
+/* The statements and blocks at the top level of compact `css`, each as
+   [text, index of its opening brace or -1]. A quoted string is skipped whole. */
+function cssBlocks(css) {
+  const out = [];
+  let start = 0, depth = 0, open = -1;
+  for (let i = 0; i < css.length; i++) {
+    const c = css[i];
+    if (c === '"' || c === "'") { while (css[++i] !== c) if (css[i] === '\\') i++; continue; }
+    if (c === '{' && !depth++) open = i - start;
+    if ((c === '}' && !--depth) || (c === ';' && !depth)) { out.push([css.slice(start, i + 1), open]); start = i + 1; open = -1; }
+  }
+  return out;
+}
+
+/* `css` (compactCss output) with the prefix that a run of rules shares written
+   once: `.ex .a{} .ex b{}` becomes `.ex{.a{}& b{}}`. Order and specificity
+   stay the same. Exported for test/run.js. */
+export function nestScope(css, scope) {
+  const pre = scope + ' ';
+  let out = '', group = '';
+  const flush = () => { if (group) out += scope + '{' + group + '}'; group = ''; };
+  for (const [rule, open] of cssBlocks(css)) {
+    const body = rule.slice(open);
+    const parts = rule.slice(0, open).split(/,(?![^(]*\))/);
+    if (rule[0] !== '@' && parts.every((p) => p.startsWith(pre))) {
+      group += parts.map((p) => p.slice(pre.length).replace(/^(?=[a-z])/i, '& ')).join(',') + body;
+      continue;
+    }
+    flush();
+    out += /^@(media|container)/.test(rule) ? rule.slice(0, open) + '{' + nestScope(body.slice(1, -1), scope) + '}' : rule;
+  }
+  flush();
+  return out;
 }
 
 function fill(templatePath, js, vars, opts) {
   if (/<\/script/i.test(js)) throw new Error('the bundle contains </script, which would end the inline script early');
   let css = fs.readFileSync(BASE_CSS, 'utf8').replace(/\n$/, '');
-  // The private page has a hard size cap, so its stylesheet ships without its
-  // comments and without the whitespace compactCss drops (lexical; no rule is touched).
-  if (opts && opts.container) css = compactCss(widthQueriesToContainer(css).replace(/\/\*[\s\S]*?\*\/\n?/g, ''));
+  // The stylesheet ships without its comments and without the whitespace
+  // compactCss drops (lexical; no rule is touched). The private page has a hard
+  // size cap, so there the prefix its rules share is written once.
+  const bare = (text) => compactCss(text.replace(/\/\*[\s\S]*?\*\/\n?/g, ''));
+  css = opts && opts.container ? nestScope(bare(widthQueriesToContainer(css)), '.ex') : bare(css);
   let tpl = fs.readFileSync(templatePath, 'utf8');
   const c = tpl.split('/*__CSS__*/');
   if (c.length !== 2) throw new Error(templatePath + ' must hold exactly one /*__CSS__*/ marker');
+  // The private template's own rules, up to its </style>, are compacted too.
+  if (opts && opts.container) c[1] = c[1].replace(/^[\s\S]*?(?=<\/style>)/, bare);
   tpl = c[0] + css + c[1];
   const parts = tpl.split('/*__BUNDLE__*/');
   if (parts.length !== 2) throw new Error(templatePath + ' must hold exactly one /*__BUNDLE__*/ marker');

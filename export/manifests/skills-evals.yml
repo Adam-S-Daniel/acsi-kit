@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: 8887761608955b05b141c4c4eac9aa806aaff444
+source_sha: 0dd0f6558965c822c259bda4d669b543789df02d
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -175,8 +175,8 @@ exclude:
 
 edits:
   - path: README.md
-    old: "dropped ideas are written by hand in\n[`explorer/evolution.yml`](explorer/evolution.yml): a pull request that changes\nhow the system works adds its line there.\n"
-    new: "dropped ideas are written by hand in\n`explorer/evolution.yml`, which is not shipped: you can write your own, and then\na pull request that changes how the system works adds its line there.\n"
+    old: "dropped ideas are written by hand in\n[`explorer/evolution.yml`](explorer/evolution.yml): a pull request that changes\nhow the system works adds its line there."
+    new: "dropped ideas are written by hand in\n`explorer/evolution.yml`, which is not shipped: you can write your own, and then\na pull request that changes how the system works adds its line there."
     why: The file is excluded above, so the sentence names it without a link.
   - path: docs/decisions/README.md
     old: "the loop works also adds its line to\n[`explorer/evolution.yml`](../../explorer/evolution.yml).\n"

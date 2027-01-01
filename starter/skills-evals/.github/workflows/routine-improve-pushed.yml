@@ -1,6 +1,6 @@
 name: Routine improve pushed
 
-# The trigger half of the improvement loop's gate (ADR 0005 amendment 1;
+# The trigger half of the skill improvement loop's gate (ADR 0005 amendment 1;
 # ADR 0010). In improve mode the eval routine runs
 # scripts/propose_skill_edit.py and, on an accepted candidate only, pushes
 # `claude/eval-improve-<run id>`; this workflow does nothing but exist for

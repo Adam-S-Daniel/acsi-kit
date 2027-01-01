@@ -1,6 +1,6 @@
-# Project dashboard
+# ACSI Dashboard
 
-A status page for the self-improvement loop: test results and the weekly
+A status page for ACSI: eval results and the weekly
 allowance, real-work usage, routines, threads, and
 what waits on you. Evals run only when asked for
 ([`evals/on-demand.yml`](../evals/on-demand.yml)). It is a claude.ai Dashboard artifact: the page
@@ -10,7 +10,7 @@ load live through the GitHub connector. The rest are JSON snapshots that
 
 ## One app, three builds
 
-The page is the private build of the Improvement Loop Explorer: `explorer/src` builds
+The page is the private build of the ACSI Explorer: `explorer/src` builds
 `tool/index.html` (the public page, read from `latest.json`),
 `page/index.html` (this page, read from the `explorer` dataset) and
 `explorer/dist/artifact/index.html` (the public page as a claude.ai artifact,
@@ -32,7 +32,7 @@ raw.githubusercontent.com URL, fetches no literal URL and leaks nothing private.
 |---|---|---|
 | Overview (public) | `#/summary` | None: in the private build the address opens Today |
 | Today (private) | `#/needs` | Yes, and the page opens on it. A headline counting what waits on you (or "Nothing is waiting on you") and that list, one "Needs attention" table (a kind with more than 3 rows folds into one row whose title links to the whole set; every row links to its evidence, an alert with no URL to its subject's page), routine health (problems only), this week's allowance, the latest changes and the public page's three figures |
-| Results | `#/hooks`, `#/hooks/<check>`, `#/skills`, `#/skills/<name>`, `#/guidance`, `#/guidance/<id>` | Use by repo on a skill's page |
+| Results | `#/hooks`, `#/hooks/<check>`, `#/skills`, `#/skills/<name>`, `#/guidance`, `#/guidance/<id>`, `#/models` | Use by repo on a skill's page |
 | Changes | `#/changes`, `#/changes/removed` | What the loop changed in 30 days with the reason, trending toward removal, where lessons went, fixture requests, lesson proposals; the live merged pull requests join the list |
 | Cost | `#/spend` | One spend panel, use across private repos, cost and benefit |
 | Activity | `#/activity` | Routines, check-ins, the run console, live PRs and issues, ingests, threads |
@@ -306,7 +306,7 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
 6. **Run console.** `python3 -I dashboard/refresh/collect_runs.py '<list of {trigger_id,name,fired_at,finished_at,status}>'`.
    It keeps 7 days of workflow runs from `site.json` `run_console_repos` (with each workflow's
    own name) and of scheduled-task runs in `inputs/run_stream.json`. The build keeps only the
-   improvement loop's runs (`scripts/loop_activity.py`).
+   ACSI loop's runs (`scripts/loop_activity.py`).
 7. **Build.** `bash dashboard/refresh/refresh.sh '<arg 1>' '{}'`, with `ROUTINE_FIRES_LEDGER` and
    `WORKFLOWS_ROOT` exported from step 5 (it stops without them). It runs `half_built.sh`, reads
    workflow runs and states, builds every dataset into `$REFRESH_WORK/ds_now` (default
@@ -530,7 +530,9 @@ total. No display rate is typed in anywhere:
   an upper bound. With no reading yet there is no rate, and development points read as no value.
 
 `spend/weekly.json` carries the weekly and total points (`run_points`, `scheduled_points`)
-to the public document, and `rates`: eval and scheduled-task dollars over their estimated
+to the public document (and `scheduled_loop_points`, the part of `scheduled_points` that is the
+loop's own tasks, which `scripts/loop_share.py` sets against that week's caps on the Evolution
+tab), and `rates`: eval and scheduled-task dollars over their estimated
 points (measured, for reference) and the development rate. `explorer/src/core/points.js`
 shows a week or total's own points and converts a single run's dollars with the measured
 rate, the only figure the explorer document holds in dollars.

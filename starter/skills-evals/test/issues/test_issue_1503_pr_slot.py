@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -95,6 +98,73 @@ class WorkflowTests(unittest.TestCase):
                              if "scripts/pr_slot.py" in line]
                     for call in calls:
                         self.assertIn("env -u APP_TOKEN python3 scripts/pr_slot.py", call)
+
+
+# Stand-ins for the commands the two steps run. The slot check answers with two
+# stale pull requests, and `gh pr close` records the number it was given.
+STUBS = {
+    "python3": '''case "$*" in *scripts/pr_slot.py*) echo "stale 7 9" ;; esac''',
+    "git": '''case "$*" in
+  *"rev-parse HEAD:evals") echo tree ;;
+  *"rev-parse HEAD") echo sha ;;
+  "diff --cached --name-only") echo evals/scheduled.yml ;;
+esac''',
+    "gh": '''case "$1 $2" in
+  "pr close") echo "$3" >> "$CLOSED" ;;
+  "pr create") echo https://example.com/pull/12 ;;
+  api\\ *) echo sha ;;
+esac''',
+}
+
+
+class StaleCloseTests(unittest.TestCase):
+    """#1607: the stale numbers reach the close loop of each workflow."""
+
+    def run_step(self, step: dict, env: dict[str, str], tmp: Path) -> None:
+        done = subprocess.run(["bash", "-c", step["run"]], cwd=tmp, env=env,
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_the_close_loop_closes_every_stale_pull_request(self):
+        for name in WORKFLOWS:
+            with self.subTest(workflow=name), tempfile.TemporaryDirectory() as folder:
+                tmp = Path(folder)
+                for command, body in STUBS.items():
+                    (tmp / command).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                    (tmp / command).chmod(0o755)
+                doc = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / name)
+                                     .read_text(encoding="utf-8"))
+                steps = [step for job in doc["jobs"].values() for step in job["steps"]]
+                [slot] = [s for s in steps if "scripts/pr_slot.py" in s.get("run", "")]
+                [close] = [s for s in steps if "app_gh pr close" in s.get("run", "")]
+                env = {
+                    "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",
+                    "CLOSED": str(tmp / "closed"),
+                    "GITHUB_OUTPUT": str(tmp / "output"),
+                    "RUNNER_TEMP": str(tmp),
+                    "APP_TOKEN": "token",
+                    "REPO": REPO,
+                    "BASE": "main",
+                    "RUN_ID": "1",
+                    "PLANNED_TREE": "tree",
+                    "PROMOTED": "1", "CONTEXTUALIZED": "0", "REPINNED": "0",
+                    "PROMOTED_FIXTURES": "evals/a/fixture.yaml",
+                    "CONTEXTUALIZED_FIXTURES": "", "REPINNED_FIXTURES": "",
+                }
+                self.run_step(slot, env, tmp)
+                if slot is not close:
+                    # Pass on only what the close step reads from the slot step.
+                    outputs = dict(line.split("=", 1) for line in
+                                   (tmp / "output").read_text(encoding="utf-8").splitlines())
+                    prefix = f"${{{{ steps.{slot['id']}.outputs."
+                    for key, value in close["env"].items():
+                        if str(value).startswith(prefix):
+                            output = str(value)[len(prefix):].removesuffix("}}").strip()
+                            env[key] = outputs.get(output, "")
+                    self.run_step(close, env, tmp)
+                self.assertTrue((tmp / "closed").is_file(), "no pull request was closed")
+                self.assertEqual((tmp / "closed").read_text(encoding="utf-8").split(),
+                                 ["7", "9"])
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ import glob
 import json
 import os
 import sys
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -147,7 +148,8 @@ def lock_due(start: datetime, now: datetime, fire_waits: bool) -> bool:
 
 
 def eval_run_points(er, plan_rows: list[dict], starts: list[datetime], legacy_rate: float,
-                    scale: float = 1, table_id: str | None = None) -> tuple[dict, dict, float, float]:
+                    scale: float = 1, table_id: str | None = None, counted: bool = False,
+                    place: Callable[[datetime, list[datetime]], int | None] = week_of) -> tuple[dict, dict, float, float]:
     """({week index: points}, {week index: dollars}, token dollars, token points) of the routine eval runs under
     `routine-results/`, each run's approximate allowance points from its trial summaries' token counts by type
     (scripts/allowance_guard.py run_points; a role with none at the table's rate, `legacy_rate` for the newest
@@ -162,7 +164,9 @@ def eval_run_points(er, plan_rows: list[dict], starts: list[datetime], legacy_ra
     `table_id` prices every run at that table instead (the current one, to compare weeks).
 
     A run's weekly points also take the share of the usual rate the plan's limits counted when it fired
-    (`allowance_guard.run_share`); the last two figures and those at a given `table_id` are at the usual rate."""
+    (`allowance_guard.run_share`); the last two figures and those at a given `table_id` are at the usual rate,
+    unless `counted` asks for the weekly points at `table_id` as the limits counted them (scripts/loop_share.py).
+    `place` puts a run's time in one of `starts`, whole weeks by default."""
     import allowance_guard
     current = allowance_points.charged_table(starts[-1]) if starts else None
     row_usd = {}
@@ -171,13 +175,13 @@ def eval_run_points(er, plan_rows: list[dict], starts: list[datetime], legacy_ra
     points, usd, token_usd, token_points = {}, {}, 0.0, 0.0
     for run_dir in allowance_guard.all_runs(Path(er)):
         try:
-            i = week_of(parse(fired_at(run_dir.name)), starts)
+            i = place(parse(fired_at(run_dir.name)), starts)
         except ValueError:
             continue
         if i is None:
             continue
         charged = table_id or allowance_guard.run_table(run_dir)
-        share = 1.0 if table_id else allowance_guard.run_share(run_dir)
+        share = 1.0 if table_id and not counted else allowance_guard.run_share(run_dir)
         found = allowance_guard.run_points(run_dir, legacy_rate, scale * share, charged)
         if found is None:
             spent = row_usd.get(run_dir.name, 0)

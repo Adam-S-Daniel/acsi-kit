@@ -20,12 +20,16 @@
 #     `weekly_cap` (routine-eval-weekly.yml).
 #
 # The loop's own automatic scheduled jobs share this cap (the owner, 2026-11-15:
-# every automated part of the continuous improvement system fits inside the
+# every automated part of ACSI fits inside the
 # 25%). scripts/allowance_guard.py therefore reserves their measured weekly
 # meter use out of `weekly_cap` before any fire: the dashboard refresh writes
 # it to spend/weekly.json's `loop_jobs` (scripts/automatic_spend.py), and the
 # guard refuses, saying so, when that figure is missing or older than 3 days.
-# Nothing is typed in here for it.
+# Nothing is typed in here for it. An account that has never run that refresh
+# may set the optional `loop_jobs_estimate`, a fraction of its own week like
+# the keys below: the guard reserves it until the first measured figure
+# arrives, and never again after (ACSI Kit's setup writes one). An account
+# that measures leaves it out.
 #
 # harness/budget.py validates it strictly: exactly these four keys, each a
 # number above 0 and at most 1, and `per_run_cap` no larger than

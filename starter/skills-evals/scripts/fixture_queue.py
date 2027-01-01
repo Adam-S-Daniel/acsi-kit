@@ -89,7 +89,7 @@ health audit's vocabulary (_agent-guidance docs/routines/fleet-health-audit.md):
       budget holds nothing, but a missing or empty results tree reads as no
       recent reading, so the guard holds (fail safe).
 
-High is the audit's "blocks the self-improvement loop": a stuck pull request
+High is the audit's "blocks the ACSI loop": a stuck pull request
 or an unrun fixture is a request answered and wasted. A stale request only
 waits on the worker, so medium.
 

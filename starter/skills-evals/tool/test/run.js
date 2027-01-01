@@ -238,14 +238,14 @@ test('a subject being removed has no Next eval run line and says where its remov
   const PR = 'https://github.com/Adam-S-Daniel/adam-agentskills/pull/7';
   const ISSUE = 'https://github.com/Adam-S-Daniel/skills-evals/issues/9';
   const states = {
-    removed: ['Removed on Nov 12.', PR], 'pr-open': ['Official decision: remove it. Removal pull request open.', PR],
-    worker: ['Official decision: remove it. The fleet worker is making the removal pull request.', ISSUE],
-    'worker-paced': ['Official decision: remove it. The removal is waiting: the fleet worker is paused while the account is ahead of its weekly pace.', ISSUE],
-    blocked: ['Official decision: remove it. The removal is stuck and needs a person to look at it.', ISSUE],
-    owner: ['Official decision: remove it. The removal waits on the owner.', ISSUE],
-    'waiting-turn': ['Official decision: remove it. Next in line after another removal finishes.', null],
-    queued: ['Official decision: remove it. The removal bot acts on its next daily run.', null],
-    declined: ['Official decision: remove it. The removal was declined.', ISSUE]
+    removed: ['Removed on Nov 12.', PR], 'pr-open': ['Verdict: remove it. Removal pull request open.', PR],
+    worker: ['Verdict: remove it. The loop is making the removal pull request.', ISSUE],
+    'worker-paced': ['Verdict: remove it. The removal is waiting: the loop is paused while the account is ahead of its weekly pace.', ISSUE],
+    blocked: ['Verdict: remove it. The removal is stuck and needs a person to look at it.', ISSUE],
+    owner: ['Verdict: remove it. The removal waits on the owner.', ISSUE],
+    'waiting-turn': ['Verdict: remove it. Next in line after another removal finishes.', null],
+    queued: ['Verdict: remove it. The loop removes it on its next daily run.', null],
+    declined: ['Verdict: remove it. The removal was declined.', ISSUE]
   };
   for (const verdict of ['retire', 'retire-pending']) {
     for (const [state, [text, url]] of Object.entries(states)) {
@@ -262,7 +262,7 @@ test('a subject being removed has no Next eval run line and says where its remov
       const rechecked = ['declined', 'owner', 'blocked'].includes(state);
       eq(t.includes('Next eval run'), rechecked, state + ': the Next eval run line shows only while the subject is re-checked');
       ok(!t.includes('re-check due'), state + ': no re-check due here');
-      ok(t.includes(state === 'removed' ? text : text.replace('Official decision: remove it.', P.STRINGS.verdict[verdict])), state + ' text: ' + text);
+      ok(t.includes(state === 'removed' ? text : text.replace('Verdict: remove it.', P.STRINGS.verdict[verdict])), state + ' text: ' + text);
       const hrefs = P.findAll(page, (n) => n.tag === 'a').map((n) => n.attrs.href);
       eq(hrefs.includes(url), !!url, state + ' link');
     }
@@ -284,7 +284,7 @@ test('a subject being removed has no Next eval run line and says where its remov
   const s = doc.skills.find((x) => x.name === 'example-skill-alpha');
   s.verdict = 'retire'; s.next_test = { position: null, band: null, due: '2026-12-06T03:47:32Z', scheduled: true };
   const t = P.textOf(P.subjectPage(doc, 'skills', 'example-skill-alpha', {}));
-  ok(t.includes('Official decision: remove it.') && !t.includes('Next eval run') && !t.includes('Dec 5'), 'plain line, no due');
+  ok(t.includes('Verdict: remove it.') && !t.includes('Next eval run') && !t.includes('Dec 5'), 'plain line, no due');
   // A retire subject's list cell says it is being removed; a kept one still shows its re-check.
   s.removal = { state: 'queued' };
   const k = doc.skills.find((x) => x.name === 'example-skill-delta');
@@ -293,7 +293,7 @@ test('a subject being removed has no Next eval run line and says where its remov
   ok(list.includes('None, being removed') && list.includes('Re-check Dec 19'), 'list column');
   // A unknown state shows nothing extra, and a link that is not GitHub is dropped.
   s.removal = { state: 'unknown' };
-  ok(P.textOf(P.subjectPage(doc, 'skills', 'example-skill-alpha', {})).includes('Official decision: remove it.'), 'unknown');
+  ok(P.textOf(P.subjectPage(doc, 'skills', 'example-skill-alpha', {})).includes('Verdict: remove it.'), 'unknown');
   s.removal = { state: 'pr-open', url: 'https://example.com/x' };
   eq(P.findAll(P.subjectPage(doc, 'skills', 'example-skill-alpha', {}), (n) => n.tag === 'a' && n.attrs.href === 'https://example.com/x').length, 0, 'foreign link');
 });
@@ -301,7 +301,7 @@ test('the start-up code names the one page title, not a property of its state', 
   // Regression: a title rename once left `state.STRINGS.title` in boot(), which
   // only runs in a browser, so every page load showed "could not be shown".
   ok(!/\bstate\.STRINGS\b/.test(html), 'no state.STRINGS reference');
-  eq(P.STRINGS.title, 'Improvement Loop Explorer');
+  eq(P.STRINGS.title, 'ACSI Explorer');
 });
 test('stakes show on the card for high and no-eval subjects only', () => {
   const doc = JSON.parse(JSON.stringify(fixture));
@@ -334,7 +334,7 @@ test('the gain range chart draws one row per cell, each range on the axis scale'
   eq(chart.length, 1);
   eq(chart[0].attrs.class, 'chart range');
   eq(chart[0].attrs.role, 'img');
-  ok(/2 tasks and models/.test(chart[0].attrs['aria-label']), 'aria summary');
+  ok(/2 models and tasks/.test(chart[0].attrs['aria-label']), 'aria summary');
   const bars = byClass(n, 'range-bar');
   eq(bars.length, 2);
   twoCells.forEach((c, i) => {
@@ -390,18 +390,18 @@ test('the gain range chart shows runs toward the cap and clips long task names',
 });
 test('the gain range chart explains itself with the policy levels', () => {
   const t = P.textOf(cv(withCells(twoCells), { benefit_confidence: 0.85, retire_confidence: 0.95, min_cli_versions: 3 }));
-  ok(t.includes('Each bar is the range the gain likely falls in, for one task on one model, in percentage points of checks passed; the dot is the gain measured so far.'), 'what');
+  ok(t.includes('Each bar is the range the gain likely falls in, for one model and task, in percentage points of checks passed; the dot is the gain measured so far.'), 'what');
   ok(t.includes('Keep: a bar entirely right of 0. Remove: every counted bar entirely left of +15.'), 'rule');
-  ok(t.includes('The left end is held to 85% certainty shared across the skill\'s tasks and models, the right end to 95%; a decision also waits for eval runs on three Claude Code versions.'), 'levels');
+  ok(t.includes('The left end is held to 85% certainty shared across the skill\'s models and tasks, the right end to 95%; a verdict also waits for eval runs on three Claude Code versions.'), 'levels');
   const g = P.textOf(P.confidenceView(withCells(twoCells), { benefit_confidence: 0.8, retire_confidence: 0.9, objective_margin: 0.15, min_cli_versions: 2 }, 'guidance'));
-  ok(g.includes('shared across the section\'s tasks and models, the right end to 90%; a decision also waits for eval runs on two Claude Code versions.'), 'section wording');
+  ok(g.includes('shared across the section\'s models and tasks, the right end to 90%; a verdict also waits for eval runs on two Claude Code versions.'), 'section wording');
 });
 test('the confidence view estimates the runs still needed, or says it is past the cap', () => {
   const near = P.textOf(cv(withCells(twoCells)));
   ok(near.includes('Keep: at this pace, about 14 more eval runs.'), 'keep estimate ' + near);
   ok(near.includes('Removal: at this pace, about 24 more eval runs.'), 'removal estimate');
   ok(near.includes(P.STRINGS.confPace), 'pace note');
-  ok(near.includes('Eval runs that count toward a decision, busiest task and model: 10 of 40. Evaluation stops at 40 eval runs. If neither statistical test has crossed by then, on enough Claude Code versions, the task and model count as showing no clear effect, which counts toward removing it.'), 'runs');
+  ok(near.includes('Eval runs that count toward a verdict, busiest model and task: 10 of 40. Evaluation stops at 40 eval runs. If neither statistical test has crossed by then, on enough Claude Code versions, that model and task count as showing no clear effect, which counts toward removing it.'), 'runs');
   const far = P.textOf(cv(withCells(twoCells, { keep_pairs: 20, no_help_pairs: 20, max_pairs: 20 })));
   ok(far.includes('Keep: not before the 40-eval-run cap at this pace.') && far.includes('Removal: not before the 40-eval-run cap at this pace.'), 'past cap');
   ok(!far.includes('more run'), 'no estimate past the cap');
@@ -419,7 +419,7 @@ test('the confidence view without cells (older data) shows the sentences only', 
   const n = cv({ helps: 0.5, no_help: 0.25 });
   eq(svgs(n).length, 0);
   const t = P.textOf(n);
-  ok(t.includes('Evaluating a task and model stops at 40 comparison runs. If neither statistical test has crossed by then, on enough Claude Code versions, the task and model count as showing no clear effect, which counts toward removing it.'), 'cap');
+  ok(t.includes('Evaluating a model and task stops at 40 comparison runs. If neither statistical test has crossed by then, on enough Claude Code versions, that model and task count as showing no clear effect, which counts toward removing it.'), 'cap');
   ok(!t.includes('more run') && !t.includes(P.STRINGS.confPace) && !t.includes(P.STRINGS.rangeWhat), 'no estimates, no chart notes');
   eq(svgs(cv({ helps: 0.5, no_help: 0.25, cells: [] })).length, 0);
 });
@@ -767,7 +767,7 @@ test('the groups are the questions asked, and the Overview opens first', () => {
   ok(!/Example Adopter/.test(t), 'names no person');
 });
 test('every route renders without throwing, and a missing subject says so', () => {
-  for (const name of ['summary', 'hooks', 'skills', 'guidance', 'method', 'changes', 'evolution', 'spend', 'activity']) {
+  for (const name of ['summary', 'hooks', 'skills', 'guidance', 'models', 'method', 'changes', 'evolution', 'spend', 'activity']) {
     ok(P.textOf(P.renderRoute(fixture, { name, id: null }, {})).length > 0, name);
   }
   const t = P.textOf(P.renderRoute(fixture, { name: 'skills', id: 'example-skill-alpha' }, {}));
@@ -780,9 +780,9 @@ test('the public voice says "the owner"; the private voice says "you"', () => {
     ok(P.STRINGS.lessonSignals.rule === 'a rule the owner stated', P.STRINGS.lessonSignals.rule);
     P.useVoice('you');
     eq(P.STRINGS.lessonSignals.rule, 'a rule you stated');
-    eq(P.STRINGS.title, 'Self-improvement project');
+    eq(P.STRINGS.title, 'ACSI Dashboard');
   } finally { P.useVoice('owner'); }
-  eq(P.STRINGS.title, 'Improvement Loop Explorer');
+  eq(P.STRINGS.title, 'ACSI Explorer');
 });
 test('search finds subjects, checks and pull requests, and filters by verdict', () => {
   const items = P.searchItems(fixture, null);
@@ -859,13 +859,13 @@ test('the fires-without-results line is worded as past events since the oldest c
       { start: '2026-11-01T15:55:00Z', end: '2026-11-01T15:55:00Z', fires: 1 }] };
   for (const m of ['skills', 'guidance']) {
     const t = P.textOf(P.buildPage(Object.assign({}, fixture, { fires_without_results: f }), m, {}));
-    ok(sp(t).includes('10 fires since Oct 19 produced no results (3 sweeps); 2 produced results that did not validate.'), m + ' line shown');
+    ok(sp(t).includes('10 eval starts since Oct 19 produced no results (3 sweeps); 2 produced results that did not validate.'), m + ' line shown');
     const withTotal = P.textOf(P.buildPage(Object.assign({}, fixture, { fires_without_results: Object.assign({}, f, { counted: 40 }) }), m, {}));
-    ok(sp(withTotal).includes('10 of 40 fires since Oct 19 produced no results (3 sweeps); 2 of 40 produced results that did not validate.'), m + ' says out of how many');
+    ok(sp(withTotal).includes('10 of 40 eval starts since Oct 19 produced no results (3 sweeps); 2 of 40 produced results that did not validate.'), m + ' says out of how many');
   }
   const one = Object.assign({}, f, { without_results: 1, rejected: 0, sweeps: [f.sweeps[2]] });
   ok(P.textOf(P.buildPage(Object.assign({}, fixture, { fires_without_results: one }), 'skills', {}))
-    .replace(/\s+/g, ' ').replace(/ ([);,.:])/g, '$1').includes('1 fire since Oct 19 produced no results (1 sweep); 0 produced results that did not validate.'), 'singular');
+    .replace(/\s+/g, ' ').replace(/ ([);,.:])/g, '$1').includes('1 eval start since Oct 19 produced no results (1 sweep); 0 produced results that did not validate.'), 'singular');
   for (const quiet of [null, undefined, Object.assign({}, f, { without_results: 0, rejected: 0, sweeps: [] })]) {
     const t = P.textOf(P.buildPage(Object.assign({}, fixture, { fires_without_results: quiet }), 'skills', {}));
     ok(!t.includes('produced no results'), 'no line for ' + JSON.stringify(quiet));
@@ -988,7 +988,7 @@ test('issue lessons show in the skills view after the miner rows, with their sou
   eq(rows[3].join(' | '), '3 facts for docs/EXAMPLE.md in example-adopter/example-repo Fact to move into a repo · Claude\'s auto-memory · first seen Oct 29 | #17 (open) | — | —');
   eq(rows[4].join(' | '), 'New skill: example-new-skill New skill idea · The owner\'s proposal · first seen Oct 27 | #88 (open) | — | —');
   // A closed one folds away under the open rows.
-  eq(rows[5].join(' | '), '1 agent check in example-adopter-two/example-site Fact to move into a repo · Claude\'s auto-memory · first seen Oct 28 | #5 (closed) | — | —');
+  eq(rows[5].join(' | '), '1 hard check in example-adopter-two/example-site Fact to move into a repo · Claude\'s auto-memory · first seen Oct 28 | #5 (closed) | — | —');
   eq(P.findAll(sec, (n) => n.tag === 'details' && n.attrs.class === 'history').length, 1, 'one fold for the closed rows');
   const hrefs = P.findAll(sec, (n) => n.tag === 'a').map((n) => n.attrs.href);
   eq(hrefs.filter((u) => u === 'https://github.com/Adam-S-Daniel/example-repo/issues/17').length, 1, 'the issue link: ' + hrefs.join(' '));
@@ -1150,7 +1150,7 @@ test('every chart has a title above it and every legend item is a definition but
 });
 test('the summary has one fold dating each source, with no separate built line', () => {
   const line = sp(P.textOf(P.asOfLine(fixture, Date.parse(fixture.generated_at))));
-  ok(/^Data times /.test(line) && !/Built |Read at build/.test(line) && /fixture checks \d+:\d\d [AP]M/.test(line), line);
+  ok(/^Data times /.test(line) && !/Built |Read at build/.test(line) && /checks on new evals \d+:\d\d [AP]M/.test(line), line);
   const page = P.renderRoute(fixture, { name: 'summary', id: null }, {});
   const t = sp(P.textOf(page));
   eq(P.findAll(page, (n) => n.attrs && n.attrs.class === 'asof-times').length, 1, 'one fold');
@@ -1214,10 +1214,10 @@ function hooksDoc() {
 test('the checks table never shows a run count below its block count, and says what is not counted', () => {
   const page = P.renderRoute(hooksDoc(), { name: 'hooks', id: null }, {});
   const t = sp(P.textOf(page));
-  eq(heads(page).join(','), 'Check,Status,Blocked,Hook runs,Since');
+  eq(heads(page).join(','), 'Hard check,Status,Blocked,Hook runs,Since');
   ok(t.includes('Counts for the 8 weeks from Sep 14 to Nov 9.'), 'the window is named over the table: ' + t);
   const folds = P.findAll(page, (n) => n.tag === 'details' && n.attrs.class === 'how').map((n) => P.textOf(n)).join(' ');
-  ok(folds.includes(P.STRINGS.hookRunsNote) && P.STRINGS.hookRunsNote.includes('no check\'s CI hook runs are counted'), 'the fold says CI runs are never counted, for any check');
+  ok(folds.includes(P.STRINGS.hookRunsNote) && P.STRINGS.hookRunsNote.includes('no hard check\'s CI hook runs are counted'), 'the fold says CI runs are never counted, for any check');
   ok(!t.includes('local, CI not counted'), 'never said per row: ' + t);
   const by = Object.fromEntries(tableRows(page).map((r) => [r[0], r]));
   const counts = (name) => by[name].slice(2, 4).join(' | ');
@@ -1276,7 +1276,7 @@ test('every check that has not earned its place states what happens next, with a
   eq(since(by['old-check']), 'Sep 6', 'no made-by record: the first week it ran');
   eq(status(by['old-check']), 'Never blocked Blocked nothing in its first 8 weeks (to Nov 1): a candidate for removal');
   eq(status(by['good-check']), 'Earning its place', 'nothing is due to happen to it');
-  eq(heads(route(hookDoc(), 'hooks')).join(','), 'Check,Status,Blocked,Hook runs,Since');
+  eq(heads(route(hookDoc(), 'hooks')).join(','), 'Hard check,Status,Blocked,Hook runs,Since');
   ok(flat(route(hookDoc(), 'hooks', 'young-check')).includes(P.STRINGS.colNextStep + ' ' + young), 'the check\'s own page says it too');
   // A first run in the data window's first week may predate the data: Since is unknown, and no date is made up.
   const d2 = hookDoc();

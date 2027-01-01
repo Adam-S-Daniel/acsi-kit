@@ -719,7 +719,7 @@ class ValidateStepTests(unittest.TestCase):
             "holdout_own_flag": {"holdout": "--holdout"},
             "holdout_unknown_flag": {"holdout": "-x"},
             "holdout_double_dash": {"holdout": "--"},
-        }, expect="is refused by the improvement loop's fixture check",
+        }, expect="is refused by the skill improvement loop's fixture check",
             forbid="usage")
         # The loop's own resolution (improve_gate.py fire-check): not a
         # skill's fixture set, another registry's skill, too few fixtures.

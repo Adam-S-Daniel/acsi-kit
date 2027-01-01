@@ -327,3 +327,29 @@ checks:
         file: usage/weekly-local.json
         path: rows[kind=skill].week
         max_age_days: 8
+
+  - id: loop-share-within-its-cap
+    kind: agree
+    description: >-
+      Every limit on the loop that held this week or last must be one its use
+      stayed within: the loop's own cap, against evals and its scheduled tasks
+      together, and the limit on evals, against evals alone. A week whose cap was
+      lifted on purpose has none to pass. To work the finding, find what let the
+      use past the limit (the spend guard's log of that week's runs says why it
+      allowed each one) and fix that; never raise the limit. The limits are in
+      evals/budget.yml and evals/on-demand.yml, the use in scripts/loop_share.py.
+    caught:
+      case: >-
+        The loop used about 37% of a week against a 25% cap in the week of
+        Dec 7, because the guard then let evals past the cap late in a week that was
+        behind pace. Nothing said so until the owner asked on Dec 31.
+      ref: https://github.com/Adam-S-Daniel/skills-evals/pull/1606
+      date: 2026-12-31
+    since: 2026-12-31
+    left:
+      explorer: evolution.loop.watch.capped[]
+    left_as: set
+    right:
+      explorer: evolution.loop.watch.kept[]
+    right_as: set
+    relation: subset

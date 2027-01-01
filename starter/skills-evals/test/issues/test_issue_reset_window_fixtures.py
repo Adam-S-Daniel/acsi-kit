@@ -1,4 +1,4 @@
-"""Five fixtures added 2026-12-24 give the improvement loop room on
+"""Five fixtures added 2026-12-24 give the skill improvement loop room on
 writing-adrs and scheduled-task-setup. Each is played here with right answers
 of different shapes, which must pass every check, and with the mistakes it is
 built to catch, which must fail exactly the checks named.

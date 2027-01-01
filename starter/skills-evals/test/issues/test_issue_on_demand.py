@@ -323,7 +323,7 @@ class Planner(unittest.TestCase):
 
 class Guard(unittest.TestCase):
     STATE = {"spent": 0.0, "pending": 0.0, "cap": 0.25, "reservation": 0.0105,
-             "improve_charge": 0.03, "pace_room": 0.0, "pace_hold": False,
+             "improve_charge": 0.03, "pace_hold": False,
              "improve_by_kind": {}, "improve_in_flight": {}}
 
     def at(self, used, limit=0.05, **over):
@@ -338,7 +338,7 @@ class Guard(unittest.TestCase):
         self.assertEqual(guard.check(self.at(0.021), "improve"), guard.REFUSAL)
 
     def test_no_exception_probe_or_refresh_passes_it(self):
-        window = {"cap_exception": True, "eval_stop_left": 0.5, "pace_exception": True}
+        window = {"cap_exception": True, "eval_stop_left": 0.5}
         self.assertEqual(guard.check(self.at(0.05, **window)), guard.REFUSAL)
         held = {"pace_hold": True, "pace_probe": True}
         self.assertIsNone(guard.check(self.at(0.0, **held)))

@@ -152,13 +152,13 @@ SPEND_LOOP_JOBS_KEYS = frozenset({"as_of", "points_per_week", "usd_per_week"})
 SPEND_EVAL_ROUTINE_KEYS = frozenset({"as_of", "points_per_fire", "usd_per_fire", "fires"})
 SPEND_WEEK_KEYS = frozenset({"week", "table", "locked_at", "eval_runs", "plan_meter_points", "api_usd",
                              "thread_spend_usd", "cost_per_verdict", "plan", "run_usd",
-                             "scheduled_usd", "run_points", "scheduled_points"})
+                             "scheduled_usd", "run_points", "scheduled_points", "scheduled_loop_points"})
 #: A week row that carries `locked_at` is locked (skills-evals#1274, W4): the refresh stamps it once,
 #: and from then on the row is written once. `validate_spend` and `place` refuse a file that changes
 #: or drops one that is on the results branch. The stamp is a UTC second, as the refresh writes it.
 SPEND_LOCKED_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 #: The columns a locked row must hold as numbers: the refresh copies them out of it
-#: (dashboard/build.py `lock_columns`, scripts/spend_weeks.py `eval_weeks`). The two scheduled columns
+#: (dashboard/build.py `lock_columns`, scripts/spend_weeks.py `eval_weeks`). The scheduled columns
 #: may be null (no fire ledger yet) and are copied as they are.
 SPEND_LOCKED_NUMBERS = ("eval_runs", "run_points", "run_usd", "api_usd", "plan_meter_points",
                         "thread_spend_usd")
@@ -2067,11 +2067,12 @@ def is_locked_row(row) -> bool:
     """Whether a week row of the spend file is locked: the ONE test the gate (`check_locked_kept`,
     `check_spend`) and the refresh (scripts/spend_weeks.py `locked_rows`) share, so they cannot disagree
     about which rows are written once. A week's date, a `locked_at` stamp in SPEND_LOCKED_RE, a number in
-    each of SPEND_LOCKED_NUMBERS and a number or null in the two scheduled columns."""
+    each of SPEND_LOCKED_NUMBERS and a number or null in the scheduled columns."""
     return (isinstance(row, dict) and isinstance(row.get("week"), str)
             and isinstance(row.get("locked_at"), str) and bool(SPEND_LOCKED_RE.fullmatch(row["locked_at"]))
             and all(is_number(row.get(k)) for k in SPEND_LOCKED_NUMBERS)
-            and all(row.get(k) is None or is_number(row.get(k)) for k in ("scheduled_usd", "scheduled_points")))
+            and all(row.get(k) is None or is_number(row.get(k)) for k in ("scheduled_usd", "scheduled_points",
+                                                                              "scheduled_loop_points")))
 
 
 def check_locked_kept(there: bytes, pushed: bytes, where: str) -> None:

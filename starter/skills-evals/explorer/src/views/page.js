@@ -12,8 +12,8 @@ import { wholeView } from './whole.js';
 import { subjectList } from './cards.js';
 import { coverageView } from './coverage.js';
 import { alertsView } from './alerts.js';
-import { summaryView } from './summary.js';
 import { hooksList, hookPage } from './hooks.js';
+import { modelsView } from './pairs.js';
 import { subjectPage } from './subject.js';
 import { changesView } from './changes.js';
 import { evolutionView } from './evolution.js';
@@ -66,6 +66,11 @@ export function buildPage(doc, mode, opts) {
     coverageView(doc, mode), alertsView(doc, mode, true), timesLine(doc, ['runs', 'coverage', 'usage']));
 }
 
+/* The public front page (front.js), set by the public entries so the private
+   page, whose front is Today, does not carry it. */
+let front = () => null;
+export function useFront(view) { front = view; }
+
 function subNav(current) {
   return h('nav', { class: 'subnav', 'aria-label': STRINGS.subNavLabel }, GROUPS.results.map((name) =>
     navLink(hashFor(name), STRINGS.subTabs[name], { id: 'sub-' + name, 'aria-current': name === current ? 'page' : null })));
@@ -96,12 +101,13 @@ export function renderRoute(doc, route, opts) {
     case 'hooks': body = route.id ? hookPage(doc, route.id, ctx) : hooksList(doc); break;
     case 'skills': body = route.id ? subjectPage(doc, 'skills', route.id, ctx) : buildPage(doc, 'skills', o); break;
     case 'guidance': body = route.id ? subjectPage(doc, 'guidance', route.id, ctx) : buildPage(doc, 'guidance', o); break;
+    case 'models': body = modelsView(doc); break;
     case 'method': body = methodView(doc, ctx); break;
     case 'changes': body = changesView(doc, ctx); break;
     case 'evolution': body = evolutionView(doc); break;
     case 'spend': body = impactView(doc, ctx); break;
     case 'activity': body = opsView(doc, ctx); break;
-    default: body = summaryView(doc, ctx);
+    default: body = front(doc);
   }
   const foot = usesUtcDays(route) ? h('p', { class: 'note utc-note' }, route.name === 'spend' ? STRINGS.utcNoteSpend : STRINGS.utcNote) : null;
   return h('div', null,

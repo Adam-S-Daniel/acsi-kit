@@ -332,7 +332,7 @@ builds three pages. Run `npm run build` in `explorer/` to build them.
   is the same public Explorer as a claude.ai artifact. It reads a
   `latest.json` file beside the page instead of GitHub.
 - [`dashboard/page/index.html`](../starter/skills-evals/dashboard/page/index.html)
-  is the private build: the same views plus "Needs you", the loop,
+  is the private build: the same views plus "Today", the loop,
   operations, and your own datasets, read from a claude.ai Dashboard
   artifact.
 

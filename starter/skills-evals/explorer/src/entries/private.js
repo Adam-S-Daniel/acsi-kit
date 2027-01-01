@@ -1,4 +1,4 @@
-/* The private project dashboard (dashboard/page/index.html, a claude.ai
+/* The private ACSI Dashboard (dashboard/page/index.html, a claude.ai
    Dashboard artifact): every public view, read from the `explorer` dataset,
    plus the Today page and the panels the dashboard's own datasets add.
    Private-skill results (dataset `explorer_private`) merge in with a

@@ -41,6 +41,23 @@ eras:
 dropped:
   - {{what: Old, from: null, to: 2026-09-25, why: Slow., url: "{LINK}"}}
   - {{what: New, from: 2026-09-21, to: 2026-10-02, why: Costly., url: "{LINK}"}}
+loop:
+  tasks_per_week: {{2026-09-28: 4.5}}
+  session_per_run: {{2026-10-05: 0.03}}
+  words:
+    row: Share
+    missing: Not before
+    key: {{caps: Cap, evals_cap: Evals}}
+    plans: On each plan
+    was: was
+    rows: [Cap, Now, Typical, Highest]
+    weeks: Every week
+    evals: Evals
+    tasks: Tasks
+    caps: Caps
+    source: limits
+    how: Counted.
+    plans_how: Approximate.
 """
 
 
@@ -67,9 +84,14 @@ class WordsTests(unittest.TestCase):
         self.assertEqual([e["from"] for e in words["eras"]], ["2026-09-20", "2026-10-01"])
         self.assertEqual([d["what"] for d in words["dropped"]], ["New", "Old"])
         self.assertIsNone(words["dropped"][1]["from"])
+        self.assertEqual(words["loop"]["tasks_per_week"], {"2026-09-28": 4.5})
+        self.assertEqual(words["loop"]["session_per_run"], {"2026-10-05": 0.03})
+        self.assertEqual(words["loop"]["words"]["rows"], ["Cap", "Now", "Typical", "Highest"])
+        self.assertEqual(words["loop"]["words"]["key"]["caps"], "Cap")
 
     def test_a_missing_file_means_no_words(self):
-        self.assertEqual(evolution.load_words(Path("/nonexistent/evolution.yml")), {"eras": None, "dropped": []})
+        self.assertEqual(evolution.load_words(Path("/nonexistent/evolution.yml")),
+                         {"eras": None, "dropped": [], "loop": None})
 
     def test_a_wrong_shape_is_refused(self):
         wrong = {
@@ -80,6 +102,12 @@ class WordsTests(unittest.TestCase):
             "an event after its era": WORDS.replace("date: 2026-09-20", "date: 2026-10-05"),
             "a drop that ends before it starts": WORDS.replace("to: 2026-10-02", "to: 2026-09-01"),
             "an empty sentence": WORDS.replace("text: It grew.", 'text: ""'),
+            "a rate for a week that starts on a Tuesday": WORDS.replace("{2026-09-28: 4.5}", "{2026-09-29: 4.5}"),
+            "a rate that is no number": WORDS.replace("{2026-09-28: 4.5}", "{2026-09-28: some}"),
+            "a session's rate for a Sunday": WORDS.replace("{2026-10-05: 0.03}", "{2026-10-04: 0.03}"),
+            "no rate for the sessions": WORDS.replace("  session_per_run: {2026-10-05: 0.03}\n", ""),
+            "three rows": WORDS.replace("[Cap, Now, Typical, Highest]", "[Cap, Now, Typical]"),
+            "a cap mark with no words": WORDS.replace("caps: Cap, ", ""),
         }
         for name, text in wrong.items():
             with self.subTest(name):
@@ -118,7 +146,7 @@ class BuildTests(unittest.TestCase):
         args = {"doc": self.doc, "tree": self.tree, "now": NOW, "guidance": self.guidance.path,
                 "registries": {"reg": self.registry.path},
                 "repos": {"example-owner/guidance": self.guidance.path, "example-owner/reg": self.registry.path},
-                "words": {"eras": None, "dropped": []}, **kw}
+                "words": {"eras": None, "dropped": [], "loop": None}, **kw}
         return evolution.build(**args)
 
     def test_each_week_is_counted_at_its_end(self):
@@ -129,9 +157,27 @@ class BuildTests(unittest.TestCase):
         # The removed skill counts until the week it left; the undated check never does.
         self.assertEqual([w["skills"] for w in weeks], [2, 2, 1, 1])
         self.assertEqual([w["checks"] for w in weeks], [0, 0, 1, 1])
-        # The spend block's own figure, so the Cost tab and this one agree.
+        # Nothing on file here, so the spend block's own figure stands.
         self.assertEqual([w["evals"] for w in weeks], [0, 7, 0, 0])
         self.assertTrue(all(tuple(w) == evolution.WEEK_KEYS for w in weeks))
+
+    def test_eval_runs_filed_outside_the_routines_folder_count_too(self):
+        def file(folder: str, arms: tuple, checks: list | None = None) -> None:
+            for arm in arms:
+                path = self.tree / folder / arm / "summary.json"
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps({"arm": arm, "objective_checks": checks or [{"passed": True}]}), encoding="utf-8")
+            (self.tree / folder / "report.md").write_text("x", encoding="utf-8")
+
+        pair = ("with_skill", "without_skill")
+        file("results/kept/20260924T100000Z", pair)
+        file("results/kept/20261008T100000Z/a-task", pair)
+        file("results/kept/20261009T100000Z", pair[:1])
+        file("results/kept/latest", pair)
+        file("results/guidance/one/20261008T110000Z", ("with_guidance_full", "with_guidance_full_minus_section"))
+        file("routine-results/20261008T120000Z-abc/kept/20261008T120000Z", pair)
+        self.assertEqual([w["evals"] for w in self.build()["weeks"]], [1, 7, 3, 0],
+                         "a run with one arm or no time is not counted; the spend block's figure is the floor")
 
     def test_no_guidance_history_is_no_weeks(self):
         self.assertEqual(self.build(guidance=None)["weeks"], [])

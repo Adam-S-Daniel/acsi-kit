@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-"""evolution.py — how the improvement loop itself has changed (the explorer
+"""evolution.py — how ACSI itself has changed (the explorer
 document's `evolution`, drawn by the Evolution tab).
 
-Three parts, all public:
+Four parts, all public:
 
   * `weeks`: one row per account week since the guidance began, each counted at
     the week's end (the current week: now): `words` and `sections` of
     _agent-guidance's agents-md/base.md at the last first-parent commit before
-    then, `skills` and `checks` in place, and `evals`, the paired eval runs
-    fired in the week. A figure whose checkout is missing or shallow is null.
+    then, `skills` and `checks` in place, and `evals`, every paired eval run
+    on record that was fired in the week (`eval_counts`). A figure whose checkout is missing or shallow is null.
     A skill or hard check is in place from the day it was first written
     (`agent_made`'s `created`, which is traced past bulk copies; else its first
     commit in its repository) until the day a removed skill left. Hard checks
     since deleted are not known here, so an early week can read low.
   * `eras` and `dropped`: explorer/evolution.yml's words, read strictly. No
     file means no words: null and [].
+  * `loop`: the loop's share of each weekly limit, its caps and what that is
+    on each paid plan (scripts/loop_share.py); null without spend or words.
   * `decisions`: every record in the public repositories' docs/decisions/,
     newest first: `title` without its number, the `date` the record gives
     (`**Date:**`, else its accepted date, else its first commit), `repo`, `url`.
@@ -24,6 +26,7 @@ the whole document before it is published."""
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -33,6 +36,7 @@ import yaml
 import account_week
 import agent_made
 import eval_facts
+import loop_share
 import spend_weeks
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,6 +50,10 @@ WEEK_KEYS = ("week", "words", "sections", "skills", "checks", "evals")
 ERA_KEYS = {"from", "title", "text", "events"}
 EVENT_KEYS = {"date", "text", "url"}
 DROPPED_KEYS = {"what", "from", "to", "why", "url"}
+LOOP_RATES = ("tasks_per_week", "session_per_run")
+LOOP_KEY = {"caps", "evals_cap"}
+LOOP_WORDS = {"row", "missing", "key", "plans", "was", "rows", "weeks", "evals", "tasks", "caps",
+              "source", "how", "plans_how"}
 
 _NUMBER = re.compile(r"^#\s*(?:ADR\s+)?\d{4}\s*[:.\u2014-]\s*")
 _DATED = re.compile(r"\*\*Date:\*\*\s*(\d{4}-\d{2}-\d{2})")
@@ -83,12 +91,33 @@ def _keys(row, keys: set, where: str) -> dict:
     return row
 
 
+def _loop_words(raw) -> dict:
+    """evolution.yml's `loop`: `words`, and each of LOOP_RATES as {week label: percent}."""
+    _keys(raw, {*LOOP_RATES, "words"}, "loop")
+    words = _keys(raw["words"], LOOP_WORDS, "loop.words")
+    rows = words["rows"]
+    if not isinstance(rows, list) or len(rows) != 4:
+        raise EvolutionError("loop.words.rows must be four labels")
+    rates: dict[str, dict[str, float]] = {key: {} for key in LOOP_RATES}
+    for key in LOOP_RATES:
+        for day, rate in raw[key].items():
+            label = _day(day, f"a week of loop.{key}")
+            if day.weekday() or isinstance(rate, bool) or not isinstance(rate, (int, float)) or rate < 0:
+                raise EvolutionError(f"loop.{key} maps Mondays to percents")
+            rates[key][label] = rate
+    said = {k: _text(v, f"loop.words.{k}") for k, v in words.items() if k not in ("rows", "key")}
+    said["rows"] = [_text(r, "loop.words.rows") for r in rows]
+    said["key"] = {k: _text(v, f"loop.words.key.{k}")
+                   for k, v in _keys(words["key"], LOOP_KEY, "loop.words.key").items()}
+    return {**rates, "words": said}
+
+
 def load_words(path: Path = WORDS_FILE) -> dict:
-    """{"eras": [...] or None, "dropped": [...]} from evolution.yml; no file is
+    """{"eras": [...] or None, "dropped": [...], "loop": {...} or None} from evolution.yml; no file is
     no words. Eras and their events must be in date order, each event inside its era."""
     if not path.is_file():
-        return {"eras": None, "dropped": []}
-    raw = _keys(yaml.safe_load(path.read_text(encoding="utf-8")), {"eras", "dropped"}, path.name)
+        return {"eras": None, "dropped": [], "loop": None}
+    raw = _keys(yaml.safe_load(path.read_text(encoding="utf-8")), {"eras", "dropped", "loop"}, path.name)
     eras = []
     for i, row in enumerate(raw["eras"], 1):
         at = f"era {i}"
@@ -115,7 +144,7 @@ def load_words(path: Path = WORDS_FILE) -> dict:
         dropped.append({"what": _text(row["what"], "a dropped row"), "from": start, "to": end,
                         "why": _text(row["why"], "a dropped row"), "url": _url(row["url"], "a dropped row")})
     dropped.sort(key=lambda r: r["to"], reverse=True)  # stable: the file's order inside a day
-    return {"eras": eras, "dropped": dropped}
+    return {"eras": eras, "dropped": dropped, "loop": _loop_words(raw["loop"])}
 
 
 def load_glosses(path: Path = GLOSSES_FILE) -> dict:
@@ -185,14 +214,32 @@ def _in_place(rows: list, end: datetime) -> int:
     return sum(1 for start, gone in rows if start <= at and (gone is None or gone > at))
 
 
+def _filed_skill_runs(tree: Path) -> list[dict]:
+    """The scored pairs under `results/<skill>/<stamp>/`, where the eval workflow and the first runs filed them."""
+    out = []
+    for path in sorted((Path(tree) / "results").glob("*/*/**/with_skill/summary.json")):
+        stamp = path.relative_to(tree).parts[2]
+        try:
+            when = eval_facts.fired_at(stamp)
+            arms = [json.loads((path.parents[1] / arm / path.name).read_text(encoding="utf-8"))
+                    for arm in ("with_skill", "without_skill")]
+        except (OSError, ValueError):
+            continue
+        if all(isinstance(arm, dict) and eval_facts.objective(arm)[0] is not None for arm in arms):
+            out.append({"fired_at": when, "meter_points": None})
+    return out
+
+
 def eval_counts(doc: dict, tree: Path, labels: list[str]) -> list[int]:
-    """Paired eval runs per week: the spend block's own figure where it has the
-    week, so two pages never differ, else counted from the results."""
+    """Paired eval runs per week, every one on record: the eval routine's, and
+    those filed under `results/`, which the spend block leaves out because it
+    prices the routine's only. Never below that block's own figure."""
     starts = [spend_weeks.label_start(w) for w in labels]
-    counted, _meter = spend_weeks.run_counts(eval_facts.scored_runs(str(tree), "")[0], starts)
+    counted, _meter = spend_weeks.run_counts(
+        eval_facts.scored_runs(str(tree), "", guidance_results=True)[0] + _filed_skill_runs(tree), starts)
     known = {w["week"]: w["eval_runs"] for w in ((doc.get("spend") or {}).get("weeks") or [])
              if isinstance(w.get("eval_runs"), int)}
-    return [known.get(w, counted.get(i, 0)) for i, w in enumerate(labels)]
+    return [max(known.get(w, 0), counted.get(i, 0)) for i, w in enumerate(labels)]
 
 
 def decisions(repos: dict) -> list[dict]:
@@ -231,4 +278,5 @@ def build(doc: dict, tree: Path, now: datetime, guidance: Path | None, registrie
         weeks = [{"week": label, "words": sizes[i][0], "sections": sizes[i][1],
                   "skills": _in_place(placed["skill"], end), "checks": _in_place(placed["check"], end),
                   "evals": evals[i]} for i, (label, end) in enumerate(ends)]
-    return {"weeks": weeks, "eras": words["eras"], "dropped": words["dropped"], "decisions": decisions(repos)}
+    return {"weeks": weeks, "loop": loop_share.build(doc, tree, now, words["loop"]),
+            "eras": words["eras"], "dropped": words["dropped"], "decisions": decisions(repos)}

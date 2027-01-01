@@ -2,7 +2,7 @@
    guidance sections), and real-work use of skills and checks by week. */
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, dayKeyMs, fmtUtcDay, fmtDay, fmtDayKey, fmtWeekStart, fmtDateTime, fmtCount, fmtUsd } from '../core/format.js';
-import { h, link } from '../core/h.js';
+import { h, link, second } from '../core/h.js';
 import { callersOf } from '../core/items.js';
 import { hookItems, hookWeeks, cloudCounted } from '../core/hooks.js';
 import { cloudNote } from './hooks.js';
@@ -234,8 +234,6 @@ function kindFacts(k) {
   return h('div', null, h('dt', null, STRINGS.agentMadeKinds[k.kind] + ': ' + fmtCount(k.total)),
     h('dd', null, h('p', null, STRINGS.agentMadeBy(made)), how ? h('p', null, STRINGS.agentMadeOf(how)) : null, h('p', null, k.impact.charAt(0).toUpperCase() + k.impact.slice(1))));
 }
-
-const second = (kids) => h('span', { class: 'sub', style: 'display:block' }, kids);
 
 const itemsTable = (rows, refMs, cap) => table([
   { label: STRINGS.colName, cls: 'name', sort: (i) => i.id, cell: (i) => [navLink(hashFor(KIND_ROUTE[i.kind], i.id), clean(i.id)),

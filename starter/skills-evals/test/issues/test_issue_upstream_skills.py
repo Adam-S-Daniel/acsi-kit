@@ -1,6 +1,6 @@
 """Upstream skills are background, never subjects (the owner, 2026-11-03).
 
-The self-improvement loop never evaluates, improves, trims, retires or drafts
+The ACSI loop never evaluates, improves, trims, retires or drafts
 a skill made by Anthropic (the claude.ai account skills and Claude Code's
 bundled ones), and the draft loop never creates a skill that duplicates one.
 `harness/upstream_skills.yml` lists the names; these tests hold the rule:

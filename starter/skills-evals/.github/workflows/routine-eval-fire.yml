@@ -24,7 +24,7 @@ name: Fire eval routine
 #   candidate into one draft real-work fixture on its own branch.
 #   `improve` (ADR 0005, "Routine improve mode addendum") sends exactly
 #   five: run_id, mode, skill, trials and holdout (null when empty), and
-#   the routine runs the improvement loop on that skill. `skill` must pass
+#   the routine runs the skill improvement loop on that skill. `skill` must pass
 #   the loop's own fixture resolution (`scripts/improve_gate.py
 #   fire-check`): nested evals/<skill>/<name> fixtures that all name it and
 #   acsi-agentskills, at least the loop's minimum of them, and `holdout`
@@ -213,7 +213,7 @@ on:
       mode:
         description: >-
           eval runs a fixture; scaffold turns one miner candidate into a
-          draft real-work fixture; improve runs the improvement loop on
+          draft real-work fixture; improve runs the skill improvement loop on
           one skill; guidance-improve runs it on one _agent-guidance
           section; draft turns one new-skill lesson into a drafted skill.
         required: true
@@ -719,7 +719,7 @@ jobs:
                 exit 1
               fi
             elif ! python3 scripts/improve_gate.py fire-check "$skill" --holdout="$holdout"; then
-              echo "::error::input 'skill' or 'holdout' is refused by the improvement loop's fixture check"
+              echo "::error::input 'skill' or 'holdout' is refused by the skill improvement loop's fixture check"
               exit 1
             fi
           fi

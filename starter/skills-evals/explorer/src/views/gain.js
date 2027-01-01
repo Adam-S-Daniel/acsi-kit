@@ -13,22 +13,17 @@ export const shareOf = (x) => x.p / x.t;
 /* A label the loop has not turned into a decision yet draws faint. */
 const OPEN = ['early', 'insufficient'];
 
-/* s: { w: {p, t}, o: {p, t} }. */
+/* s: { w: {p, t}, o: {p, t} }; `opts.say` names the bar when the two are shares, not counts. */
 export function rangeBar(s, opts) {
   const o = opts || {};
   const a = shareOf(s.o), b = shareOf(s.w);
-  return h('span', { class: 'rb' + (b < a ? ' down' : '') + (o.thin ? ' thin' : ''), role: 'img', 'aria-label': STRINGS.gainLine(fmtCount(s.w.p), fmtCount(s.w.t), fmtCount(s.o.p), fmtCount(s.o.t)) },
+  return h('span', { class: 'rb' + (b < a ? ' down' : '') + (o.thin ? ' thin' : ''), role: 'img', 'aria-label': o.say || STRINGS.gainLine(fmtCount(s.w.p), fmtCount(s.w.t), fmtCount(s.o.p), fmtCount(s.o.t)) },
     h('i', { style: 'left:' + pct(Math.min(a, b)) + ';width:' + pct(Math.abs(b - a)) }), h('u', { style: 'left:' + pct(a) }), h('b', { style: 'left:' + pct(b) }));
 }
 
-export function rangeKey(withText, withoutText) {
-  return h('p', { class: 'rbkey' }, h('span', null, h('i', { class: 'o' }), withoutText || STRINGS.keyWithout), h('span', null, h('i'), withText || STRINGS.keyWith), h('span', null, h('i', { class: 'x' }), STRINGS.keyWorse));
-}
-
-/* rows: [{ name, s }]: a name, its range bar and the counts. */
-export function rangeRows(rows) {
-  return h('div', { class: 'rows' }, rows.flatMap((r) => [h('span', { class: 'k' }, r.name), rangeBar(r.s),
-    h('span', { class: 'v' }, h('span', null, STRINGS.countWith(fmtCount(r.s.w.p), fmtCount(r.s.w.t)) + ','), ' ', h('span', null, STRINGS.countWithout(fmtCount(r.s.o.p), fmtCount(r.s.o.t))))]));
+/* `noWorse` leaves out the mark for a lower share with it, where no bar shows one. */
+export function rangeKey(withText, withoutText, noWorse) {
+  return h('p', { class: 'rbkey' }, h('span', null, h('i', { class: 'o' }), withoutText || STRINGS.keyWithout), h('span', null, h('i'), withText || STRINGS.keyWith), noWorse ? null : h('span', null, h('i', { class: 'x' }), STRINGS.keyWorse));
 }
 
 /* The evaluated items of one list, most gained first. */
