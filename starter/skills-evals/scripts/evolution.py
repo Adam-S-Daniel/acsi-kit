@@ -195,7 +195,9 @@ def spans(doc: dict, registries: dict, local: dict) -> dict:
     `registries` maps a registry to its checkout, `local` a repository
     ("owner/name") to the checkout its own hard checks live in. A subject
     whose start nothing dates is left out."""
-    made = {(i["kind"], i["id"]): i.get("created")
+    # An item made from guidance text or a draft was not a skill until it arrived.
+    made = {(i["kind"], i["id"]): i["arrived"]["at"] if (i.get("arrived") or {}).get("how")
+            in agent_made.ARRIVED_LATER else i.get("created")
             for i in ((doc.get("agent_made") or {}).get("items") or [])}
     skills = [(made.get(("skill", s["name"]))
                or _first_add(registries.get(s.get("registry")), _skill_file(s["name"])), None)

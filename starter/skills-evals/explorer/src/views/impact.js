@@ -7,10 +7,10 @@ import { callersOf } from '../core/items.js';
 import { hookItems, hookWeeks, cloudCounted } from '../core/hooks.js';
 import { cloudNote } from './hooks.js';
 import { hashFor } from '../core/route.js';
-import { table, panel, navLink, timesLine, fold, how } from './bits.js';
+import { table, panel, navLink, timesLine, fold, history, how, basisLine } from './bits.js';
 import { VERDICT_CHIPS } from '../core/stats.js';
 import { utilityView, fleetGroups, hasUtility } from './utility.js';
-import { legend } from '../core/charts.js';
+import { legend, columnHit } from '../core/charts.js';
 import { weekChart, weekScale } from './weekchart.js';
 import { spendText, fmtPoints } from '../core/points.js';
 import { isNum } from '../core/util.js';
@@ -30,7 +30,7 @@ function hookWeeksView(doc, refMs) {
   const listed = cut ? hookItems(doc).reduce((n, it) => n + it.use.filter((u) => u.week === old[cut.i].week && surfaces.includes(u.surface))
     .reduce((m, u) => m + (Number(u.blocked) || 0), 0), 0) : 0;
   return [weekChart(data, [cloud ? STRINGS.colLocalCloudBlocked : STRINGS.colLocalBlocked, STRINGS.colCiBlocked], STRINGS.impactUseWeeks, STRINGS.weekTitles.hooks, [STRINGS.weekDefs.local, STRINGS.weekDefs.ci]),
-    h('details', { class: 'history' }, h('summary', null, STRINGS.spendAllWeeks), table([
+    history(STRINGS.spendAllWeeks, table([
       { label: STRINGS.colWeek, sort: (w) => w.week, cell: (w) => fmtWeekStart(w.week, refMs) },
       ...[['local', STRINGS.colLocalBlocked], ['ci', STRINGS.colCiBlocked], cloud ? ['cloud', STRINGS.colCloudBlocked] : null].filter(Boolean).map(([k, label]) => (
         { label, num: true, sort: (w) => w[k].blocked, cell: (w) => [fmtCount(w[k].blocked), second(STRINGS.ofRuns(fmtCount(w[k].runs)))] }))
@@ -129,8 +129,7 @@ function spendChart(weeks, refMs) {
     if (i === largest || i === rows.length - 1) {
       kids.push(h('text', { x: cx.toFixed(1), y: (at(w.t) - 5).toFixed(1), 'text-anchor': i === rows.length - 1 ? 'end' : 'middle', dx: i === rows.length - 1 ? bw / 2 : 0, 'font-size': 11, 'font-weight': 700, fill: 'var(--ink)' }, fmtPoints(w.t).replace(/ points?$/, '')));
     }
-    kids.push(h('rect', { x: (cx - step / 2).toFixed(1), y: T, width: step.toFixed(1), height: B - T, fill: 'transparent', class: 'mark', tabindex: 0,
-      'data-tip': STRINGS.spendTip(fmtWeekStart(w.week, refMs), w.a === null ? STRINGS.noValue : fmtPoints(w.a), w.b === null ? STRINGS.noValue : fmtPoints(w.b)) }));
+    kids.push(columnHit(cx, step, T, B, STRINGS.spendTip(fmtWeekStart(w.week, refMs), w.a === null ? STRINGS.noValue : fmtPoints(w.a), w.b === null ? STRINGS.noValue : fmtPoints(w.b))));
     if ((rows.length - 1 - i) % (rows.length > 8 ? 2 : 1) === 0) {
       kids.push(h('text', Object.assign({ x: cx.toFixed(1), y: B + 16, 'text-anchor': 'middle' }, lab), fmtDayKey(w.week, refMs)));
     }
@@ -140,17 +139,16 @@ function spendChart(weeks, refMs) {
 }
 
 /* The loop's money: the answer in words, a bar a week, the table of weeks,
-   and every caveat behind "How to read this". `noDev` leaves development out
-   where a panel of its own holds it. */
-function spendView(doc, refMs, noDev) {
+   and every caveat behind "How to read this". */
+function spendView(doc, refMs) {
   const s = doc.spend;
   if (!s || !Array.isArray(s.weeks) || !s.weeks.length) return null;
   const two = spendWeeks(doc);
   const which = (w) => (weekWhich(w.week, refMs, doc) === 'this' ? 'this week' : weekWhich(w.week, refMs, doc) === 'last' ? 'last week' : fmtWeekStart(w.week, refMs));
   return [h('p', { class: 'lead' }, spendAnswer(doc, refMs)),
-    h('p', { class: 'meta' }, STRINGS.spendPointIs),
+    h('p', { class: 'meta' }, STRINGS.spendPointIs), basisLine(doc, 'spend', 'evolution'),
     spendChart(s.weeks, refMs),
-    h('details', { class: 'history' }, h('summary', null, STRINGS.spendAllWeeks),
+    history(STRINGS.spendAllWeeks,
       table([
         { label: STRINGS.colWeek, sort: (w) => w.week, cell: (w) => fmtWeekStart(w.week, refMs) },
         { label: STRINGS.colRunPoints, num: true, sort: (w) => w.run_points, cell: (w) => [fmtPoints(num(w.run_points)), w.eval_runs === null ? null : second(STRINGS.ofRuns(fmtCount(w.eval_runs)))] },
@@ -161,7 +159,7 @@ function spendView(doc, refMs, noDev) {
       spendTotalLine(s), h('p', null, STRINGS.impactSpendNote),
       two.length ? h('p', null, STRINGS.spendWeeksNote(two.map((w) => which(w) + ' from ' + weekStart(w.week, doc)).join(', '), doc)) : null,
       accountLines(doc.account),
-      two.length && !noDev ? h('p', null, STRINGS.spendDev(two.map((w) => which(w) + ' ' + spendText(w.dev, 'thread')).join(', '),
+      two.length ? h('p', null, STRINGS.spendDev(two.map((w) => which(w) + ' ' + spendText(w.dev, 'thread')).join(', '),
         s.total && typeof s.total.thread_spend_usd === 'number' ? spendText(s.total.thread_spend_usd, 'thread') : '')) : null)];
 }
 
@@ -259,20 +257,15 @@ function agentMadeView(doc, refMs) {
       r.unmatched ? h('p', null, r.unmatched) : null)];
 }
 
-export function impactView(doc, ctx) {
+export function impactView(doc) {
   const refMs = parseTime(doc.generated_at);
-  const ext = ctx && ctx.ext;
-  const covers = (k) => !!(ext && ext.covers && ext.covers(k));
   return h('div', null,
-    panel(STRINGS.impactSpend, spendView(doc, refMs, !!(ext && ext.costPanels))),
-    covers('cost') ? ext.cost(ctx, doc) : null,
+    panel(STRINGS.impactSpend, spendView(doc, refMs)),
     hasUtility(doc) ? fold(STRINGS.utilityFleetHeading, utilityView(fleetGroups(doc), refMs)) : null,
-    ext && ext.costPanels ? ext.costPanels(ctx, doc) : null,
     panel(STRINGS.agentMade, agentMadeView(doc, refMs)),
     panel(STRINGS.impactUseWeeks, hookWeeksView(doc, refMs)),
-    // The Hard checks and Skills lists carry each one's runs, blocks and uses;
-    // the private tables add the private repos.
-    covers('use') ? ext.impactUse(ctx) : panel(STRINGS.impactUse, h('p', null, STRINGS.impactUseSee, ' ',
+    // The Hard checks and Skills lists carry each one's runs, blocks and uses.
+    panel(STRINGS.impactUse, h('p', null, STRINGS.impactUseSee, ' ',
       navLink(hashFor('hooks'), STRINGS.subTabs.hooks), ' \u00b7 ', navLink(hashFor('skills'), STRINGS.subTabs.skills))),
-    timesLine(doc, ['spend', 'usage', 'hooksLocal', 'hooksCi', 'hooksCloud'], ext && ext.times ? ext.times() : []));
+    timesLine(doc, ['spend', 'usage', 'hooksLocal', 'hooksCi', 'hooksCloud']));
 }

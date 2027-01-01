@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: 9ad17b2729b21d03d46910788b92679e586eb989
+source_sha: 54f336a48d9f34beded2118e21f7c151ce050be5
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -172,8 +172,38 @@ exclude:
       adopter's own weekly counts and decision records, and the code test for
       the committed words skips itself. An edits entry rewords the two
       sentences that linked it.
+  - path: explorer/tour.yml
+    why: >-
+      The front page's words and stories follow the source owner's own
+      mistakes, quoting them and linking their commits, and two stories name
+      fixtures the kit does not ship, so its committed tests fail here. Without
+      the file the explorer document has no `tour` and the front page names
+      what it is. Edits entries reword the README and skip the tests of the
+      committed words.
 
 edits:
+  - path: README.md
+    old: "opens on the Overview, which follows one mistake to its end (`#/summary/<story>`\nopens a given one); the Results"
+    new: "opens on the Overview (once you write `explorer/tour.yml`, it follows one mistake to its\nend, and `#/summary/<story>` opens a given one); the Results"
+    why: explorer/tour.yml is excluded above, so the Overview has no story until the adopter writes one.
+  - path: README.md
+    old: "The front page follows one mistake at a time to its fix, its eval and its\nverdict. Its words and stories are written by hand in\n[`explorer/tour.yml`](explorer/tour.yml), and\n"
+    new: "The front page can follow one mistake at a time to its fix, its eval and its\nverdict. Its words and stories are written by hand in\n`explorer/tour.yml`, which is not shipped: write your own, and\n"
+    why: The file is excluded above, so the sentence names it without a link.
+  - path: test/issues/test_issue_explorer_tour.py
+    old: "class CommittedTourTests(unittest.TestCase):\n"
+    new: "@unittest.skipUnless((ROOT / \"explorer\" / \"tour.yml\").is_file(), \"this copy tells no stories of its own (explorer/tour.yml)\")\nclass CommittedTourTests(unittest.TestCase):\n"
+    why: >-
+      These tests read the committed explorer/tour.yml, excluded above. They
+      run again once the adopter writes one, as the source's own
+      evolution.yml test does.
+  - path: test/issues/test_issue_ci_scope.py
+    old: "            with self.subTest(path):\n                self.assertEqual(scope.targets([path]), "
+    new: "            with self.subTest(path):\n                if not (ROOT / path).is_file():\n                    continue  # a words file this copy does not ship\n                self.assertEqual(scope.targets([path]), "
+    why: >-
+      test/scope.py runs the whole suite for a file that is absent, which is
+      right for explorer/tour.yml and explorer/evolution.yml, excluded above.
+      The check still covers every words file that is present.
   - path: README.md
     old: "dropped ideas are written by hand in\n[`explorer/evolution.yml`](explorer/evolution.yml): a pull request that changes\nhow the system works adds its line there."
     new: "dropped ideas are written by hand in\n`explorer/evolution.yml`, which is not shipped: you can write your own, and then\na pull request that changes how the system works adds its line there."
@@ -244,21 +274,17 @@ edits:
       owner pattern; as one literal after github.com/ the test's URL read as
       a citation (P2) and kept the source owner's name, so it was not blanked.
   - path: explorer/test/suite.js
-    old: "url: 'https://github.com/Adam-S-Daniel/adam-agentskills/pull/142' };\n"
-    new: "url: 'https://github.com/' + 'Adam-S-Daniel/adam-agentskills/pull/142' };\n"
-    why: >-
-      Round 11. The test compares this live pull request URL with the one the
-      document lists for the same pull request, so it must follow the C1
-      renames; as one literal after github.com/ it read as a citation (P2) and
-      kept the source owner's name, so the two rows were not recognized as one.
-  - path: explorer/test/suite.js
     old: "url: 'https://github.com/Adam-S-Daniel/adam-agentskills/pull/160' };\n"
     new: "url: 'https://github.com/' + 'Adam-S-Daniel/adam-agentskills/pull/160' };\n"
-    why: Round 11. The same split for the second live pull request in that test.
+    why: >-
+      Round 11, narrowed in round 48. The live pull request in that test names
+      its repository apart from its URL, so the URL must follow the C1 renames;
+      as one literal after github.com/ it read as a citation (P2) and kept the
+      source owner's name.
   - path: tool/test/run.js
     stage: output
-    old: "  ok(!/the owner/.test(t), 'names no person');\n"
-    new: "  ok(!/Example Adopter/.test(t), 'names no person');\n"
+    old: "  ok(!/the owner/.test(t.replaceAll('example-adopter/skills-evals', '')), 'names no person');\n"
+    new: "  ok(!/Example Adopter/.test(t.replaceAll('example-adopter/skills-evals', '')), 'names no person');\n"
     why: >-
       Substitution side effect, as for test_issue_dashboard_build.py. The source
       checks that the Summary page never names its owner; C10 turns that name

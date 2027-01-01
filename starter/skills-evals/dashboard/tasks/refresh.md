@@ -51,7 +51,7 @@ output small: no README reads, no listings, no `add_repo` other than the first.
    and `run_in_background: false`, so they run together and the session takes
    one turn for all three. Each prompt is the worker brief below with its steps:
    A = README steps 1 and 3 and B = step 2, both `model: "haiku"`; C = steps 5
-   (with its fire cost ledger) and 5a, `model: "sonnet"`. Step 5 moved to Sonnet after
+   (with its fire cost ledger), 5a and 5b, `model: "sonnet"`. Step 5 moved to Sonnet after
    the 2026-11-25 Haiku worker left three trigger rows out of arg 1 (so the
    build stopped and their fires went unledgered), under the owner's 2026-11-18 rule
    that a Haiku step which skips work moves to Sonnet.
@@ -87,7 +87,10 @@ output small: no README reads, no listings, no `add_repo` other than the first.
    Fleet worker's queue stalls nobody reads it; on 2026-12-09 two such alarms
    (skills-evals#1310 and #1311) sat unread until the owner noticed 46 open issues on
    2026-12-11.
-   In the same Bash call as the first of these helpers (or on its own when both counts are 0), run
+   Do the same for the file storage (README step 5b): when worker C's line has `STORE: 1`, send
+   `$REFRESH_WORK/store_usage.txt` to the coordinator with `message_coordinator` (one call), then run
+   `python3 -I dashboard/refresh/store_usage.py --mark` with the same exports.
+   In the same Bash call as the first of these helpers (or on its own when all three counts are 0), run
    `python3 -I dashboard/refresh/guidance_loaded.py <value> <yes|no>` with the same exports. `<value>` is the
    8-character value of the `fleet-guidance check value:` line this session was given when it started,
    or `none` if it was given none. Answer from what you were given and never look the value up: the
@@ -108,6 +111,13 @@ call is a re-read of that context and is the part this file can cut. The Opus th
 still 42% of that run's cost, so the rest of its share comes from the project's model, not
 from this procedure (skills-evals#1374, owner decision 3).
 
+**The explorer artifact.** When `explorer_url` in `config/site.json` starts with
+`https://claude.ai/`, README step 8 also republishes that explorer artifact, on every run: this
+run's `latest.json`, and its `index.html` when that changed, with `publish_files` (`slug` and
+`base_version`) or Artifact `publish` on its `url`. It updates that one artifact and never
+creates a second. With any other address, or `null`, there is nothing to publish. A worker
+without the tool returns `NEEDS-MAIN: 8`.
+
 Worker brief (fill in the steps, the checkout path and the private folder):
 
 > Dashboard refresh worker. The skills-evals checkout is `<dir>`, detached at
@@ -124,7 +134,7 @@ Worker brief (fill in the steps, the checkout path and the private folder):
 > tool a step needs is not available to you, stop and return
 > `NEEDS-MAIN: <step>`. Return one line: each step number you finished with
 > its counts and, after step 7, the `ESCALATE: <n>` its stale-alarms helper
-> printed, after step 5a the `RUN-WATCH: <n>` its run-watch helper printed, or the `STOP:` text. A step you skipped is a step not done (on
+> printed, after step 5a the `RUN-WATCH: <n>` its run-watch helper printed, after step 5b the `STORE: <n>` its storage helper printed, or the `STOP:` text. A step you skipped is a step not done (on
 > 2026-11-19 the Sonnet worker skipped step 10 until asked). In step 5a, write a record for
 > every scheduled task step 5 read, with or without a row in `config/routines.json`, and none
 > for a one-off check-in (on 2026-12-20 only the tasks with a row got one, so three live tasks
@@ -145,3 +155,6 @@ README, whose "Every run" section sends the main session to "Run" above):
 > session. Use Haiku or Sonnet subagents for the bulk tool listings where that
 > is cheaper. Post in this thread only if something needs the owner; otherwise update
 > the checklist quietly and resolve the thread when the run is done.
+
+When your explorer is a claude.ai artifact, add "the explorer artifact's files" to the writes this
+prompt authorizes when you store it. Without those words a worker may refuse that publish.

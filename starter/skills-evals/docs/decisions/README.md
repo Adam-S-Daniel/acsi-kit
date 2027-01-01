@@ -35,3 +35,4 @@ the loop works also adds its line to
 | [0019](0019-allowance-weights-are-dated-data-and-every-stored-figure-names-its-table.md) | Allowance weights are dated data, and every stored points figure names its table (W1 to W7 of #1274; W0 built) | accepted (2026-12-09) |
 | [0020](0020-evals-run-only-when-needed.md) | Evals run only when needed: for a subject about to be cut or rewritten, or in one capped batch after a new Opus or Sonnet, inside weekly limits | accepted (2026-12-29) |
 | [0021](0021-the-loops-cap-has-no-late-week-exception.md) | The loop's weekly cap has no late-week exception: allowance left unused is not released to evals | accepted (2026-12-31) |
+| [0022](0022-the-private-dashboard-keeps-only-what-the-explorer-does-not-show.md) | The private dashboard keeps only what the public explorer does not show, and links to it for results | accepted (2027-01-01) |

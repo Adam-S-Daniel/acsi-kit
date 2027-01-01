@@ -440,6 +440,24 @@ and `USAGE_HOOK_LOGS` replaces the list) and adds `kind: "hook"` rows:
   A `scope: "hooks"` source with `runs_scanned` is added only when a log was
   read, so no hook source means unknown, not zero.
 
+### Automated publishers
+
+A job that commits or pushes on a timer runs the same hooks as a person, and
+one that is refused retries all night. To leave such a repository out, list it
+as one `owner/repo` per line (`#` starts a comment) in
+`${XDG_CONFIG_HOME:-~/.config}/skills-evals/automated-publishers` on the machine
+that publishes (`USAGE_AUTOMATED_PUBLISHERS` names another file). The names may
+be private, so they are kept there and in no repository.
+
+- Its runs are in no `hook` row, local or cloud, and not in `runs_scanned` or
+  `records_scanned`. Past weeks change too: every run is recounted from the log.
+- Each hook source then carries `left_out_runs`, runs by ISO week, with no name.
+  The explorer and the dashboard say the total beside the hard check counts.
+- No file leaves nothing out, and the publisher's summary line says
+  `no list`. An empty file is allowed. A line that is not `owner/repo`, or a
+  file that cannot be read, publishes nothing.
+- The private records on `persistent/usage-events` still hold every run.
+
 ### Cloud hook records
 
 Cloud sessions run the same checks from git hooks (agent-checks `pre-commit` and

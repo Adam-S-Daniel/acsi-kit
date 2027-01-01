@@ -58,6 +58,16 @@ function displayPlugin(file, keepRepos) {
   };
 }
 
+/* Text between @public and @end comments (the front page's own strings and
+   rules) ships in the public pages only. */
+const dropPublic = (text) => text.replace(/\/\*@public\*\/[\s\S]*?\/\*@end\*\//g, '');
+const privateStrings = {
+  name: 'private-strings',
+  setup(b) {
+    b.onLoad({ filter: /src\/core\/strings\.js$/ }, (args) => ({ contents: dropPublic(fs.readFileSync(args.path, 'utf8')), loader: 'js' }));
+  }
+};
+
 /* Resolves every import of adapters/web.js to adapters/artifact.js, so the
    artifact bundle holds no raw.githubusercontent.com URL: views and app.js
    import DEFAULT_DATA_URL from web.js too. */
@@ -88,7 +98,7 @@ export async function bundle(entry, opts, displayFile) {
 export async function bundleResult(entry, min, displayFile) {
   loadDisplay(displayFile);  // fails the build before esbuild runs
   return build({
-    plugins: (entry === 'artifact.js' ? [artifactAdapter] : []).concat([displayPlugin(displayFile, entry === 'private.js')]),
+    plugins: ({ 'artifact.js': [artifactAdapter], 'private.js': [privateStrings] }[entry] || []).concat([displayPlugin(displayFile, entry === 'private.js')]),
     metafile: true,
     entryPoints: [path.join(HERE, 'src', 'entries', entry)],
     bundle: true,
@@ -175,10 +185,11 @@ function fill(templatePath, js, vars, opts) {
   if (/<\/script/i.test(js)) throw new Error('the bundle contains </script, which would end the inline script early');
   let css = fs.readFileSync(BASE_CSS, 'utf8').replace(/\n$/, '');
   // The stylesheet ships without its comments and without the whitespace
-  // compactCss drops (lexical; no rule is touched). The private page has a hard
-  // size cap, so there the prefix its rules share is written once.
+  // compactCss drops (lexical; no rule is touched).
   const bare = (text) => compactCss(text.replace(/\/\*[\s\S]*?\*\/\n?/g, ''));
-  css = opts && opts.container ? nestScope(bare(widthQueriesToContainer(css)), '.ex') : bare(css);
+  // The prefix its rules share is written once. Only the public pages draw what
+  // base.css marks @public.
+  css = nestScope(bare(opts && opts.container ? widthQueriesToContainer(dropPublic(css)) : css), '.ex');
   let tpl = fs.readFileSync(templatePath, 'utf8');
   const c = tpl.split('/*__CSS__*/');
   if (c.length !== 2) throw new Error(templatePath + ' must hold exactly one /*__CSS__*/ marker');

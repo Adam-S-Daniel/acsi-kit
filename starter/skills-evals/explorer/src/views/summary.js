@@ -1,5 +1,5 @@
-/* What both front pages show: the three figures, the latest changes and when
-   each source was read. */
+/* The front page's three figures and latest changes, and when each source was
+   read. */
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtCount, fmtUtcDay, fmtDay, fmtDayKey, fmtTime, etDayKey, dayKeyOf } from '../core/format.js';
 import { h, link } from '../core/h.js';
@@ -7,14 +7,15 @@ import { skillItems, sectionItems, wholeGuidance } from '../core/items.js';
 import { hookTile } from '../core/hooks.js';
 import { hashFor } from '../core/route.js';
 import { term } from '../core/terms.js';
-import { tile, srcTip, navLink, sourceTimes, TIME_KEYS } from './bits.js';
-import { changeRows, KIND_ROUTE } from './changes.js';
+import { tile, srcTip, navLink, sourceTimes, TIME_KEYS, barHeight } from './bits.js';
+import { changeRows, changeName } from './changes.js';
 import { has } from '../core/util.js';
 
 /* A fold (shut by default) listing every dated source grouped by its display-zone
    day, newest day first. What the build itself read (removal PRs, the lesson
-   funnel, fixture checks) is one more source, dated by the build time. */
-export function asOfLine(doc, refMs) {
+   funnel, fixture checks) is one more source, dated by the build time. `url` is
+   the data file, named with the commits it was built from. */
+export function asOfLine(doc, refMs, url) {
   // Grouped by calendar day key: a display-zone day for a timed source, the
   // source's own day for one dated by a day only (lessons). Newest day first;
   // within a day, newest time first and day-only sources last.
@@ -31,8 +32,11 @@ export function asOfLine(doc, refMs) {
     const items = groups.get(key).sort((a, b) => (a.day - b.day) || (b.ms - a.ms));
     return h('li', null, h('b', null, fmtDayKey(key, refMs)), ' ' + items.map((t) => (t.day ? t.label : t.label + ' ' + fmtTime(t.ms))).join(' \u00b7 '));
   });
+  const src = doc.source || {};
+  const short = (x) => (/^[0-9a-f]{7,40}$/.test(String(x || '')) ? String(x).slice(0, 12) : STRINGS.unknown);
   return h('div', { class: 'asof' },
-    h('details', { class: 'asof-times' }, h('summary', null, STRINGS.timesFold), h('ul', { class: 'src' }, rows)));
+    h('details', { class: 'asof-times' }, h('summary', null, STRINGS.timesFold), h('ul', { class: 'src' }, rows),
+      url ? h('p', { class: 'src' }, STRINGS.dataFile(url), src.repository ? ' ' + STRINGS.source(clean(src.repository), short(src.repository_commit), short(src.results_commit)) : null) : null));
 }
 
 /* Every skill's state, counted: [{key, n, label}] in chip order, then the
@@ -69,16 +73,15 @@ function hookBars(t, refMs) {
   return h('span', { class: 'weekbars', role: 'img', 'aria-label': STRINGS.hooksBarsAria(t.weeks.map((w) => fmtUtcDay(Date.parse(w.week), refMs) + ' ' + w.blocked + (w.partial ? ' ' + STRINGS.hooksSoFarWord : '')).join(', ')) },
     t.weeks.map((w) => h('span', { class: 'wk' + (w.partial ? ' partial' : '') },
       h('span', { class: 'wn' }, fmtCount(w.blocked)),
-      // Square root, so one bad week does not flatten every other bar.
-      h('span', { class: 'wb', style: 'height:' + (w.blocked ? Math.max(8, Math.round(100 * Math.sqrt(w.blocked / top))) : 0) + '%' }),
+      h('span', { class: 'wb', style: barHeight(w.blocked, top) }),
       h('span', { class: 'wd' }, w.partial ? STRINGS.hooksSoFarWord : fmtUtcDay(Date.parse(w.week), refMs)))));
 }
 
-function hooksTile(doc, tip, refMs) {
+function hooksTile(doc, tip, refMs, lead) {
   const t = hookTile(doc, 6);
-  if (!t) return tile({ label: STRINGS.tileHooks, href: hashFor('hooks'), tip, value: STRINGS.noValue, note: STRINGS.tileStoppedNone });
+  if (!t) return tile({ label: STRINGS.tileHooks, lead, href: hashFor('hooks'), tip, value: STRINGS.noValue, note: STRINGS.tileStoppedNone });
   const last = t.last;
-  return tile({ label: STRINGS.tileHooks, href: hashFor('hooks'), tip,
+  return tile({ label: STRINGS.tileHooks, lead, href: hashFor('hooks'), tip,
     value: last ? fmtCount(last.blocked) : STRINGS.noValue,
     note: [
       h('span', { class: 'lede' }, last ? STRINGS.hooksLastWeek(fmtUtcDay(Date.parse(last.week), refMs), fmtCount(last.local), fmtCount(last.ci), t.cloud ? fmtCount(last.cloud) : null) : STRINGS.hooksNoFullWeek),
@@ -86,7 +89,7 @@ function hooksTile(doc, tip, refMs) {
       h('span', { class: 'fine' }, STRINGS.hooksSoFar(fmtCount(t.now.blocked), t.days), ' ', t.cloud ? null : STRINGS.hooksCloudNot)] });
 }
 
-function guidanceTile(doc, tip) {
+function guidanceTile(doc, tip, lead) {
   const whole = wholeGuidance(doc);
   const g = whole.pooled.all.gain;
   const secs = sectionItems(doc);
@@ -94,7 +97,7 @@ function guidanceTile(doc, tip) {
   secs.forEach((s) => { counts[s.chip] = (counts[s.chip] || 0) + 1; });
   const parts = STRINGS.chipOrder.filter((k) => counts[k]).map((k) => ({ key: k, n: counts[k], label: STRINGS.chips[k], rule: STRINGS.chipRules[k] }));
   const models = whole.pooled.models.length;
-  return tile({ label: STRINGS.tileGuidance, href: hashFor('guidance'), tip,
+  return tile({ label: STRINGS.tileGuidance, lead, href: hashFor('guidance'), tip,
     value: g === null || !isFinite(g) ? STRINGS.noValue : [(Math.round(g * 100) >= 0 ? '+' : '−') + Math.abs(Math.round(g * 100)), h('span', { class: 'unit' }, STRINGS.ptsUnit)],
     note: [
       h('span', { class: 'lede' }, g === null || !isFinite(g) ? STRINGS.guidanceNoRuns : STRINGS.guidanceGainLine(fmtCount(whole.pooled.all.n), models)),
@@ -102,27 +105,28 @@ function guidanceTile(doc, tip) {
       h('span', { class: 'fine' }, STRINGS.sectionsOf(secs.length))] });
 }
 
-/* The three figures, the same on both front pages. */
-export function figures(doc) {
+/* The three figures. `kinds` (the story's words)
+   puts what each kind of fix is above its figure. */
+export function figures(doc, kinds) {
+  const lead = (k) => kinds && kinds[k].text;
   const refMs = parseTime(doc.generated_at);
   const tip = srcTip(STRINGS.srcDoc, refMs);
   const tested = skillItems(doc).filter((s) => s.raw.status === 'covered' || s.pooled.all.n > 0);
   const all = Array.isArray(doc.skills) ? doc.skills.filter(Boolean).length : tested.length;
-  return h('div', { class: 'tiles' }, hooksTile(doc, tip, refMs),
-    tile({ label: STRINGS.tileSkills, href: hashFor('skills'), tip,
+  return h('div', { class: 'tiles' }, hooksTile(doc, tip, refMs, lead('check')),
+    tile({ label: STRINGS.tileSkills, lead: lead('skill'), href: hashFor('skills'), tip,
       value: fmtCount(tested.filter((s) => s.chip === 'helps').length),
       note: [h('span', { class: 'lede' }, STRINGS.skillsHelpLine(tested.length)),
         stateBar(skillStateCounts(doc, tested), STRINGS.skillsBarAria(all)) || STRINGS.skillStatesAll,
         h('span', { class: 'fine' }, STRINGS.skillsOf(all))] }),
-    guidanceTile(doc, tip));
+    guidanceTile(doc, tip, lead('guidance')));
 }
 
 /* The newest `n` changes, one line each. */
-export function latestChanges(doc, extra, n) {
+export function latestChanges(doc, n) {
   const refMs = parseTime(doc.generated_at);
-  const rows = changeRows(doc, extra).slice(0, n);
-  return rows.length ? [h('ul', { class: 'feed' }, rows.map((r) => h('li', null,
-    h('span', null, STRINGS.changeKinds[r.kind] + ': ', r.subject ? navLink(hashFor(KIND_ROUTE[r.kind], r.subject), clean(r.subject)) : r.pr ? link(r.pr.url, clean(r.pr.title)) : STRINGS.noValue),
+  const rows = changeRows(doc).slice(0, n);
+  return rows.length ? [h('ul', { class: 'feed' }, rows.map((r) => h('li', null, changeName(r),
     h('span', { class: 't' }, fmtDay(r.when, refMs)), h('span', { class: 'w' }, r.why)))),
   h('p', { class: 'more' }, navLink(hashFor('changes'), STRINGS.frontAllChanges))] : null;
 }

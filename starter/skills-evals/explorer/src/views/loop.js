@@ -5,7 +5,7 @@ import { clean, parseTime, fmtDay, fmtCount } from '../core/format.js';
 import { spendCell } from '../core/points.js';
 import { h, link, second } from '../core/h.js';
 import { fixtureQueue } from '../core/fixtures.js';
-import { table, fold, how } from './bits.js';
+import { table, fold, history, how } from './bits.js';
 import { barChart, chartTitle } from '../core/charts.js';
 
 /* A fixture request's eval runs are allowance spend: approximate points. */
@@ -59,7 +59,7 @@ export function funnelView(doc) {
   return [h('p', { class: 'headline-num' }, STRINGS.funnelHeadline(pct, fmtCount(decided))),
     chartTitle(STRINGS.funnelTitle),
     barChart(FUNNEL_KEYS.filter((k) => c(k) > 0).map((k) => ({ label: STRINGS.funnelKinds[k], p: c(k), t: all, color: FUNNEL_COLORS[k] })), STRINGS.funnelHeading),
-    sources.length ? h('details', { class: 'history' }, h('summary', null, STRINGS.funnelBySource),
+    sources.length ? history(STRINGS.funnelBySource,
       table([{ label: STRINGS.colSource, sort: (s) => s, cell: (s) => STRINGS.funnelSources[s] || clean(s) }]
         .concat(FUNNEL_KEYS.filter((k) => c(k) > 0).map((k) => ({ label: STRINGS.funnelKinds[k], num: true, sort: (s) => f.by_source[s][k], cell: (s) => fmtCount(f.by_source[s][k] || 0) }))), sources)) : null,
     missing.length ? how( h('p', null, STRINGS.funnelMissing(missing.map((s) => STRINGS.funnelSources[s]).join(', ')))) : null];

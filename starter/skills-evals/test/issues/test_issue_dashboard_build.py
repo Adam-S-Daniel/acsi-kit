@@ -8,6 +8,7 @@ import importlib.util
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -342,7 +343,8 @@ class DashboardBuildTests(unittest.TestCase):
         build.main(["--results", str(self.results), "--inputs", str(DASH / "inputs.example"),
                     "--config", str(DASH / "config.example"), "--out", str(out), "--now", NOW.isoformat()])
         row = json.loads((out / "refresh.json").read_text())
-        self.assertEqual(row, [{"refreshed_at": "2026-01-06T13:00:00Z", "refresh_every_hours": build.REFRESH_INTERVAL_HOURS}])
+        self.assertEqual(row, [{"refreshed_at": "2026-01-06T13:00:00Z", "refresh_every_hours": build.REFRESH_INTERVAL_HOURS,
+                                "explorer_url": None}])
         defined = json.loads((DASH / "page" / "datasets.json").read_text())
         self.assertIn("refresh", defined)
         self.assertIn("Never skip `refresh`", (DASH / "README.md").read_text(), "the refresh step uploads it every run")
@@ -1413,6 +1415,145 @@ class DashboardBuildTests(unittest.TestCase):
         defined = json.loads((DASH / "page" / "datasets.json").read_text())
         self.assertIn("standing_yes", defined)
         self.assertIn("standing_yes_log", json.loads((DASH / "config.example" / "site.json").read_text()))
+
+
+def full_document():
+    """An explorer document holding every field the private page reads, and plenty it does not."""
+    subject = {"status": "covered", "verdict": "keep", "confidence": {"helps": 0.9, "no_help": 0.1, "cells": [1]},
+               "run_utility": [{"class": "decisive", "date": "2026-01-02", "runs": 3, "cost_usd": 2.5, "cost_unknown": 0, "extra": 1},
+                               {"class": "building", "date": "2026-01-03", "runs": 2, "cost_usd": 1.0, "cost_unknown": 1}],
+               "decisions": [{"decided": "2026-01-02", "model": "m"}], "runs": [{"at": "2026-01-02T00:00:00Z"}]}
+    alert = {"kind": "retire", "name": "public-skill", "subject": "skill", "text": "due for removal"}
+    regression = {"kind": "regression", "name": "other-section", "subject": "guidance", "model": "m", "text": "fell"}
+    return {"schema_version": 1, "generated_at": "2026-01-05T00:00:00Z", "newest_run": "2026-01-04T00:00:00Z", "eval_mode": "on-demand",
+            "alerts": [alert, regression, {**alert, "name": "public-section", "subject": "guidance"}],
+            "fires_without_results": {"without_results": 2, "rejected": 1, "counted": 9, "since": "2026-01-01T00:00:00Z", "sweeps": []},
+            "calendar": {"anchor": "2026-01-05T17:00:00Z"}, "policy": {"benefit_confidence": 0.9}, "removal_policy": {"floor_weeks": 4},
+            "usage": {"from": "2026-01-01T00:00:00Z", "to": "2026-01-05T00:00:00Z"},
+            "lessons": {"date": "2026-01-04", "items": [], "issues": []},
+            "roster": {"arms": [{"model": "claude-sonnet-9-9", "reason": "r"}], "judge": {"model": "claude-opus-9-9"}},
+            "spend": {"rates": {"eval_usd_per_point": 10.0}, "weeks": [{"week": "2026-01-05"}]},
+            "tour": {"words": {"sure": "How sure is it?", "head": "h"}, "stories": []},
+            "fixture_queue": {"findings": [{"finding_id": "f1", "kind": "broken", "severity": "high", "subject": "x",
+                                            "url": "https://github.com/example-owner/r/issues/1"}], "fixtures": [{"path": "p"}], "requests": []},
+            "skills": [{"name": "public-skill", "description": "d", **subject}],
+            "guidance": {"sections": [{"id": "public-section", "heading": "H", **subject}, {"id": "other-section", "heading": "O", "status": "covered"}],
+                         "removed": [1]},
+            "evals": {"runs": [{"skill": "public-skill"}], "bare_runs": []}, "activity": {"pulls": []}, "hooks": {"checks": []},
+            "model_pairs": {"pairs": []}, "evolution": {"weeks": []}, "agent_made": {"items": []}, "removed_skills": []}
+
+
+#: Renders every page of the committed private build from one explorer document and prints the node trees.
+RENDER = r"""
+const fs = require('fs'), vm = require('vm');
+const [page, full, reduced] = process.argv.slice(2);
+const script = /<script>([\s\S]*)<\/script>/.exec(fs.readFileSync(page, 'utf8'))[1];
+const box = { module: { exports: {} }, URL, URLSearchParams, Intl, console, Date, Math, JSON };
+vm.runInNewContext(script, box);
+const P = box.module.exports;
+const priv = { skills: [{ name: 'secret-skill', status: 'covered', description: 'Private. More.', runs: [] }, { name: 'untested', status: 'skipped' }],
+  evals: { runs: [], bare_runs: [] } };
+const table = { refresh: [{ refreshed_at: '2026-01-05T12:00:00Z', refresh_every_hours: 24, explorer_url: 'https://explorer.example.com/' }] };
+const dash = { data: (id) => (id in table ? { status: 'ok', data: table[id] } : { status: 'error' }) };
+const ext = P.makeExt(dash, { now: () => Date.parse('2026-01-05T13:00:00Z') });
+const routes = ['#/needs', '#/activity', '#/private', '#/skills/secret-skill', '#/skills/public-skill', '#/hooks'].map((h) => P.parsePrivate(h, ''));
+const render = (file) => {
+  const doc = P.mergePrivate(JSON.parse(fs.readFileSync(file, 'utf8')), priv);
+  const q = { text: 'secret', registry: '', verdict: '', model: '', stakes: '' };
+  return routes.map((r) => JSON.stringify(P.renderPrivate(doc, r, { ext }))).concat(JSON.stringify(P.renderPrivate(doc, routes[0], { ext, search: q })));
+};
+process.stdout.write(JSON.stringify({ full: render(full), reduced: render(reduced) }));
+"""
+
+
+class ExplorerSplitTests(unittest.TestCase):
+    """The dashboard keeps only what the public explorer does not show (2027-01-01)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.results = make_results(self.tmp)
+
+    def build_with(self, **change):
+        config = self.tmp / "config"
+        shutil.rmtree(config, ignore_errors=True)
+        shutil.copytree(DASH / "config.example", config)
+        site = json.loads((config / "site.json").read_text())
+        site.pop("explorer_url")
+        site.update(change)
+        (config / "site.json").write_text(json.dumps(site))
+        out = self.tmp / "ds"
+        shutil.rmtree(out, ignore_errors=True)
+        build.main(["--results", str(self.results), "--inputs", str(DASH / "inputs.example"),
+                    "--config", str(config), "--out", str(out), "--now", NOW.isoformat()])
+        return json.loads((out / "refresh.json").read_text())[0]
+
+    def test_the_refresh_row_carries_the_explorer_address(self):
+        for url in ("https://explorer.example.com/tools/", "https://claude.ai/artifact/abc", None):
+            self.assertEqual(self.build_with(explorer_url=url)["explorer_url"], url)
+
+    def test_build_stops_without_a_valid_explorer_url(self):
+        bad = ({}, {"explorer_url": "http://example.com/"}, {"explorer_url": "javascript:alert(1)"},
+               {"explorer_url": ""}, {"explorer_url": "https://"}, {"explorer_url": "https://a b/"}, {"explorer_url": 7},
+               {"explorer_url": False})
+        for change in bad:
+            with self.subTest(change=change):
+                with self.assertRaises(SystemExit) as stop:
+                    self.build_with(**change)
+                message = str(stop.exception)
+                self.assertIn("site.json", message)
+                self.assertIn('"explorer_url"', message)
+                self.assertIn("https address of your ACSI Explorer", message)
+                self.assertIn("or null", message)
+                self.assertFalse((self.tmp / "ds").exists(), "nothing is written")
+
+    def test_the_example_config_has_no_address(self):
+        self.assertIsNone(json.loads((DASH / "config.example" / "site.json").read_text())["explorer_url"])
+
+    def test_the_explorer_dataset_is_cut_to_what_the_page_reads(self):
+        cut = build.page_document(full_document())
+        self.assertEqual(set(cut), {"schema_version", "generated_at", "newest_run", "eval_mode", "alerts", "fires_without_results",
+                                    "calendar", "policy", "removal_policy", "usage", "lessons", "roster", "spend", "tour",
+                                    "fixture_queue", "skills", "guidance"})
+        self.assertEqual(cut["spend"], {"rates": {"eval_usd_per_point": 10.0}})
+        self.assertEqual(cut["tour"], {"words": {"sure": "How sure is it?"}})
+        self.assertEqual(set(cut["fixture_queue"]), {"findings"})
+        self.assertEqual(set(cut["guidance"]), {"sections"})
+        self.assertEqual(set(cut["skills"][0]), {"name", "status", "verdict", "confidence", "run_utility", "decisions"})
+        self.assertEqual(set(cut["guidance"]["sections"][0]), {"id", "status", "verdict", "confidence", "run_utility", "decisions"})
+        self.assertEqual(cut["skills"][0]["confidence"], {"helps": 0.9, "no_help": 0.1})
+        self.assertEqual(set(cut["skills"][0]["run_utility"][0]), {"class", "date", "runs", "cost_usd", "cost_unknown"})
+        self.assertEqual(cut["skills"][0]["decisions"], [{"decided": "2026-01-02"}])
+        # A document with few blocks stays one.
+        self.assertEqual(build.page_document({"schema_version": 1}), {"schema_version": 1})
+
+    def test_the_build_uploads_the_cut_document_and_counts_from_the_full_one(self):
+        write(self.results / "explorer" / "latest.json", full_document())
+        self.build_with(explorer_url=None)
+        uploaded = json.loads((self.tmp / "ds" / "explorer.json").read_text())
+        self.assertEqual(uploaded, build.page_document(full_document()))
+        self.assertNotIn("evals", uploaded)
+
+    def test_the_private_page_renders_the_same_from_the_cut_document(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        full, cut, script = self.tmp / "full.json", self.tmp / "cut.json", self.tmp / "render.js"
+        write(full, full_document())
+        write(cut, build.page_document(full_document()))
+        script.write_text(RENDER)
+        run = subprocess.run([node, str(script), str(DASH / "page" / "index.html"), str(full), str(cut)],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        pages = json.loads(run.stdout)
+        self.assertEqual(len(pages["full"]), 7)
+        for i, (a, b) in enumerate(zip(pages["full"], pages["reduced"])):
+            with self.subTest(page=i):
+                self.assertEqual(a, b)
+        # The pages compared are not empty shells.
+        joined = "".join(pages["reduced"])
+        for words in ("public-skill", "Building into decisive", "Private skills", "Needs attention"):
+            self.assertIn(words, joined)
 
 
 if __name__ == "__main__":

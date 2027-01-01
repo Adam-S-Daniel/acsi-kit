@@ -365,6 +365,18 @@ def _cloud_hook_source(tree: Path) -> dict | None:
     return None
 
 
+def _left_out_runs(tree: Path) -> int:
+    """The hook runs the census kept out of its rows because a listed
+    automated publisher made them, over every week and source."""
+    doc = _read_json(tree / "usage" / "weekly-local.json")
+    sources = doc.get("sources") if isinstance(doc, dict) \
+        and doc.get("schema") == skill_usage.SCHEMA else None
+    weeks = [source.get(skill_usage.LEFT_OUT_FIELD) for source in sources or []
+             if isinstance(source, dict)]
+    return sum(n for by_week in weeks if isinstance(by_week, dict)
+               for n in by_week.values() if _count(n))
+
+
 def _hook_rows(tree: Path, cloud: bool = False) -> list | None:
     """Every `kind: hook` row of the two weekly files, or None when neither
     is readable. A cloud row is kept only when `cloud` says the usage file has
@@ -474,6 +486,9 @@ def build_hooks(tree: Path, now: datetime, agent_checks_dir: Path | None,
     # cloud record exists.
     if cloud_source is not None:
         out["cloud_from"] = _stamp(cloud_source["from"])[:10]
+    left_out = _left_out_runs(tree)
+    if left_out:
+        out["left_out"] = f"Jobs that push on a timer are left out: {left_out:,} runs."
     # When each count file was written, so the page dates the hook counts by
     # their own files rather than by the document (2026-11-15: the page's one
     # read range left them out).

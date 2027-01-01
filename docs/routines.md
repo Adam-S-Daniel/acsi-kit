@@ -332,25 +332,17 @@ builds three pages. Run `npm run build` in `explorer/` to build them.
   is the same public Explorer as a claude.ai artifact. It reads a
   `latest.json` file beside the page instead of GitHub.
 - [`dashboard/page/index.html`](../starter/skills-evals/dashboard/page/index.html)
-  is the private build: the same views plus "Today", the loop,
-  operations, and your own datasets, read from a claude.ai Dashboard
-  artifact.
+  is the private build, read from a claude.ai Dashboard artifact. It has three
+  tabs, Today, Activity, and Private use and cost, and repeats none of the
+  Explorer's results: it links to your Explorer for those.
 
 The private dashboard and the artifact build are both claude.ai artifacts,
 and both start private. An artifact's content security policy allows only
 `'self'`, so neither page can fetch from GitHub. The data travels with the
 artifact, and a refresh republishes it.
 
-1. **The private dashboard.** Follow `skills-evals`'
-   [`dashboard/README.md`](../starter/skills-evals/dashboard/README.md),
-   "Adopting it". Create a Dashboard artifact with
-   `dashboard/page/index.html` as its page and every entry of
-   `dashboard/page/datasets.json` as a dataset, including `explorer`
-   (`build.py` copies `explorer/latest.json` into it). Use your owner and
-   repo names in the live queries. A scheduled task bound to the dashboard's
-   project thread refreshes it daily from
-   `dashboard/tasks/refresh.md`.
-2. **The public explorer page.** Publish `explorer/dist/artifact/index.html`
+1. **The public explorer page.** Do this first, unless your Explorer is
+   already a website. Publish `explorer/dist/artifact/index.html`
    as a claude.ai artifact, with your `persistent/eval-results` branch's
    `explorer/latest.json` beside it as a file named `latest.json`. In Claude
    Code, use the Artifact tool's `publish` with
@@ -359,6 +351,18 @@ artifact, and a refresh republishes it.
    Share menu, since nothing in the kit does that for you. To refresh the
    page, republish `latest.json`. The refresh routine can do this if you add
    the step to your copy of `dashboard/tasks/refresh.md`.
+2. **The private dashboard.** Follow `skills-evals`'
+   [`dashboard/README.md`](../starter/skills-evals/dashboard/README.md),
+   "Adopting it". Create a Dashboard artifact with
+   `dashboard/page/index.html` as its page and every entry of
+   `dashboard/page/datasets.json` as a dataset, including `explorer`
+   (`build.py` copies `explorer/latest.json` into it). Use your owner and
+   repo names in the live queries. A scheduled task bound to the dashboard's
+   project thread refreshes it daily from
+   `dashboard/tasks/refresh.md`. Before the first build, set
+   `explorer_url` in your filled-in `site.json` to your Explorer's
+   address, or `null` if you have none yet. `build.py` stops without that key.
+   With `null`, the dashboard has no links to results.
 
 The public document leaves out your spend, because the kit ships
 `evals/public-export.yml` with `include_spend: false`. To publish your

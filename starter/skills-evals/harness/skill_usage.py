@@ -34,7 +34,10 @@ counts sessions per loaded-guidance state (`name` is
 (`name` is `full`, `truncated` or `unknown`; `invocations` is null):
 `truncated` means Claude Code's listing budget cut descriptions, so some
 skills were listed by name only and could rarely trigger (#668). A second source, `scope: "hooks"` with `runs_scanned`, is present only
-when a hook log was read, so an absent one means unknown, not zero.
+when a hook log was read, so an absent one means unknown, not zero. A hook
+source may carry `left_out_runs`, {ISO week: runs}: the runs of listed
+automated publishers, which are in no row and not in its count. Absent means
+no list was read.
 
 CLOUD HOOK rows (cloud sessions' agent-checks runs) have the shape of the local
 `hook` rows above, with `surface: "cloud"`: one row per (week, check id,
@@ -327,6 +330,10 @@ def cloud_source(window_from: datetime, now: datetime, records_scanned: int,
     if listing_recorded:
         out[LISTING_RECORDED] = True
     return out
+
+
+#: On a hook source: {ISO week: runs} left out of the rows and the count.
+LEFT_OUT_FIELD = "left_out_runs"
 
 
 def cloud_hook_source(window_from: datetime, now: datetime, records_scanned: int) -> dict:

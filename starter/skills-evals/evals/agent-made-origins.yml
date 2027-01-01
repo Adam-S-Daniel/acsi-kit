@@ -18,9 +18,16 @@
 # explorer publishes `repo` and `commit` only for a public repository; a row
 # in a private one publishes its origin and date alone.
 #
+# A skill made from something else (guidance text, a draft that never merged)
+# gets a row too, so the explorer does not call it new. evals/cross-checks.yml's
+# `older-item-shown-as-new` opens an issue when one seems to be missing.
+#
 # Fields: floor (12-hex first-add commit in the registry today), origin
 # (agent | person | loop | null), created (UTC, the first commit's date),
-# repo (owner/name where that commit lives), commit (12-hex), note.
+# repo (owner/name where that commit lives), commit (12-hex), note; how it came
+# to be here (copied, the default | renamed | moved | ported: HOWS in
+# scripts/agent_made.py), and, published on the explorer, why (one or two
+# sentences) and url (a public page that shows it).
 
 floors:
   acsi-agentskills-restart: &restart 559ceb7fea5b
@@ -72,7 +79,23 @@ skills:
   # acsi-agentskills, renamed after the restart (97cc531bf1e3, 2026-09-25).
   - {registry: acsi-agentskills, skill: launch-top-level-claude-session, floor: 97cc531bf1e3, origin: agent,
      created: "2026-06-29T19:57:37Z", repo: example-adopter/retired-agentskills, commit: 47d991b369b8,
+     how: renamed, why: "Renamed from launch-wsl-claude-session.",
      note: "first named launch-wsl-claude-session"}
+  - {registry: acsi-agentskills, skill: budgeting-experiment-and-eval-runs, floor: d4b5d4517c21, origin: agent,
+     created: "2026-12-08T03:36:18Z", repo: example-adopter/acsi-agentskills, commit: e230bdcc14d3,
+     how: renamed, why: "Renamed from claude-experiments, written earlier the same day.",
+     url: "https://github.com/Adam-S-Daniel/adam-agentskills/commit/d4b5d4517c21"}
+
+  # acsi-agentskills, made from something that already existed.
+  - {registry: acsi-agentskills, skill: pinning-github-actions, floor: 9e7466eba287, origin: agent,
+     created: "2026-03-31T15:47:47Z", repo: example-adopter/example-site-a, commit: b3c8c0dfc0ba,
+     how: moved, why: "Moved here from the fleet guidance, which took it over in August 2026 from a skill first written in March 2026.",
+     url: "https://github.com/Adam-S-Daniel/_agent-guidance/issues/713",
+     note: "first a skill, github-actions-sha-pinning (adamdaniel.ai#9); guidance text from 2026-08-17 (registry ADR 0003); PURPOSE.md has the history"}
+  - {registry: acsi-agentskills, skill: ci-job-performance, floor: dccf017441e8, origin: agent,
+     created: "2026-09-24T16:33:30Z", repo: example-adopter/retired-agentskills, commit: b9f8f875ba57,
+     how: ported, why: "Brought over from a pull request in the retired registry that never merged.",
+     note: "agentskills#180"}
 
   # example-site-platform, copied from example-site-a's .agents/skills on 2026-05-27.
   - {registry: example-site-platform, skill: aws-bootstrap, floor: *canonical, origin: agent,
@@ -95,3 +118,12 @@ skills:
   - {registry: example-site-platform, skill: preview-environments, floor: *canonical, origin: agent,
      created: "2026-03-24T16:33:45Z", repo: example-adopter/example-site-a, commit: e54f03d6e392,
      note: "adamdaniel.ai#3"}
+
+# Looked at and new, though scripts/agent_made.py's unexplained() suspects
+# otherwise (its commit says "moves" or "carries", or its name resembles an
+# older one). `why` is for the reader.
+confirmed_new:
+  - {kind: section, id: eval-rules, why: "only one pointer line moved, added earlier in the same pull request"}
+  - {kind: section, id: pinning-github-actions, why: "the rule was written for the guidance; the older skill it replaced is in the pinning-github-actions skill's row above"}
+  - {kind: section, id: read-before-you-start, why: "a new list of links; the sections it replaced became reference pages"}
+  - {kind: section, id: watch-finished-is-not-ci-passed, why: "first written here from a memory note, which agent-made-causes.yml records"}

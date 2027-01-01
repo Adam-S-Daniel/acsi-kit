@@ -1,7 +1,7 @@
-/* Run statistics: pooling, chips, sentences and weekly gains. */
+/* Run statistics: pooling, chips and weekly gains. */
 import { WINDOW_WEEKS, MIN_PAIRED_RUNS, HELPS_MIN_GAIN, WORSE_TOLERANCE, EPS, WEEK_MS } from './rules.js';
 import { STRINGS } from './strings.js';
-import { friendlyModel, parseTime, fmtDay, fmtCount, wordsFor } from './format.js';
+import { parseTime, wordsFor } from './format.js';
 import { has, guidanceSections, skillList } from './util.js';
 
 export function armOf(x) {
@@ -177,27 +177,6 @@ export function chipFor(pooled, opts) {
     if (abl.length && abl.every((m) => m.inSitu < HELPS_MIN_GAIN - EPS)) return 'alone';
   }
   return 'helps';
-}
-
-export function sentenceFor(pooled, subject, refMs) {
-  const out = [];
-  for (const m of pooled.models) {
-    if (m.n > 0) {
-      const name = friendlyModel(m.model);
-      const fn = subject === 'guidance' ? STRINGS.sentenceSection : subject === 'whole' ? STRINGS.sentenceWhole : STRINGS.sentenceSkill;
-      out.push(fn(name, fmtCount(m.wp), fmtCount(m.wt), fmtCount(m.op), fmtCount(m.ot)));
-    }
-    if (subject === 'guidance' && m.nAbl > 0) {
-      if (m.n === 0) out.push(friendlyModel(m.model) + ':');
-      out.push(STRINGS.sentenceAblation(fmtCount(m.fp), fmtCount(m.ft), fmtCount(m.ap), fmtCount(m.at)));
-    }
-  }
-  if (pooled.all.n > 0) out.push(STRINGS.tried(Math.round(pooled.all.trials), fmtDay(pooled.all.last, refMs)));
-  // A section whose section-alone results are not published (they count only
-  // near removal) is counted by its whole-guidance pair instead.
-  else if (subject === 'guidance' && pooled.all.nAbl > 0) out.push(STRINGS.tried(Math.round(pooled.all.trialsAbl), fmtDay(pooled.all.lastAbl, refMs)));
-  else out.push(STRINGS.notTried);
-  return out.join(' ');
 }
 
 /* Weekly pooled gain, oldest week first. Each point: {week, start, gain}. */

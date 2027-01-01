@@ -161,6 +161,14 @@ class BuildTests(unittest.TestCase):
         self.assertEqual([w["evals"] for w in weeks], [0, 7, 0, 0])
         self.assertTrue(all(tuple(w) == evolution.WEEK_KEYS for w in weeks))
 
+    def test_a_skill_made_from_guidance_is_in_place_only_from_its_move(self):
+        doc = {"skills": [{"name": n, "registry": "reg"} for n in ("moved", "copied")],
+               "agent_made": {"items": [
+                   {"kind": "skill", "id": n, "created": "2026-03-31T00:00:00Z",
+                    "arrived": {"at": "2026-12-29T00:00:00Z", "how": n}} for n in ("moved", "copied")]}}
+        self.assertEqual([start for start, _gone in evolution.spans(doc, {}, {})["skill"]],
+                         ["2026-12-29T00:00:00Z", "2026-03-31T00:00:00Z"])
+
     def test_eval_runs_filed_outside_the_routines_folder_count_too(self):
         def file(folder: str, arms: tuple, checks: list | None = None) -> None:
             for arm in arms:

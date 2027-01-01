@@ -1,7 +1,8 @@
 # Why each agent-made target was created: who chose it (trigger) and where
 # the lesson came from (source). Read by scripts/agent_made.py; a target
 # missing here is "not yet classified", and a `Captures:` trailer that
-# names a trigger word overrides its row.
+# names a trigger word overrides its row when it is on the commit that created
+# the target. A row is about that first commit, never about a later edit.
 #
 # trigger: asked (the owner asked for it) | approved (the agent proposed it
 #   and the owner agreed) | unasked (the agent made it on its own).
@@ -44,7 +45,7 @@ causes:
   - {kind: section, id: section-python, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
   - {kind: section, id: section-rust, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
   - {kind: section, id: section-typescript, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
-  - {kind: section, id: security, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: section, id: security, trigger: unasked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
   - {kind: section, id: skills-ecosystem, trigger: approved, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
   - {kind: section, id: subagent-delegation, trigger: asked, source: memory, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
   - {kind: section, id: test-that-can-signal-kills-every-session, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
@@ -54,5 +55,8 @@ causes:
   - {kind: section, id: watch-finished-is-not-ci-passed, trigger: asked, source: memory, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
   - {kind: section, id: working-in-these-repos, trigger: asked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
   - {kind: section, id: workstation-layout, trigger: unasked, source: session, confidence: medium, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: skill, id: audit-by-tracing, trigger: asked, source: memory, confidence: medium, evidence: "https://github.com/Adam-S-Daniel/adam-agentskills/issues/221"}
+  - {kind: skill, id: budgeting-experiment-and-eval-runs, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
   - {kind: skill, id: ci-job-performance, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}
+  - {kind: skill, id: scheduled-task-setup, trigger: asked, source: memory, confidence: medium, evidence: "https://github.com/Adam-S-Daniel/adam-agentskills/issues/221"}
   - {kind: skill, id: vendor-release-impact-issues, trigger: asked, source: session, confidence: high, evidence: "https://claude.ai/code/session_EXAMPLE"}

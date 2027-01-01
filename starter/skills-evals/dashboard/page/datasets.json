@@ -31,7 +31,7 @@
   "title": "Scheduled check-ins"
  },
  "standing_yes": {
-  "description": "The last seven days of the standing-yes log: each step a thread took under your standing yes, newest first. Shown in the Changes tab, apart from the loop's own changes list. Built by Claude from a copy of the log, whose path is `standing_yes_log` in the site config.",
+  "description": "The last seven days of the standing-yes log: each step a thread took under your standing yes, newest first. Shown on Today and on the Activity tab. Built by Claude from a copy of the log, whose path is `standing_yes_log` in the site config.",
   "schedule": "Rebuilt on every refresh",
   "source": {
    "kind": "file",
@@ -265,7 +265,7 @@
   "title": "Waiting on you"
  },
  "explorer": {
-  "description": "The public evals document, explorer/latest.json on skills-evals' persistent/eval-results branch, uploaded unchanged: every public git hook check, skill, guidance section, eval run, lesson, fixture request and activity row. The page's Summary, Hooks, skills and guidance, Loop, Impact and Operations groups all read it.",
+  "description": "The public evals document, explorer/latest.json on skills-evals' persistent/eval-results branch, cut to what the dashboard reads and compressed: alerts, new-eval findings, lessons, the rates, and each skill's and guidance section's verdict and eval run counts (dashboard/build.py page_document). The public results are on the ACSI Explorer.",
   "schedule": "Rebuilt on every refresh",
   "source": {
    "kind": "file",
@@ -276,7 +276,7 @@
   "title": "Evals document"
  },
  "explorer_private": {
-  "description": "Optional. Private-skill results in the same schema as the evals document, kept in acsi-agentskills-private, never published. The page merges its skills and eval runs in with a Private badge; until it is uploaded the page shows public targets only.",
+  "description": "Optional. Private-skill results in the same schema as the evals document, kept in acsi-agentskills-private, never published. The page merges its skills and eval runs in with a Private badge, on Private use and cost; until it is uploaded the page lists no private skill.",
   "schedule": "Rebuilt on every refresh, read from the private results branch",
   "source": {
    "kind": "file",
@@ -287,7 +287,7 @@
   "title": "Private-skill results (optional)"
  },
  "refresh": {
-  "description": "When this refresh ran and how often refreshes are due, so the page can warn when one did not land. Always uploaded, changed or not.",
+  "description": "When this refresh ran and how often refreshes are due, so the page can warn when one did not land, and the ACSI Explorer's address (`explorer_url` in the site config). Always uploaded, changed or not.",
   "schedule": "Rebuilt on every refresh",
   "source": {
    "kind": "file",
