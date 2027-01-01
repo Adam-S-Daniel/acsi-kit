@@ -108,6 +108,12 @@ _OWN_ACTIONS = " ".join(f"{owner}/*" for owner in _COMMON["source_owners"][:2])
 _DEPENDABOT_TEXT = "\n".join([_OWN_ACTIONS] * 2)
 ALLOWED[".github/dependabot.yml"] = {
     name: len(rx.findall(_DEPENDABOT_TEXT)) for name, rx in TOKENS if rx.search(_DEPENDABOT_TEXT)}
+# The README links the source owner's public ACSI Explorer, so a reader sees the
+# system at work. Only that one link is allowed there; the hits are computed
+# from it so that this file need not spell the name.
+_EXPLORER_LINKS = re.findall(r"https://[a-z.]+/tools/evals/", (KIT / "README.md").read_text(encoding="utf-8"))
+ALLOWED["README.md"] = {
+    name: len(rx.findall(_EXPLORER_LINKS[0])) for name, rx in TOKENS if _EXPLORER_LINKS and rx.search(_EXPLORER_LINKS[0])}
 MANIFESTS_DIR = "export/manifests/"
 
 SKIP_PARTS = {"__pycache__", ".pytest_cache", "node_modules", ".git"}

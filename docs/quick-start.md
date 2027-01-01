@@ -22,10 +22,10 @@ Each step belongs to a track. `/adopt` runs the **base** steps: guidance,
 the skills registries, repo settings, git hooks, machines, and the routines
 that maintain them. `/adopt-evals` adds the **evals** steps: the eval
 runner, its secrets and Apps, and the loop that measures, improves, and
-retires skills and guidance.
+removes skills and guidance.
 
 Start with the base alone, and add evals once you have skills or guidance
-worth protecting. Until then, nothing measures, improves, or retires your
+worth protecting. Until then, nothing measures, improves, or removes your
 skills and guidance automatically ([with or without
 evals](before-you-start.md#with-or-without-evals) lists what waits). To set
 up everything at once instead, run `/adopt-evals` from the start: it runs the

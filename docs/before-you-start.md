@@ -20,7 +20,7 @@
 
 The kit has two tracks. The **base** (`/adopt`) uses five repos and covers
 the fleet guidance and its sync, the skills registries, repo settings as
-code, the git-hook checks, each machine's install, and the routines that
+code, the hard checks, each machine's install, and the routines that
 keep guidance and memory current. **Evals** (`/adopt-evals`, usually later)
 add a sixth repo, `skills-evals`, along with the eval runner routine, its
 secrets, two more Apps, and the loop that acts on what it finds. Evals run
@@ -41,7 +41,7 @@ These come only with the evals track, so they wait too:
 - lessons mined from your sessions on your machine, and the Loop worker that
   turns lessons into agent-checks and hook proposals into checks.
 
-The base still has the git-hook checks it ships with, and memory curation and
+The base still has the hard checks it ships with, and memory curation and
 promotion, which turn facts from Claude's memory into pull requests. Until
 you add evals, a change to a skill or rule is only as good as your own
 review, and one that stops helping stays until you notice.

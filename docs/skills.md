@@ -58,7 +58,7 @@ writes both marketplaces and the plugins into `~/.claude/settings.json`
 
 ## Choosing optional content
 
-Every skill, guidance section, and git-hook check the kit ships belongs to
+Every skill, guidance section, and hard check the kit ships belongs to
 one of three tiers, listed in
 [`bootstrap/content-catalog.json`](../bootstrap/content-catalog.json):
 

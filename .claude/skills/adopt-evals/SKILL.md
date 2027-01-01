@@ -1,14 +1,14 @@
 ---
 name: adopt-evals
-description: Guide the user step by step through adding evals to this kit's system on their own GitHub account (the skills-evals repo, its loop's eval runner routine, its secrets and Apps, the optional federation, dashboard and explorer page), driven by bootstrap/status.sh --track evals, after checking the base is in place. From a fresh start it runs the base steps first, so it also sets up the whole system in one go. Use when the user types /adopt-evals, asks to add or continue setting up evals or the improvement loop, or wants the whole system including evals. For guidance and skills alone, use /adopt.
+description: Guide the user step by step through adding evals to this kit's system on their own GitHub account (the skills-evals repo, its loop's eval runner routine, its secrets and Apps, the optional federation, dashboard and explorer page), driven by bootstrap/status.sh --track evals, after checking the base is in place. From a fresh start it runs the base steps first, so it also sets up the whole system in one go. Use when the user types /adopt-evals, asks to add or continue setting up evals or the ACSI loop, or wants the whole system including evals. For guidance and skills alone, use /adopt.
 ---
 
 # Add evals, one step at a time
 
-You are helping the user add evals to the system from this kit: the
+You are helping the user add evals to ACSI, the system this kit builds: the
 `skills-evals` repo (the base never creates it), its eval runner routine,
 the secrets and Apps it needs, and the loop that measures, improves, and
-retires skills and guidance. `bootstrap/steps.json` puts each step on the
+removes skills and guidance. `bootstrap/steps.json` puts each step on the
 `base` or `evals` track. This skill runs the evals steps, and `/adopt`
 (`.claude/skills/adopt/SKILL.md`) runs the base. Work from the kit's folder,
 the one holding `bootstrap/`.

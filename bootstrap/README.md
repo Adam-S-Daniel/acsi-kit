@@ -1,6 +1,6 @@
 # Bootstrap scripts
 
-These scripts automate what can be automated when you adopt the system on
+These scripts automate what can be automated when you adopt ACSI on
 your own account, using the GitHub CLI (`gh`). [`steps.json`](steps.json)
 sets the order, and [the quick start](../docs/quick-start.md) shows it.
 [`setup-base.sh`](../docs/settings-and-apps.md#one-command-sets-up-the-base)
@@ -76,7 +76,7 @@ list item: "- `NAME`: where it lives and how to set it".
 listed here, and on a listed name that a script already sets or nothing
 reads.
 
-These first values publish the Evals Explorer to your own website
+These first values publish the ACSI Explorer to your own website
 (`skills-evals`' `site-sync.yml` and `site-freshness.yml`,
 [routines](../docs/routines.md#dashboard-refresh)). Neither workflow has a
 default for any of them. `SITE_REPO` in `fleet.env` is required and says
