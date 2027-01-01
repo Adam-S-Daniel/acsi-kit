@@ -144,5 +144,5 @@ fi
 B=$DASHBOARD_HOME/ds
 for f in "$DS"/*.json; do b=$(basename "$f"); [ "$b" = explorer_private.json ] && { [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cat "$DASHBOARD_HOME/watch/private_published.sha256" 2>/dev/null)" ] || echo changed "$b"; continue; }; cmp -s "$f" "$B/$b" || echo changed "$b"; done
 [ "$(sha256sum dashboard/page/index.html | cut -d' ' -f1)" = "$(cat "$DASHBOARD_HOME/watch/page_published.sha256" 2>/dev/null)" ] && echo page-same || echo PAGE-CHANGED
-diff <(python3 -m json.tool "$B/eval_allowance.json") <(python3 -m json.tool "$DS/eval_allowance.json") | grep '^[<>]' | grep -v 'pace_room\|week_elapsed\|computed_at' || true
+diff <(python3 -m json.tool "$B/eval_allowance.json") <(python3 -m json.tool "$DS/eval_allowance.json") | grep '^[<>]' | grep -v 'week_elapsed\|computed_at' || true
 echo "built into $DS from skills-evals $(git rev-parse --short HEAD)"

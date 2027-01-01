@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the project dashboard's snapshot datasets.
+"""Build the ACSI Dashboard's snapshot datasets.
 
 Every dataset is computed from three kinds of input, so nothing on the page is
 typed by hand that a read could supply:
@@ -119,16 +119,21 @@ def allowance(er, now):
     since = g.window_start(now)
     runs = g.ingested_runs(Path(er), now, since)
     st = g.account(Path(er), limits, now, (len(runs), 0), since=since, loop_reserve=False)
+    # `room_points` also stops at the on-demand limit (evals/on-demand.yml).
+    st = g.apply_on_demand(st, REPO, Path(er), limits, now, [])
     found = g.newest_snapshot(runs)
     # The next scheduled reset (Monday 17:00 UTC), even when a manual reset started this window.
     resets = iso(account_week.next_reset(now))
     return [{
         "measure": "eval_spend_since_reset", "window_start": iso(since), "points": st["spent"] * 100, "runs": st["runs"],
+        # The on-demand limit and what counts against it, for the page's meter; null in continuous mode.
+        "eval_limit_points": st["on_demand"]["limit"] * 100 if st.get("on_demand") else None,
+        "eval_used_points": st["on_demand"]["used"] * 100 if st.get("on_demand") else None,
         "account_week_used": None if st["account_used"] is None else st["account_used"] * 100,
         # The part of that figure the guard added back for a meter fall the calendar lacks (0 when none).
         "account_carried_points": (st.get("account_carried") or 0.0) * 100,
         "account_reading_at": iso(found[0]) if found else None, "week_resets_at": resets,
-        "week_elapsed": st["week_elapsed"], "pace_room_points": st["pace_room"] * 100,
+        "week_elapsed": st["week_elapsed"],
         "room_points": g.room(st, "eval") * 100, "committed_points": st["committed"] * 100,
         "pending_points": st["pending"] * 100,
         "stop_left_points": None if st["stop_left"] is None else st["stop_left"] * 100,
@@ -787,7 +792,7 @@ def approx(value, unit):
 
 
 def scheduled_week_usd(sched, starts, now, key="usd_per_week"):
-    """{week index: amount} of scheduled-task runs: `sched[key]` (`usd_per_week` or `points_per_week`) a week
+    """{week index: amount} of scheduled-task runs: `sched[key]` (`usd_per_week` or a `points_per_week`) a week
     from the week holding `since` (the fire ledger's first recorded run; earlier weeks have no measurement), the
     current week only for its elapsed part. An estimate: each task's runs a week times its median run cost.
     Points are as the plan's limits counted them that week (`week_share`); dollars are dollars."""
@@ -797,7 +802,7 @@ def scheduled_week_usd(sched, starts, now, key="usd_per_week"):
     for i, s in enumerate(starts):
         if s + WEEK <= sched["since"]:
             continue
-        out[i] = sched[key] * min(1.0, (now - s) / WEEK) * (week_share(s, now) if key == "points_per_week" else 1)
+        out[i] = sched[key] * min(1.0, (now - s) / WEEK) * (1 if key == "usd_per_week" else week_share(s, now))
     return out
 
 
@@ -847,7 +852,8 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
     cols = lock_columns(locked, starts, {
         "run_points": run_pts, "run_usd": run_usd_week, "api_usd": api_billed_usd(er, starts),
         "eval_runs": run_count, "plan_meter_points": run_meter, "thread_spend_usd": dev_usd,
-        "scheduled_usd": sched_usd, "scheduled_points": sched_pts})
+        "scheduled_usd": sched_usd, "scheduled_points": sched_pts,
+        "scheduled_loop_points": scheduled_week_usd(sched, starts, now, "loop_points_per_week")})
     run_pts, run_usd_week, api, run_count = cols["run_points"], cols["run_usd"], cols["api_usd"], cols["eval_runs"]
     run_meter, dev_usd, sched_usd, sched_pts = (cols["plan_meter_points"], cols["thread_spend_usd"],
                                                 cols["scheduled_usd"], cols["scheduled_points"])
@@ -906,7 +912,7 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
         {"key": "points_per_verdict", "label": "Allowance per decided verdict",
          "value": cur_points / verdicts if verdicts and cur_points is not None else None, "target": None,
          "status": None,
-         "note": f"Approximate. What the system used of the weekly Max allowance since {since}: "
+         "note": f"At the usual rate and today's prices, so a week the limits counted at half counts in full; since {since}: "
                  f"{approx(cur_points, 'points')} (eval runs {approx(cur_run_points, 'points')}, scheduled tasks "
                  + (f"{approx(cur_sched_points, 'points')} from {sched_since}" if sched_pts else "no value")
                  + f") over {verdicts} decided verdicts. Development is not included"},
@@ -956,7 +962,7 @@ def cost_benefit(er, plan_rows, usage_rows, samples, owner_msgs, prs, explorer, 
         fires, as_of = explorer.get("fires_without_results"), parse(explorer.get("generated_at"))
         healthy = bool(samples) and sched is not None and os.path.isdir(os.path.join(er, "routine-results"))
         raw["weeks"] = [{**w, "run_usd": u, "scheduled_usd": sched_usd.get(i),
-                         "locked_row": locked.get(w["week"]),
+                         "sched_loop_points": cols["scheduled_loop_points"].get(i), "locked_row": locked.get(w["week"]),
                          "lock": healthy and w["week"] not in locked and lock_due(starts[i], now, fires_wait(fires, as_of, starts[i]))}
                         for i, (w, u) in enumerate(zip(weeks, week_run_usds))]
         raw["kept_rows"] = [row for label, row in sorted(locked.items())
@@ -1028,7 +1034,8 @@ def spend_file(raw, now, plan=None):
     """The weekly totals in spend/weekly.json's shape (explorer/schema.json,
     `spend_file`), from cost_benefit's unrounded weeks: totals only, never a
     session or thread row. Each week carries the system's allowance use as approximate points
-    estimated from token counts (`run_points`, `scheduled_points`, null before the fire ledger), its dollar
+    estimated from token counts (`run_points`, `scheduled_points` and the loop's own part of it,
+    `scheduled_loop_points`; null before the fire ledger), its dollar
     parts for reference (`run_usd`, `api_usd`, `scheduled_usd`) and development's `thread_spend_usd`,
     never in a system total; cost per verdict is a total over all weeks, so it lives once in `total`, never on
     a week. `rates` carries measured dollars per point, which the pages convert a single run's dollars
@@ -1050,6 +1057,7 @@ def spend_file(raw, now, plan=None):
         row = {"week": w["week"], "table": week_table(label_start(w["week"]), now), "eval_runs": w["run_count"], "plan_meter_points": w["run_meter_points"],
                "run_usd": w.get("run_usd"), "scheduled_usd": w.get("scheduled_usd"), "api_usd": w["api_usd"],
                "run_points": w.get("run_points_est"), "scheduled_points": w.get("sched_points"),
+               "scheduled_loop_points": w.get("sched_loop_points"),
                "thread_spend_usd": w["dev_usd"]}
         if w.get("lock"):
             row["locked_at"] = iso(now)
@@ -1097,10 +1105,11 @@ def task_breakdown(inputs, config, workflows_root, now, ledger=None, window_days
 
 
 def scheduled_tasks(tb):
-    """{usd_per_week, points_per_week, since, unmeasured, sessions} for the cost panel from task_breakdown's
-    result: the measured weekly dollars and estimated points of every scheduled task on the allowance meter (the
-    eval runner, lane eval_cap, is inside eval runs), the first recorded run, the unmeasured tasks' names and
-    every recorded run's session id. None without a breakdown."""
+    """{usd_per_week, points_per_week, loop_points_per_week, since, unmeasured, sessions} for the cost panel from
+    task_breakdown's result: the measured weekly dollars and estimated points of every scheduled task on the
+    allowance meter (the eval runner, lane eval_cap, is inside eval runs), the loop's own tasks' part of the
+    points, the first recorded run, the unmeasured tasks' names and every recorded run's session id. None
+    without a breakdown."""
     if not tb:
         return None
     doc, fires = tb
@@ -1108,6 +1117,7 @@ def scheduled_tasks(tb):
     times = [t for t in (parse(r.get("fired_at")) for r in fires) if t is not None]
     return {"usd_per_week": sum(j["usd_per_week"] or 0 for j in tasks),
             "points_per_week": sum(j["points_per_week"] or 0 for j in tasks),
+            "loop_points_per_week": sum(j["points_per_week"] or 0 for j in tasks if j.get("in_loop")),
             "unmeasured": sorted(j["name"] for j in tasks if j["points_per_week"] is None),
             "since": min(times) if times else None,
             "sessions": {r["session_id"] for r in fires if r.get("session_id")}}

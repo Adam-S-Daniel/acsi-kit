@@ -142,6 +142,12 @@ show() { sed 's/^/    out: /' "$OUT" | tail -n 15; sed 's/^/    err: /' "$ERR" |
 
 # ================================================ a fresh run
 fresh
+sed -i 's/^CLAUDE_PLAN=.*/CLAUDE_PLAN=pro/' "$CFG"
+run ""; rc=$?
+assert_eq "add-evals.sh stops on CLAUDE_PLAN=pro" "$rc" 1
+assert "and says which plans evals need" has "$ERR" "Evals need Claude Max 5x or Ultra"
+assert_eq "and ran no script" "$(cat "$CALLS" 2>/dev/null)" ""
+new_config
 run "$URL\n$BEARER\n\n"; rc=$?
 assert_eq "a fresh run exits 0" "$rc" 0
 [ "$rc" = 0 ] || show

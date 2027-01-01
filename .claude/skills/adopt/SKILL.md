@@ -60,8 +60,9 @@ off", is the one list, with the reasons.
   project runs as threads in that project, a new project runs Opus, and
   that setting is the one that sets the model for new threads; have the
   user check the model on the first run's thread.
-- **Leave off**: the optional dashboard refresh (evals step 32) and article
-  lift, which ships off.
+- **Leave off**: article lift, which ships off.
+- **No evals**: they need Max 5x or Ultra, so don't offer `/adopt-evals`
+  (`docs/before-you-start.md`, "On Pro and Max 5x").
 
 ## First sitting
 

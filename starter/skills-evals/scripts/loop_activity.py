@@ -1,4 +1,4 @@
-"""Which activity belongs to the continuous improvement loop.
+"""Which activity belongs to the ACSI loop.
 
 The Explorer's Activity log shows only the loop's own work (the owner,
 2026-11-18): eval runs, loop jobs and changes to targets. One rule serves the

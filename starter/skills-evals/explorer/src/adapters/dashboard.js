@@ -1,4 +1,4 @@
-/* The project dashboard's data source: the same document latest.json holds,
+/* The ACSI Dashboard's data source: the same document latest.json holds,
    read from the Dashboard dataset `explorer` with dash.data(), re-read on
    every dash.onData(). Not wired into dashboard/page yet. */
 import { validateDoc } from '../core/validate.js';

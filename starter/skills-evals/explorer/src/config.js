@@ -3,3 +3,6 @@
 import { ISSUE_REPOS } from './core/display.js';
 
 export const DATA_REPO = ISSUE_REPOS[0];
+
+/* ACSI as a kit anyone can set up, linked wherever a page says what ACSI is. */
+export const KIT_URL = 'https://github.com/Adam-S-Daniel/acsi-kit';

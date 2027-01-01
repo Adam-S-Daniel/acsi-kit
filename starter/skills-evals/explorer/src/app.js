@@ -16,7 +16,7 @@ import { markScrollers, errText } from './views/bits.js';
    null), rootId, tipId, onRoute(hash) }. */
 export function boot(source, opts) {
   const o = opts || {};
-  const groups = o.groups || ['summary', 'changes', 'results', 'spend', 'activity'];
+  const groups = o.groups || ['summary', 'results', 'changes', 'evolution', 'spend', 'activity', 'method'];
   const root = document.getElementById(o.rootId || 'app');
   const tip = document.getElementById(o.tipId || 'tip');
   const state = { route: parseRoute(location.hash, location.search, groups, o.home), doc: null, url: DEFAULT_DATA_URL,
@@ -26,33 +26,29 @@ export function boot(source, opts) {
   // content below it re-renders on every keystroke.
   const top = toDom(h('header', { class: 'topbar' },
     h('div', { class: 'bar' },
-      h('a', { class: 'brand', href: hashFor('summary') }, STRINGS.title),
-      h('button', { type: 'button', class: 'menu', 'aria-expanded': 'false', 'aria-controls': 'ex-drawer', onclick: () => toggleMenu() }, STRINGS.menu),
-      h('div', { class: 'drawer', id: 'ex-drawer' },
-        h('nav', { class: 'groups', 'aria-label': STRINGS.navLabel }, groups.map((g) =>
-          h('a', { id: 'tab-' + g, href: hashFor(GROUPS[g][0]), class: 'group' }, STRINGS.groups[g]))),
-        h('input', { type: 'search', class: 'search', placeholder: STRINGS.searchPlaceholder, 'aria-label': STRINGS.searchLabel,
-          oninput: (e) => { state.search.text = e.currentTarget.value; renderContent(); } })))), document);
+      h('a', { class: 'brand', href: hashFor(o.home || 'summary') }, STRINGS.title),
+      h('nav', { class: 'groups', 'aria-label': STRINGS.navLabel }, groups.map((g) =>
+        h('a', { id: 'tab-' + g, href: hashFor(GROUPS[g][0]), class: 'group' }, STRINGS.groups[g]))),
+      h('input', { type: 'search', class: 'search', placeholder: STRINGS.searchPlaceholder, 'aria-label': STRINGS.searchLabel,
+        oninput: (e) => { state.search.text = e.currentTarget.value; renderContent(); } }))), document);
   const content = document.createElement('div');
   content.className = 'content';
   while (root.firstChild) {
     // keep the template's loading line until the first render
     content.appendChild(root.firstChild);
   }
-  if (root.classList) root.classList.add('shell');
   root.appendChild(top);
   root.appendChild(content);
   const searchBox = top.querySelector('input.search');
 
-  function toggleMenu(force) {
-    const open = force === undefined ? !top.classList.contains('open') : force;
-    top.classList.toggle('open', open);
-    top.querySelector('.menu').setAttribute('aria-expanded', open ? 'true' : 'false');
-  }
   function markNav() {
     const g = groupOf(state.route.name);
     top.querySelectorAll('a.group').forEach((a) => {
-      if (a.id === 'tab-' + g) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (a.id !== 'tab-' + g) { a.removeAttribute('aria-current'); return; }
+      a.setAttribute('aria-current', 'page');
+      // On a phone the tabs scroll sideways: bring the current one into view.
+      const nav = a.parentNode;
+      if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = a.offsetLeft - nav.offsetLeft - 40;
     });
   }
   // True for the next render only: a new route or the first document, so a
@@ -74,10 +70,18 @@ export function boot(source, opts) {
     if (!state.doc) return;
     try {
       const enter = entering;
+      const ext = o.ext ? o.ext(state) : null;
+      // How many things wait on the owner, on the front page's tab.
+      const due = ext && ext.due ? ext.due() : 0;
+      const tab = top.querySelector('#tab-needs');
+      if (tab) {
+        tab.textContent = STRINGS.groups.needs;
+        if (due) tab.appendChild(toDom(h('span', { class: 'due', 'aria-label': STRINGS.dueLabel(due) }, String(due)), document));
+      }
       entering = false;
       content.classList.toggle('enter', enter);
       mount(renderRoute(state.doc, state.route, { url: state.url, notice: state.notice,
-        ext: o.ext ? o.ext(state) : null, search: state.search,
+        ext, search: state.search,
         onFilter: (k, v) => { state.search[k] = v; renderContent(); }, onClear: clearSearch }));
     } catch (e) {
       // A drawing error, not a bad file: say so, with the error, and log it.
@@ -89,7 +93,6 @@ export function boot(source, opts) {
     state.route = parseRoute(location.hash, location.search, groups, o.home);
     state.search = { text: '', registry: '', verdict: '', model: '', stakes: '' };
     searchBox.value = '';
-    toggleMenu(false);
     if (o.onRoute) { try { o.onRoute(location.hash); } catch (e) { /* host without deep links */ } }
     entering = true;
     renderContent();
@@ -123,7 +126,7 @@ export function boot(source, opts) {
     if (kb) showTip(e.target);
   });
   root.addEventListener('pointerdown', () => { tip.hidden = true; });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { tip.hidden = true; toggleMenu(false); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { tip.hidden = true; } });
   root.addEventListener('focusout', () => { tip.hidden = true; });
   window.addEventListener('resize', () => markScrollers(content), { passive: true });
   // A fold that opens changes what fits; toggle does not bubble, so listen in the capture phase.

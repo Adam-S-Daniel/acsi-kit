@@ -68,7 +68,7 @@ USD_PER_FIRE = {
     "promotion": 1.37,         # 11 fires, $0.52 (nothing waiting) to $2.52
     "sweep": 1.81,             # the parent session only, 9 fires since 2026-11-10; see FLEET_SIZE
     "loop_worker": 1.20,       # 4 fires, $0.92 to $1.74; with evals only
-    "dashboard_refresh": 4.85, # 15 fires, $3.37 to $10.73, an Opus thread with Haiku and Sonnet helpers; with evals only
+    "dashboard_refresh": 4.85, # 15 fires, $3.37 to $10.73, an Opus thread with Haiku and Sonnet helpers; optional
 }
 #: An eval run: the mean of one round (one task, one model, with and without)
 #: over 1,489 runs from 2026-12-16 to 2026-12-31, nearly all on Opus 5.6 and
@@ -144,11 +144,13 @@ def model() -> dict[str, dict[str, float]]:
                 + DAILY * (USD_PER_FIRE["memory"] + USD_PER_FIRE["memory_machine"]
                            + USD_PER_FIRE["promotion"])
                 + SWEEP_PER_WEEK * USD_PER_FIRE["sweep"])
-        upkeep = (168 / loop_worker_hours(plan) * USD_PER_FIRE["loop_worker"]
-                  + DAILY * USD_PER_FIRE["dashboard_refresh"])
+        loop_worker = 168 / loop_worker_hours(plan) * USD_PER_FIRE["loop_worker"]
+        refresh = DAILY * USD_PER_FIRE["dashboard_refresh"]
         # The cloud tasks evals/automatic-spend.yml counts inside the loop,
-        # which the guard takes out of `weekly_cap` before any eval.
-        reserve = (upkeep + CHANGELOG_PER_WEEK[plan] * USD_PER_FIRE["changelog"]
+        # which the guard takes out of `weekly_cap` before any eval. The
+        # dashboard refresh is left out: it is optional, and an account that
+        # runs it has a measured figure instead (plan_sizing.LOOP_JOBS_ESTIMATE).
+        loop_tasks = (loop_worker + CHANGELOG_PER_WEEK[plan] * USD_PER_FIRE["changelog"]
                    + DAILY * (USD_PER_FIRE["memory"] + USD_PER_FIRE["promotion"]))
         week = {"cautious": 100 * usd_per_point,
                 "middle": 100 * USD_PER_POINT_MIDDLE * ratio,
@@ -158,11 +160,13 @@ def model() -> dict[str, dict[str, float]]:
         evals = {f"{k}_{end}": v * week[end] / 100
                  for k, v in points.items() for end in ("cautious", "middle")}
         out[plan] = {
-            "fleet_worker_fires": fires, "base_usd": base, "upkeep_usd": upkeep,
-            "loop_reserve_points": reserve / usd_per_point,
+            "fleet_worker_fires": fires, "base_usd": base,
+            "loop_worker_usd": loop_worker, "refresh_usd": refresh,
+            "loop_tasks_points": loop_tasks / usd_per_point,
             **{f"week_usd_{k}": v for k, v in week.items()},
             **{f"base_share_{k}": base / v for k, v in week.items()},
-            **{f"upkeep_share_{k}": upkeep / v for k, v in week.items()},
+            **{f"{name}_share_{k}": cost / v for k, v in week.items()
+               for name, cost in (("loop_worker", loop_worker), ("refresh", refresh))},
             **{f"eval_usd_{k}": v for k, v in evals.items()},
             **{f"eval_runs_{k}": v / USD_PER_EVAL_FIRE for k, v in evals.items()},
         }
@@ -179,10 +183,19 @@ def pct(value: float) -> str:
     return f"{value * 100:.0f}%"
 
 
+def estimate_points(plan: str) -> float | None:
+    """What setup writes for the plan, in points of its week (None: no evals)."""
+    estimate = plan_sizing.LOOP_JOBS_ESTIMATE.get(plan_sizing.PLAN_NAMES[plan])
+    return None if estimate is None else estimate * 100
+
+
 def rows() -> list[str]:
     m = model()
-    def row(label, cell):
-        return f"| {label} | " + " | ".join(cell(m[p]) for p in PLANS) + " |"
+    def row(label, cell, evals=False):
+        # Evals need Max 5x or Ultra: the plans setup writes an estimate for.
+        return f"| {label} | " + " | ".join(
+            "no evals" if evals and estimate_points(p) is None else cell(m[p])
+            for p in PLANS) + " |"
     return [
         row("One week of the plan, in API-equivalent dollars (model)",
             lambda r: f"about {usd(r['week_usd_middle'])} ({usd(r['week_usd_cautious'])} to "
@@ -191,11 +204,14 @@ def rows() -> list[str]:
         row("Base routines, share of the week (model)",
             lambda r: f"~{pct(r['base_share_middle'])} ({pct(r['base_share_favorable'])} to "
                       f"{pct(r['base_share_cautious'])})"),
-        row("With evals, the Loop worker and dashboard refresh, a week",
-            lambda r: f"about ${r['upkeep_usd']:.0f}: ~{pct(r['upkeep_share_middle'])}"),
+        row("With evals, the Loop worker, a week",
+            lambda r: f"about ${r['loop_worker_usd']:.0f}: ~{r['loop_worker_share_middle'] * 100:.1f}%",
+            evals=True),
+        row("With evals, the optional dashboard refresh, daily, a week",
+            lambda r: f"about ${r['refresh_usd']:.0f}: ~{pct(r['refresh_share_middle'])}", evals=True),
         *(row(label, lambda r, k=key: f"about {usd(r[f'eval_usd_{k}_cautious'])} to "
                                       f"{usd(r[f'eval_usd_{k}_middle'])}: "
-                                      f"{r[f'eval_runs_{k}_cautious']:.0f} to {r[f'eval_runs_{k}_middle']:.0f} runs")
+                                      f"{r[f'eval_runs_{k}_cautious']:.0f} to {r[f'eval_runs_{k}_middle']:.0f} runs", evals=True)
           for key, label in (("ordinary", "Evals, at most, in an ordinary week"),
                              ("new_model", "Evals, at most, in a new model's one week"))),
     ]

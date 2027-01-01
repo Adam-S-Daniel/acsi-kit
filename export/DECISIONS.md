@@ -3912,6 +3912,24 @@ It has run only against the test suite's stand-in for GitHub, not against real a
 
 Reverse: revert this change. No export output depends on it.
 
+## Re-pin round 47 (2026-12-31): `skills-evals` to the loop-use estimate, without the owner's history
+
+https://github.com/Adam-S-Daniel/acsi-kit/issues/241. Only `skills-evals` moves; the other sources keep their pins.
+
+The source's explorer gained an Evolution tab. Its hand-written half, `explorer/evolution.yml`, tells the source owner's own history and links their pull requests, so the kit leaves it out. Without the file the tab shows the adopter's own weekly counts and decision records, and the code test for the committed words skips itself. `explorer/glosses.yml` and `scripts/evolution.py` ship, because the data build needs both.
+
+Two edits reword the sentences in `README.md` and `docs/decisions/README.md` that linked the file.
+
+The pin is the commit that added `loop_jobs_estimate` to the budget reader and the allowance guard, which setup now writes (see "Evals run without the dashboard" below). It also carries the removal of the late-week exception to the weekly cap (`skills-evals` ADR 0021). The kit's pages never described that exception.
+
+| Source | Before | After |
+|---|---|---|
+| skills-evals | `1078a170616e` | `9ad17b2729b2` |
+
+Pages to review: `docs/evals-and-loop.md`, `docs/how-it-works.md`, `docs/quick-start.md` and `docs/week-to-week.md` need no change for the re-pin: they name the explorer's builds, data files and setup, none of which moved. `docs/routines.md` now calls the private page's first tab "Today".
+
+Reverse: revert this round's commit and re-run the export.
+
 ## Usage costs measured again (2026-12-31)
 
 `export/plan_shares.py` and the pages that quote it now use December's figures. Only the kit's own pages and model change; no export output depends on them.
@@ -3921,5 +3939,15 @@ Reverse: revert this change. No export output depends on it.
 - **Dollars per point:** middle $19.70 (was $14), from 1,489 eval runs priced at weight table 2026-12-27; high end $22 (was $17). The low end stays the exported `legacy_usd_per_point`.
 - **Evals have a range of runs.** The low count is what fits at the legacy rate, which the guard charges when its table does not price the model.
 - **The Loop worker and the dashboard refresh have a row.** The guard needs the refresh before it lets an eval fire, which the pages did not say, and on Pro the loop's tasks use the whole cap (https://github.com/Adam-S-Daniel/acsi-kit/issues/246). The model's figure for those tasks on Ultra, 6.1 points a week, is close to the 5.8 the owner's own record gives.
+
+Reverse: revert this change.
+
+## Evals run without the dashboard, and need Max 5x or Ultra (2026-12-31)
+
+The owner chose this for https://github.com/Adam-S-Daniel/acsi-kit/issues/246: "Estimate at setup; no evals on Pro".
+
+- **The estimate.** `bootstrap/lib/plan_sizing.py` adds `loop_jobs_estimate` to `evals/budget.yml`: 0.067 on Max 5x and 0.034 on Ultra, from `export/plan_shares.py` (`loop_tasks_points`), rounded up. `skills-evals`' allowance guard reserves it only while no measured figure was ever written. A stale or broken measured figure still refuses. The dashboard refresh is left out of the estimate, because whoever runs it has the measured figure. The owner's own budget sets no estimate.
+- **Pro.** `add-evals.sh` and `plan_sizing.py` refuse `CLAUDE_PLAN=pro`, and `status.sh` lists only the base there. Without the refresh the loop's tasks would take about 20 of a Pro week's 30 points, so a few evals would fit, but 5 to 8 runs a week settle too little.
+- **Removed as unused:** Pro's sizing (the 5-hour stop and `judge_exclude_tiers`). `export/owner_forms.py` now sizes the suites' trees for Max 5x. `LOOP_WORKER_EVERY_HOURS` stays 168 on Pro, where nothing fires it.
 
 Reverse: revert this change.

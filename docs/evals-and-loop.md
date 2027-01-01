@@ -38,6 +38,9 @@ For the full account, read its
 
 ## Adding skills-evals
 
+Evals need Claude Max 5x or Ultra, and the command below stops on
+`CLAUDE_PLAN=pro` ([which plan](before-you-start.md#which-plan)).
+
 The base never creates `skills-evals`. Only the evals track needs it, and on
 a base-only account its scheduled workflows would run with no routine to
 fire. One command adds it, once the base is done:
@@ -270,7 +273,7 @@ Above both limits, `evals/budget.yml` caps the whole loop, the Loop worker
 included, at 30% of the weekly allowance and one run at 0.01 plus a 0.0005
 overrun, and it stops a run when the account meter reads 80%. Each run is
 charged from its token counts: skills-evals scales every estimate by the
-`claude_plan` the kit sets, so a Pro or Max 5x budget needs no rate of its
+`claude_plan` the kit sets, so a Max 5x budget needs no rate of its
 own ([which plan](before-you-start.md#which-plan)). Three layers enforce the
 limits: the in-run stop in the harness, the pre-fire check
 (`scripts/allowance_guard.py`, which refuses a fire that won't fit or when it
@@ -280,18 +283,22 @@ runs.
 
 The 30% covers more than evals. The guard first takes out what the loop's
 own scheduled tasks use in a week, and charges each eval run the session that
-started it. Both figures come from `spend/weekly.json` on
-`persistent/eval-results`, which only the private [dashboard
-refresh](routines.md#dashboard-refresh) writes. While the tasks' figure is
-missing or more than 3 days old, the guard refuses every eval ([issue
-246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)).
+started it. Setup writes an estimate of the first, `loop_jobs_estimate` in
+`evals/budget.yml`, sized for your plan ([which
+plan](before-you-start.md#which-plan)), and the second is `per_run_overrun`
+in the same file. So evals run without the private dashboard.
+
+If you run the optional [dashboard refresh](routines.md#dashboard-refresh), it
+writes measured figures to `spend/weekly.json` on `persistent/eval-results`,
+and the guard uses those from then on. It never goes back to the estimate by
+itself: once the tasks' measured figure is more than 3 days old, it refuses
+every eval. If you stop the refresh for good, remove the `loop_jobs`
+block from that file, and the estimate applies again.
 
 An improve fire is charged about twelve eval fires at their measured mean
 (`IMPROVE_FIRE_UNITS` in `scripts/allowance_guard.py`), or that many full
 reservations before any run is measured. So a requested rewrite's one
-improvement run waits until some evals have been measured. On Pro it costs
-more than an ordinary week's 5 points: raise `weekly_points` to 12 in a pull
-request for that week, then put it back.
+improvement run waits until some evals have been measured.
 
 ## The loop
 

@@ -1,17 +1,14 @@
-/* Summary: the front page's headline tiles. */
+/* What both front pages show: the three figures, the latest changes and when
+   each source was read. */
 import { STRINGS } from '../core/strings.js';
-import { parseTime, fmtCount, fmtUtcDay, fmtDayKey, fmtTime, etDayKey, dayKeyOf } from '../core/format.js';
-import { h } from '../core/h.js';
-import { chip } from '../core/charts.js';
+import { clean, parseTime, fmtCount, fmtUtcDay, fmtDay, fmtDayKey, fmtTime, etDayKey, dayKeyOf } from '../core/format.js';
+import { h, link } from '../core/h.js';
 import { skillItems, sectionItems, wholeGuidance } from '../core/items.js';
 import { hookTile } from '../core/hooks.js';
 import { hashFor } from '../core/route.js';
 import { term } from '../core/terms.js';
-import { tile, srcTip, panel, sourceTimes, TIME_KEYS } from './bits.js';
-import { alertsView, firesFigures } from './alerts.js';
-import { trendingView } from './trending.js';
-import { utilityView, fleetGroups, hasUtility } from './utility.js';
-import { isTrending, isSettled } from '../core/stats.js';
+import { tile, srcTip, navLink, sourceTimes, TIME_KEYS } from './bits.js';
+import { changeRows, KIND_ROUTE } from './changes.js';
 import { has } from '../core/util.js';
 
 /* A fold (shut by default) listing every dated source grouped by its display-zone
@@ -100,41 +97,32 @@ function guidanceTile(doc, tip) {
   return tile({ label: STRINGS.tileGuidance, href: hashFor('guidance'), tip,
     value: g === null || !isFinite(g) ? STRINGS.noValue : [(Math.round(g * 100) >= 0 ? '+' : '−') + Math.abs(Math.round(g * 100)), h('span', { class: 'unit' }, STRINGS.ptsUnit)],
     note: [
-      h('span', { class: 'lede' }, chip(whole.chip, STRINGS.wholeRule), ' ', g === null || !isFinite(g) ? STRINGS.guidanceNoRuns : STRINGS.guidanceGainLine(fmtCount(whole.pooled.all.n), models)),
+      h('span', { class: 'lede' }, g === null || !isFinite(g) ? STRINGS.guidanceNoRuns : STRINGS.guidanceGainLine(fmtCount(whole.pooled.all.n), models)),
       stateBar(parts, STRINGS.sectionsBarAria(secs.length)),
       h('span', { class: 'fine' }, STRINGS.sectionsOf(secs.length))] });
 }
 
-export function summaryView(doc, ctx) {
+/* The three figures, the same on both front pages. */
+export function figures(doc) {
   const refMs = parseTime(doc.generated_at);
-  const src = STRINGS.srcDoc;
-  const tip = srcTip(src, refMs);
-  const priv = !!(ctx && ctx.ext);
-  const tiles = [hooksTile(doc, tip, refMs)];
-  const skills = skillItems(doc);
-  const tested = skills.filter((s) => s.raw.status === 'covered' || s.pooled.all.n > 0);
-  const states = skillStateCounts(doc, tested);
+  const tip = srcTip(STRINGS.srcDoc, refMs);
+  const tested = skillItems(doc).filter((s) => s.raw.status === 'covered' || s.pooled.all.n > 0);
   const all = Array.isArray(doc.skills) ? doc.skills.filter(Boolean).length : tested.length;
-  tiles.push(tile({ label: STRINGS.tileSkills, href: hashFor('skills'), tip,
-    value: fmtCount(tested.filter((s) => s.chip === 'helps').length),
-    note: [h('span', { class: 'lede' }, STRINGS.skillsHelpLine(tested.length)),
-      stateBar(states, STRINGS.skillsBarAria(all)) || STRINGS.skillStatesAll,
-      h('span', { class: 'fine' }, STRINGS.skillsOf(all))] }));
-  tiles.push(guidanceTile(doc, tip));
-  // Alerts are the owner's to act on, so only the private dashboard has the
-  // tile, and it opens Needs you, where each one is listed.
-  if (priv) {
-    const alerts = Array.isArray(doc.alerts) ? doc.alerts.filter((a) => a && !isTrending(doc, a) && !isSettled(doc, a)) : [];
-    // The same rows Needs you lists for them (attentionRows), so the counts match.
-    tiles.push(tile({ label: STRINGS.tileAlerts, href: hashFor('needs'), tip,
-      value: fmtCount(alerts.length + (firesFigures(doc) ? 1 : 0)), note: STRINGS.tileAlertsNote }));
-  }
-  const extra = priv && ctx.ext.summaryTiles ? ctx.ext.summaryTiles(ctx) : [];
-  return h('div', null,
-    h('p', { class: 'lead' }, STRINGS.summaryLead),
-    asOfLine(doc, refMs),
-    h('div', { class: 'tiles' }, tiles, extra),
-    hasUtility(doc) ? panel(STRINGS.utilityFleetHeading, utilityView(fleetGroups(doc), refMs)) : null,
-    priv && ctx.ext.summaryPanels ? ctx.ext.summaryPanels(ctx, doc) : null,
-    priv ? alertsView(doc, 'all') : trendingView(doc, 'all'));
+  return h('div', { class: 'tiles' }, hooksTile(doc, tip, refMs),
+    tile({ label: STRINGS.tileSkills, href: hashFor('skills'), tip,
+      value: fmtCount(tested.filter((s) => s.chip === 'helps').length),
+      note: [h('span', { class: 'lede' }, STRINGS.skillsHelpLine(tested.length)),
+        stateBar(skillStateCounts(doc, tested), STRINGS.skillsBarAria(all)) || STRINGS.skillStatesAll,
+        h('span', { class: 'fine' }, STRINGS.skillsOf(all))] }),
+    guidanceTile(doc, tip));
+}
+
+/* The newest `n` changes, one line each. */
+export function latestChanges(doc, extra, n) {
+  const refMs = parseTime(doc.generated_at);
+  const rows = changeRows(doc, extra).slice(0, n);
+  return rows.length ? [h('ul', { class: 'feed' }, rows.map((r) => h('li', null,
+    h('span', null, STRINGS.changeKinds[r.kind] + ': ', r.subject ? navLink(hashFor(KIND_ROUTE[r.kind], r.subject), clean(r.subject)) : r.pr ? link(r.pr.url, clean(r.pr.title)) : STRINGS.noValue),
+    h('span', { class: 't' }, fmtDay(r.when, refMs)), h('span', { class: 'w' }, r.why)))),
+  h('p', { class: 'more' }, navLink(hashFor('changes'), STRINGS.frontAllChanges))] : null;
 }

@@ -1081,12 +1081,14 @@ def snapshot(week, *, at=NOW - timedelta(hours=1), resets_in=timedelta(days=1)):
             "info": meter(week, resets)}
 
 
-class PaceRoomTests(unittest.TestCase):
-    """the owner, 2026-10-25: "The percentage of weekly should allow for more
-    usage if I'm approaching end of week and under pace". The newest meter
-    snapshot releases how far the account is under pace,
-    max(0, stop * week elapsed - utilization) (the owner, 2026-11-11, "Only when
-    under pace"); the fixed cap left stays a floor."""
+class UnderPaceTests(unittest.TestCase):
+    """The cap has no late-week exception (the owner, 2026-12-31): an account far
+    behind its pace, late in its week, gets the cap less what is committed and
+    nothing past it. From 2026-10-25 until then how far it was behind was
+    released as room, and the week of 2026-12-07 reached about 37% against a
+    25% cap. Also how the newest meter snapshot is read."""
+
+    MODES = (None, "eval", "scaffold", "draft", *guard.IMPROVE_MODES)
 
     def setUp(self):
         # Pins the cap, stop and improve math, not the pace hold (PaceHoldTests).
@@ -1103,8 +1105,8 @@ class PaceRoomTests(unittest.TestCase):
         path.write_text(json.dumps({"arm": "x", "usage": block}), encoding="utf-8")
         return path
 
-    def state(self, fires=(8, 8)) -> dict:
-        return guard.account(self.tree, LIMITS, NOW, fires)
+    def state(self, fires=(8, 8), limits=None) -> dict:
+        return guard.account(self.tree, limits or LIMITS, NOW, fires)
 
     def test_no_snapshot_leaves_the_fixed_cap_alone(self):
         run = self.tree / "routine-results" / "20261020T100000Z-a1b2c3" / "summary.json"
@@ -1112,81 +1114,82 @@ class PaceRoomTests(unittest.TestCase):
         run.write_text(json.dumps({"arm": "x", "usage": usage_block(0.02)}),
                        encoding="utf-8")
         state = self.state()
-        self.assertEqual((state["pace_room"], state["account_used"],
-                          state["week_elapsed"]), (0.0, None, None))
+        self.assertEqual((state["account_used"], state["week_elapsed"]), (None, None))
         self.assertEqual(guard.fits(state), 0)
         self.assertEqual(guard.fits(self.state((0, 0))), 7)
 
-    def test_under_pace_late_in_the_week_allows_more_than_the_cap(self):
+    def test_under_pace_late_in_the_week_the_cap_still_rules(self):
         self.metered([snapshot(0.36)])
         state = self.state((1, 1))
-        # Spent 0.025, nothing pending: the cap alone leaves 0.275, 7 fires.
-        # One day of seven left at 36%, which the CLI truncated, so up to
-        # 37%: 0.80 * 6/7 - 0.37 = 0.316, 9 fires.
+        # Spent 0.025, nothing pending: the cap leaves 0.275, 7 fires. The
+        # account is 0.80 * 6/7 - 0.37 = 0.316 behind its pace line, which
+        # until 2026-12-31 was 9 fires.
         self.assertEqual(state["pending"], 0)
-        self.assertAlmostEqual(state["pace_room"], 0.80 * 6 / 7 - 0.37, places=12)
         self.assertAlmostEqual(state["account_used"], 0.36, places=12)
         self.assertAlmostEqual(state["week_elapsed"], 6 / 7, places=12)
-        self.assertEqual(guard.fits(state), 9)
+        self.assertEqual(guard.fits(state), 7)
         self.assertIsNone(guard.check(state))
 
-    def test_fires_without_results_come_off_the_pace_room(self):
-        # The snapshot may predate them, so each pending fire (3.5 points)
-        # costs one fire of pace room; otherwise every fire would fit until
-        # the next snapshot is ingested.
-        self.metered([snapshot(0.36)])
-        for extra in range(12):
-            with self.subTest(pending_fires=extra):
+    def test_at_the_cap_or_past_it_under_pace_no_mode_gets_room(self):
+        self.metered([snapshot(0.10)])  # 58 points behind the pace line
+        spent = self.state((1, 1))["spent"]
+        for name, cap in (("at the cap", spent), ("past the cap", spent - 0.01)):
+            state = self.state((1, 1), {**LIMITS, "weekly_cap": cap})
+            self.assertEqual(state["spent"], spent)
+            for mode in self.MODES:
+                with self.subTest(case=name, mode=mode):
+                    self.assertAlmostEqual(guard.room(state, mode), cap - spent, places=12)
+                    self.assertLessEqual(guard.room(state, mode), 0)
+                    self.assertEqual(guard.fits(state, mode), 0)
+                    if mode is not None:
+                        self.assertEqual(guard.check(state, mode), guard.REFUSAL)
+            self.assertFalse(guard.refresh(state))
+
+    def test_a_low_reading_changes_nothing_as_fires_pend(self):
+        # The cap's count holds as fires pend, however low the account reads.
+        for used in (0.05, 0.36, 0.50):
+            shutil.rmtree(self.tree / "routine-results", ignore_errors=True)
+            self.metered([snapshot(used)])
+            for extra in range(12):
                 state = self.state((1 + extra, 1 + extra))
                 self.assertAlmostEqual(state["pending"], extra * RESERVE, places=12)
-                self.assertEqual(guard.fits(state), max(0, 9 - extra))
-
-    def test_the_fixed_cap_stays_the_floor_as_fires_pend(self):
-        # At 50% the pace room, 0.80 * 6/7 - 0.50 = 0.186, is under the 0.275 the
-        # cap leaves, and the 0.30 left under the stop is over it, so the
-        # cap's count holds as fires pend.
-        self.metered([snapshot(0.50)])
-        for extra in range(9):
-            with self.subTest(pending_fires=extra):
-                state = self.state((1 + extra, 1 + extra))
-                self.assertEqual(guard.fits(state), max(0, 7 - extra))
+                for mode in self.MODES:
+                    with self.subTest(used=used, pending_fires=extra, mode=mode):
+                        self.assertAlmostEqual(
+                            guard.room(state, mode),
+                            state["cap"] - state["spent"] - state["pending"], places=12)
+                        self.assertEqual(guard.fits(state, mode), max(0, 7 - extra))
 
     def test_early_in_the_week_the_fixed_cap_rules(self):
         self.metered([snapshot(0.05, resets_in=timedelta(days=7, hours=-1))])
         state = self.state()
         self.assertAlmostEqual(state["week_elapsed"], 1 / 168, places=12)
-        self.assertEqual(state["pace_room"], 0)
         self.assertEqual(guard.fits(state), 0)
         self.assertEqual(guard.fits(self.state((0, 0))), 7)
 
-    def test_ahead_of_pace_mid_week_there_is_no_pace_room(self):
+    def test_mid_week_a_reading_gives_no_room_on_either_side_of_pace(self):
         # Regression, 2026-11-12: 38% with a third of the week gone is ahead
-        # of the 0.80 * 1/3 = 26.7% pace, yet the old rule released
-        # (0.80 - 0.38) / 3 = 14 points and the sweep fired past the cap.
-        self.metered([snapshot(0.38, resets_in=timedelta(days=7) * 2 / 3)])
-        state = self.state()
-        self.assertAlmostEqual(state["week_elapsed"], 1 / 3, places=9)
-        self.assertEqual(state["pace_room"], 0)
-        # Just under pace, the gap to the top of the reading's range is the room.
-        shutil.rmtree(self.tree / "routine-results")
-        self.metered([snapshot(0.20, resets_in=timedelta(days=7) * 2 / 3)])
-        self.assertAlmostEqual(self.state()["pace_room"], 0.80 / 3 - 0.21, places=9)
-        # Within a point of pace, a truncated reading may already be at it.
-        shutil.rmtree(self.tree / "routine-results")
-        self.metered([snapshot(0.26, resets_in=timedelta(days=7) * 2 / 3)])
-        self.assertEqual(self.state()["pace_room"], 0)
+        # of the 0.80 * 1/3 = 26.7% pace, yet the rule of the time released
+        # 14 points and the sweep fired past the cap. 20% and 26% are under it.
+        for used in (0.20, 0.26, 0.38):
+            with self.subTest(utilization=used):
+                shutil.rmtree(self.tree / "routine-results", ignore_errors=True)
+                self.metered([snapshot(used, resets_in=timedelta(days=7) * 2 / 3)])
+                state = self.state()
+                self.assertAlmostEqual(state["week_elapsed"], 1 / 3, places=9)
+                self.assertEqual(guard.fits(state), 0)
+                self.assertEqual(guard.fits(self.state((0, 0))), 7)
 
-    def test_at_or_over_pace_there_is_no_pace_room(self):
+    def test_at_or_over_the_stop_nothing_fits(self):
         for week in (0.80, 0.95, 1.0):
             with self.subTest(utilization=week):
                 shutil.rmtree(self.tree / "routine-results", ignore_errors=True)
                 self.metered([snapshot(week)])
-                state = self.state()
-                self.assertEqual(state["pace_room"], 0)
+                state = self.state((0, 0))
                 self.assertAlmostEqual(state["account_used"], week, places=12)
                 self.assertEqual(guard.fits(state), 0)
 
-    def test_an_unusable_snapshot_gives_no_pace_room(self):
+    def test_an_unusable_snapshot_gives_no_reading(self):
         def week(**window):
             snap = snapshot(0.36)
             snap["info"]["unifiedWindows"]["seven_day"].update(window)
@@ -1219,11 +1222,10 @@ class PaceRoomTests(unittest.TestCase):
                 shutil.rmtree(self.tree / "routine-results", ignore_errors=True)
                 self.metered(snapshots)
                 state = self.state()
-                self.assertEqual(state["pace_room"], 0)
                 self.assertIsNone(state["account_used"])
                 self.assertEqual(guard.fits(state), 0)
 
-    def test_an_untrusted_summary_gives_no_pace_room(self):
+    def test_an_untrusted_summary_gives_no_reading(self):
         outside = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, outside, ignore_errors=True)
         for name in ("symlink", "oversize", "unparseable"):
@@ -1242,7 +1244,6 @@ class PaceRoomTests(unittest.TestCase):
                     path.write_text(path.read_text(encoding="utf-8")[:-1],
                                     encoding="utf-8")
                 state = self.state()
-                self.assertEqual(state["pace_room"], 0)
                 self.assertIsNone(state["account_used"])
 
     def test_the_newest_snapshot_wins(self):
@@ -1257,7 +1258,6 @@ class PaceRoomTests(unittest.TestCase):
                      stamp="20261020T120000Z", suffix="d4e5f6")
         state = self.state()
         self.assertAlmostEqual(state["account_used"], 0.50, places=12)
-        self.assertAlmostEqual(state["pace_room"], 0.80 * 6 / 7 - 0.51, places=12)
 
     def test_a_newest_snapshot_that_is_unusable_is_not_passed_over(self):
         # A fresh reading that cannot be read never falls back to an older,
@@ -1265,23 +1265,24 @@ class PaceRoomTests(unittest.TestCase):
         bad = snapshot(0.50)
         bad["info"]["unifiedWindows"]["seven_day"]["utilization"] = "0.5"
         self.metered([snapshot(0.10, at=NOW - timedelta(hours=3)), bad])
-        self.assertEqual(self.state()["pace_room"], 0)
+        self.assertIsNone(self.state()["account_used"])
 
-    def test_describe_names_the_pace_numbers_only(self):
+    def test_describe_names_the_reading_only(self):
         self.metered([snapshot(0.36)])
         line = guard.describe(self.state())
-        self.assertIn("; account at 36.0% with 85.7% of its week gone, so pace "
-                      "allows 31.6 points", line)
+        self.assertIn("; account at 36.0% with 85.7% of its week gone; the account "
+                      "reading bounds committed use", line)
+        self.assertNotIn("pace", line)
         shutil.rmtree(self.tree / "routine-results")
         self.assertTrue(guard.describe(self.state()).endswith(
-            "; no recent account reading, so no pace room"))
+            "; no recent account reading"))
 
 
 class PaceHoldTests(unittest.TestCase):
     """the owner, 2026-11-20: "I am far ahead of usage pace", so put "the kibosh
-    on such runs". The loop's cap was a floor whatever the account's pace:
-    at 74% with 57.5% of the week gone the guard still let two fires go. Now
-    a reading above the pace line (stop times the share of the week gone,
+    on such runs". The loop got its cap whatever the account's pace: at
+    74% with 57.5% of the week gone the guard still let two fires go. Now a
+    reading above the pace line (stop times the share of the week gone,
     from the top of the reading's range) refuses every fire, and no usable
     reading refuses too (fail safe), but for one pace probe that brings one."""
 
@@ -1373,14 +1374,16 @@ class PaceHoldTests(unittest.TestCase):
         self.assertEqual(guard.fits(state, "eval"), 0)
         self.assertEqual(guard.check(state, "eval"), guard.REFUSAL)
 
-    def test_the_pace_exception_gives_evals_no_room_above_the_cap(self):
+    def test_neither_the_pace_exception_nor_a_low_meter_gives_room_above_the_cap(self):
         # A pressed reset: a low meter with most of the week gone.
         reset = NOW + timedelta(days=1)
         self.metered(0.02, reset=reset)
         plain, state = self.state(), self.excepted()
         self.assertFalse(state["pace_hold"])
-        self.assertGreater(guard.room(plain, "eval"), LIMITS["weekly_cap"])
-        self.assertLessEqual(guard.room(state, "eval"), LIMITS["weekly_cap"])
+        for given in (plain, state):
+            self.assertAlmostEqual(guard.room(given, "eval"),
+                                   given["cap"] - given["committed"], places=12)
+            self.assertLess(guard.room(given, "eval"), LIMITS["weekly_cap"])
 
     def test_the_pace_exception_still_needs_a_reading(self):
         # None at all: held, but for the probe.
@@ -1437,7 +1440,7 @@ class PaceHoldTests(unittest.TestCase):
         self.metered(0.01)
         state = self.excepted(self.PAST_CAP)
         self.assertFalse(state["pace_hold"])
-        self.assertLess(guard.room({**state, "pace_room": 0.0}), RESERVE)
+        self.assertLess(guard.room(state), RESERVE)
 
     def test_improve_fires_pass_the_cap_only_when_the_block_says_so(self):
         self.metered(0.20)
@@ -1890,7 +1893,9 @@ class ImproveCoverageTests(unittest.TestCase):
     def test_main_releases_room_a_covered_improve_fire_would_have_held(self):
         self.metered(0.05)
         budget = self.tree / "budget.yml"
-        budget.write_text(VALID_BUDGET, encoding="utf-8")
+        # One charge here is 30.5 points, so the cap is set to hold one.
+        budget.write_text(VALID_BUDGET.replace("weekly_cap: 0.30", "weekly_cap: 0.60"),
+                          encoding="utf-8")
 
         def run(starts):
             out = io.StringIO()
@@ -1905,8 +1910,8 @@ class ImproveCoverageTests(unittest.TestCase):
                                   improve_starts=starts,
                                   improve_kinds=lambda now: ({"improve": 3}, {}))
             return code, out.getvalue().splitlines()[-1]
-        # 2026-11-02: three charges (eight units each since #572) are over
-        # the 30-point cap and the pace room; covered, they are 3.
+        # 2026-11-02: three charges are over the 60-point cap; covered, they
+        # are 3 points.
         self.assertEqual(run(lambda now: [self.SNAP - timedelta(days=1)] * 3)[0], 0)
         self.assertEqual(run(None), (guard.REFUSED_EXIT, guard.REFUSAL))
 
@@ -1988,7 +1993,6 @@ class RefreshFireTests(unittest.TestCase):
     def test_no_refresh_when_spend_alone_leaves_no_room(self):
         state = self.state(self.blocked())
         state["spent"] = state["cap"]
-        state["pace_room"] = 0.0
         # Spend the reading does not hold (from runs after it), so it gives
         # no bound below spent plus pending.
         state["bound"] = None
@@ -2060,7 +2064,7 @@ class ReadingBoundTests(unittest.TestCase):
     @staticmethod
     def old_room(state):
         """`room` as it was before 2026-11-01."""
-        return max(state["cap"] - state["spent"], state["pace_room"]) - state["pending"]
+        return state["cap"] - state["spent"] - state["pending"]
 
     def test_the_2026_11_01_shape_is_no_longer_refused(self):
         self.week()
@@ -2310,7 +2314,7 @@ class ImproveCapTests(unittest.TestCase):
 
     @staticmethod
     def state(charge, by_kind=None, in_flight=None, cap=0.30):
-        return {"cap": cap, "spent": 0.0, "pending": 0.0, "pace_room": 0.0,
+        return {"cap": cap, "spent": 0.0, "pending": 0.0,
                 "reservation": RESERVE, "improve_charge": charge, "runs": 0,
                 "improve_by_kind": by_kind or {}, "improve_in_flight": in_flight or {}}
 

@@ -28,7 +28,7 @@ reached only the sweep's step summary.
   improve run for the skill.
 
 KIND LABELS AND HEADER LINES (the owner, 2026-11-03, the fixture-queue tracking
-the Improvement Loop Explorer shows, scripts/fixture_queue.py): a fleet-worker issue
+the ACSI Explorer shows, scripts/fixture_queue.py): a fleet-worker issue
 carries ONE kind label beside `agent-ready`, the kind itself
 (`needs-fixtures`, `needs-harder-fixtures` or `needs-trigger-set`), and
 its body's marker line is followed by `Kind: <kind>`, `Subject: <key>` and

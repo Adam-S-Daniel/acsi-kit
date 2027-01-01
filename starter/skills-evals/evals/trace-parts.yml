@@ -48,6 +48,7 @@ parts:
       - agent-ready-issue-unworked
       - eval-points-two-dashboards
       - priced-questions-fresh
+      - loop-share-within-its-cap
     paths:
       example-adopter/skills-evals:
         - ".github/workflows/routine-eval-*.yml"

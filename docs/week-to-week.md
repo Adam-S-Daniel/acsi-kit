@@ -39,10 +39,11 @@ remove the guard.
 
 ## When an eval does not arrive
 
-First check that the private [dashboard
-refresh](routines.md#dashboard-refresh) ran in the last 3 days. Without it the
-guard refuses every eval, and the run ends with "the loop reserve cannot be
-read" or "the loop reserve is stale".
+If the run ends with "the loop reserve is stale", the optional [dashboard
+refresh](routines.md#dashboard-refresh) has not run in the last 3 days. Run
+it, or [go back to the estimate](evals-and-loop.md#the-budget). "The loop
+reserve cannot be read" usually means you added evals with an older kit, whose
+`evals/budget.yml` has no `loop_jobs_estimate`: take the newer starter.
 
 Check these in order. Did `routine-eval-fire.yml` start the routine (its run
 log says the trigger accepted the request, and a `claude/eval-*` branch

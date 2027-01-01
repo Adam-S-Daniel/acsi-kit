@@ -1,6 +1,6 @@
 name: Gate routine improvement candidate
 
-# The improvement loop's review gate (ADR 0005 amendment 1; ADR 0010; #71).
+# The skill improvement loop's review gate (ADR 0005 amendment 1; ADR 0010; #71).
 # In improve mode the eval routine runs scripts/propose_skill_edit.py and, on
 # an ACCEPTED candidate only, pushes `claude/eval-improve-<run id>` holding
 # `eval-improve/<run id>/{summary.json, report.md, skill.patch}`. The routine

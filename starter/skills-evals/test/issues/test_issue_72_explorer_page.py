@@ -1,4 +1,4 @@
-"""Issues #72 and #123: the Improvement Loop Explorer page (tool/index.html).
+"""Issues #72 and #123: the ACSI Explorer page (tool/index.html).
 
 tool/index.html is the build output of explorer/src (`npm run build` in
 explorer/). The page's own tests are plain Node (tool/test/run.js, no
@@ -95,7 +95,7 @@ class ExplorerPageTests(unittest.TestCase):
         self.assertEqual(committed, manifest,
                          "tool/test/guidance-ids.json is out of step with "
                          "agents-md/eval-coverage.yml; update the list and add a "
-                         "gloss to GLOSSES in explorer/src/core/glosses.js for any new id")
+                         "sentence to explorer/glosses.yml for any new id")
 
 
 class SiblingStalenessTests(unittest.TestCase):

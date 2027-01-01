@@ -99,7 +99,7 @@ def stage(tree: Path, kit_name: str, form: str, env=None) -> None:
     owner, owner_two, name, noreply = FORMS[form]
     _run([str(BOOTSTRAP_LIB / "substitute.py"), str(tree), "--owner", owner, "--owner-two", owner_two,
           "--name", name, "--noreply", noreply, "--loop-bot", f"{owner.lower()}-eval-improve[bot]"], env)
-    _run([str(BOOTSTRAP_LIB / "plan_sizing.py"), str(tree), "--plan", "pro"], env)
+    _run([str(BOOTSTRAP_LIB / "plan_sizing.py"), str(tree), "--plan", "max5x"], env)
     _run([str(BOOTSTRAP_LIB / "time_zone.py"), str(tree), "--zone", ZONES[form]], env)
     rebuild_explorer(tree, env)
     _run([str(BOOTSTRAP_LIB / "staged_generated.py"), str(tree), "--repo-name", REPO_NAMES.get(kit_name, kit_name)], env)

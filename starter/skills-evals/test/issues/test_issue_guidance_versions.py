@@ -238,6 +238,17 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(self.newest_local(("cli", 0.5, "aaaaaaaa"),
                                            cloud=("aaaaaaaa", "none", "none")), {"cli": "current"})
 
+    def test_a_local_surface_whose_records_stay_silent_has_an_old_recorder(self):
+        """2026-12-30: Windows' private plugin, which holds the recorder, had
+        not updated, so its records could not say anything about the rules."""
+        self.assertEqual(self.newest_local(("cli", 1, None), ("cli", 0.5, None)), {"cli": "older"})
+        for rules in ("aaaaaaaa", "none"):                   # one of the last two can say
+            self.assertEqual(self.newest_local(("cli", 1, rules), ("cli", 0.5, None)).get("cli"),
+                             "current" if rules == "aaaaaaaa" else "older")
+        self.assertEqual(self.newest_local(("cli", 5, None), ("cli", 4, None)), {})  # before the change
+        self.assertEqual(self.newest_local(("cli", 1, None), ("cli", 0.5, None), cloud=(None, None)),
+                         {"cli": "current"})
+
     def test_an_override_compares_base_md_alone(self):
         report = census.version_report([seen(at(1), "local", "cli", CURRENT, "none")], NOW, CURRENT)
         self.assertEqual(report["surfaces"][0]["newest"], "current")

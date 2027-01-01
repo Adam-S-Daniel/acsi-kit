@@ -8,12 +8,6 @@ export function navLink(hash, text, attrs) {
   return h('a', Object.assign({ href: hash, class: 'nav-link' }, attrs || {}), text);
 }
 
-/* The line under a panel heading that says where its numbers come from and
-   when they were read, in the display zone. */
-export function srcLine(source, ms) {
-  return h('p', { class: 'src' }, STRINGS.srcLine(source, isFinite(ms) ? fmtDateTime(ms) : ''));
-}
-
 /* When each block of the document was read. A panel prints its own block's
    time, never the document's, so no row is newer than the line above it. */
 export function blockMs(doc, which) {
@@ -23,7 +17,6 @@ export function blockMs(doc, which) {
   const ms = parseTime(at);
   return isFinite(ms) ? ms : parseTime(d.generated_at);
 }
-export function srcLineFor(doc, which, source) { return srcLine(source || STRINGS.srcDoc, blockMs(doc, which)); }
 
 /* When each dated source the page can show was read or last moved: the
    newest eval run, each block's own read time, and the hook count files'.
@@ -73,6 +66,14 @@ export function srcTip(source, ms) { return STRINGS.srcTip(source, isFinite(ms) 
 /* A number that names its source and as-of time on hover. */
 export function num(value, source, ms) {
   return h('span', { class: 'n', tabindex: 0, 'data-tip': srcTip(source, ms) }, value);
+}
+
+/* The closed "How to read this" fold at the foot of a section, for the notes
+   that would otherwise stand between a reader and the thing itself. Null with
+   nothing to say. */
+export function how(...kids) {
+  const list = kids.flat().filter(Boolean);
+  return list.length ? h('details', { class: 'how' }, h('summary', null, STRINGS.howToRead), list) : null;
 }
 
 export function badge(text, kind) {
@@ -277,7 +278,7 @@ export function table(cols, rows, opts) {
     if (!to.hasAttribute('tabindex') && !/^(BUTTON|A|INPUT)$/.test(to.tagName)) to.setAttribute('tabindex', '-1');
     to.focus();
   } }, STRINGS.skipTable) : null,
-  h('table', { class: [o.cls || null, cols.length > STACK_OVER && !o.scroll ? 'stack' : null].filter(Boolean).join(' ') || null }, h('thead', null, head), h('tbody', null, body),
+  h('table', { class: [o.cls || null, cols.length > STACK_OVER && !o.scroll && !o.flat ? 'stack' : null].filter(Boolean).join(' ') || null }, h('thead', null, head), h('tbody', null, body),
     o.foot && o.foot.length ? h('tfoot', null, o.foot.map((r) => h('tr', null, cols.map((c) => h('td', { class: c.num ? 'num' : null, 'data-label': c.label }, c.cell(r)))))) : null),
   more ? h('button', { type: 'button', class: 'linkish show-all', hidden: counted.length <= cap ? true : null, onclick: (e) => {
     const w = e.currentTarget.closest('.tablewrap');

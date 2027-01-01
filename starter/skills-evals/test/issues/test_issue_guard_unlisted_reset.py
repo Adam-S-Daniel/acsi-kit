@@ -7,17 +7,17 @@ The owner can press the weekly reset. The calendar (`evals/account-week.yml`,
 `manual_resets`) lists it only on his yes; until then the meter falls while
 `resetsAt` keeps its Monday, and the newest reading is a few points although
 the account spent the week. The guard bounds booked spend by that reading, so
-its bound fell to almost nothing, the pace room grew and the pace hold and
-account stop let go: the loop got a fresh budget nobody decided. Now a fall
-the calendar does not list is read through (`allowance_guard.reset_carry`):
-the earlier reading is added back to the later ones.
+its bound fell to almost nothing and the pace hold and account stop let go: the
+loop got a fresh budget nobody decided. Now a fall the calendar does not list
+is read through (`allowance_guard.reset_carry`): the earlier reading is added
+back to the later ones.
 
 This file holds:
 
   * the replay of 2026-11-04 (readings from the usage-endpoint meter history
     of that week, entered as the CLI's weekly `utilization`) with the
-    calendar entry removed: committed spend no lower, the pace room and the
-    room below the account stop no higher after the fall than before it;
+    calendar entry removed: committed spend no lower, the room
+    below the account stop no higher after the fall than before it;
   * the same replay with the entry present, and across a Monday reset: every
     figure equals the figure without the add-back (today's);
   * a week with no fall, replayed reading by reading: no figure changes;
@@ -212,7 +212,6 @@ class ReplayOfNovember4(Replay):
         for after in afters:
             with self.subTest(runs=after["runs"]):
                 self.assertGreaterEqual(after["committed"], before["committed"])
-                self.assertLessEqual(after["pace_room"], before["pace_room"])
                 self.assertLessEqual(after["stop_left"], before["stop_left"])
                 self.assertLessEqual(guard.room(after), guard.room(before))
                 self.assertGreaterEqual(after["bound"], before["bound"])
@@ -224,16 +223,15 @@ class ReplayOfNovember4(Replay):
                 self.assertGreater(after["account_used"], 1.0)
 
     def test_the_hole_was_real_without_the_add_back(self):
-        # The same replay through the guard as it stood: committed spend and
-        # the bound fall to a few points, the pace room opens, the hold lifts.
+        # The same replay without the add-back: committed spend and the bound
+        # fall to a few points, room opens and the hold lifts.
         with mock.patch.object(account_week, "CALENDAR", NO_MANUAL):
             with self.today():
                 before = self.state(self.at(self.BEFORE), self.BEFORE)
                 after = self.state(self.at(self.AFTER[0]), self.AFTER[0])
         self.assertLess(after["committed"], before["committed"])
         self.assertLess(after["bound"], 0.05)
-        self.assertGreater(after["pace_room"], before["pace_room"])
-        self.assertGreater(after["pace_room"], 0.19)
+        self.assertGreater(guard.room(after), guard.room(before))
         self.assertGreater(after["stop_left"], before["stop_left"])
         self.assertTrue(before["pace_hold"])
         self.assertFalse(after["pace_hold"])
@@ -274,7 +272,7 @@ class ReplayOfNovember4(Replay):
                 self.assertEqual(guard.reset_carry(guard.ingested_runs(tree, now, start)), 0.0)
 
     def test_stale_ahead_holds_the_floor_through_the_fall_too(self):
-        # A reading too old for `pace` (14 hours) after the fall: the floor
+        # A reading too old for `account_reading` (14 hours) after the fall: the floor
         # on use now is the later reading plus the one before the fall.
         now = datetime(2026, 11, 5, 11, 0, tzinfo=UTC)
         with mock.patch.object(account_week, "CALENDAR", NO_MANUAL):
@@ -526,8 +524,8 @@ class AcrossTheMonday(Replay):
         runs = guard.ingested_runs(tree, now, guard.window_start(now))
         state = guard.account(tree, LIMITS, now, (len(runs), 0), loop_reserve=False)
         self.assertFalse(state["pace_hold"])
-        self.assertEqual(guard.pace(guard.ingested_runs(tree, now), LIMITS, now),
-                         guard.pace(runs, LIMITS, now))
+        self.assertEqual(guard.account_reading(guard.ingested_runs(tree, now), now),
+                         guard.account_reading(runs, now))
 
     def test_the_texts_say_the_figure_is_a_reading_plus_what_was_added_back(self):
         # `account_used` stays the figure the guard decides on; the state and
@@ -594,7 +592,6 @@ class NeverMoreRoom(Replay):
             with self.subTest(case=case):
                 self.assertGreaterEqual(ours["committed"], theirs["committed"] - 1e-12)
                 self.assertGreaterEqual(ours["pending"], theirs["pending"] - 1e-12)
-                self.assertLessEqual(ours["pace_room"], theirs["pace_room"] + 1e-12)
                 self.assertLessEqual(ours["stop_left"], theirs["stop_left"] + 1e-12)
                 self.assertGreaterEqual(ours["bound"], theirs["bound"] - 1e-12)
                 self.assertLessEqual(guard.room(ours), guard.room(theirs) + 1e-12)

@@ -238,14 +238,14 @@ test('a subject being removed has no Next eval run line and says where its remov
   const PR = 'https://github.com/Adam-S-Daniel/adam-agentskills/pull/7';
   const ISSUE = 'https://github.com/Adam-S-Daniel/skills-evals/issues/9';
   const states = {
-    removed: ['Removed on Nov 12.', PR], 'pr-open': ['Official decision: remove it. Removal pull request open.', PR],
-    worker: ['Official decision: remove it. The fleet worker is making the removal pull request.', ISSUE],
-    'worker-paced': ['Official decision: remove it. The removal is waiting: the fleet worker is paused while the account is ahead of its weekly pace.', ISSUE],
-    blocked: ['Official decision: remove it. The removal is stuck and needs a person to look at it.', ISSUE],
-    owner: ['Official decision: remove it. The removal waits on the owner.', ISSUE],
-    'waiting-turn': ['Official decision: remove it. Next in line after another removal finishes.', null],
-    queued: ['Official decision: remove it. The removal bot acts on its next daily run.', null],
-    declined: ['Official decision: remove it. The removal was declined.', ISSUE]
+    removed: ['Removed on Nov 12.', PR], 'pr-open': ['Verdict: remove it. Removal pull request open.', PR],
+    worker: ['Verdict: remove it. The loop is making the removal pull request.', ISSUE],
+    'worker-paced': ['Verdict: remove it. The removal is waiting: the loop is paused while the account is ahead of its weekly pace.', ISSUE],
+    blocked: ['Verdict: remove it. The removal is stuck and needs a person to look at it.', ISSUE],
+    owner: ['Verdict: remove it. The removal waits on the owner.', ISSUE],
+    'waiting-turn': ['Verdict: remove it. Next in line after another removal finishes.', null],
+    queued: ['Verdict: remove it. The loop removes it on its next daily run.', null],
+    declined: ['Verdict: remove it. The removal was declined.', ISSUE]
   };
   for (const verdict of ['retire', 'retire-pending']) {
     for (const [state, [text, url]] of Object.entries(states)) {
@@ -262,7 +262,7 @@ test('a subject being removed has no Next eval run line and says where its remov
       const rechecked = ['declined', 'owner', 'blocked'].includes(state);
       eq(t.includes('Next eval run'), rechecked, state + ': the Next eval run line shows only while the subject is re-checked');
       ok(!t.includes('re-check due'), state + ': no re-check due here');
-      ok(t.includes(state === 'removed' ? text : text.replace('Official decision: remove it.', P.STRINGS.verdict[verdict])), state + ' text: ' + text);
+      ok(t.includes(state === 'removed' ? text : text.replace('Verdict: remove it.', P.STRINGS.verdict[verdict])), state + ' text: ' + text);
       const hrefs = P.findAll(page, (n) => n.tag === 'a').map((n) => n.attrs.href);
       eq(hrefs.includes(url), !!url, state + ' link');
     }
@@ -284,7 +284,7 @@ test('a subject being removed has no Next eval run line and says where its remov
   const s = doc.skills.find((x) => x.name === 'example-skill-alpha');
   s.verdict = 'retire'; s.next_test = { position: null, band: null, due: '2026-12-06T03:47:32Z', scheduled: true };
   const t = P.textOf(P.subjectPage(doc, 'skills', 'example-skill-alpha', {}));
-  ok(t.includes('Official decision: remove it.') && !t.includes('Next eval run') && !t.includes('Dec 5'), 'plain line, no due');
+  ok(t.includes('Verdict: remove it.') && !t.includes('Next eval run') && !t.includes('Dec 5'), 'plain line, no due');
   // A retire subject's list cell says it is being removed; a kept one still shows its re-check.
   s.removal = { state: 'queued' };
   const k = doc.skills.find((x) => x.name === 'example-skill-delta');
@@ -293,7 +293,7 @@ test('a subject being removed has no Next eval run line and says where its remov
   ok(list.includes('None, being removed') && list.includes('Re-check Dec 19'), 'list column');
   // A unknown state shows nothing extra, and a link that is not GitHub is dropped.
   s.removal = { state: 'unknown' };
-  ok(P.textOf(P.subjectPage(doc, 'skills', 'example-skill-alpha', {})).includes('Official decision: remove it.'), 'unknown');
+  ok(P.textOf(P.subjectPage(doc, 'skills', 'example-skill-alpha', {})).includes('Verdict: remove it.'), 'unknown');
   s.removal = { state: 'pr-open', url: 'https://example.com/x' };
   eq(P.findAll(P.subjectPage(doc, 'skills', 'example-skill-alpha', {}), (n) => n.tag === 'a' && n.attrs.href === 'https://example.com/x').length, 0, 'foreign link');
 });
@@ -301,7 +301,7 @@ test('the start-up code names the one page title, not a property of its state', 
   // Regression: a title rename once left `state.STRINGS.title` in boot(), which
   // only runs in a browser, so every page load showed "could not be shown".
   ok(!/\bstate\.STRINGS\b/.test(html), 'no state.STRINGS reference');
-  eq(P.STRINGS.title, 'Improvement Loop Explorer');
+  eq(P.STRINGS.title, 'ACSI Explorer');
 });
 test('stakes show on the card for high and no-eval subjects only', () => {
   const doc = JSON.parse(JSON.stringify(fixture));
@@ -334,7 +334,7 @@ test('the gain range chart draws one row per cell, each range on the axis scale'
   eq(chart.length, 1);
   eq(chart[0].attrs.class, 'chart range');
   eq(chart[0].attrs.role, 'img');
-  ok(/2 tasks and models/.test(chart[0].attrs['aria-label']), 'aria summary');
+  ok(/2 models and tasks/.test(chart[0].attrs['aria-label']), 'aria summary');
   const bars = byClass(n, 'range-bar');
   eq(bars.length, 2);
   twoCells.forEach((c, i) => {
@@ -390,18 +390,18 @@ test('the gain range chart shows runs toward the cap and clips long task names',
 });
 test('the gain range chart explains itself with the policy levels', () => {
   const t = P.textOf(cv(withCells(twoCells), { benefit_confidence: 0.85, retire_confidence: 0.95, min_cli_versions: 3 }));
-  ok(t.includes('Each bar is the range the gain likely falls in, for one task on one model, in percentage points of checks passed; the dot is the gain measured so far.'), 'what');
+  ok(t.includes('Each bar is the range the gain likely falls in, for one model and task, in percentage points of checks passed; the dot is the gain measured so far.'), 'what');
   ok(t.includes('Keep: a bar entirely right of 0. Remove: every counted bar entirely left of +15.'), 'rule');
-  ok(t.includes('The left end is held to 85% certainty shared across the skill\'s tasks and models, the right end to 95%; a decision also waits for eval runs on three Claude Code versions.'), 'levels');
+  ok(t.includes('The left end is held to 85% certainty shared across the skill\'s models and tasks, the right end to 95%; a verdict also waits for eval runs on three Claude Code versions.'), 'levels');
   const g = P.textOf(P.confidenceView(withCells(twoCells), { benefit_confidence: 0.8, retire_confidence: 0.9, objective_margin: 0.15, min_cli_versions: 2 }, 'guidance'));
-  ok(g.includes('shared across the section\'s tasks and models, the right end to 90%; a decision also waits for eval runs on two Claude Code versions.'), 'section wording');
+  ok(g.includes('shared across the section\'s models and tasks, the right end to 90%; a verdict also waits for eval runs on two Claude Code versions.'), 'section wording');
 });
 test('the confidence view estimates the runs still needed, or says it is past the cap', () => {
   const near = P.textOf(cv(withCells(twoCells)));
   ok(near.includes('Keep: at this pace, about 14 more eval runs.'), 'keep estimate ' + near);
   ok(near.includes('Removal: at this pace, about 24 more eval runs.'), 'removal estimate');
   ok(near.includes(P.STRINGS.confPace), 'pace note');
-  ok(near.includes('Eval runs that count toward a decision, busiest task and model: 10 of 40. Evaluation stops at 40 eval runs. If neither statistical test has crossed by then, on enough Claude Code versions, the task and model count as showing no clear effect, which counts toward removing it.'), 'runs');
+  ok(near.includes('Eval runs that count toward a verdict, busiest model and task: 10 of 40. Evaluation stops at 40 eval runs. If neither statistical test has crossed by then, on enough Claude Code versions, that model and task count as showing no clear effect, which counts toward removing it.'), 'runs');
   const far = P.textOf(cv(withCells(twoCells, { keep_pairs: 20, no_help_pairs: 20, max_pairs: 20 })));
   ok(far.includes('Keep: not before the 40-eval-run cap at this pace.') && far.includes('Removal: not before the 40-eval-run cap at this pace.'), 'past cap');
   ok(!far.includes('more run'), 'no estimate past the cap');
@@ -419,7 +419,7 @@ test('the confidence view without cells (older data) shows the sentences only', 
   const n = cv({ helps: 0.5, no_help: 0.25 });
   eq(svgs(n).length, 0);
   const t = P.textOf(n);
-  ok(t.includes('Evaluating a task and model stops at 40 comparison runs. If neither statistical test has crossed by then, on enough Claude Code versions, the task and model count as showing no clear effect, which counts toward removing it.'), 'cap');
+  ok(t.includes('Evaluating a model and task stops at 40 comparison runs. If neither statistical test has crossed by then, on enough Claude Code versions, that model and task count as showing no clear effect, which counts toward removing it.'), 'cap');
   ok(!t.includes('more run') && !t.includes(P.STRINGS.confPace) && !t.includes(P.STRINGS.rangeWhat), 'no estimates, no chart notes');
   eq(svgs(cv({ helps: 0.5, no_help: 0.25, cells: [] })).length, 0);
 });
@@ -463,7 +463,7 @@ test('the Skills table lists every tested skill once, best status first, then mo
   doc.usage = { from: '2026-09-07T00:00:00Z', to: '2026-10-31T16:37:13Z', sessions_scanned: 10, surface: 'local' };
   P.skillItems(doc).forEach((it, i) => { doc.skills.find((x) => x.name === it.name).usage = { invocations: i % 2 ? 0 : i + 3 }; });
   const page = P.buildPage(doc, 'skills', {});
-  eq(heads(page).join(','), 'Name,Status,Gain, points,Eval runs,Uses,Use by,Next eval run,Official decision');
+  eq(heads(page).join(','), 'Name,Status,Share of checks passed,Gain, points,Checks passed, with vs without,Uses,Use by,Next eval run');
   const rows = tableRows(page);
   const items = P.skillItems(doc);
   eq(rows.length, items.length, 'one row per tested skill');
@@ -473,8 +473,15 @@ test('the Skills table lists every tested skill once, best status first, then mo
     const at = (c) => rank.findIndex((x) => c.endsWith(' ' + x));
     const a = at(rows[i - 1][1]), b = at(r[1]);
     ok(a >= 0 && b >= 0 && a <= b, 'status order at ' + r[0]);
-    if (a === b) ok(Number(rows[i - 1][4]) >= Number(r[4]), 'most used first within a status at ' + r[0]);
+    if (a === b) ok(Number(rows[i - 1][5]) >= Number(r[5]), 'most used first within a status at ' + r[0]);
   });
+  rows.forEach((r) => {
+    const m = /^(\d+) of (\d+) vs (\d+) of (\d+)$/.exec(r[4]);
+    ok(m, 'checks passed with and without at ' + r[0] + ': ' + r[4]);
+    eq(r[2], P.STRINGS.gainLine(m[1], m[2], m[3], m[4]), 'the range bar says the same counts at ' + r[0]);
+  });
+  // The loop's decision left the list; each subject's own page carries it.
+  items.forEach((it) => ok(P.textOf(P.subjectPage(doc, 'skills', it.name, {})).includes(P.STRINGS.verdictHeading), 'decision on the page of ' + it.name));
   const hrefs = P.findAll(page, (n) => n.tag === 'tbody')[0] && P.findAll(P.findAll(page, (n) => n.tag === 'tbody')[0], (n) => n.tag === 'a').map((n) => n.attrs.href);
   ok(items.every((it) => hrefs.includes('#/skills/' + encodeURIComponent(it.name))), 'every name opens its page');
   const unused = items.filter((it) => doc.skills.find((x) => x.name === it.name).usage.invocations === 0).length;
@@ -483,7 +490,7 @@ test('the Skills table lists every tested skill once, best status first, then mo
 });
 test('the Guidance table shows each section\'s size in words, not uses', () => {
   const page = P.buildPage(fixture, 'guidance', {});
-  eq(heads(page).join(','), 'Name,Status,Gain, points,Eval runs,Size,Gain per 100 words,Next eval run,Official decision');
+  eq(heads(page).join(','), 'Name,Status,Share of checks passed,Gain, points,Checks passed, with vs without,Words,Gain per 100 words,Next eval run');
   eq(tableRows(page).length, P.sectionItems(fixture).length);
   ok(!P.findAll(page, (n) => n.attrs && n.attrs.class === 'cards').length, 'no card grid');
   // Gain per 100 words: in-situ gain points divided by the words shown, times 100; sorts by the number.
@@ -495,7 +502,7 @@ test('the Guidance table shows each section\'s size in words, not uses', () => {
     const it = items[id];
     const g = it.pooled.all.inSitu;
     const want = g === null ? null : (g * 100) / P.wordsFor(it.bytes) * 100;
-    const td = row.children[5];
+    const td = row.children[6];
     eq(td.attrs['data-sort'], want === null ? null : String(want), 'sort value for ' + id);
     if (want !== null) { seen++; eq(P.textOf(td).trim(), want.toFixed(1), 'shown for ' + id); }
   }
@@ -742,22 +749,25 @@ test('hash routes: Summary by default, subject pages by id, ?subject=guidance an
   eq(r('#costbenefit'), '{"name":"spend","id":null}');
   eq(JSON.stringify(P.parseRoute('', '', pub.concat(['needs']), 'needs')), '{"name":"needs","id":null}', 'a build with a home route opens it on an empty address');
   eq(JSON.stringify(P.parseRoute('', '', pub, 'needs')), '{"name":"summary","id":null}', 'a home route the build lacks falls back to Summary');
-  eq(JSON.stringify(P.parseRoute('#/nowhere', '', pub.concat(['needs']), 'needs')), '{"name":"summary","id":null}', 'an unknown link is still Summary');
+  eq(JSON.stringify(P.parseRoute('#/nowhere', '', pub.concat(['needs']), 'needs')), '{"name":"needs","id":null}', 'an unknown link opens the build\'s front page');
   eq(P.hashFor('skills', 'a b'), '#/skills/a%20b');
   eq(r(P.hashFor('skills', 'a b')), '{"name":"skills","id":"a b"}');
 });
-test('the groups are the questions asked, and Summary opens first', () => {
-  eq(JSON.stringify(Object.keys(P.GROUPS)), '["summary","needs","changes","results","spend","activity"]');
-  eq(JSON.stringify(Object.values(P.STRINGS.groups)), '["Summary","Needs you","Changes","Results","Spend and use","Activity log"]');
+test('the groups are the questions asked, and the Overview opens first', () => {
+  eq(JSON.stringify(Object.keys(P.GROUPS)), '["summary","needs","results","changes","evolution","spend","activity","method"]');
+  eq(JSON.stringify(Object.keys(P.GROUPS).map((k) => P.STRINGS.groups[k])), '["Overview","Today","Results","Changes","Evolution","Cost","Activity","How it works"]');
   eq(P.groupOf('skills'), 'results');
-  eq(P.groupOf('method'), 'results');
+  eq(P.groupOf('method'), 'method');
   eq(P.groupOf('removed'), 'summary', 'Removed is a filter of Changes, not a route of its own');
-  const t = P.textOf(P.renderRoute(fixture, { name: 'summary', id: null }, {}));
-  ok(t.includes(P.STRINGS.groups.summary), 'Summary heading');
+  const page = P.renderRoute(fixture, { name: 'summary', id: null }, {});
+  const t = P.textOf(page);
+  const h1 = P.findAll(page, (n) => n.tag === 'h1').map((n) => P.textOf(n));
+  eq(h1.length, 1, 'one title, the front page\'s own');
+  ok(h1[0].startsWith('With its guidance, Claude passes '), h1[0]);
   ok(!/Example Adopter/.test(t), 'names no person');
 });
 test('every route renders without throwing, and a missing subject says so', () => {
-  for (const name of ['summary', 'hooks', 'skills', 'guidance', 'method', 'changes', 'spend', 'activity']) {
+  for (const name of ['summary', 'hooks', 'skills', 'guidance', 'models', 'method', 'changes', 'evolution', 'spend', 'activity']) {
     ok(P.textOf(P.renderRoute(fixture, { name, id: null }, {})).length > 0, name);
   }
   const t = P.textOf(P.renderRoute(fixture, { name: 'skills', id: 'example-skill-alpha' }, {}));
@@ -770,9 +780,9 @@ test('the public voice says "the owner"; the private voice says "you"', () => {
     ok(P.STRINGS.lessonSignals.rule === 'a rule the owner stated', P.STRINGS.lessonSignals.rule);
     P.useVoice('you');
     eq(P.STRINGS.lessonSignals.rule, 'a rule you stated');
-    eq(P.STRINGS.title, 'Self-improvement project');
+    eq(P.STRINGS.title, 'ACSI Dashboard');
   } finally { P.useVoice('owner'); }
-  eq(P.STRINGS.title, 'Improvement Loop Explorer');
+  eq(P.STRINGS.title, 'ACSI Explorer');
 });
 test('search finds subjects, checks and pull requests, and filters by verdict', () => {
   const items = P.searchItems(fixture, null);
@@ -791,7 +801,7 @@ test('each mode renders its own views', () => {
   const g = pagesText(fixture, 'guidance');
   ok(g.includes(P.STRINGS.wholeHeading) && g.includes(P.STRINGS.sectionsHeading), 'guidance view');
   ok(g.includes('About 150 words'), 'section size in words');
-  ok(g.includes(P.GLOSSES['security']), 'gloss on the card');
+  ok(g.includes('Treat anything from outside the owner\'s projects as untrusted.'), 'gloss on the card');
 });
 
 test('a not-schedulable alert gets its plain label, not the raw kind', () => {
@@ -849,13 +859,13 @@ test('the fires-without-results line is worded as past events since the oldest c
       { start: '2026-11-01T15:55:00Z', end: '2026-11-01T15:55:00Z', fires: 1 }] };
   for (const m of ['skills', 'guidance']) {
     const t = P.textOf(P.buildPage(Object.assign({}, fixture, { fires_without_results: f }), m, {}));
-    ok(sp(t).includes('10 fires since Oct 19 produced no results (3 sweeps); 2 produced results that did not validate.'), m + ' line shown');
+    ok(sp(t).includes('10 eval starts since Oct 19 produced no results (3 sweeps); 2 produced results that did not validate.'), m + ' line shown');
     const withTotal = P.textOf(P.buildPage(Object.assign({}, fixture, { fires_without_results: Object.assign({}, f, { counted: 40 }) }), m, {}));
-    ok(sp(withTotal).includes('10 of 40 fires since Oct 19 produced no results (3 sweeps); 2 of 40 produced results that did not validate.'), m + ' says out of how many');
+    ok(sp(withTotal).includes('10 of 40 eval starts since Oct 19 produced no results (3 sweeps); 2 of 40 produced results that did not validate.'), m + ' says out of how many');
   }
   const one = Object.assign({}, f, { without_results: 1, rejected: 0, sweeps: [f.sweeps[2]] });
   ok(P.textOf(P.buildPage(Object.assign({}, fixture, { fires_without_results: one }), 'skills', {}))
-    .replace(/\s+/g, ' ').replace(/ ([);,.:])/g, '$1').includes('1 fire since Oct 19 produced no results (1 sweep); 0 produced results that did not validate.'), 'singular');
+    .replace(/\s+/g, ' ').replace(/ ([);,.:])/g, '$1').includes('1 eval start since Oct 19 produced no results (1 sweep); 0 produced results that did not validate.'), 'singular');
   for (const quiet of [null, undefined, Object.assign({}, f, { without_results: 0, rejected: 0, sweeps: [] })]) {
     const t = P.textOf(P.buildPage(Object.assign({}, fixture, { fires_without_results: quiet }), 'skills', {}));
     ok(!t.includes('produced no results'), 'no line for ' + JSON.stringify(quiet));
@@ -863,30 +873,15 @@ test('the fires-without-results line is worded as past events since the oldest c
 });
 
 // --- glosses -----------------------------------------------------------------
-function manifestIds() {
-  const file = process.env.AGENT_GUIDANCE_MANIFEST
-    || path.join(REPO, '..', '_agent-guidance', 'agents-md', 'eval-coverage.yml');
-  if (!fs.existsSync(file)) return null;
-  // Lexical token match on top-level list items; the pytest wrapper cross-checks with a YAML parser.
-  return [...fs.readFileSync(file, 'utf8').matchAll(/^- id: *['"]?([a-z0-9-]+)['"]?\s*$/gm)].map((m) => m[1]);
-}
-test('every committed guidance id has a gloss', () => {
-  ok(Array.isArray(committedIds) && committedIds.length > 0, 'guidance-ids.json is a non-empty list');
-  const missing = committedIds.filter((id) => !Object.prototype.hasOwnProperty.call(P.GLOSSES, id) || !P.GLOSSES[id].trim());
-  eq(missing.join(','), '', 'ids with no gloss');
-});
-test('every manifest id has a gloss (when the _agent-guidance checkout is present)', () => {
-  const ids = manifestIds();
-  if (ids === null) { console.log('  note: no _agent-guidance manifest found; checked the committed list only'); return; }
-  ok(ids.length > 0, 'manifest parsed to some ids');
-  const missing = ids.filter((id) => !Object.prototype.hasOwnProperty.call(P.GLOSSES, id));
-  eq(missing.join(','), '', 'manifest ids with no gloss');
-});
+// That every section has one is test/issues/test_issue_evolution.py's to check
+// (explorer/glosses.yml); the page only shows what the document carries.
 test('a section without a gloss shows a fallback, never a blank card', () => {
   const doc = JSON.parse(JSON.stringify(fixture));
   doc.guidance.sections = [{ id: 'no-such-section', heading: 'No such section', bytes: 60, status: 'gap', runs: [] }];
   const t = pagesText(doc, 'guidance');
   ok(t.includes(P.GLOSS_MISSING), 'fallback gloss shown');
+  doc.guidance.sections[0].description = 'What an older document says.';
+  ok(pagesText(doc, 'guidance').includes('What an older document says.'), 'the description stands in for a missing gloss');
 });
 
 // --- data URL override ---------------------------------------------------------
@@ -925,12 +920,14 @@ test('the skills view lists new-skill and skill items with kind, source, seen, d
   const t = P.textOf(sec);
   ok(t.includes(P.STRINGS.lessonsHeading), 'heading');
   ok(t.includes(P.STRINGS.lessonsLead('Oct 30')), 'the lead names the transcripts and the day: ' + t);
-  ok(P.STRINGS.lessonsLead('X').includes('transcripts'), 'the lead says the proposals come from session transcripts');
+  const about = P.findAll(sec, (n) => n.tag === 'details' && n.attrs.class === 'how').map((n) => P.textOf(n)).join(' ');
+  ok(P.STRINGS.lessonsAboutList.includes('transcripts') && about.includes(P.STRINGS.lessonsAboutList), 'the section says the proposals come from session transcripts');
+  ok(about.includes(P.STRINGS.lessonDrafting), 'and how one is drafted');
   const rows = lessonRows(sec);
   eq(rows.length, 6, 'three miner rows, then three issue rows');
-  eq(rows[0].join(' | '), 'Bash make commands kept failing | New skill idea | Session transcripts (Windows and WSL) a tool call kept failing ×7 | 7 times | Oct 1 | Oct 29 | Draft #41 (open)');
-  eq(rows[1].join(' | '), 'Red CI after pushes in example-site | New skill idea | Session transcripts (WSL) CI went red after a push ×5 | 5 times | Oct 2 | Oct 28 | The daily drafter takes the eligible proposal with the most evidence; some are skipped for good (sent to a hard check, already covered, or rejected).');
-  eq(rows[2].join(' | '), 'example-skill-alpha | Change to a skill | Session transcripts (cloud) a rule the owner stated ×3 | 3 times | Oct 10 | Oct 20 | Queued for the loop: raises this skill\'s priority for an eval run');
+  eq(rows[0].join(' | '), 'Bash make commands kept failing New skill idea · first seen Oct 1 Session transcripts (Windows and WSL): a tool call kept failing ×7 | Draft #41 (open) | 7 times | Oct 29');
+  eq(rows[1].join(' | '), 'Red CI after pushes in example-site New skill idea · first seen Oct 2 Session transcripts (WSL): CI went red after a push ×5 | Not drafted yet | 5 times | Oct 28');
+  eq(rows[2].join(' | '), 'example-skill-alpha Change to a skill · first seen Oct 10 Session transcripts (cloud): a rule the owner stated ×3 | Queued for the loop: raises this skill\'s priority for an eval run | 3 times | Oct 20');
   const hrefs = P.findAll(sec, (n) => n.tag === 'a').map((n) => n.attrs.href);
   eq(hrefs[0], 'https://github.com/Adam-S-Daniel/adam-agentskills/pull/41');
   ok(P.findAll(sec, (n) => n.attrs && n.attrs.class === 'tablewrap').length === 2, 'the open table scrolls inside .tablewrap, the closed one sits in its fold');
@@ -939,11 +936,8 @@ test('the skills view lists new-skill and skill items with kind, source, seen, d
 test('the guidance view lists guidance items by their heading', () => {
   const rows = lessonRows(lessonsSection(fixture, 'guidance'));
   eq(rows.length, 2);
-  eq(rows[0][0], 'Security');
-  eq(rows[0][1], 'Change to the guidance');
-  eq(rows[1][0], 'example-unknown-section');
-  eq(rows[1][1], 'Idea for an eval');
-  eq(rows[1][2], 'Session transcripts (another computer) a correction the owner made ×1');
+  eq(rows[0][0], 'Security Change to the guidance · first seen Oct 11 Session transcripts (WSL): a rule the owner stated ×2');
+  eq(rows[1][0], 'example-unknown-section Idea for an eval · first seen Oct 12 Session transcripts (another computer): a correction the owner made ×1');
 });
 
 test('the left-out note counts memory notes, git checks and private subjects, omitting zero parts', () => {
@@ -966,7 +960,7 @@ test('null or malformed lessons say none were available, and bad items are skipp
     { ...good, subject: 7 }];
   const rows = lessonRows(lessonsSection({ lessons: { date: '2026-10-30', items: bad.concat([good]), left_out: {} } }, 'skills'));
   eq(rows.length, 1);
-  eq(rows[0][2], 'Session transcripts', 'no sources or signals: the bare label');
+  eq(rows[0][0], 'example-skill-beta Change to a skill · first seen Oct 1 Session transcripts', 'no sources or signals: the bare label');
   const odd = P.lessonItem({ ...good, kind: 'new-skill', sources: ['moon', 'wsl'], signals: { 'skill-invoked': 4, rule: 'x', abandoned: 2 },
     draft: { number: 3, state: 'open', url: 'https://example.com/pull/3' } });
   eq(JSON.stringify(odd.sources), '["wsl"]');
@@ -980,8 +974,8 @@ test('a rejected or family-closed draft shows its decision and folds away (#1246
     { ...base, subject: 'tool-bash-cd', draft: { state: 'family-closed' } }];
   const sec = lessonsSection({ lessons: { date: '2026-10-30', items: items, left_out: {} } }, 'skills');
   const rows = lessonRows(sec);
-  eq(rows.map((r) => r[6]).sort().join(' / '), Object.values(P.STRINGS.lessonDraftDecisions).sort().join(' / '));
-  eq(P.findAll(sec, (n) => n.tag === 'details').length, 1, 'decided proposals fold under the closed rows');
+  eq(rows.map((r) => r[1]).sort().join(' / '), Object.values(P.STRINGS.lessonDraftDecisions).sort().join(' / '));
+  eq(P.findAll(sec, (n) => n.tag === 'details' && n.attrs.class === 'history').length, 1, 'decided proposals fold under the closed rows');
   for (const d of [{ state: 'accepted' }, { state: 'rejected', number: 3 }, { state: 'toString' }]) {
     eq(P.lessonItem({ ...base, subject: 'x', draft: d }).draft, null, JSON.stringify(d));
   }
@@ -991,11 +985,11 @@ test('issue lessons show in the skills view after the miner rows, with their sou
   const sec = lessonsSection(fixture, 'skills');
   const rows = lessonRows(sec);
   eq(rows.length, 6);
-  eq(rows[3].join(' | '), '3 facts for docs/EXAMPLE.md in example-adopter/example-repo | Fact to move into a repo | Claude\'s auto-memory | — | Oct 29 | — | #17 (open)');
-  eq(rows[4].join(' | '), 'New skill: example-new-skill | New skill idea | The owner\'s proposal | — | Oct 27 | — | #88 (open)');
+  eq(rows[3].join(' | '), '3 facts for docs/EXAMPLE.md in example-adopter/example-repo Fact to move into a repo · Claude\'s auto-memory · first seen Oct 29 | #17 (open) | — | —');
+  eq(rows[4].join(' | '), 'New skill: example-new-skill New skill idea · The owner\'s proposal · first seen Oct 27 | #88 (open) | — | —');
   // A closed one folds away under the open rows.
-  eq(rows[5].join(' | '), '1 agent check in example-adopter-two/example-site | Fact to move into a repo | Claude\'s auto-memory | — | Oct 28 | — | #5 (closed)');
-  eq(P.findAll(sec, (n) => n.tag === 'details').length, 1, 'one fold for the closed rows');
+  eq(rows[5].join(' | '), '1 hard check in example-adopter-two/example-site Fact to move into a repo · Claude\'s auto-memory · first seen Oct 28 | #5 (closed) | — | —');
+  eq(P.findAll(sec, (n) => n.tag === 'details' && n.attrs.class === 'history').length, 1, 'one fold for the closed rows');
   const hrefs = P.findAll(sec, (n) => n.tag === 'a').map((n) => n.attrs.href);
   eq(hrefs.filter((u) => u === 'https://github.com/Adam-S-Daniel/example-repo/issues/17').length, 1, 'the issue link: ' + hrefs.join(' '));
   eq(lessonRows(lessonsSection(fixture, 'guidance')).length, 2, 'the guidance view shows no issue rows');
@@ -1046,11 +1040,13 @@ test('weekPairsChart: no weeks gives the none caption and no svg', () => {
   eq(P.textOf(n).trim(), P.STRINGS.trendNone);
 });
 
-test('guidance bars draw "All the guidance" as its own bar, not a tick line', () => {
+test('a section page draws all the guidance against all but the section as range bars, with a named key', () => {
   const page = subjectPages(fixture, 'guidance');
-  const txt = P.findAll(page, (n) => n.tag === 'text').map((n) => P.textOf(n).trim());
-  ok(txt.includes(P.STRINGS.barAll), 'an All the guidance bar label');
-  ok(txt.includes(P.STRINGS.barAblated), 'an All but this section bar label');
+  const key = P.findAll(page, (n) => n.attrs && n.attrs.class === 'rbkey').map((n) => P.textOf(n)).join(' ');
+  ok(key.includes(P.STRINGS.barAll), 'an All the guidance key');
+  ok(key.includes(P.STRINGS.barAblated), 'an All but this section key');
+  const bars = P.findAll(page, (n) => n.attrs && /^rb( |$)/.test(n.attrs.class || ''));
+  ok(bars.length > 0 && bars.every((n) => n.attrs.role === 'img' && /\d+ of \d+ checks passed with it, \d+ of \d+ without\./.test(n.attrs['aria-label'])), 'every bar says its counts');
   ok(!/Line:/.test(JSON.stringify(page)), 'no tick-line legend');
   ok(!/\brules?\b/i.test(P.STRINGS.barNone + P.STRINGS.barAll + P.STRINGS.barAblated + P.STRINGS.colNone + P.STRINGS.colFull), 'bars and columns say guidance or section, not rules');
 });
@@ -1144,13 +1140,21 @@ test('every chart has a title above it and every legend item is a definition but
     for (const lg of P.findAll(page, (n) => n.attrs && n.attrs.class === 'legend')) {
       for (const item of lg.children) ok(P.findAll(item, (n) => n.tag === 'button').length === 1, 'legend item is a button: ' + P.textOf(item));
     }
+    // The range bars' keys are defined in the fold under them.
+    const D = P.STRINGS.barDefs;
+    const arms = mode === 'guidance' ? [[P.STRINGS.barAll, D.all], [P.STRINGS.barAblated, D.ablated], [P.STRINGS.barSection, D.section], [P.STRINGS.barNone, D.none]]
+      : [[P.STRINGS.barWith, D.with], [P.STRINGS.barWithout, D.without]];
+    const folds = P.findAll(page, (n) => n.tag === 'details' && n.attrs.class === 'how').map((n) => P.textOf(n).replace(/\s+/g, ' ')).join(' ');
+    for (const [name, def] of arms) ok(folds.replace(/ :/g, ':').includes(name + ': ' + def), mode + ': ' + name + ' is defined');
   }
 });
-test('the top of the summary has one fold dating each source, with no separate built line', () => {
+test('the summary has one fold dating each source, with no separate built line', () => {
   const line = sp(P.textOf(P.asOfLine(fixture, Date.parse(fixture.generated_at))));
-  ok(/^Data times /.test(line) && !/Built |Read at build/.test(line) && /fixture checks \d+:\d\d [AP]M/.test(line), line);
-  const t = sp(P.textOf(P.renderRoute(fixture, { name: 'summary', id: null }, {})));
-  ok(!t.includes(P.STRINGS.srcLine(P.STRINGS.srcDoc, '').slice(0, 8)) || true);
+  ok(/^Data times /.test(line) && !/Built |Read at build/.test(line) && /checks on new evals \d+:\d\d [AP]M/.test(line), line);
+  const page = P.renderRoute(fixture, { name: 'summary', id: null }, {});
+  const t = sp(P.textOf(page));
+  eq(P.findAll(page, (n) => n.attrs && n.attrs.class === 'asof-times').length, 1, 'one fold');
+  eq(P.findAll(page, (n) => n.attrs && /\btimes-line\b/.test(n.attrs.class || '')).length, 0, 'no second data-times line');
   ok(!/Data as of/.test(t), 'the separate Data as of tile is gone');
 });
 test('the skills tile counts every state, the untested ones too, each a definition button', () => {
@@ -1208,24 +1212,29 @@ function hooksDoc() {
   ] } });
 }
 test('the checks table never shows a run count below its block count, and says what is not counted', () => {
-  const t = sp(P.textOf(P.renderRoute(hooksDoc(), { name: 'hooks', id: null }, {})));
-  ok(t.includes('Hook runs, not CI, 8 weeks'), 'the header names the window and says once that CI runs are not counted: ' + t);
+  const page = P.renderRoute(hooksDoc(), { name: 'hooks', id: null }, {});
+  const t = sp(P.textOf(page));
+  eq(heads(page).join(','), 'Hard check,Status,Blocked,Hook runs,Since');
+  ok(t.includes('Counts for the 8 weeks from Sep 14 to Nov 9.'), 'the window is named over the table: ' + t);
+  const folds = P.findAll(page, (n) => n.tag === 'details' && n.attrs.class === 'how').map((n) => P.textOf(n)).join(' ');
+  ok(folds.includes(P.STRINGS.hookRunsNote) && P.STRINGS.hookRunsNote.includes('no hard check\'s CI hook runs are counted'), 'the fold says CI runs are never counted, for any check');
   ok(!t.includes('local, CI not counted'), 'never said per row: ' + t);
-  ok(/mixed-ci\s*Fleet\s*25\b/.test(t), 'a check with a red CI run shows its counted runs plainly: ' + t);
-  ok(/agents-md-size\s*Fleet\s*0\b/.test(t), 'zero counted runs is 0, not "not counted": ' + t);
-  ok(t.includes('4 of 30 hook runs'), 'blocked of runs where runs are counted: ' + t);
-  ok(t.includes('not counted'), 'unknown runs are said to be not counted');
-  ok(!/pr-tldr\s*Fleet template\s*0\b/.test(t), 'pr-tldr is not shown with 0 runs');
-  ok(t.includes('no check\'s CI hook runs are counted'), 'the note says CI runs are never counted, for any check');
-  const imp = sp(P.textOf(P.renderRoute(hooksDoc(), { name: 'spend', id: null }, {})));
-  ok(/mixed-ci\s*25\b/.test(imp), 'the impact page shows the same counted runs as the hooks table: ' + imp);
+  const by = Object.fromEntries(tableRows(page).map((r) => [r[0], r]));
+  const counts = (name) => by[name].slice(2, 4).join(' | ');
+  eq(counts('mixed-ci'), '3 | 25', 'a check with a red CI run shows its counted runs plainly');
+  eq(counts('agents-md-size'), '0 | 0', 'zero counted runs is 0, not "not counted"');
+  eq(counts('counted-block'), '4 | 30', 'blocked and runs where runs are counted');
+  eq(counts('pr-tldr'), '4 | not counted', 'unknown runs are said to be not counted');
+  // The spend page no longer repeats the checks table: it links to this one.
+  const spend = P.renderRoute(hooksDoc(), { name: 'spend', id: null }, {});
+  ok(!P.textOf(spend).includes('mixed-ci') && P.findAll(spend, (n) => n.tag === 'a' && n.attrs.href === '#/hooks').length > 0, 'one place for check counts');
 });
 test('the check verdicts say never blocked and never ran, not never fires', () => {
   const t = sp(P.textOf(P.renderRoute(hooksDoc(), { name: 'hooks', id: null }, {})));
   ok(t.includes('Never blocked') && t.includes('Never ran'), t);
   ok(!t.includes('Never fires'), 'the old words are gone');
   const page = sp(P.textOf(P.renderRoute(hooksDoc(), { name: 'hooks', id: 'dated-phrasing' }, {})));
-  ok(page.includes('ran 40 times in 8 weeks, blocked none'), page);
+  ok(page.includes('Blocked 0 of 40 hook runs in 8 weeks.'), page);
 });
 
 
@@ -1241,7 +1250,7 @@ test('the Skills list stays short: lists fold, the unused line is a normal line,
   ok(folds.includes(P.STRINGS.coverageLists), 'the coverage lists sit under a fold: ' + folds);
   const row = tableRows(page).find((r) => r[0].startsWith('example-skill-alpha'));
   ok(/Private/i.test(row[0]), 'the private badge is in the table: ' + row[0]);
-  ok(tableRows(page).every((r) => r[5].length < 20 && r[6].length < 20), 'next test and decision cells are short');
+  ok(tableRows(page).every((r) => r[6].length < 20 && r[7].length < 20), 'use-by and next eval cells are short');
   const trend = P.buildPage(trendDoc(), 'skills', {});
   ok(P.findAll(trend, (n) => n.tag === 'details' && n.attrs.class.includes('trending')).length === 1, 'trending table folded on the list');
   eq(P.findAll(P.renderRoute(trendDoc(), { name: 'changes', id: null }, {}), (n) => n.tag === 'section' && n.attrs.class === 'block trending').length, 1, 'but open on the Changes page');
@@ -1259,19 +1268,22 @@ const hookDoc = () => Object.assign({}, fixture, { generated_at: '2026-11-12T20:
 test('every check that has not earned its place states what happens next, with a date in Eastern time', () => {
   const rows = tableRows(route(hookDoc(), 'hooks'));
   const by = Object.fromEntries(rows.map((r) => [r[0], r]));
-  const last = (r) => r[r.length - 1], since = (r) => r[r.length - 2];
+  // What happens next sits under the status; Since is the last column.
+  const status = (r) => r[1], since = (r) => r[r.length - 1];
+  const young = 'Too new to judge: a candidate for removal if it has blocked nothing by Dec 29';
   eq(since(by['young-check']), 'Nov 3', 'the day it was made, in Eastern time');
-  eq(last(by['young-check']), 'Too new to judge: a candidate for removal if it has blocked nothing by Dec 29');
+  eq(status(by['young-check']), 'Never blocked ' + young);
   eq(since(by['old-check']), 'Sep 6', 'no made-by record: the first week it ran');
-  eq(last(by['old-check']), 'Blocked nothing in its first 8 weeks (to Nov 1): a candidate for removal');
-  eq(last(by['good-check']), '—');
-  eq(heads(route(hookDoc(), 'hooks')).slice(-2).join(','), 'Since,What happens next');
-  // A first run in the data window's first week may predate the data: Since is unknown, and the next step makes no date up.
+  eq(status(by['old-check']), 'Never blocked Blocked nothing in its first 8 weeks (to Nov 1): a candidate for removal');
+  eq(status(by['good-check']), 'Earning its place', 'nothing is due to happen to it');
+  eq(heads(route(hookDoc(), 'hooks')).join(','), 'Hard check,Status,Blocked,Hook runs,Since');
+  ok(flat(route(hookDoc(), 'hooks', 'young-check')).includes(P.STRINGS.colNextStep + ' ' + young), 'the check\'s own page says it too');
+  // A first run in the data window's first week may predate the data: Since is unknown, and no date is made up.
   const d2 = hookDoc();
   d2.hooks.checks[1].use = [{ week: '2026-08-03', surface: 'local', invocations: 3, blocked: 0 }];
   const r2 = tableRows(route(d2, 'hooks')).find((r) => r[0] === 'old-check');
-  eq(r2[r2.length - 2], '\u2014', 'Since unknown');
-  eq(r2[r2.length - 1], 'Not enough data yet');
+  eq(since(r2), '\u2014', 'Since unknown');
+  eq(status(r2), 'Never blocked ' + P.STRINGS.hookNext.unknown(), 'no date is made up');
   eq(P.hookItems(d2).find((i) => i.name === 'old-check').since, null);
 });
 test('the weekly chart caps its axis at the second tallest bar and draws an outlier cut off with its count', () => {
@@ -1310,10 +1322,10 @@ test('lessons name who acts on each proposal, list open ones by times seen and f
     { kind: 'new-skill', subject: 'tool-ccc', evidence_count: 9, first_seen: '2026-10-01', last_seen: '2026-10-02' }] };
   const sec = P.lessonsView({ lessons: L }, 'skills');
   const rows = lessonRows(sec).map((r) => r[0]);
-  eq(rows.join('|'), ['tool-ccc', 'tool-bbb', 'tool-aaa'].map((x) => P.lessonTitle(x)).join('|'));
-  eq(P.findAll(sec, (n) => n.tag === 'details').length, 1, 'closed folded');
+  eq(rows.join('|'), ['tool-ccc', 'tool-bbb', 'tool-aaa'].map((x) => P.lessonTitle(x) + ' New skill idea · first seen Oct 1 Session transcripts').join('|'));
+  eq(P.findAll(sec, (n) => n.tag === 'details' && n.attrs.class === 'history').length, 1, 'closed folded');
   ok(P.textOf(sec).includes('Closed proposals (1)'));
-  ok(!P.textOf(sec).includes('first published') && P.textOf(sec).includes('the newest ones the script has published, from Oct 30'), 'the date says why it is old');
+  ok(!P.textOf(sec).includes('first published') && P.textOf(sec).includes('turned into proposals, as of Oct 30.'), 'the lead dates the list');
 });
 test('Made by agents uses plain words, pluralizes, adds Unknown when above 0, sums, and folds items older than 30 days', () => {
   const sum = (v) => ({ total: 5, agent_under_rule: 1, agent_verdicts: v, by_origin: { agent: 2, loop: 1, person: 1, unknown: 1 }, agent_invocations: 1, agent_runs: 1, agent_blocked: 0 });
@@ -1325,13 +1337,19 @@ test('Made by agents uses plain words, pluralizes, adds Unknown when above 0, su
   const t = flat(page);
   for (const raw of ['insufficient', 'never-blocked', 'never-ran', 'earning', 'retire']) ok(!new RegExp('(^|[ ,;])' + raw + '( \\d|;|,|$)').test(t.split('Made by agents')[1].split('Check runs')[0]), 'raw key shown: ' + raw);
   ok(t.includes('1 use') && !t.includes('1 uses'), 'singular');
-  ok(heads(P.findAll(page, (n) => n.tag === 'section' && flat(n).startsWith('Made by agents'))[0]).includes('Unknown'), 'Unknown column');
+  const kinds = () => P.findAll(page, (n) => n.attrs && n.attrs.class === 'kinds')[0].children.map((n) => flat(n));
+  eq(kinds().length, 3, 'one entry per kind');
+  for (const k of kinds()) ok(/: 5 ?Made by 2 agents, 1 the loop, .*1 unknown\./.test(k), 'each kind sums and names Unknown: ' + k);
+  const known = JSON.parse(JSON.stringify(d));
+  Object.values(known.agent_made.summary).forEach((x) => { x.by_origin.unknown = 0; });
+  ok(!/\bunknown\./.test(flat(P.findAll(route(known, 'spend'), (n) => n.attrs && n.attrs.class === 'kinds')[0])), 'no Unknown at 0');
   ok(t.includes('Older targets (1)'), 'older folded');
   ok(t.includes('Decided: remove 1') && !t.includes('No measurable difference 1'), 'a retire verdict reads as a decision, not as done');
   ok(!/Removed/.test(t.split('Made by agents')[1].split('Check runs')[0]), 'nothing in the fixture is retired yet, so nothing says Removed');
   eq(P.STRINGS.agentVerdicts['retire-pending'], 'Removal pending');
   eq(P.STRINGS.agentVerdicts.retired, 'Removed');
   ok(t.includes('Never blocked 1') && t.includes('Not enough data 1'), 'plain labels with counts');
+  for (const k of kinds()) ok(k.includes('1 person,'), 'one person is singular: ' + k);
 });
 test('a skill page leads with the allowance its eval runs used, folds the long tables, and has no Checks or Report columns', () => {
   const doc = JSON.parse(JSON.stringify(fixture));
@@ -1343,7 +1361,7 @@ test('a skill page leads with the allowance its eval runs used, folds the long t
   ok(flat(page).includes('Its eval runs used \u22482.5 points of the weekly allowance in the last 30 days.'), 'cost line: ' + flat(page).slice(0, 400));
   const folds = P.findAll(page, (n) => n.tag === 'details').map((n) => flat(n.children[0]).trim());
   ok(folds.includes(P.STRINGS.runsHeading) && folds.includes(P.STRINGS.fixturesHeading), 'folds: ' + folds);
-  const runsFold = P.findAll(page, (n) => n.tag === 'details')[0];
+  const runsFold = P.findAll(page, (n) => n.tag === 'details').find((n) => flat(n.children[0]).trim() === P.STRINGS.runsHeading);
   const hs = heads(runsFold);
   ok(!hs.includes('Checks') && !hs.includes('Report'), hs.join(','));
   const noCost = JSON.parse(JSON.stringify(fixture));

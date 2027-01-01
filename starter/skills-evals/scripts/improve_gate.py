@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate a routine's `claude/eval-improve-<run id>` branch and apply it.
 
-The improvement loop's routine mode (ADR 0005 amendment 1; ADR 0010). The
+The skill improvement loop's routine mode (ADR 0005 amendment 1; ADR 0010). The
 eval routine runs `scripts/propose_skill_edit.py` and, when its candidate is
 ACCEPTED, pushes one branch holding exactly
 
@@ -1057,7 +1057,7 @@ def impact_entry(record: dict, plugin: str, run_id: str, versions: tuple,
                 "held-out trigger queries "
                 "([skills-evals#662](https://github.com/example-adopter/skills-evals/issues/662)).\n"
                 f"- Change: SKILL.md description rewritten by the trigger-only "
-                f"improvement loop, body unchanged{added}; bundle `{plugin}` "
+                f"skill improvement loop, body unchanged{added}; bundle `{plugin}` "
                 f"{versions[0]} -> {versions[1]}, by skills-evals' "
                 "`routine-improve-gate.yml`.\n"
                 f"- Eval: run `{run_id}`, skill-creator's description loop on "
@@ -1179,7 +1179,7 @@ def prepare(staged: Path, tree: Path, skill_md: str, registry_sha: str,
                *([WAIVERS_FILE] if waiver_removed else []))
     ingest.git(repo, *COMMIT_IDENTITY, "commit", "-q", "-m",
                f"Edit {plugin}/{skill} from improvement run {run_id}\n\n"
-               "skills-evals' improvement loop measured the edit and accepted "
+               "skills-evals' skill improvement loop measured the edit and accepted "
                f"it; the bundle version moves {versions[0]} -> {versions[1]} "
                "so `claude plugin update` delivers it.\n\nAgent: claude-code")
     content = ingest.resolve_commit(repo, "HEAD")
@@ -1251,7 +1251,7 @@ def pr_body(staged: Path, run_id: str, sha: str, branch: str,
             "pull requests that must merge before any scheduled loop "
             "([skills-evals ADR 0005](https://github.com/example-adopter/skills-evals/blob/main/docs/decisions/0005-improvement-loop-reuses-skill-creator.md))."]
     return "\n".join([
-        f"From the skills-evals improvement loop, run `{run_id}`: the "
+        f"From the skills-evals skill improvement loop, run `{run_id}`: the "
         "eval routine pushed "
         f"[`{branch}`](https://github.com/example-adopter/skills-evals/tree/{sha}) "
         f"at `{sha}`, and `routine-improve-gate.yml` validated it without "
@@ -1351,7 +1351,7 @@ def fire_check_trigger_only(skill: str, holdout: str) -> None:
 
 def fire_check(skill: str, holdout: str, trigger_only: bool = False,
                trim: bool = False) -> None:
-    """Refuse a skill or holdout the improvement loop would refuse, as far as
+    """Refuse a skill or holdout the skill improvement loop would refuse, as far as
     the committed fixtures and harness/registries.yml can tell. With
     `trigger_only`, the trigger-only loop's checks instead
     (`fire_check_trigger_only`). With `trim` (skills-evals#687), the holdout

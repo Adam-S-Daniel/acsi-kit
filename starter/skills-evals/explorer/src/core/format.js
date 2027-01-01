@@ -163,7 +163,7 @@ export function fmtUsd(x) {
 export function fmtCount(x) {
   const n = Number(x) || 0;
   const r = Math.round(n);
-  if (Math.abs(n - r) < 1e-6) return String(r);
+  if (Math.abs(n - r) < 1e-6) return r.toLocaleString('en-US');
   return n.toFixed(1);
 }
 

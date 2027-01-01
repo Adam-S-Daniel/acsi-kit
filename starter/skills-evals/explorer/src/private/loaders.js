@@ -1,6 +1,6 @@
 /* The dashboard's live datasets: GitHub connector answers reshaped into
    rows. Registered once, before the page first reads them. The pull request
-   and issue datasets keep only the continuous improvement loop's own rows,
+   and issue datasets keep only the ACSI loop's own rows,
    by the rule the public document uses (evals/loop-activity.json,
    scripts/loop_activity.py). */
 import LOOP from '../../../evals/loop-activity.json' with { type: 'json' };

@@ -4,7 +4,7 @@ A routine is a claude.ai cloud session started by a schedule or an API
 trigger (Claude Code's "cloud scheduled tasks"). You create each one at
 https://claude.ai/code/routines. ACSI runs five, plus the eval runner,
 and three more are optional: [article lift](#article-lift), the [dashboard
-refresh](#dashboard-refresh) (needed once you add evals), and the site
+refresh](#dashboard-refresh), and the site
 freshness fixer described with it. Each prompt is short and points to a spec file in a repo, so changes to
 the procedure go through pull requests instead of a web form nobody can
 diff.
@@ -87,7 +87,7 @@ or bearer is unset. Its trigger needs its own
 variable `LOOP_WORKER_FIRE_URL` and secret `LOOP_WORKER_FIRE_BEARER` on
 `_agent-guidance`. Its cadence, `LOOP_WORKER_EVERY_HOURS`, is required by the
 workflow, so `create-environments.sh` sets it from `CLAUDE_PLAN`, like the
-Fleet worker's: weekly (`168`) on Pro, daily (`24`) on Max 5x and Ultra. A
+Fleet worker's: daily (`24`) on Max 5x and Ultra. A
 scheduled Loop worker fire is also skipped while your account is ahead of its
 weekly pace. A task whose prompt names no role runs both roles.
 
@@ -312,13 +312,13 @@ worker takes these issues, so without this task they wait.
 
 ## Dashboard refresh
 
-Optional on the base track. With evals you need the private dashboard's
-refresh: it writes what the loop's tasks use, and without that figure, or once
-it is more than 3 days old, the allowance guard refuses every eval ([issue
-246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)). A run costs about
+Both pages are optional, and evals run without them. The private dashboard's
+refresh also measures what the loop's own tasks use, and that figure replaces
+the estimate setup wrote. Once you start the refresh, keep it running: the
+allowance guard refuses every eval while the measured figure is more than 3
+days old ([the budget](evals-and-loop.md#the-budget)). A run costs about
 $4.85 ([what the shares rest
-on](before-you-start.md#what-the-shares-rest-on)). The public page is
-optional either way. One source tree in
+on](before-you-start.md#what-the-shares-rest-on)). One source tree in
 `skills-evals`, [`explorer/src`](../starter/skills-evals/explorer/src),
 builds three pages. Run `npm run build` in `explorer/` to build them.
 `npm run check` fails if a committed page differs from a fresh build.
@@ -332,7 +332,7 @@ builds three pages. Run `npm run build` in `explorer/` to build them.
   is the same public Explorer as a claude.ai artifact. It reads a
   `latest.json` file beside the page instead of GitHub.
 - [`dashboard/page/index.html`](../starter/skills-evals/dashboard/page/index.html)
-  is the private build: the same views plus "Needs you", the loop,
+  is the private build: the same views plus "Today", the loop,
   operations, and your own datasets, read from a claude.ai Dashboard
   artifact.
 

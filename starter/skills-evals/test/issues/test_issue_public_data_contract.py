@@ -636,7 +636,7 @@ class ActivityTests(unittest.TestCase):
             self.assertNotIn(leak, text)
 
     def test_only_the_loops_own_activity_is_kept(self):
-        # The owner, 2026-11-18: the Activity log shows the improvement loop's work,
+        # The owner, 2026-11-18: the Activity log shows the ACSI loop's work,
         # not everything in his repos. A pull request by its head branch, an
         # issue by its title or label, a run by its workflow's own definition
         # (a run's title can name anything; 1238's says "Fleet improve lesson").

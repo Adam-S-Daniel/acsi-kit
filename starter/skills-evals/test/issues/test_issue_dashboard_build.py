@@ -3,6 +3,7 @@
 Invented data only (example-owner, thread-000N). Deterministic: every build
 passes --now.
 """
+import dataclasses
 import importlib.util
 import json
 import re
@@ -12,6 +13,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 DASH = REPO / "dashboard"
@@ -367,6 +369,32 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertAlmostEqual(row["pending_points"], state["pending"] * 100)
         self.assertGreaterEqual(row["points"], (limits["per_run_cap"] + limits["per_run_overrun"]) * 100, "the unreadable run is charged in full")
 
+    def test_allowance_row_carries_the_on_demand_limit_and_use_and_neither_in_continuous_mode(self):
+        """The page's meter: `eval_limit_points` and `eval_used_points` are the guard's
+        on-demand limit and what counts against it, and null when evals run continuously."""
+        sys.path.insert(0, str(REPO / "scripts"))
+        import allowance_guard as g
+        import on_demand
+        er = self.tmp / "er4"
+        now = datetime(2026, 11, 12, 17, 0, tzinfo=timezone.utc)
+        write(er / "routine-results" / "20261110T120000Z-bbbbbb" / "x" / "with_skill" / "summary.json",
+              {"usage": {"cost_estimate": {"usd": 10.0}}})
+        limits = g.budget_file.load_budget(REPO / "evals" / "budget.yml")
+        real = on_demand.load_policy(REPO)
+        for mode in ("on-demand", "continuous"):
+            policy = dataclasses.replace(real, mode=mode)
+            with mock.patch.object(on_demand, "load_policy", return_value=policy), \
+                    mock.patch.object(on_demand, "new_models", return_value=[]):
+                row = build.allowance(er, now)[0]
+            if mode == "continuous":
+                self.assertIsNone(row["eval_limit_points"])
+                self.assertIsNone(row["eval_used_points"])
+                continue
+            self.assertAlmostEqual(row["eval_limit_points"], on_demand.weekly_limit(policy, [], now))
+            used = g.on_demand_used(er, limits, now, []) * 100
+            self.assertGreater(used, 0)
+            self.assertAlmostEqual(row["eval_used_points"], used)
+
     def test_week_resets_at_is_the_next_scheduled_reset_even_in_a_manual_reset_week(self):
         sys.path.insert(0, str(REPO / "scripts"))
         import allowance_guard as g
@@ -594,7 +622,7 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual((pending["state"], pending["duration_s"]), ("Running", None))
 
     def test_run_stream_keeps_only_the_loops_runs(self):
-        # The owner, 2026-11-18: the Activity log shows the improvement loop's runs only,
+        # The owner, 2026-11-18: the Activity log shows the ACSI loop's runs only,
         # judged by evals/automatic-spend.yml's in_loop marks on the workflow's own
         # name and file, never on a run's title.
         def wf(url, repo, path, title):
@@ -879,6 +907,21 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual(raw["total"]["usd"], 10 + 4 + 4 + 4 * 68 / 168 + 1.0)
         self.assertEqual((raw["total"]["thread_spend_usd"], raw["total"]["scheduled_since"]), (10.0, "2026-10-19"))
 
+    def test_the_loops_own_scheduled_tasks_are_kept_apart_from_every_scheduled_task(self):
+        """the owner, 2026-12-30: the loop's share of a week leaves out the scheduled tasks outside the loop."""
+        jobs = [{"kind": "scheduled task", "name": name, "lane": lane, "in_loop": loop, "usd_per_week": 4.0,
+                 "points_per_week": points} for name, lane, loop, points in (
+                     ("In", "meter", True, 3.0), ("Out", "meter", False, 2.0), ("Unmeasured", "meter", True, None),
+                     ("Eval runner", "eval_cap", True, 9.0))]
+        fires = [{"fired_at": "2026-10-28T00:00:00Z"}]
+        sched = build.scheduled_tasks(({"jobs": jobs}, fires))
+        self.assertEqual((sched["points_per_week"], sched["loop_points_per_week"]), (5.0, 3.0))
+        raw = {}
+        self.cb(sched=sched, raw=raw)
+        weeks = build.spend_file(raw, NOW)["weeks"]
+        self.assertEqual([w["scheduled_loop_points"] for w in weeks], [None, 3.0, 3.0 * (68 / 168)])
+        self.assertEqual([w["scheduled_points"] for w in weeks][:2], [None, 5.0])
+
     def test_scheduled_tasks_before_the_fire_ledger_read_as_no_value(self):
         sched = {"usd_per_week": 7.0, "points_per_week": 1.0, "since": datetime(2026, 10, 28, tzinfo=timezone.utc),
                  "unmeasured": ["New"]}
@@ -1043,7 +1086,8 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual([w["week"] for w in doc["weeks"]], ["2026-10-19", "2026-10-26"])
         for w in doc["weeks"]:
             self.assertEqual(set(w), {"week", "table", "eval_runs", "plan_meter_points", "run_usd", "scheduled_usd",
-                                      "api_usd", "run_points", "scheduled_points", "thread_spend_usd"})
+                                      "api_usd", "run_points", "scheduled_points", "scheduled_loop_points",
+                                      "thread_spend_usd"})
             self.assertEqual(w["table"], allowance_points.read_lock()["tables"][0])
             self.assertIsInstance(w["eval_runs"], int)
         total = doc["total"]
@@ -1193,7 +1237,8 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in w.items() if k != "table"},
                          {"week": "2026-10-19", "eval_runs": 3, "plan_meter_points": 1.23456,
                           "run_usd": 0.1234567, "scheduled_usd": 0.7654321, "api_usd": 0.333333,
-                          "run_points": None, "scheduled_points": None, "thread_spend_usd": 2.0000001})
+                          "run_points": None, "scheduled_points": None, "scheduled_loop_points": None,
+                          "thread_spend_usd": 2.0000001})
         self.assertEqual(doc["total"]["cost_per_verdict"], 1 / 3)
         self.assertEqual(doc["plan"], "Example plan")
         self.assertNotIn("plan", build.spend_file(raw, NOW))
@@ -1260,8 +1305,10 @@ class DashboardBuildTests(unittest.TestCase):
         page = (DASH / "page" / "index.html").read_text()
         defined = json.loads((DASH / "page" / "datasets.json").read_text())
         words = json.dumps({k: [v.get("title"), v.get("description")] for k, v in defined.items()})
-        self.assertIn("Waiting on you", page)
-        self.assertIn("Needs you", page)
+        # The private page speaks to its reader: what waits, and the front tab's name.
+        self.assertIn("Nothing is waiting on you.", page)
+        self.assertIn("waiting on you", page)
+        self.assertIn("Today", page)
         for text in (page, words):
             # The kit's invented person (bootstrap/lib/substitute.py gives
             # it the adopter's name); "the owner" is the page's own word.

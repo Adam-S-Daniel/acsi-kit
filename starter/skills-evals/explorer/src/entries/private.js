@@ -1,6 +1,6 @@
-/* The private project dashboard (dashboard/page/index.html, a claude.ai
+/* The private ACSI Dashboard (dashboard/page/index.html, a claude.ai
    Dashboard artifact): every public view, read from the `explorer` dataset,
-   plus the Needs you group and the panels the dashboard's own datasets add.
+   plus the Today page and the panels the dashboard's own datasets add.
    Private-skill results (dataset `explorer_private`) merge in with a
    "Private" badge. Never imported by public.js. */
 import { EXPORTS as PUBLIC } from './shared.js';
@@ -13,7 +13,7 @@ import { makeExt, attentionRows, attentionGroups, capUse, routineHealth, snapsho
 import { rowsOf, some } from '../private/datasets.js';
 
 export const PRIVATE_DATASET_ID = 'explorer_private';
-export const GROUPS = ['summary', 'needs', 'changes', 'results', 'spend', 'activity'];
+export const GROUPS = ['needs', 'results', 'changes', 'evolution', 'spend', 'activity', 'method'];
 
 /* The adapter the private page boots from: the public document, with the
    private one merged in whenever it has loaded. */
@@ -33,11 +33,31 @@ export function privateSource(dash) {
 }
 
 export const EXPORTS = Object.assign({}, PUBLIC, { readDashboard, dashboardSource, privateSource, DATASET_ID, PRIVATE_DATASET_ID,
-  GROUPS, makeExt, attentionRows, attentionGroups, capUse, routineHealth, snapshotMs, staleHours, mergePrivate, rowsOf, some, useVoice });
+  GROUPS, makeExt, attentionRows, attentionGroups, capUse, routineHealth, snapshotMs, staleHours, mergePrivate, rowsOf, some, useVoice, themeOf });
+
+/* 'light' or 'dark', read from the host's own background color: the host picks
+   its theme by a setting the page is not told about. Null when it sets none. */
+export function themeOf(rgb) {
+  const m = /^rgba?\((\d+)[, ]+(\d+)[, ]+(\d+)/.exec(String(rgb || ''));
+  return m ? (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3] < 128 ? 'dark' : 'light') : null;
+}
+function followTheme() {
+  const root = document.documentElement, probe = document.createElement('i');
+  probe.style.cssText = 'display:none;background-color:var(--color-bg)';
+  document.body.appendChild(probe);
+  const mark = () => {
+    const t = getComputedStyle(root).getPropertyValue('--color-bg').trim() ? themeOf(getComputedStyle(probe).backgroundColor) : null;
+    if (t) { if (root.getAttribute('data-ex') !== t) root.setAttribute('data-ex', t); } else root.removeAttribute('data-ex');
+  };
+  mark();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', mark);
+  new MutationObserver(mark).observe(root, { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-mode'] });
+}
 
 /* Start the dashboard, given its `dash` runtime. */
 export function startDashboard(dash) {
   useVoice('you');
+  try { followTheme(); } catch (e) { /* the system setting decides */ }
   registerLoaders(dash);
   const ext = makeExt(dash);
   boot(privateSource(dash), {

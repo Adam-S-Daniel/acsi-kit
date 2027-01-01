@@ -1,4 +1,4 @@
-"""Every definition popup on the Improvement Loop Explorer is opaque and whole.
+"""Every definition popup on the ACSI Explorer is opaque and whole.
 
 A term button opens a definition box (explorer/src/core/terms.js) inserted
 next to the button. The scoreboard's notes are each a stacking context

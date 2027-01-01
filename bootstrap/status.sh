@@ -33,7 +33,7 @@
 #
 # Each step has a track (steps.json): base, the guidance, skills, settings,
 # hooks and machines /adopt sets up, or evals, what /adopt-evals adds for the
-# eval loop. --track base or --track evals lists only that track's steps and
+# eval loop (none of it on CLAUDE_PLAN=pro, which lists the base alone). --track base or --track evals lists only that track's steps and
 # picks the next step among them; the default, all, lists every step. A step done earlier can turn not done when something changes under it
 # (a merged pull request that breaks a pin); rerun it.
 # Exit 0 whatever the progress; 1 only on its own errors. Never prints a
@@ -93,6 +93,14 @@ if [ "$CONFIG_OK" = 0 ] && [ $((${#MARKS[@]} + ${#UNMARKS[@]})) -gt 0 ]; then
   die "--mark and --unmark need a valid fleet.env (its OWNER names the state file): $CONFIG_ERR"
 fi
 
+# Evals need Max 5x or Ultra, so on Pro only the base's steps are listed.
+NO_EVALS=0
+if [ "$CONFIG_OK" = 1 ] && ! evals_fit_plan; then
+  NO_EVALS=1
+  if [ "$TRACK" = evals ]; then log "$EVALS_NEED_MAX"; exit 0; fi
+  TRACK=base
+fi
+
 # ------------------------------------------------------------------ state file
 declare -A ASKED
 if [ "$CONFIG_OK" = 1 ]; then
@@ -147,6 +155,7 @@ check_files() { # id "repo:path ..."
   if [ -z "$missing" ]; then STEP_DONE[$1]=1; else DETAIL[$1]=${missing%$'\n'}; fi
 }
 for id in "${IDS[@]}"; do
+  [ "$NO_EVALS" = 0 ] || [ "${TRK[$id]}" = base ] || continue
   case ${CTYPE[$id]} in
     config) if [ "$CONFIG_OK" = 1 ]; then STEP_DONE[$id]=1; else DETAIL[$id]=$CONFIG_ERR; fi ;;
     verify) [ "$CONFIG_OK" = 0 ] || check_verify "$id" "${CARG[$id]}" "${TRK[$id]}" ;;
@@ -202,14 +211,19 @@ for id in "${IDS[@]}"; do
   printf '%-11s  %-3s  %s\n' "$label" "$id" "${TITLE[$id]}"
 done
 printf '%d of %d done\n' "$N" "$M"
-printf 'base: %d of %d done; evals: %d of %d done\n' "${TRACK_DONE[base]}" "${TRACK_ALL[base]}" "${TRACK_DONE[evals]}" "${TRACK_ALL[evals]}"
+if [ "$NO_EVALS" = 1 ]; then
+  printf 'base: %d of %d done; evals: not on Pro (they need Max 5x or Ultra)\n' "${TRACK_DONE[base]}" "${TRACK_ALL[base]}"
+else
+  printf 'base: %d of %d done; evals: %d of %d done\n' "${TRACK_DONE[base]}" "${TRACK_ALL[base]}" "${TRACK_DONE[evals]}" "${TRACK_ALL[evals]}"
+fi
 if [ "$TRACK" = evals ] && [ "${TRACK_DONE[base]}" -lt "${TRACK_ALL[base]}" ]; then
   log "The base track is not done yet: /adopt-evals runs it first (bootstrap/status.sh$(config_arg) --track base lists it)."
 fi
 if [ -z "$NEXT" ]; then
   case $TRACK in
     all) log "Next: nothing; every required step is done. bootstrap/verify.sh$(config_arg) checks the whole setup." ;;
-    base) log "Next: nothing; every required base step is done. The evals track (bootstrap/status.sh$(config_arg) --track evals, or /adopt-evals) adds the eval loop." ;;
+    base) if [ "$NO_EVALS" = 1 ]; then log "Next: nothing; every required base step is done. $EVALS_NEED_MAX"
+      else log "Next: nothing; every required base step is done. The evals track (bootstrap/status.sh$(config_arg) --track evals, or /adopt-evals) adds the eval loop."; fi ;;
     evals) log "Next: nothing; every required evals step is done. bootstrap/verify.sh$(config_arg) checks the whole setup." ;;
   esac
   exit 0

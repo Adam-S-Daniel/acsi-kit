@@ -178,7 +178,7 @@ every dispatcher, now also caps how many go: the owner's improve share of the
 weekly cap, `IMPROVE_WEEKLY_SHARE` (0.20) x weekly_cap as configured, allows
 `floor(share / improve_charge)` fires of both kinds together, and each kind
 (skill `improve`, `guidance-improve`) has a floor of one per account week, so
-the improvement loop never stops outright when one charge exceeds the share
+the ACSI loop never stops outright when one charge exceeds the share
 (`improve_cap`). The count is the window's successful fires of each kind plus
 its not-completed ones with a lower run id than the caller's (two fires
 dispatched together never refuse each other; the earlier goes). A refused
@@ -207,38 +207,32 @@ counted, held and matched to its one ingested run directory as any eval
 fire, so while pending it is reserved once. Once ingested, `run_cost` sums
 its two invocations' run-level blocks, so each is charged on its own.
 
-Pace room (the owner, 2026-10-25: "The percentage of weekly should allow for more
-usage if I'm approaching end of week and under pace"): the allowance the
-account has not used is released as its week ends. The newest account meter
-snapshot in those ingested summaries (`usage.measured.meter.snapshots`) gives
-the seven-day utilization and when that window resets; the room is how far
-the account is under pace, `max(0, stop_when_account_above * share of the
-week gone - utilization)`, less pending (fires still without results, whose spend the snapshot may
-not show yet, so every fire shrinks the room until its results are ingested),
-and a fire fits when it fits under the larger of that and the fixed cap left.
-So the cap is a floor, an account at or ahead of pace gets no pace room,
-and the in-run `stop_when_account_above` stop still bounds every run. A
-snapshot more than `PACE_MAX_AGE` old, ahead of the clock, with a reset
-already past or more than a week out, or with a value out of range gives no
-pace room: the fixed cap alone, the safe direction.
+No late-week exception (the owner, 2026-12-31): the cap is the cap, however far the
+account is behind its weekly pace. From 2026-10-25 (#400) a fire could pass it
+late in a week with allowance to spare. The owner removed that because the week of
+2026-12-07 reached about 37% against a 25% cap. What the loop leaves unused at
+a week's end stays unused; only a dated window the owner sets ("Cap exception",
+below) lifts the cap.
 
-Under pace only (the owner, 2026-11-11, "Only when under pace"): the room was
-`max(0, stop - utilization)` times the share of the week gone, which never
-asked whether the account was under pace. On 2026-11-12 at 38% with a third
-of the week gone (ahead of the 27% pace) it still released 14 points, and the
-sweep fired 7 evals past a 25-point cap the evals had already spent twice
-over. Now the same reading gives none.
-
-Loop reserve (the owner, 2026-11-15): every automated part of the continuous
-improvement system fits inside the 25% weekly cap, not only the evals. So
+Loop reserve (the owner, 2026-11-15): every automated part of
+ACSI fits inside the 25% weekly cap, not only the evals. So
 `account` reserves the loop's own automatic scheduled jobs out of it: the cap
 the state carries is `weekly_cap` less `loop_jobs.points_per_week` / 100 from
 `<results tree>/spend/weekly.json` (measured by dashboard/build.py --spend from
 scripts/automatic_spend.py; no typed-in number), floored at 0. The state keeps
 `cap_configured` (`weekly_cap`) and `loop_reserve`. A missing file or key, or
 an `as_of` more than `LOOP_RESERVE_MAX_AGE` (3 days) old, refuses with a
-message naming the file and the fix: no hidden default. `pace_room` and the
-account stop are unchanged.
+message naming the file and the fix: no hidden default. The account stop is
+unchanged.
+
+Loop reserve estimate (the owner, 2026-12-31, for ACSI Kit: "Estimate at setup"):
+only the private dashboard refresh measures `loop_jobs`, so an account without
+it could start no eval. A budget may set `loop_jobs_estimate`, and `account`
+reserves that while `loop_jobs` has never been written: no spend file, or a
+readable one without the key. Once the key is there the estimate is never
+used, so a stale or malformed block refuses as before. The state's
+`loop_reserve_estimated` and `describe` say when the figure is the estimate.
+A budget without the key refuses as before.
 
 Eval routine session (the owner, 2026-11-24: "Make this measured cost thing
 automated and dynamic"): the routine session that runs an eval has calls of
@@ -255,16 +249,15 @@ meter delta or its reservation already carries `per_run_overrun`, which
 covers the routine session, so it gets no second charge.
 
 Pace hold (the owner, 2026-11-20: "I am far ahead of usage pace", put "the
-kibosh on such runs"): the cap above is the loop's share of the week, but it
-was a floor, so with the whole account well ahead of pace the loop still
+kibosh on such runs"): the cap above is the loop's share of the week whatever
+the account's pace, so with the whole account well ahead of it the loop still
 spent its share (2026-11-20: 74% used with 57.5% of the week gone, and the
 guard still let two fires through). Now `account` sets `pace_hold` when the
-newest usable reading, taken from the top of its range as `pace` takes it,
-is above the same pace line `pace` releases room under,
-`stop_when_account_above` times the share of the week gone. While it holds,
-`room` is at most zero, `fits` is 0 and `check` refuses every mode with
-`PACE_REFUSAL`, the improve per-kind floor included: the owner's own work comes
-first. It lifts by itself once the reading falls back under the line (time
+newest usable reading (`account_reading`), taken from the top of its range, is
+above the pace line, `stop_when_account_above` times the share of the week
+gone. While it holds, `room` is at most zero, `fits` is 0 and `check` refuses
+every mode with `PACE_REFUSAL`, the improve per-kind floor included: the owner's own
+work comes first. It lifts by itself once the reading falls back under the line (time
 passing raises the line) or the week resets.
 
 It fails safe: no usable reading (none ingested, older than `PACE_MAX_AGE`,
@@ -283,9 +276,8 @@ evals/budget.yml's `evals_ahead_of_pace_until`, the hold does not refuse an
 eval fire. The hold itself is unchanged, so improve, scaffold and draft fires
 and the Loop worker (`hold`) still wait for the line; callers that plan eval
 fires say so (`room`, `fits` with mode "eval"). Two limits stay: the week's
-cap, which for evals is then the whole of it (no pace room on top), and
-`stop_when_account_above`. A missing reading still holds, and the pace probe
-that ends it may go while the last reading is under the account stop, not
+cap and `stop_when_account_above`. A missing reading still holds, and the pace
+probe that ends it may go while the last reading is under the account stop, not
 only under the line, and only when it fits the cap.
 
 Cap exception (the owner, 2026-12-23: "Resume evals until I reset on the 24th or
@@ -307,9 +299,9 @@ flight, so it does not use the block's own).
 No probe when an old reading already settles it (2026-11-21: a probe fired
 with the account at 83%, above the 80% stop, and spent a full Opus arm and a
 routine session to learn what the last reading already said). The weekly
-meter only rises inside an account week, so a reading too old for `pace` but
-from this week (`window_start`, a manual reset included) is a floor on use
-now. The CLI truncates, so the reading itself is the bottom of its range.
+meter only rises inside an account week, so a reading too old for
+`account_reading` but from this week (`window_start`, a manual reset included)
+is a floor on use now. The CLI truncates, so the reading itself is the bottom of its range.
 When that floor is above the pace line now (`stale_ahead`), the hold is
 certain and no probe goes; it is needed only when the floor could now be
 under the line, or there is no reading from this week at all.
@@ -318,13 +310,13 @@ An unlisted reset (skills-evals#1265, phase 0.4): the owner can press the
 weekly reset, and the calendar (`manual_resets`, evals/account-week.yml) lists
 it only on the owner's yes. Until then the meter falls, `resetsAt` keeps its
 Monday, and the newest reading is a few points while the account has spent the
-week: the reading's bound on booked spend, the pace room, the pace hold and the
-account stop would all read it as a fresh week (2026-11-04: 100% to 0%). Inside
-one guard window a reading below an earlier one by more than the reader's range
+week: the reading's bound on booked spend, the pace hold and the account stop
+would all read it as a fresh week (2026-11-04: 100% to 0%). Inside one
+guard window a reading below an earlier one by more than the reader's range
 whose own reset time had not come is a reset the calendar lacks
 (`reset_carry`), and the guard adds the earlier reading back to the later ones
-before it uses them (`pace`, `stale_ahead`). For the loop an unlisted press did
-not happen; it may be held until the calendar's reset, which errs safe. A fall
+before it uses them (`account_reading`, `stale_ahead`). For the loop an
+unlisted press did not happen; it may be held until the calendar's reset, which errs safe. A fall
 the calendar lists (`account_week.reset_listed`: the Monday reset or a
 `manual_resets` entry between the two readings, five minutes of slack) is read
 as before: the window starts there. The charges (`role_records`,
@@ -402,7 +394,7 @@ EPSILON = 1e-9
 #: float's last digit never decides it (`reset_carry`).
 FALL_EPSILON = 1e-6
 #: A meter snapshot older than this says too little of the account now to
-#: release room on; one more than PACE_CLOCK_SKEW ahead of `now` is not read.
+#: fire on; one more than PACE_CLOCK_SKEW ahead of `now` is not read.
 PACE_MAX_AGE = timedelta(hours=12)
 PACE_CLOCK_SKEW = timedelta(minutes=5)
 #: With no usable reading, one eval fire may go as the pace probe at most this
@@ -1066,8 +1058,8 @@ def reset_carry(runs: list[Path], high: bool = True) -> float:
     is none.
 
     A fall is a usable reading (`utilization` a fraction, `resetsAt` a
-    number, as `pace` takes it) below the one before it in time by more than
-    the reader's range, with that earlier reading's own reset time after the
+    number, as `account_reading` takes it) below the one before it in time by
+    more than the reader's range, with that earlier reading's own reset time after the
     later reading's time (a weekly reset moves the meter and `resetsAt`
     together) and no calendar reset between the two
     (`account_week.reset_listed`). That is wider than
@@ -1125,43 +1117,40 @@ def window_start(now: datetime) -> datetime:
     return account_week.week_start(now)
 
 
-def pace(runs: list[Path], limits: dict, now: datetime):
-    """`(pace_room, utilization, week_elapsed)` from the newest snapshot, or
-    `(0.0, None, None)` when there is none usable: how far the account is
-    under pace, `stop_when_account_above` times the share of its week gone
-    less utilization, never below zero (the owner, 2026-11-11: room only when
-    the account is under pace). The CLI truncates the reading, so the room
-    is taken from the top of its range (allowance_points.reading_range):
-    a reading of 0.40 may be up to 0.41 used."""
+def account_reading(runs: list[Path],
+                    now: datetime) -> tuple[float, float] | tuple[None, None]:
+    """`(utilization, week_elapsed)`, both fractions, from the newest snapshot,
+    or `(None, None)` when there is none usable: the account's weekly meter
+    reading, with any use before an unlisted reset added back (`reset_carry`),
+    and the share of its week gone at `now`. The CLI truncates the reading, so
+    a reading of 0.40 may be up to 0.41 used (`ahead_of_pace`)."""
     found = newest_snapshot(runs)
     if found is None:
-        return 0.0, None, None
+        return None, None
     at, snapshot = found
     if not now - PACE_MAX_AGE <= at <= now + PACE_CLOCK_SKEW:
-        return 0.0, None, None
+        return None, None
     info = snapshot.get("info")
     windows = info.get("unifiedWindows") if isinstance(info, dict) else None
     week = windows.get("seven_day") if isinstance(windows, dict) else None
     used = week.get("utilization") if isinstance(week, dict) else None
     resets = week.get("resetsAt") if isinstance(week, dict) else None
     if not _number(used) or not 0 <= used <= 1 or not _number(resets):
-        return 0.0, None, None
+        return None, None
     left = resets - now.timestamp()
     if left <= 0 or resets - at.timestamp() > WINDOW.total_seconds():
-        return 0.0, None, None
+        return None, None
     elapsed = min(1.0, max(0.0, 1 - left / WINDOW.total_seconds()))
     # Readings after an unlisted reset count the use before it (`reset_carry`).
-    used = float(used) + reset_carry(runs)
-    _, top = allowance_points.reading_range(used * 100, allowance_points.CLI)
-    room = max(0.0, limits["stop_when_account_above"] * elapsed - top / 100)
-    return room, used, elapsed
+    return float(used) + reset_carry(runs), elapsed
 
 
 def ahead_of_pace(used, elapsed, limits: dict, reader: str = allowance_points.CLI) -> bool:
-    """Whether the account reading `used` (a fraction, as `pace` returns it)
-    is above the pace line, `stop_when_account_above` times `elapsed`, from
-    the top of its range as `reader` reports it (the CLI's truncated
-    snapshot, as `pace` reads it, by default; module docstring, "Pace hold").
+    """Whether the account reading `used` (a fraction, as
+    `account_reading` returns it) is above the pace line,
+    `stop_when_account_above` times `elapsed`, from the top of its range as
+    `reader` reports it (the CLI's truncated snapshot by default; module
+    docstring, "Pace hold").
     No reading (`used` or `elapsed` None) counts as ahead: fail safe."""
     if used is None or elapsed is None:
         return True
@@ -1179,9 +1168,9 @@ def evals_held(used, elapsed, limits: dict, now: datetime) -> bool:
 
 
 def stale_ahead(runs: list[Path], limits: dict, now: datetime) -> bool:
-    """Whether the newest snapshot, even one too old for `pace`, proves the
-    account above the pace line now (module docstring, "Pace hold"): it is
-    from this account week (at or after `window_start`, not ahead of the
+    """Whether the newest snapshot, even one too old for
+    `account_reading`, proves the account above the pace line now (module
+    docstring, "Pace hold"): it is from this account week (at or after `window_start`, not ahead of the
     clock), its weekly window has not reset, and its reading, the bottom of
     its truncated range, is above `stop_when_account_above` times the share
     of the week gone now, or at the stop or above it under the pace exception.
@@ -1241,10 +1230,29 @@ def session_hold(runs: list[Path], limits: dict, now: datetime) -> bool:
     return used >= limit and resets > now.timestamp()
 
 
+class LoopReserveUnwritten(GuardError):
+    """No `loop_jobs` block was ever written: the one case a budget's
+    `loop_jobs_estimate` stands in for."""
+
+
+def reserve_loop_jobs(tree: Path, limits: dict, now: datetime) -> tuple[float, bool]:
+    """(the loop reserve, whether it is the budget's estimate): the measured
+    `loop_reserve_fraction`, or `loop_jobs_estimate` when none was ever
+    written and the budget sets one. Raises GuardError as that does."""
+    try:
+        return loop_reserve_fraction(tree, now), False
+    except LoopReserveUnwritten:
+        estimate = limits.get(budget_file.LOOP_JOBS_ESTIMATE)
+        if estimate is None:
+            raise
+        return estimate, True
+
+
 def loop_reserve_fraction(tree: Path, now: datetime) -> float:
     """The loop's automatic jobs' weekly meter use as a fraction of the
     allowance (points / 100), from `LOOP_RESERVE_FILE`'s `loop_jobs`. Raises
-    GuardError, saying how to fix it, when the file or key is missing,
+    GuardError (`LoopReserveUnwritten` when the file or the key is not there
+    at all), saying how to fix it, when the file or key is missing,
     unreadable or malformed, or its `as_of` is older than
     `LOOP_RESERVE_MAX_AGE` (or ahead of `now` by more than an hour)."""
     fix = ("run the dashboard refresh (dashboard/README.md, Refresh step 9) with "
@@ -1257,10 +1265,14 @@ def loop_reserve_fraction(tree: Path, now: datetime) -> float:
             raise GuardError(f"{where} is a symlink or too large; {fix}")
         doc = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise GuardError(f"the loop reserve cannot be read: {where} is missing; {fix}") from None
+        raise LoopReserveUnwritten(
+            f"the loop reserve cannot be read: {where} is missing; {fix}") from None
     except (OSError, UnicodeDecodeError, ValueError):
         raise GuardError(f"the loop reserve cannot be read: {where} is not readable JSON; "
                          f"{fix}") from None
+    if isinstance(doc, dict) and "loop_jobs" not in doc:
+        raise LoopReserveUnwritten(
+            f"the loop reserve cannot be read: {where} has no loop_jobs block; {fix}")
     jobs = doc.get("loop_jobs") if isinstance(doc, dict) else None
     if not isinstance(jobs, dict):
         raise GuardError(f"the loop reserve cannot be read: {where} has no loop_jobs block; {fix}")
@@ -1329,17 +1341,16 @@ def account(tree: Path, limits: dict, now: datetime,
             improve_in_flight: dict | None = None,
             improve_fires: list | None = None,
             loop_reserve: bool = True) -> dict:
-    """{spent, pending, runs, fires, recent, reservation, cap, pace_room,
-    account_used, week_elapsed, improve_fires, improve_charge,
-    improve_covered, eval_inside} for the
-    window from `since` (default `window_start`) up to `now`, given
+    """{spent, pending, runs, fires, recent, reservation, cap, account_used,
+    week_elapsed, improve_fires, improve_charge, improve_covered, eval_inside}
+    for the window from `since` (default `window_start`) up to `now`, given
     `fires`, a pair: the successful fires of that window and of the
     last `PENDING_FULL_HOLD`. An ingested run is matched to a fire by its run
     id's timestamp (the fire workflow stamps it at fire time), so a run from
     the last `PENDING_FULL_HOLD` frees one recent fire and runs older than
     that free old fires; the unresulted recent fires are held in full and the
-    rest are charged `per_run_overrun`. `pace_room` is `pace` of the same runs'
-    newest meter snapshot; `account_used` and `week_elapsed` are None when
+    rest are charged `per_run_overrun`. `account_used` and `week_elapsed`
+    are `account_reading` of the same runs' newest meter snapshot, None when
     there is no usable one; `account_used` is the reading plus `account_carried`,
     the use before a reset the calendar lacks (`reset_carry`; 0.0 without one).
     `improve` is the same pair for the improve
@@ -1412,8 +1423,8 @@ def account(tree: Path, limits: dict, now: datetime,
     # The file's points a week are at the usual rate; the limits may count part of
     # this week at less (`rate_periods`).
     week = account_week.scheduled_week_start(now)
-    reserved = loop_reserve_fraction(tree, now) \
-        * account_week.mean_rate_share(week, week + WINDOW) if loop_reserve else 0.0
+    reserved, estimated = reserve_loop_jobs(tree, limits, now) if loop_reserve else (0.0, False)
+    reserved *= account_week.mean_rate_share(week, week + WINDOW)
     routine, routine_source = eval_routine(tree, now)
     per_fire = routine["points_per_fire"] / 100 if routine else limits["per_run_overrun"]
     if routine is None:
@@ -1438,7 +1449,7 @@ def account(tree: Path, limits: dict, now: datetime,
     # just before a rate period ends that is the larger charge, never the smaller.
     unit = improve_charge(tree, limits, allowance_points.current_table(now))
     charge = unit * account_week.rate_share(now)
-    room, used, elapsed = pace(runs, limits, now)
+    used, elapsed = account_reading(runs, now)
     # What `used` holds beyond the reading itself (`reset_carry`), so a text
     # can say so instead of showing the sum as a reading.
     carried = reset_carry(runs) if used is not None else 0.0
@@ -1468,7 +1479,7 @@ def account(tree: Path, limits: dict, now: datetime,
             else:
                 matched_outside += cost
     if improve_started and used is not None:
-        # `pace` accepted the newest snapshot, so `newest_snapshot` is not None.
+        # `account_reading` accepted the newest snapshot, so there is one.
         at = newest_snapshot(runs)[0]
         covered = min(improve_7d,
                       sum(1 for start in improve_started if start + IMPROVE_MAX_RUN <= at))
@@ -1524,7 +1535,6 @@ def account(tree: Path, limits: dict, now: datetime,
     return {"session_hold": session_hold(runs, limits, now),
             "pace_hold": hold,
             "evals_held": evals_held(used, elapsed, limits, now),
-            "pace_exception": exception,
             "pace_probe": hold and pace_probe(used, recent, eval_started, now)
             and not stale_ahead(runs, limits, now)
             # Under the exception the probe pays the cap like any eval fire.
@@ -1540,8 +1550,8 @@ def account(tree: Path, limits: dict, now: datetime,
             "fires": fires_7d, "recent": recent, "reservation": reserve,
             "cap": cap,
             "cap_configured": limits["weekly_cap"], "loop_reserve": reserved,
+            "loop_reserve_estimated": estimated,
             "eval_routine_per_fire": per_fire, "eval_routine_source": routine_source,
-            "pace_room": room,
             "account_used": used, "account_carried": carried, "week_elapsed": elapsed,
             "improve_fires": improve_7d + len(matched), "improve_charge": charge,
             "improve_matched": len(matched),
@@ -1642,17 +1652,18 @@ def room(state: dict, mode: str | None = None) -> float:
 
 
 def _loop_room(state: dict, mode: str | None = None) -> float:
-    """The points left now: max(cap - committed, pace_room - pending)
-    (`fits`), where committed is spent plus pending, never more than the
-    account reading's `bound` when there is one (`account`; module docstring,
-    2026-11-01), and never more than `stop_left`, what the account has below
-    `stop_when_account_above` once the bound is counted (one limit for
-    fires and runs, the owner, 2026-11-01). It is taken from the state's spent and pending here, not
-    from its `committed`, so a state built or changed by hand stays
+    """The points left now: the cap less what is committed, where committed is
+    spent plus pending, never more than the account reading's `bound` when
+    there is one (`account`; module docstring, 2026-11-01). Never more than
+    `stop_left`, what the account has below `stop_when_account_above` once the
+    bound is counted (one limit for fires and runs, the owner, 2026-11-01). However
+    far the account is behind its pace, that adds nothing (module docstring,
+    "No late-week exception"). It is taken from the state's spent and pending
+    here, not from its `committed`, so a state built or changed by hand stays
     consistent. The weekly planner (scripts/plan_week.py) spends it at each
     fire's historical cost. `mode` "eval" applies the pace exception (module
-    docstring): no hold, and no pace room above the cap either. Under the cap exception
-    it is what the account has below that exception's own stop, and no cap."""
+    docstring): no hold. Under the cap exception the room is what the account
+    has below that exception's own stop, and no cap."""
     if (mode == "eval" and state.get("cap_exception")) \
             or (mode in IMPROVE_MODES and state.get("improve_exception")):
         return min(state["eval_stop_left"], 0.0) if pace_held(state, mode) \
@@ -1661,8 +1672,6 @@ def _loop_room(state: dict, mode: str | None = None) -> float:
     if state.get("bound") is not None:
         committed = min(committed, state["bound"])
     left = state["cap"] - committed
-    if not (mode == "eval" and state.get("pace_exception")):
-        left = max(left, state.get("pace_room", 0.0) - state["pending"])
     if state.get("stop_left") is not None:
         left = min(left, state["stop_left"])
     if pace_held(state, mode):
@@ -1673,11 +1682,7 @@ def _loop_room(state: dict, mode: str | None = None) -> float:
 
 def fits(state: dict, mode: str | None = None) -> int:
     """How many more fires, each reserved in full, fit: the largest n with
-    n * reservation <= `room`, max(cap - committed, pace_room - pending)
-    (within EPSILON). The fixed cap left is a floor; late in an under-pace
-    week the pace room can exceed it (the owner, 2026-10-25). Pending comes off
-    both: the snapshot behind the pace room may predate those fires, and
-    without it every fire would fit until the next snapshot is ingested."""
+    n * reservation <= `room` (within EPSILON)."""
     if state.get("session_hold") or pace_held(state, mode):
         return 0
     left = room(state, mode) + EPSILON
@@ -1729,7 +1734,9 @@ def describe(state: dict) -> str:
             f"results ({state['recent']} from the last {hold_hours}h held in full), this run reserves {points(state['reservation'])}, cap "
             f"{points(state['cap'])} ("
             + (f"{points(state['cap_configured'])} configured less "
-               f"{points(state['loop_reserve'])} reserved for the loop's automatic jobs; "
+               f"{points(state['loop_reserve'])} reserved for the loop's automatic jobs"
+               + (", the budget's estimate until the dashboard refresh measures it"
+                  if state.get("loop_reserve_estimated") else "") + "; "
                if "cap_configured" in state else "")
             + "since the account's weekly reset, at most 7 days)")
     if state.get("on_demand"):
@@ -1774,19 +1781,18 @@ def describe(state: dict) -> str:
                  f"{points(state['eval_stop'])}%, {points(max(0.0, state['eval_stop_left']))} "
                  "points left (evals_past_weekly_cap)")
     used = state.get("account_used")
-    if state.get("pace_room", 0.0) > 0 or used is not None:
+    if used is not None:
         carried = state.get("account_carried") or 0.0
-        reading = (f" (the {points((used or 0.0) - carried)}% reading plus the {points(carried)}% "
+        reading = (f" (the {points(used - carried)}% reading plus the {points(carried)}% "
                    f"before a reset the calendar lacks, added back)" if carried else "")
-        return (f"{line}; account at {points(used or 0.0)}%{reading} with "
-                f"{points(state.get('week_elapsed') or 0.0)}% of its week gone, "
-                f"so pace allows {points(state.get('pace_room', 0.0))} points before pending fires"
+        return (f"{line}; account at {points(used)}%{reading} with "
+                f"{points(state.get('week_elapsed') or 0.0)}% of its week gone"
                 + (f"; the account reading bounds committed use at "
                    f"{points(state['bound'])} points, "
                    f"{points(max(0.0, state['stop_left']))} below the "
                    f"{points(state['stop'])}% stop"
                    if state.get("bound") is not None else ""))
-    return f"{line}; no recent account reading, so no pace room"
+    return f"{line}; no recent account reading"
 
 
 def check(state: dict, mode: str = "eval") -> str | None:
@@ -2073,7 +2079,7 @@ def main(argv: list[str] | None = None, now: datetime | None = None,
         try:
             limits = budget_file.load_budget(args.budget)
             runs = ingested_runs(args.results_tree, now)
-            _, used, elapsed = pace(runs, limits, now)
+            used, elapsed = account_reading(runs, now)
         except (GuardError, budget_file.BudgetError) as exc:
             print(f"::error::allowance guard: {exc}; refusing")
             return 1

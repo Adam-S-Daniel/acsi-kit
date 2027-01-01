@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "harness"))
 import allowance_guard as guard  # noqa: E402
+import budget  # noqa: E402
 import explorer_public  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
 
@@ -167,8 +168,8 @@ class GuardReserveTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.tree = Path(self._tmp.name)
 
-    def state(self):
-        return guard.account(self.tree, LIMITS, NOW, (0, 0), since=NOW - guard.WINDOW)
+    def state(self, **limits):
+        return guard.account(self.tree, {**LIMITS, **limits}, NOW, (0, 0), since=NOW - guard.WINDOW)
 
     def put(self, doc):
         write_json(self.tree / "spend" / "weekly.json", doc)
@@ -222,6 +223,46 @@ class GuardReserveTests(unittest.TestCase):
         for points in (-1, "2", None, True):
             self.put(spend_doc(points=points))
             self.assertRefused("points_per_week")
+
+    def test_the_estimate_stands_in_only_while_nothing_was_ever_measured(self):
+        unmeasured = spend_doc()
+        del unmeasured["loop_jobs"]
+        for doc in (None, unmeasured):
+            if doc is not None:
+                self.put(doc)
+            st = self.state(loop_jobs_estimate=0.067)
+            self.assertAlmostEqual(st["loop_reserve"], 0.067)
+            self.assertAlmostEqual(st["cap"], 0.25 - 0.067)
+            self.assertTrue(st["loop_reserve_estimated"])
+            self.assertIn("6.7 reserved for the loop's automatic jobs, the budget's estimate",
+                          guard.describe(st))
+
+    def test_a_measured_figure_replaces_the_estimate(self):
+        self.put(spend_doc(points=2.1))
+        st = self.state(loop_jobs_estimate=0.067)
+        self.assertAlmostEqual(st["loop_reserve"], 0.021)
+        self.assertFalse(st["loop_reserve_estimated"])
+        self.assertNotIn("estimate", guard.describe(st))
+
+    def test_the_estimate_never_covers_a_stale_or_broken_figure(self):
+        stale = spend_doc(as_of=NOW - timedelta(days=3, seconds=1))
+        for doc in (stale, spend_doc(points=-1), spend_doc(loop_jobs=None), []):
+            self.put(doc)
+            with self.assertRaises(guard.GuardError):
+                self.state(loop_jobs_estimate=0.067)
+        (self.tree / "spend" / "weekly.json").write_text("{", encoding="utf-8")
+        with self.assertRaises(guard.GuardError):
+            self.state(loop_jobs_estimate=0.067)
+
+    def test_the_budget_reads_the_estimate_as_a_fraction(self):
+        text = ("weekly_cap: 0.25\nper_run_cap: 0.01\nper_run_overrun: 0.0005\n"
+                "stop_when_account_above: 0.8\nclaude_plan: ultra")
+        self.assertNotIn(budget.LOOP_JOBS_ESTIMATE, budget.parse_budget(text))
+        line = f"\n{budget.LOOP_JOBS_ESTIMATE}: "
+        self.assertEqual(budget.parse_budget(text + line + "0.067\n")[budget.LOOP_JOBS_ESTIMATE], 0.067)
+        for bad in ("0", "-0.1", "6.7", "true", "'0.067'"):
+            with self.assertRaises(budget.BudgetError):
+                budget.parse_budget(text + line + bad + "\n")
 
 
 

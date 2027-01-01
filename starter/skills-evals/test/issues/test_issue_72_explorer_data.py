@@ -181,13 +181,15 @@ class ShapeAndMathTests(unittest.TestCase):
                                      "coverage", "discarded_runs", "evals", "fires_without_results",
                                      "fixture_queue", "generated_at",
                                      "guidance", "guidance_versions", "hooks", "lesson_funnel", "lessons",
-                                     "newest_run", "policy", "removal_policy", "removed_skills",
+                                     "model_pairs", "newest_run", "policy", "removal_policy", "removed_skills",
                                      "roster", "schema_version",
                                      "skills", "source", "spend", "usage"])
         self.assertEqual(d["calendar"], {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00Z", "2026-12-10T19:46:00Z",
                                                                                               "2026-12-27T00:40:00Z"],
                                          "cost_start": "2026-10-19T17:00:00Z"})
         self.assertIsNone(d["usage"])
+        # One model on the roster: nothing to compare (test_issue_model_pairs.py).
+        self.assertIsNone(d["model_pairs"])
         # No evals/scheduled.yml, so no fixture is in the #545 scope, nor in
         # #555's: no fire file either, so the summary is unknown.
         self.assertIsNone(d["fires_without_results"])

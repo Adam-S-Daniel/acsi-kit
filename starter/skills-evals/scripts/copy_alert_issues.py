@@ -374,7 +374,8 @@ def version_issue_text(alerts: list, generated_at: str, run_url: str | None) -> 
         "current user memory, and that its `acsi-anything-anywhere` plugin, which "
         "prints the reply rules, is the newest version (`claude plugin marketplace update "
         "acsi-agentskills`, then `claude plugin update "
-        "acsi-anything-anywhere@acsi-agentskills`); for the cloud, check the environment's setup script and "
+        "acsi-anything-anywhere@acsi-agentskills`), and the same for the private plugin "
+        "that records each session; for the cloud, check the environment's setup script and "
         "`skills-bootstrap` hook. The census row is `kind: guidance-version` in "
         "`usage/weekly-local.json`.", "",
         "This issue closes itself once every surface's newest session loads the current "

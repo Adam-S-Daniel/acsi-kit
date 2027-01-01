@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write `explorer/latest.json`: the public data behind the Improvement Loop Explorer (#72).
+"""Write `explorer/latest.json`: the public data behind the ACSI Explorer (#72).
 
   explorer_data.py --results-tree DIR --roster evals/roster.yml
                    --policy evals/gate-policy.yml --as-of TIME
@@ -154,6 +154,20 @@ document. Null in
 private mode or without `--guidance`; a subject whose checkout is missing or
 shallow has origin null.
 
+`evolution` (the owner, 2026-12-30) is scripts/evolution.py's block, how the loop
+itself has changed: weekly counts from the checkouts' history, the words of
+explorer/evolution.yml and the decision records of this repository,
+_agent-guidance and acsi-agentskills, each only while the visibility list says
+it is public; its `loop` is scripts/loop_share.py's block, the loop's share of
+each weekly limit beside the caps of that week. Null in private mode or
+without `--guidance`. Each guidance section also carries `gloss`, its plain sentence from explorer/glosses.yml.
+
+`model_pairs` (the owner, 2026-12-30) is scripts/model_pairs.py's block: the models
+compared two at a time on the tasks both ran while the task and the skill's or
+section's text were the same, each task counted once, for the skills and
+sections this document lists. Fixture names, counts and sentences only, never
+a digest; null while no two models share a task.
+
 `fixture_queue` (the owner, 2026-11-03) is scripts/fixture_queue.py's report,
 `--fixture-queue`, carried as is: the fixture requests the weekly sweep
 filed, the pull requests answering them, the fixtures they added (real fleet
@@ -205,7 +219,7 @@ only the issues, its `date`, `items` and `left_out` are None (unknown, not
 empty). `finish` holds every item and issue to its keys.
 
 THE PUBLIC DATA CONTRACT (2026-11-04) makes this document the single public data contract
-of the Improvement Loop Explorer and the project dashboard, still `schema_version` 1:
+of the ACSI Explorer and the ACSI Dashboard, still `schema_version` 1:
 the change only adds fields, so a reader of the earlier document keeps
 working. `explorer/schema.json`
 describes all of it, and `main` validates the document against it after
@@ -281,6 +295,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import agent_made  # noqa: E402
+import evolution  # noqa: E402
+import loop_share  # noqa: E402
 import allowance_guard  # noqa: E402
 import budget as budget_file  # noqa: E402
 import compute_gates  # noqa: E402
@@ -296,6 +312,7 @@ import gates  # noqa: E402  (harness/ is on sys.path via compute_gates)
 import improve_outcomes  # noqa: E402
 import lesson_evidence  # noqa: E402
 import mine_sessions  # noqa: E402
+import model_pairs  # noqa: E402
 import model_usage_census  # noqa: E402
 import on_demand  # noqa: E402
 import plan_week  # noqa: E402
@@ -413,6 +430,8 @@ def skill_runs(index: dict) -> dict:
 REMOVED_HEADING_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2}) — ([a-z0-9][a-z0-9-]{0,63}) — remove\s*$",
                                 re.MULTILINE)
 GUIDANCE_REPO_URL = "https://github.com/example-adopter/_agent-guidance"
+#: The registry whose decision records are the loop's own (evals/target-sources.yml names the others).
+LOOP_REGISTRY = "acsi-agentskills"
 _NEXT_ENTRY_RE = re.compile(r"^## ", re.MULTILINE)
 
 
@@ -436,6 +455,17 @@ def _removal_pr_url(text: str, heading_end: int, repo: str) -> str | None:
             continue  # another repository's pull request
         return f"{base}/pull/{found.group(3)}"
     return None
+
+
+def loop_repos(source_repository: str, guidance_dir: Path | None, registries: dict,
+               public: frozenset | None) -> dict:
+    """{"owner/name": checkout} of the repositories the loop itself lives in,
+    for `evolution`: this one, _agent-guidance and the skills registry, each
+    only when the visibility list names it."""
+    rows = {source_repository: REPO_ROOT,
+            GUIDANCE_REPO_URL.removeprefix("https://github.com/"): guidance_dir,
+            public_registry_repos().get(LOOP_REGISTRY, {}).get("repo"): registries.get(LOOP_REGISTRY)}
+    return {repo: path for repo, path in rows.items() if path is not None and repo in (public or ())}
 
 
 def removed_sections(guidance_dir: Path | None) -> list:
@@ -1961,8 +1991,8 @@ def pace_held(tree: Path, budget: Path, now: datetime, evals: bool = False) -> b
     for eval fires alone, which the budget's pace exception can let through."""
     try:
         limits = budget_file.load_budget(budget)
-        _, used, elapsed = allowance_guard.pace(
-            allowance_guard.ingested_runs(tree, now), limits, now)
+        used, elapsed = allowance_guard.account_reading(
+            allowance_guard.ingested_runs(tree, now), now)
         if evals:
             return allowance_guard.evals_held(used, elapsed, limits, now)
         return allowance_guard.ahead_of_pace(used, elapsed, limits)
@@ -2731,6 +2761,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
 
     guidance_verdicts = gates_doc.get("guidance") or {}
     rows = manifest or [{"id": s, "heading": s, "status": "covered"} for s in sorted(by_section)]
+    glosses = evolution.load_glosses()
     sections = []
     for row in rows:
         verdict = guidance_verdicts.get(row["id"]) or {}
@@ -2739,7 +2770,7 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
         runs = by_section.get(row["id"], [])
         sections.append({
             "id": row["id"], "heading": row.get("heading", row["id"]),
-            "description": row.get("description"),
+            "description": row.get("description"), "gloss": glosses.get(row["id"]),
             "bytes": row.get("bytes"), "status": row.get("status"),
             "skip_reason": row.get("reason"), "verdict": verdict.get("verdict"),
             "verdict_reason": verdict.get("reason"),
@@ -2835,6 +2866,9 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
                                              "min_cli_versions", "objective_margin")},
                    "max_runs_per_cell": policy.get("max_runs_per_cell")},
         "removal_policy": removal_policy_figures(use_by),
+        "model_pairs": model_pairs.build(index, [a["id"] for a in roster["arms"]],
+                                         {s["name"]: s["name"] for s in skills},
+                                         {s["id"]: s["heading"] for s in sections}),
         "skills": skills, "removed_skills": removed_list,
         "guidance": {"sections": sections, "removed": removed_sections(guidance_dir)},
         "discarded_runs": fleet_discards(skills, sections, removed_list),
@@ -2995,6 +3029,24 @@ def _finish_contract(doc: dict, public: frozenset) -> None:
         for item in made.get("items") or []:
             if "repo" in item and item["repo"] not in public:
                 raise Refused("agent_made names a repository that is not public")
+    story = doc.get("evolution")
+    if story is not None:
+        _exact(story.get("weeks"), evolution.WEEK_KEYS, "an evolution week")
+        _exact(story.get("decisions"), evolution.DECISION_KEYS, "a decision record")
+        if story.get("loop") is not None:
+            _exact(story["loop"].get("weeks"), loop_share.WEEK_KEYS, "a week of the loop's share")
+        if not {d["repo"] for d in story["decisions"]} <= public:
+            raise Refused("a decision record names a repository that is not public")
+    models = doc.get("model_pairs")
+    if models is not None:
+        _exact(models.get("pairs"), model_pairs.PAIR_KEYS, "a pair of models")
+        rows = [r for p in models["pairs"] for r in p["rows"]]
+        _exact(rows, model_pairs.ROW_KEYS, "a target of a pair of models")
+        _exact([t for r in rows for t in r["tasks"]], model_pairs.TASK_KEYS, "a task of a pair of models")
+        listed = {("skills", s["name"]) for s in doc["skills"]}
+        listed |= {("guidance", s["id"]) for s in doc["guidance"]["sections"]}
+        if not {(r["kind"], r["id"]) for r in rows} <= listed:
+            raise Refused("a pair of models names a target the document does not list")
     spend = doc.get("spend")
     if spend is not None:
         if set(spend) != {"generated_at", "weeks", "total", "rates", "scheduled_basis", "scheduled_model"}:
@@ -3186,13 +3238,18 @@ def main(argv: list[str] | None = None) -> int:
                     draft_decisions=load_draft_decisions(args.draft_decisions))
         # The agent-made checks, skills and sections (_agent-guidance#451);
         # public mode only, since it dates subjects from public history.
+        registry_paths = {n: Path(e["path"]) for n, e in
+                          compute_gates.flag_registries(args.registry).items()}
         doc["agent_made"] = (
-            agent_made.build(doc, args.guidance,
-                             {n: e["path"] for n, e in
-                              compute_gates.flag_registries(args.registry).items()},
+            agent_made.build(doc, args.guidance, registry_paths,
                              load_manifest(args.guidance_manifest),
                              load_causes(args.evals_dir / "agent-made-causes.yml"),
                              public=public_repos)
+            if args.guidance is not None and private_subjects is None else None)
+        doc["evolution"] = (
+            evolution.build(doc, args.results_tree, plan_week._stamp_time(compute_gates.parse_as_of(args.as_of)),
+                            args.guidance, registry_paths,
+                            loop_repos(args.source_repository, args.guidance, registry_paths, public_repos))
             if args.guidance is not None and private_subjects is None else None)
         text = finish(doc, public_repos)
         validate(doc)

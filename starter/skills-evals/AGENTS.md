@@ -156,7 +156,7 @@ file you read; only in replies to the user.
   `explorer/src`, `dashboard/`, any page) loads `dataviz` before the first
   line of chart code.
 
-- **The self-improvement loop runs with no human in it** (the owner's rule).
+- **The ACSI loop runs with no human in it** (the owner's rule).
   Agents decide and act on their own across the loop's repos, and put as few
   decisions to the owner as they can. The one exception: a pull request waiting on
   acsi-agentskills' `plugin-runtime-review` deployment waits for the owner to

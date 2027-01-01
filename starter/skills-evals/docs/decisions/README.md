@@ -7,6 +7,9 @@ accepted (a decision that stops holding is superseded by a later record rather
 than edited into agreement with the present). Each states the context that
 forced the choice, the choice itself, and the consequences the repo now lives
 with, so the next session can tell a deliberate constraint from an accident.
+The explorer's Evolution tab lists every record by itself; one that changes how
+the loop works also adds its line to
+`explorer/evolution.yml`, if you write one (it is not shipped).
 
 | ADR | Title | Status |
 | --- | --- | --- |
@@ -31,3 +34,4 @@ with, so the next session can tell a deliberate constraint from an accident.
 | [0018](0018-fade-the-forecast-basis-windows-old-edge.md) | Fade the catch-up forecast's basis window at its old edge | accepted (2026-12-05) |
 | [0019](0019-allowance-weights-are-dated-data-and-every-stored-figure-names-its-table.md) | Allowance weights are dated data, and every stored points figure names its table (W1 to W7 of #1274; W0 built) | accepted (2026-12-09) |
 | [0020](0020-evals-run-only-when-needed.md) | Evals run only when needed: for a subject about to be cut or rewritten, or in one capped batch after a new Opus or Sonnet, inside weekly limits | accepted (2026-12-29) |
+| [0021](0021-the-loops-cap-has-no-late-week-exception.md) | The loop's weekly cap has no late-week exception: allowance left unused is not released to evals | accepted (2026-12-31) |

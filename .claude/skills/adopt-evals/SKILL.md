@@ -15,28 +15,15 @@ the one holding `bootstrap/`.
 
 ## The model and the session
 
-Say what `/adopt`'s "The model and the session" says at the start of every
-sitting: on Claude Pro (`CLAUDE_PLAN=pro` in `fleet.env`) the user types
-`/model sonnet` first, because the default model on Pro is Opus, and each
-sitting gets its own session (`claude`, then `/adopt-evals`).
+Evals need Claude Max 5x or Ultra. Read `CLAUDE_PLAN` from `fleet.env` first
+(before `fleet.env` exists, ask which Claude plan the user is on). On `pro`,
+say so, link `docs/before-you-start.md`, "On Pro and Max 5x", for the reason,
+and offer `/adopt` for the base instead. Do no evals step: `add-evals.sh` and
+`copy-starter.sh` refuse too. If the user has upgraded, have them change
+`CLAUDE_PLAN` in `fleet.env` and go on.
 
-On Pro, also say the Pro value at these steps
-(`docs/before-you-start.md`, "On Pro: what to set, and what to leave off"):
-
-- **Steps 41 and 24** (the Loop worker and the eval runner): Sonnet in each
-  task's model selector, picked explicitly. **Default** follows the
-  account's default model, which Anthropic's model configuration page lists
-  as Opus on Pro. Never a model that bills usage credits on Pro (the list is
-  in `docs/before-you-start.md`, "Pick Sonnet on every task"). Remove every connector the task's
-  table in `docs/routines.md` doesn't name.
-- **Step 32** (the dashboard and the explorer page) is optional: on Pro,
-  leave the dashboard refresh off, and say so when status.sh lists the
-  step. Article lift ships off too; leave it that way.
-- **Step 41** (the Loop worker) again: its cadence,
-  `LOOP_WORKER_EVERY_HOURS`, is already 168 on Pro, so it fires weekly at
-  most. Nothing to choose.
-- **The budget**: `CLAUDE_PLAN=pro` sizes `skills-evals`' eval budget in
-  points of a Pro week, with no Fable judge.
+Each sitting gets its own session (`claude`, then `/adopt-evals`), as
+`/adopt`'s "The model and the session" says.
 
 ## First: is the base in place?
 
@@ -127,7 +114,8 @@ run `bash bootstrap/verify.sh` for the whole setup and show its result.
      `explorer` (`dashboard/build.py` copies `explorer/latest.json` into
      it), with the user's owner and repo names in the live queries. Then
      run one refresh by hand and schedule `dashboard/tasks/refresh.md`
-     every 2 hours.
+     daily. Say first that evals run without it, and that once it has run,
+     the guard refuses every eval when its figure is over 3 days old.
   3. The public build: publish `explorer/dist/artifact/index.html` as an
      artifact, with `<work>/latest.json` published as a file named
      `latest.json` beside it (the Artifact tool's `publish` with

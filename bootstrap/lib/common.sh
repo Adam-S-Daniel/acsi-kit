@@ -869,6 +869,12 @@ fleet_worker_hours() {
   esac
 }
 
+# evals_fit_plan: whether CLAUDE_PLAN is one the kit runs evals on. Pro is not
+# (docs/before-you-start.md#which-plan); EVALS_NEED_MAX says so.
+# shellcheck disable=SC2034  # add-evals.sh and status.sh read it
+EVALS_NEED_MAX="Evals need Claude Max 5x or Ultra, and CLAUDE_PLAN is pro (docs/before-you-start.md#which-plan). The base works without them."
+evals_fit_plan() { [ "$CFG_CLAUDE_PLAN" != pro ]; }
+
 # loop_worker_hours <claude plan>: how often fleet-worker-fire.yml fires the
 # Loop worker (its LOOP_WORKER_EVERY_HOURS, required, no default there). One
 # loop fire a week is under 1% of a Pro week at the measured $1.20 a fire;

@@ -41,7 +41,8 @@ run first. It sets up the base: guidance, the skills registries, repo
 settings, git hooks, and your machines. For the base it has you run one
 command, `bootstrap/setup-base.sh`, and helps with what that pauses for.
 
-**Start with `/adopt` alone, without evals.** Add them with the
+**Start with `/adopt` alone, without evals.** Evals need Claude Max 5x or
+Ultra. Add them with the
 [`/adopt-evals` skill](.claude/skills/adopt-evals/SKILL.md) once you have
 skills or guidance worth protecting. Until then, nothing measures, improves,
 or removes your skills and guidance automatically ([with or without
@@ -173,6 +174,10 @@ that already ran them:
   evals track has 8 steps instead of 15. If you added evals before, or
   stopped partway, run it once: it skips what is done and does the rest,
   such as storing the privacy list in `skills-evals`.
+- Evals no longer need the dashboard refresh. If you added `skills-evals`
+  with an older kit, take its newer starter (`copy-starter.sh`, below): the
+  spend guard there reads `loop_jobs_estimate`, which the script adds to
+  `evals/budget.yml`. Evals now need Claude Max 5x or Ultra.
 - Step 30 (memory curation): both of its tasks are now daily, and it also has
   you create a third, [Memory promotion](docs/routines.md#memory-promotion).
   The `example-repos` task and step 35 also change the attached-repos list in
