@@ -3912,7 +3912,7 @@ It has run only against the test suite's stand-in for GitHub, not against real a
 
 Reverse: revert this change. No export output depends on it.
 
-## Re-pin round 47 (2026-12-31): `skills-evals` to the Evolution tab, without the owner's history
+## Re-pin round 47 (2026-12-31): `skills-evals` to the loop-use estimate, without the owner's history
 
 https://github.com/Adam-S-Daniel/acsi-kit/issues/241. Only `skills-evals` moves; the other sources keep their pins.
 
@@ -3920,13 +3920,13 @@ The source's explorer gained an Evolution tab. Its hand-written half, `explorer/
 
 Two edits reword the sentences in `README.md` and `docs/decisions/README.md` that linked the file.
 
-The pin is the commit the issue names, not the source's head; the daily re-sync moves it further.
+The pin is the commit that added `loop_jobs_estimate` to the budget reader and the allowance guard, which setup now writes (see "Evals run without the dashboard" below). It also carries the removal of the late-week exception to the weekly cap (`skills-evals` ADR 0021). The kit's pages never described that exception.
 
 | Source | Before | After |
 |---|---|---|
-| skills-evals | `1078a170616e` | `888776160895` |
+| skills-evals | `1078a170616e` | `9ad17b2729b2` |
 
-Pages to review: `docs/evals-and-loop.md`, `docs/how-it-works.md`, `docs/quick-start.md` and `docs/routines.md` need no change. They name the explorer's builds, data files and setup, none of which moved, and none of them names a tab.
+Pages to review: `docs/evals-and-loop.md`, `docs/how-it-works.md`, `docs/quick-start.md` and `docs/week-to-week.md` need no change for the re-pin: they name the explorer's builds, data files and setup, none of which moved. `docs/routines.md` now calls the private page's first tab "Today".
 
 Reverse: revert this round's commit and re-run the export.
 
