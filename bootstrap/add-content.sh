@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # add-content.sh [--config fleet.env] [--dry-run] --items <ids|recommended|none>
 #
-# Adds the optional skills, guidance sections and git-hook checks you choose
+# Adds the optional skills, guidance sections and hard checks you choose
 # (bootstrap/content-catalog.json, tiers recommended and opinionated) to this
 # kit copy's starter/, before copy-starter.sh copies the trees to GitHub:
 #

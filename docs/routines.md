@@ -2,7 +2,7 @@
 
 A routine is a claude.ai cloud session started by a schedule or an API
 trigger (Claude Code's "cloud scheduled tasks"). You create each one at
-https://claude.ai/code/routines. The system runs five, plus the eval runner,
+https://claude.ai/code/routines. ACSI runs five, plus the eval runner,
 and three more are optional: [article lift](#article-lift), the [dashboard
 refresh](#dashboard-refresh), and the site freshness fixer described with
 it. Each prompt is short and points to a spec file in a repo, so changes to
@@ -76,8 +76,8 @@ itself changes.
 | Spec | `_agent-guidance` [`docs/routines/fleet-worker.md`](../starter/agent-guidance/docs/routines/fleet-worker.md) |
 
 Two tasks run from this spec by API trigger: the **Fleet
-worker** (general maintenance) and the **Loop worker** (the continuous
-improvement system's work, kept inside the weekly eval cap). On the base track,
+worker** (general maintenance) and the **Loop worker** (ACSI's
+own work, kept inside the weekly eval cap). On the base track,
 create the Fleet worker only. Add the Loop worker when you add evals
 (`/adopt-evals`, step 41): it serves the eval loop, so it has nothing to do
 without `skills-evals`. `add-evals.sh` pauses for it and stores its values
@@ -318,7 +318,7 @@ builds three pages. Run `npm run build` in `explorer/` to build them.
 `npm run check` fails if a committed page differs from a fresh build.
 
 - [`tool/index.html`](../starter/skills-evals/tool/index.html) is the public
-  Evals Explorer for a website. It reads `explorer/latest.json` from GitHub,
+  ACSI Explorer for a website. It reads `explorer/latest.json` from GitHub,
   the public document `explorer-data.yml` writes to
   `persistent/eval-results`. `copy-starter.sh` sets the repository it reads,
   `DATA_REPO` in `explorer/src/config.js`, to `<you>/skills-evals`.

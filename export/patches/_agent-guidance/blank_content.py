@@ -446,7 +446,7 @@ def apply(root: Path, ctx) -> None:
     for old, new in RUNNER_EDITS:
         text = _sub_once(text, old, new, runner_rel)
     # The captures-cause check (re-pin round 32) serves the source owner's
-    # evals dashboard, which counts the `Captures:` trailers; an adopter has
+    # ACSI Dashboard, which counts the `Captures:` trailers; an adopter has
     # no such dashboard. It goes whole: the function with its comment block,
     # and the pre-push and ci calls (the pre-push call is removed above, in
     # the pre-push anchor's replacement text).

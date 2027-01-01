@@ -5,7 +5,7 @@ description: Guide the user step by step through setting up, or resuming the set
 
 # Adopt the base system, one step at a time
 
-You are helping the user build the base of the system on their own account,
+You are helping the user build the base of ACSI, the self-improvement system, on their own account,
 using the exported repos under `starter/`: the fleet guidance, the skills
 registries, repo settings, git hooks, and machines. The base uses five of
 the six repos. Only the evals track creates the sixth, `skills-evals`.
@@ -201,7 +201,7 @@ again. It also picks up a setup begun by hand.
    the base is set up. Recommend stopping here for now: `/adopt-evals` adds
    evals once the user has skills or guidance worth protecting. Say what
    waits until then, from `docs/before-you-start.md`, "With or without
-   evals": nothing measures the skills and guidance, or improves or retires
+   evals": nothing measures the skills and guidance, or improves or removes
    them automatically, and no lessons are mined from their sessions. Its
    "What it costs" says what evals cost.
 

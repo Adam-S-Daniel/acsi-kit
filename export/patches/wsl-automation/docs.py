@@ -383,7 +383,7 @@ def readme(text: str, where: str) -> str:
         where,
     )
 
-    # The census now dispatches the Evals Explorer data workflow after a real
+    # The census now dispatches the ACSI Explorer data workflow after a real
     # publish (Re-pin round 11); the kit ships that workflow, but not Task Health.
     text = T.sub_once(
         text,
