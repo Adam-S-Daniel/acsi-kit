@@ -178,6 +178,12 @@ that already ran them:
   with an older kit, take its newer starter (`copy-starter.sh`, below): the
   spend guard there reads `loop_jobs_estimate`, which the script adds to
   `evals/budget.yml`. Evals now need Claude Max 5x or Ultra.
+- Step 32 (your explorer and the dashboard): the dashboard no longer repeats
+  results. They are only on your explorer, which the dashboard links to. If you
+  set up only the dashboard, publish your explorer as a private claude.ai page
+  too, and add its address to the dashboard's `config/site.json` as
+  `explorer_url` before its next refresh, which stops without it
+  ([how](docs/routines.md#dashboard-refresh)).
 - Step 30 (memory curation): both of its tasks are now daily, and it also has
   you create a third, [Memory promotion](docs/routines.md#memory-promotion).
   The `example-repos` task and step 35 also change the attached-repos list in

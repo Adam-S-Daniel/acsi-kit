@@ -97,8 +97,10 @@ run `bash bootstrap/verify.sh` for the whole setup and show its result.
 - **eval.yml's default fixture** runs as it ships. No step asks for a change.
 - **Steps 26 and 32** are optional: offer them, and move on when the user
   declines.
-- **Step 32** makes two claude.ai artifacts from one build
-  (`docs/routines.md`, "Dashboard refresh"). Both start private; never turn
+- **Step 32** makes two claude.ai artifacts from one build, the explorer
+  first (`docs/routines.md`, "Dashboard refresh"). The explorer shows the
+  results; the dashboard shows only what the explorer does not, and links to
+  it. Both start private; never turn
   on a public link for the user, it is their choice in claude.ai. An
   artifact can load only its own files (its content security policy allows
   only `'self'`), so the data travels with it:
@@ -108,21 +110,24 @@ run `bash bootstrap/verify.sh` for the whole setup and show its result.
      `git show origin/persistent/eval-results:explorer/latest.json > <work>/latest.json`.
      No `latest.json` yet means `explorer-data.yml` has not run: wait for its
      first scheduled run, or dispatch it.
-  2. The private build: a Dashboard artifact, as `dashboard/README.md`,
-     "Adopting it", says. Its page is `dashboard/page/index.html`; its
-     datasets are every entry of `dashboard/page/datasets.json`, including
-     `explorer` (`dashboard/build.py` copies `explorer/latest.json` into
-     it), with the user's owner and repo names in the live queries. Then
-     run one refresh by hand and schedule `dashboard/tasks/refresh.md`
-     daily. Say first that evals run without it, and that once it has run,
-     the guard refuses every eval when its figure is over 3 days old.
-  3. The public build: publish `explorer/dist/artifact/index.html` as an
+  2. The explorer: publish `explorer/dist/artifact/index.html` as an
      artifact, with `<work>/latest.json` published as a file named
      `latest.json` beside it (the Artifact tool's `publish` with
      `files: {"latest.json": "<work>/latest.json"}`). It reads that file,
-     never GitHub. Both start private; if the user wants a public link, they
-     turn it on from the artifact's Share menu. Refreshing it means
-     republishing `latest.json`.
+     never GitHub. If the user wants a public link, they turn it on from the
+     artifact's Share menu. Keep the artifact's address. A user who already
+     shows the explorer on their own website uses that address and skips this.
+  3. The dashboard: a Dashboard artifact, as `dashboard/README.md`,
+     "Adopting it", says. Write the explorer's address into the user's
+     `config/site.json` as `explorer_url` yourself; the build stops without
+     that key. The page is `dashboard/page/index.html`; the datasets are every
+     entry of `dashboard/page/datasets.json`, with the user's owner and repo
+     names in the live queries. Then run one refresh by hand and schedule
+     `dashboard/tasks/refresh.md` daily: it updates both pages. When the
+     explorer is an artifact, the stored prompt's list of allowed writes must
+     name it, as that file says. Say first that evals run without the
+     dashboard, and that once it has run, the guard refuses every eval when
+     its figure is over 3 days old.
   4. Say what stays off: `evals/public-export.yml` ships
      `include_spend: false`, and `SITE_REPO` is required with no default:
      `create-environments.sh` set it from `fleet.env`, where `none` means no

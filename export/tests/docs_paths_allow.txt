@@ -21,3 +21,5 @@ docs/kit-updates.md: kit-update/record  # branch the workflow pushes in the adop
 docs/kit-updates.md: .github/workflows/kit-update.yml  # where the adopter puts the template, in their _agent-guidance
 bootstrap/README.md: .github/kit-version  # the file the adopter's _agent-guidance repo holds
 bootstrap/README.md: kit-update/record  # branch the workflow pushes in the adopter's repo
+docs/routines.md: config/site.json  # the dashboard's settings in the adopter's private folder (DASHBOARD_HOME)
+README.md: config/site.json  # the dashboard's settings in the adopter's private folder (DASHBOARD_HOME)
