@@ -3,7 +3,7 @@
 import { h } from '../core/h.js';
 import { STRINGS } from '../core/strings.js';
 import { fmtCount } from '../core/format.js';
-import { legend, chartTitle } from '../core/charts.js';
+import { legend, chartTitle, columnHit } from '../core/charts.js';
 
 /* One bar far above the rest would flatten every other week to nothing. When
    the tallest value is more than twice the second tallest (of at least three
@@ -34,7 +34,7 @@ export function weekChart(weeks, names, aria, title, defs) {
   ];
   weeks.forEach((w, i) => {
     const cx = L + step * i + step / 2;
-    const pair = [[w.a || 0, 'var(--s1)', -bw - 1], [w.b || 0, 'var(--s2)', 1]];
+    const pair = [[w.a || 0, 'var(--s1)', -bw - 1], [w.b || 0, 'var(--s3)', 1]];
     for (const [v, color, dx] of pair) {
       if (v > 0) kids.push(h('rect', { x: (cx + dx).toFixed(1), y: y(v).toFixed(1), width: bw, height: (B - y(v)).toFixed(1), rx: 2, fill: color, 'pointer-events': 'none' }));
       if (cut && cut.v === v && cut.i === i) {
@@ -44,13 +44,12 @@ export function weekChart(weeks, names, aria, title, defs) {
         kids.push(h('text', Object.assign({ x: (bx + bw / 2).toFixed(1), y: T - 1, 'text-anchor': 'middle' }, lab), fmtCount(v)));
       }
     }
-    kids.push(h('rect', { x: (cx - step / 2).toFixed(1), y: T, width: step.toFixed(1), height: B - T, fill: 'transparent', class: 'mark', tabindex: 0,
-      'data-tip': w.label + ': ' + names[0] + ' ' + fmtCount(w.a || 0) + ', ' + names[1] + ' ' + fmtCount(w.b || 0) }));
+    kids.push(columnHit(cx, step, T, B, w.label + ': ' + names[0] + ' ' + fmtCount(w.a || 0) + ', ' + names[1] + ' ' + fmtCount(w.b || 0)));
     if (weeks.length <= 8 || i === 0 || i === weeks.length - 1) {
       kids.push(h('text', Object.assign({ x: cx.toFixed(1), y: B + 17, 'text-anchor': 'middle' }, lab), w.short || w.label));
     }
   });
   const note = cut ? h('p', { class: 'note' }, STRINGS.weekCut(weeks[cut.i].label, fmtCount(cut.v), names[cut.k], fmtCount(top))) : null;
-  return h('div', null, chartTitle(title || aria), legend([{ label: names[0], color: 'var(--s1)', def: defs && defs[0] }, { label: names[1], color: 'var(--s2)', def: defs && defs[1] }]),
+  return h('div', null, chartTitle(title || aria), legend([{ label: names[0], color: 'var(--s1)', def: defs && defs[0] }, { label: names[1], color: 'var(--s3)', def: defs && defs[1] }]),
     h('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart weeks', role: 'img', 'aria-label': aria }, kids), note);
 }

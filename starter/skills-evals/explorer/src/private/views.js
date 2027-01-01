@@ -1,13 +1,14 @@
-/* The private build's overlays: the Today page and the panels each
-   shared group adds from the dashboard's own datasets. Every panel hides
-   itself when its datasets are empty, so a dashboard with only the explorer
-   dataset shows the public views alone. */
+/* The private dashboard's Today page and the panels of Activity and of Private
+   use and cost, from the dashboard's own datasets. Every panel hides itself
+   when its datasets are empty. */
 import { STRINGS } from '../core/strings.js';
 import { clean, parseTime, fmtDateTime, fmtDay, fmtTime, fmtCount, fmtUsd, fmtWeekStart, fmtResetLabel, utcClockToEt, utcMomentToEt } from '../core/format.js';
 import { h, second } from '../core/h.js';
 import { fmtPoints } from '../core/points.js';
 import { hashFor } from '../core/route.js';
-import { table, panel, fold, foldSummary, navLink, guard, how } from '../views/bits.js';
+import { table, panel, fold, history, foldSummary, navLink, guard, how } from '../views/bits.js';
+import { skillList } from '../core/util.js';
+import { explorerUrl, outLink } from './explorer.js';
 import { alertText, alertHref } from '../views/alerts.js';
 import { runsBlock, PROBLEMS_PANEL, runName } from '../views/ops.js';
 import { byKey } from '../views/changes.js';
@@ -16,7 +17,6 @@ import { P } from './strings.js';
 import { conversionView } from './conversion.js';
 import { isTrending, isSettled, alertKindLabel } from '../core/stats.js';
 import { LIST_CAP, repoNumber } from '../views/loop.js';
-import { figures, latestChanges } from '../views/summary.js';
 
 const at = (s) => (s ? fmtDateTime(parseTime(s)) : STRINGS.noValue);
 const n = (v) => (v === null || v === undefined ? '' : fmtCount(v));
@@ -27,10 +27,16 @@ const SAFE = /^https:\/\/(github\.com|claude\.ai)\//;
 export function plink(url, text) {
   return typeof url === 'string' && SAFE.test(url) ? h('a', { href: url, rel: 'noopener', target: '_blank' }, text) : text;
 }
-/* plink, plus a '#/' route as a link to a page here. */
+/* A row's evidence. A '#/' route is a page here (Activity, or a private
+   skill's page) or else the Explorer's page at the same address. */
 const ROUTE = /^#\/[a-z]/;
-export function rowLink(url, text) {
-  return typeof url === 'string' && ROUTE.test(url) ? navLink(url, text) : plink(url, text);
+const LOCAL = /^#\/(needs|activity|private)$/;
+function isPrivateSkill(doc, hash) {
+  return skillList(doc).some((s) => s && s.private === true && hashFor('skills', s.name) === hash);
+}
+export function evidence(base, doc, url, text) {
+  if (typeof url !== 'string' || !ROUTE.test(url)) return plink(url, text);
+  return LOCAL.test(url) || isPrivateSkill(doc, url) ? navLink(url, text) : outLink(base, url, text);
 }
 function pill(text, label) {
   const t = String(text || '');
@@ -299,10 +305,10 @@ function attentionSeverity(r) {
 }
 
 /* A group row's cell: its title, the note on who acts, and every row under a fold. */
-function attentionWhat(r) {
+function attentionWhat(r, rowLink) {
   if (!r.children) return rowLink(r.url, clean(r.what));
   return [h('strong', null, rowLink(r.url, clean(r.what))), r.note ? h('p', { class: 'note' }, r.note, r.helpUrl ? [' ', plink(r.helpUrl, P.driftHelpLink)] : null) : null,
-    h('details', { class: 'history' }, foldSummary(P.showAll(r.children.length)),
+    history(foldSummary(P.showAll(r.children.length)),
       h('ul', { class: 'plain' }, r.children.map((c) => h('li', null, r.severities && r.severities.length > 1 ? [pill(c.severity), ' '] : null, rowLink(c.url, clean(c.what)), c.needsOwner ? [' ', pill(P.needsYou)] : null))))];
 }
 
@@ -338,10 +344,12 @@ function waitingFeed(rows, nowMs) {
       h('span', { class: 't' }, short(r.since, nowMs)))))]);
 }
 
-/* Today: what waits on the owner first, the loop's state beside it, then what
-   happened lately and the three figures. */
+/* Today: what waits on the owner first, the loop's state beside it, then where
+   the latest changes are and what Claude did on its own. */
 function needsView(dash, ctx, nowMs) {
   const doc = ctx.doc;
+  const base = explorerUrl(dash);
+  const rowLink = (url, text) => evidence(base, doc, url, text);
   const waiting = rowsOf(dash, 'waiting');
   const hb = (rowsOf(dash, 'half_built_summary') || [])[0];
   const hbc = halfBuiltCounts(dash);
@@ -361,12 +369,12 @@ function needsView(dash, ctx, nowMs) {
     fact(P.dataHeading, P.dataLine(short(snap, nowMs), short(doc.newest_run, nowMs)))].filter(Boolean);
   const w = waiting ? waiting.length : null;
   return h('div', null,
-    h('h1', null, w ? [h('mark', null, P.headThings(w)), P.headWait(w)] : w === 0 ? P.waitingNone : STRINGS.groups.needs),
+    h('h1', null, w ? [h('mark', null, P.headThings(w)), P.headWait(w)] : w === 0 ? P.waitingNone : P.tabs.needs),
     h('div', { class: 'grid2' },
       h('div', null,
         w ? h('section', null, waitingFeed(waiting, nowMs)) : null,
         panel(P.attentionHeading, [att.length ? table([
-          { label: P.colWhat, sort: (r) => r.what, cell: attentionWhat },
+          { label: P.colWhat, sort: (r) => r.what, cell: (r) => attentionWhat(r, rowLink) },
           { label: P.colSeverity, sort: (r) => r.severity, cell: attentionSeverity },
           { label: P.colKind, sort: (r) => r.kind, cell: (r) => [r.kind, r.where ? h('span', { class: 'desc' }, clean(r.where)) : null] },
           { label: P.colAge, num: true, sort: (r) => r.age, cell: (r) => (r.age === null || r.age === undefined ? '' : r.age + ' d') }], att)
@@ -375,12 +383,10 @@ function needsView(dash, ctx, nowMs) {
           hbc && hbc.open > 0 ? h('p', null, P.hbLine(n(hbc.open), n(hbc.high), n(hbc.needsOwner), n(hbc.fixed)), ' ',
             hb && hb.checked_at ? P.hbChecked(at(hb.checked_at)) + (hb.incomplete ? P.hbIncomplete : '') : P.hbNever) : null)])),
       h('section', null, h('dl', { class: 'facts' }, facts))),
-    h('div', { class: 'grid2 lately' },
-      guard(STRINGS.frontLately, () => panel(STRINGS.frontLately, latestChanges(doc, ctx.ext.changePulls(), 6))),
-      guard(P.syH, () => panel(P.syShort, own.length ? [h('ul', { class: 'feed' }, own.slice(0, 6).map((r) => h('li', null, h('span', null, clean(r.what)), h('span', { class: 't' }, clean(r.date)),
-        h('span', { class: 'w' }, listCell(r.links).map((l) => plink(l && l.url, clean(l && l.label))))))),
-      h('p', { class: 'more' }, link(hashFor('changes'), P.syAll(own.length)))] : null))),
-    guard(STRINGS.frontFigures, () => panel(STRINGS.frontFigures, figures(doc))));
+    h('p', null, P.todayLead, outLink(base, hashFor('changes'), P.todayChanges), '.'),
+    guard(P.syH, () => panel(P.syShort, own.length ? [h('ul', { class: 'feed' }, own.slice(0, 6).map((r) => h('li', null, h('span', null, clean(r.what)), h('span', { class: 't' }, clean(r.date)),
+      h('span', { class: 'w' }, listCell(r.links).map((l) => plink(l && l.url, clean(l && l.label))))))),
+    h('p', { class: 'more' }, link(hashFor('activity'), P.syAll(own.length)))] : null)));
 }
 
 /* One row's uses. A skill's are sessions, not calls: one session's subagents
@@ -392,11 +398,12 @@ function usageGroup(rows, keyOf) {
   const by = new Map();
   for (const r of rows) {
     const k = keyOf(r);
-    if (!by.has(k)) by.set(k, { key: k, kind: r.kind, name: r.name, repo: r.repo, week: r.week, surface: r.surface, uses: 0, sessions: null, blocked: null, overridden: null, repos: new Set(), last: '' });
+    if (!by.has(k)) by.set(k, { key: k, kind: r.kind, name: r.name, repo: r.repo, week: r.week, surface: r.surface, uses: 0, sessions: null, blocked: null, overridden: null, repos: new Set(), rows: [], last: '' });
     const g = by.get(k);
     g.uses += rowUses(r);
     for (const f of ['sessions', 'blocked', 'overridden']) if (r[f] !== null && r[f] !== undefined) g[f] = (g[f] || 0) + r[f];
     g.repos.add(r.repo);
+    g.rows.push(r);
     if (r.week > g.last) g.last = r.week;
   }
   return Array.from(by.values());
@@ -447,7 +454,7 @@ function standingYesPanel(dash) {
     const days = byKey(rows, (r) => (r.date || '').split(/, (?=\d{1,2}:)/)[0]);
     return panel(P.syH, [h('p', { class: 'note' }, P.syN),
       days.slice(0, OPEN_DAYS).map(([day, list]) => [day ? h('h3', { class: 'day' }, day) : null, feed(list)]),
-      days.slice(OPEN_DAYS).map(([day, list]) => h('details', { class: 'history' }, h('summary', null, P.syDay(day, list.length)), feed(list))),
+      days.slice(OPEN_DAYS).map(([day, list]) => history(P.syDay(day, list.length), feed(list))),
       how( h('p', null, P.syWhere))]);
   });
 }
@@ -460,25 +467,23 @@ function taskCell(r, nowMs) {
   const when = etSchedule(r.schedule, nowMs);
   const notes = [shortSchedule(when) === when ? null : when, etSchedule(r.note || '', nowMs)].filter(Boolean);
   return [plink(r.link, clean(r.name)), r.what ? h('span', { class: 'desc' }, clean(r.what)) : null,
-    notes.length ? h('details', { class: 'history' }, h('summary', null, P.colNote), notes.map((t) => h('p', { class: 'sub' }, clean(t)))) : null];
+    notes.length ? history(P.colNote, notes.map((t) => h('p', { class: 'sub' }, clean(t)))) : null];
+}
+
+/* The Repos cell: how many, opening to each one's uses and last week seen. */
+function reposCell(g) {
+  return history(n(g.repos.size), h('ul', { class: 'plain' }, usageGroup(g.rows, (r) => r.repo).sort((a, b) => b.uses - a.uses)
+    .map((x) => h('li', null, P.repoUse(clean(x.key), n(x.uses), fmtWeekStart(x.last))))));
 }
 
 export function makeExt(dash, opts) {
   const now = (opts && opts.now) || Date.now;
-  const asOf = (id) => asOfLine(id, snapshotMs(dash));
   const ok = (id) => !!some(dash, id);
   const usage = () => (some(dash, 'usage_rows') || []);
   const ext = {
-    covers(key) {
-      if (key === 'prs') return ok('open_prs') || ok('merged_prs');
-      if (key === 'use') return usage().some((r) => r.kind !== 'hook_all');
-      if (key === 'cost') return ok('cost_benefit_summary');
-      if (key === 'runs') return ok('run_stream');
-      if (key === 'issues') return ok('open_issues');
-      return false;
-    },
+    explorer: () => explorerUrl(dash),
     needs: (ctx) => needsView(dash, ctx, now()),
-    /* One line above every group when the snapshot is older than a refresh allows. */
+    /* One line above every page when the snapshot is older than a refresh allows. */
     banner() {
       const snap = snapshotMs(dash);
       const every = refreshHours(dash);
@@ -487,37 +492,31 @@ export function makeExt(dash, opts) {
     },
     /* How many things wait on the owner, for the tab. */
     due: () => (rowsOf(dash, 'waiting') || []).length,
-    costPanels(ctx, doc) {
+    snapshot: () => snapshotMs(dash),
+    /* True until the private-skill results have loaded or failed. */
+    loadingPrivate() {
+      try { return dash.data('explorer_private').status === 'loading'; } catch (e) { return false; }
+    },
+    costPanels(doc) {
       const v = conversionView(doc);
       return v ? fold(P.conversionHeading, v) : null;
     },
-    rosterWhy(ctx, model) {
-      const r = (some(dash, 'roster') || []).find((x) => x.id === model);
-      return r && r.why ? r.why : null;
-    },
-    subjectUse(ctx, name) {
-      const rows = usage().filter((r) => r.kind === 'skill' && r.name === name);
-      if (!rows.length) return null;
-      const byRepo = usageGroup(rows, (r) => r.repo).sort((a, b) => b.uses - a.uses);
-      return [h('h3', null, P.byRepoHeading), table([
-        col(P.colRepo, 'repo', clean),
-        col(P.colUses, 'uses', n, true),
-        { label: P.colLastWeek, sort: (g) => g.last, cell: (g) => fmtWeekStart(g.last) }], byRepo)];
-    },
-    /* The live merged pull requests, in the document's own shape, for the changes list. */
-    changePulls() {
-      return (some(dash, 'merged_prs') || []).map((p) => ({ repo: p.repo, number: p.number, title: p.title, state: 'merged', created_at: p.created_at,
-        merged_at: p.closed_at, url: p.url }));
+    models() {
+      const rows = some(dash, 'roster');
+      return rows ? fold(P.modelsHeading, table([
+        { label: P.colModel, cls: 'name', sort: (r) => r.model, cell: (r) => clean(r.model || r.id) },
+        { label: P.colRole, sort: (r) => r.role, cell: (r) => [clean(r.role), r.status && r.status !== 'In use' ? second(clean(r.status)) : null] },
+        { label: P.colWhy, cell: (r) => [clean(r.why || ''), SAFE.test(r.link || '') ? [' ', plink(r.link, P.modelSource)] : null] }], rows, { cls: 'list stack' })) : null;
     },
     impactUse() {
       const rows = usage().filter((r) => r.kind !== 'hook_all');
       const sources = some(dash, 'usage_sources');
       const blocked = { label: P.colBlocked, num: true, sort: (g) => g.blocked, cell: (g) => [n(g.blocked), g.overridden ? second(P.redCi(n(g.overridden))) : null] };
-      return [fold(P.useHeading, rows.length ? [table([
+      return [panel(P.useHeading, rows.length ? [table([
         { label: P.colName, cls: 'name', sort: (g) => g.name, cell: (g) => [clean(g.name), second(g.kind === 'hook' ? 'hard check' : clean(g.kind))] },
         { label: P.colUses, num: true, sort: (g) => g.uses, cell: (g) => [n(g.uses), g.sessions ? second(P.inSessions(n(g.sessions))) : null] },
         blocked,
-        { label: P.colRepos, num: true, sort: (g) => g.repos.size, cell: (g) => n(g.repos.size) },
+        { label: P.colRepos, num: true, sort: (g) => g.repos.size, cell: reposCell },
         { label: P.colLastWeek, sort: (g) => g.last, cell: (g) => fmtWeekStart(g.last) }], usageGroup(rows, (r) => r.kind + '|' + r.name).sort((a, b) => b.uses - a.uses), { tall: true, cap: 12 }),
       how( h('p', null, P.useNote))] : null),
       fold(P.byWeekHeading, rows.length ? table([
@@ -529,18 +528,19 @@ export function makeExt(dash, opts) {
         { label: P.colFile, cls: 'name', sort: (r) => r.scope, cell: (r) => [clean(r.scope), second(clean(r.file) + ' \u00b7 ' + clean(r.surface))] },
         { label: P.colFrom, sort: (r) => r.from, cell: (r) => [at(r.from), second(P.to(at(r.to)))] },
         { label: P.colRead, num: true, sort: (r) => r.scanned, cell: (r) => (r.scanned === null ? '' : fmtCount(r.scanned) + ' ' + clean(r.scanned_unit || '')) },
-        col(P.colMade, 'generated_at', at)], sources) : null)];
+        col(P.colMade, 'generated_at', at)], sources) : null)].filter(Boolean);
     },
-    cost(ctx, doc) {
+    cost(doc) {
       const weeks = some(dash, 'cost_benefit_weeks');
-      const rows = some(dash, 'cost_benefit_summary') || [];
+      if (!ok('cost_benefit_summary')) return null;
+      const rows = some(dash, 'cost_benefit_summary');
       const dev = (r) => r.group === 'development';
       const sumTable = (list) => table([
         { label: P.colMeasure, cls: 'name', cell: (r) => [clean(r.label), r.note ? second(clean(r.note)) : null] },
         { label: P.colValue, num: true, sort: (r) => r.value, cell: costValue },
         { label: P.colTarget, cell: (r) => [r.status ? pill(r.status) : null, r.target ? second(clean(r.target)) : null] }], list, { cls: 'list stack' });
       return [panel(P.costHeading, [sumTable(rows.filter((r) => !dev(r))),
-        weeks ? h('details', { class: 'history' }, h('summary', null, P.costByWeek), table([
+        weeks ? history(P.costByWeek, table([
           { label: P.colWeek, sort: (r) => r.week, cell: (r) => fmtWeekStart(r.week) },
           { label: STRINGS.colRunPoints, num: true, sort: (r) => r.run_points_est, cell: (r) => [approxCell(r.run_points_est), second(STRINGS.ofRuns(n(r.run_count)))] },
           col(STRINGS.colSchedPoints, 'sched_points', approxCell, true),
@@ -552,8 +552,6 @@ export function makeExt(dash, opts) {
         how( h('p', null, P.costNote(doc)))]),
       panel(P.devHeading, [h('p', { class: 'note' }, P.devNote), sumTable(rows.filter(dev))])];
     },
-    /* The dashboard's own clock, for the data-times line under a page. */
-    times: () => [{ label: P.snapshotTime, ms: snapshotMs(dash) }],
     opsTop() {
       const rows = some(dash, 'routines');
       const soon = some(dash, 'checkins');
@@ -568,8 +566,9 @@ export function makeExt(dash, opts) {
       guard(P.checkinsHeading, () => panel(P.checkinsHeading, soon ? [h('ul', { class: 'feed' }, soon.slice(0, 8).map(item)),
         fold(P.later(soon.length - 8), soon.length > 8 ? h('ul', { class: 'feed' }, soon.slice(8).map(item)) : null)] : null))];
     },
-    changesBottom() { return standingYesPanel(dash); },
+    standingYes: () => standingYesPanel(dash),
     runs() {
+      if (!ok('run_stream')) return null;
       const PROBLEM = ['Failed', 'Cancelled', 'Needs approval'];
       const took = (v, r) => (v === null || v === undefined ? (r.state === 'Queued' ? 'queued' : 'running')
         : v >= 3600 ? Math.floor(v / 3600) + 'h ' + String(Math.floor((v % 3600) / 60)).padStart(2, '0') + 'm'
@@ -592,6 +591,7 @@ export function makeExt(dash, opts) {
       merged.length ? [h('h3', null, P.mergedPrs), prRows(merged, now())] : null]);
     },
     issues() {
+      if (!ok('open_issues')) return null;
       return panel(P.issuesHeading, [table([
         { label: STRINGS.colTitle, cls: 'name', sort: (i) => i.title, cell: (i) => [plink(i.url, clean(i.title)),
           second([repoNumber(i.repo, i.number, i.url), i.labels ? ' \u00b7 ' + clean(i.labels) : null])] },

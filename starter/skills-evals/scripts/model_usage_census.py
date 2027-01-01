@@ -1502,6 +1502,36 @@ def public_registries() -> dict[str, str]:
     return {entry["repo"].lower(): entry["repo"] for entry in public_registry_entries()}
 
 
+_PUBLISHER_RE = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
+
+
+def automated_publishers(path) -> frozenset[str] | None:
+    """The lower-cased `owner/repo` names listed in `path`, one per line
+    (blank lines and `#` comments aside), or None when there is no such file.
+    Their git-hook runs are left out of the hook counts: a job that pushes on
+    a timer is not a person's or an agent's work.
+
+    The names can be private, so an error names a line number, never a value
+    or the path. Raises ValueError for a line that is not `owner/repo`, since a
+    mistyped name would silently leave nothing out."""
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError):
+        raise ValueError("the automated publishers list could not be read") from None
+    names = set()
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not _PUBLISHER_RE.fullmatch(line):
+            raise ValueError(f"line {number} of the automated publishers list "
+                             "is not owner/repo")
+        names.add(line.lower())
+    return frozenset(names)
+
+
 def _id_list(value) -> list | None:
     if not isinstance(value, list) or len(value) > _HOOK_LIST_CAP:
         return None
@@ -1551,19 +1581,25 @@ def _count_hook_run(rows: dict, week: str, repo: str | None, checks: list,
 
 
 def hook_tally(paths, now: datetime, weeks: int, repos: frozenset[str],
-               events: list | None = None, machine: str = "") -> dict | None:
+               events: list | None = None, machine: str = "",
+               publishers: frozenset[str] | None = None) -> dict | None:
     """{"rows": {(iso_week, name, repo, runner): [runs, blocked]},
     "runs_scanned": n}
     over the census window, or None when no file in `paths` could be read.
 
     A malformed line is skipped. A line seen twice (the same bytes in two
     logs) counts once: its id is the hash of the machine and the line. When
-    `events` is a list, each counted run is appended to it as a private
-    record.
+    `events` is a list, each run is appended to it as a private record.
+
+    `publishers` is `automated_publishers()`'s: a run in one of those
+    repositories is in no row and not in `runs_scanned`, and the result gains
+    "left_out", {iso_week: runs}. Its private record is still written. None
+    (no list) leaves nothing out and adds no key.
     """
     wanted = set(window_weeks(now, weeks))
     rows: dict = {}
     seen: set[str] = set()
+    left_out: dict[str, int] = {}
     read = False
     for path in paths:
         try:
@@ -1583,9 +1619,13 @@ def hook_tally(paths, now: datetime, weeks: int, repos: frozenset[str],
                 seen.add(digest)
                 week = iso_week(run["when"])
                 repo = run["repo"]
-                if repo is not None and repo not in repos:
-                    repo = OTHER_KEY
-                _count_hook_run(rows, week, repo, run["checks"], run["failed"], run["runner"])
+                if repo is not None and repo.lower() in (publishers or ()):
+                    left_out[week] = left_out.get(week, 0) + 1
+                else:
+                    if repo is not None and repo not in repos:
+                        repo = OTHER_KEY
+                    _count_hook_run(rows, week, repo, run["checks"], run["failed"],
+                                    run["runner"])
                 if events is not None:
                     events.append({"v": 1, "id": digest, "ts": _event_ts(run["when"]),
                                    "kind": "hook", "event": run["event"],
@@ -1593,7 +1633,12 @@ def hook_tally(paths, now: datetime, weeks: int, repos: frozenset[str],
                                    "failed": run["failed"], "runner": run["runner"],
                                    "surface": "local",
                                    "root": root_kind(path), "machine": machine})
-    return {"rows": rows, "runs_scanned": len(seen)} if read else None
+    if not read:
+        return None
+    out = {"rows": rows, "runs_scanned": len(seen) - sum(left_out.values())}
+    if publishers is not None:
+        out["left_out"] = dict(sorted(left_out.items()))
+    return out
 
 
 def root_kind(path) -> str:
@@ -2037,6 +2082,13 @@ def build_weekly_document(tally: dict, now: datetime,
                                None if skill_keys is None else
                                [k for k in skill_keys if SKILL_KEY_RE.fullmatch(k)],
                                cloud_hook_source, versions)
+    # How many runs `automated_publishers` kept out, by week, and no name, so
+    # a smaller count is never silent.
+    for scope, tally_of in (("hooks", hooks),
+                            (skill_usage.CLOUD_HOOK_SCOPE, cloud_hooks)):
+        for source in doc["sources"]:
+            if source["scope"] == scope and "left_out" in (tally_of or {}):
+                source[skill_usage.LEFT_OUT_FIELD] = tally_of["left_out"]
     if digests is not None:
         add_digest_rows(doc, *digests, now)
     return doc
@@ -2262,7 +2314,8 @@ def cloud_hook_records(store) -> list[dict]:
 
 
 def cloud_hook_tally(store, now: datetime, weeks: int, repos: frozenset[str],
-                     known: frozenset[str] | None = None) -> dict | None:
+                     known: frozenset[str] | None = None,
+                     publishers: frozenset[str] | None = None) -> dict | None:
     """{"rows": {(iso_week, name, repo, runner): [runs, blocked]},
     "records_scanned": n, "earliest": datetime} over the cloud hook records
     in the census window, counted like `hook_tally`'s rows (a repository not
@@ -2275,7 +2328,9 @@ def cloud_hook_tally(store, now: datetime, weeks: int, repos: frozenset[str],
     The records come from an untrusted drop, so a check id is published by
     name only when it is in `known` (the ids the trusted local hook log
     counted); any other id is counted as `other`. None keeps every id (tests
-    and callers with no local log)."""
+    and callers with no local log).
+
+    `publishers` leaves runs out as in `hook_tally`."""
     records = cloud_hook_records(store)
     if not records:
         return None
@@ -2283,19 +2338,28 @@ def cloud_hook_tally(store, now: datetime, weeks: int, repos: frozenset[str],
     start = window_from(now, weeks)
     rows: dict = {}
     seen: set[str] = set()
+    left_out: dict[str, int] = {}
     for record in records:
         when = parse_ts(record["ts"]).astimezone(timezone.utc)
         if record["id"] in seen or when < start or iso_week(when) not in wanted:
             continue
         seen.add(record["id"])
         repo = record["repo"]
+        if repo is not None and repo.lower() in (publishers or ()):
+            week = iso_week(when)
+            left_out[week] = left_out.get(week, 0) + 1
+            continue
         if repo is not None and repo not in repos:
             repo = OTHER_KEY
         name = (lambda c: c) if known is None else (lambda c: c if c in known else OTHER_KEY)
         _count_hook_run(rows, iso_week(when), repo, [name(c) for c in record["checks"]],
                         [name(c) for c in record["failed"]], record["runner"])
     earliest = min(parse_ts(r["ts"]).astimezone(timezone.utc) for r in records)
-    return {"rows": rows, "records_scanned": len(seen), "earliest": earliest}
+    out = {"rows": rows, "records_scanned": len(seen) - sum(left_out.values()),
+           "earliest": earliest}
+    if publishers is not None:
+        out["left_out"] = dict(sorted(left_out.items()))
+    return out
 
 
 # --- Cloud shards (#562 PR B; _agent-guidance ADR 0036) ----------------------
@@ -2636,6 +2700,10 @@ def main() -> int:
                         help="agent-checks run logs, separated by the OS path "
                              "separator; missing files are skipped (default: "
                              "agent-checks' own default path)")
+    parser.add_argument("--automated-publishers", type=Path, default=None,
+                        help="a file of owner/repo lines whose git-hook runs are "
+                             "left out of the hook rows (jobs that push on a "
+                             "timer); a missing file leaves nothing out")
     parser.add_argument("--guidance-records", action="append", default=None,
                         help="a guidance-load hook's local sessions.jsonl; repeat it, "
                              "or separate paths with the OS path separator, for "
@@ -2733,11 +2801,19 @@ def main() -> int:
     # The digest rows need this run's records even when none is written out.
     events = [] if args.events_out is not None or args.event_store is not None else None
     counts, tally = census_all(roots, now, args.weeks, allowlist, events, private)
+    publishers = None
+    if args.automated_publishers is not None:
+        try:
+            publishers = automated_publishers(args.automated_publishers)
+        except ValueError as refusal:
+            print(f"{refusal}; nothing published", file=sys.stderr)
+            return 2
     hooks = None
     if allowlist is not None:
         paths = ([default_hook_log()] if args.hook_logs is None
                  else [p for p in args.hook_logs.split(os.pathsep) if p])
-        hooks = hook_tally(paths, now, args.weeks, repos, events, machine_name())
+        hooks = hook_tally(paths, now, args.weeks, repos, events, machine_name(),
+                           publishers)
     document = _document(counts, now, args.weeks)
     _write_json(args.out, document)
 
@@ -2753,7 +2829,8 @@ def main() -> int:
         known = (None if hooks is None else
                  frozenset(name for (_, name, _, _) in hooks["rows"]) - {HOOK_ALL})
         cloud_hooks = (cloud_hook_tally(args.cloud_guidance, now, args.weeks, repos,
-                                        known if known is not None else frozenset())
+                                        known if known is not None else frozenset(),
+                                        publishers)
                        if args.cloud_guidance is not None and args.cloud_guidance.is_dir()
                        else None)
         if args.guidance_version is not None and not VERSION_RE.fullmatch(args.guidance_version):

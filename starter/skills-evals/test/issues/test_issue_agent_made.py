@@ -150,7 +150,7 @@ class AgentMadeTests(unittest.TestCase):
         self.assertEqual(old["created"], "2026-09-01T14:00:00Z")  # normalized to UTC
         new = self.item(out, "check", "new-check")
         self.assertEqual((new["origin"], new["method"], new["under_rule"]),
-                         ("agent", "trailer", True))
+                         ("agent", "first-appearance", True))
         alpha = self.item(out, "skill", "alpha-skill")
         self.assertEqual((alpha["origin"], alpha["method"]), ("agent", "first-add"))
         self.assertEqual(self.item(out, "skill", "beta-skill")["origin"], "loop")
@@ -405,8 +405,114 @@ class AgentMadeTests(unittest.TestCase):
                     self.assertIsNone(r["created"])
                 else:
                     self.assertRegex(r["created"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+                if r.get("how", "copied") != "copied":
+                    self.assertTrue(r["why"])
+                elif r["created"]:
                     self.assertLess(r["created"], "2026-09-24T22:23:59Z" if reg == "acsi-agentskills"
                                     else "2026-05-27T17:02:40Z")
+        self.assertTrue(agent_made.load_confirmed_new())
+
+
+SECTION_TEXT = "Write the address of the page beside its name, in the same sentence, every time you name it.\n"
+
+
+class OlderThanShownTests(unittest.TestCase):
+    """An edit, a rename or a move is not a creation (2027-01-01: the explorer
+    called a skill that began in March new on Dec 29)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.guidance = Repo(Path(tmp.name) / "guidance")
+        self.registry = Repo(Path(tmp.name) / "registry")
+        self.base(f"## Link it\n\n{SECTION_TEXT}", "2026-08-01T00:00:00Z", "Add the link rule")
+        self.skill("old-skill", "2026-08-02T00:00:00Z", "Add old-skill")
+
+    def base(self, text, date, message, who=AGENT):
+        self.guidance.commit({"agents-md/base.md": "# x\n\n" + text}, who, date, message)
+
+    def skill(self, name, date, message, text="a\n"):
+        self.registry.commit({f"plugins/p/skills/{name}/SKILL.md": text}, AGENT, date, message)
+
+    def build(self, skills=("old-skill",), sections=(("link", "Link it"),), removed=(), traced=None, new=()):
+        d = {"hooks": {"checks": []}, "removed_skills": [{"name": n} for n in removed],
+             "skills": [{"name": n, "registry": "reg"} for n in skills],
+             "guidance": {"sections": [{"id": i, "heading": h} for i, h in sections]}}
+        out = agent_made.build(d, self.guidance.path, {"reg": self.registry.path}, None, None,
+                               traced=traced or {}, new=frozenset(new))
+        return {(i["kind"], i["id"]): i for i in out["items"]}, \
+            {(u["kind"], u["id"]): u["reason"] for u in out["unexplained"]}
+
+    def test_a_trailer_on_an_edit_does_not_date_the_item_or_give_its_trigger(self):
+        self.base(f"## Link it\n\n{SECTION_TEXT}More.\n", "2026-12-29T00:00:00Z",
+                  "Edit\n\nCaptures: section link asked\n")
+        self.skill("old-skill", "2026-12-16T00:00:00Z", "Edit\n\nCaptures: skill old-skill asked\n", "b\n")
+        items, suspects = self.build()
+        for key, day in ((("section", "link"), "2026-08-01"), (("skill", "old-skill"), "2026-08-02")):
+            self.assertEqual((items[key]["created"][:10], items[key]["trigger"]), (day, None))
+        self.assertEqual(suspects, {})
+
+    def test_a_renamed_section_dates_from_its_older_heading(self):
+        self.base(f"## Name it and link it\n\n{SECTION_TEXT}", "2026-09-01T00:00:00Z", "Widen the rule", PERSON)
+        items, suspects = self.build(sections=(("link", "Name it and link it"),))
+        item = items[("section", "link")]
+        self.assertEqual((item["created"][:10], item["origin"]), ("2026-08-01", "agent"))
+        self.assertEqual((item["arrived"]["at"][:10], item["arrived"]["how"], item["arrived"]["why"]),
+                         ("2026-09-01", "renamed", 'Renamed from "Link it".'))
+        self.assertEqual(suspects, {})
+
+    def test_a_section_that_replaces_an_unrelated_one_is_new(self):
+        self.base("## Other rule\n\nNever commit a secret to any repository, however private it looks to you.\n",
+                  "2026-09-01T00:00:00Z", "Swap the rule")
+        items, _ = self.build(sections=(("other", "Other rule"),))
+        self.assertEqual(items[("section", "other")]["created"][:10], "2026-09-01")
+        self.assertNotIn("arrived", items[("section", "other")])
+
+    def test_a_move_with_no_row_is_unexplained_and_a_row_or_a_confirmation_settles_it(self):
+        self.skill("fresh-skill", "2026-12-29T00:00:00Z",
+                   "Add fresh-skill\n\nThe guidance's how-to moves into a skill.\n")
+        key = ("skill", "fresh-skill")
+        items, suspects = self.build(skills=("fresh-skill",))
+        self.assertEqual(suspects, {key: "commit-says-moved"})
+        row = {"floor": items[key]["commit"], "origin": "agent", "created": "2026-03-31T00:00:00Z",
+               "repo": "example/older", "commit": "abcdef012345", "how": "moved", "why": "Moved."}
+        items, suspects = self.build(skills=("fresh-skill",), traced={("reg", "fresh-skill"): row})
+        self.assertEqual((items[key]["created"][:10], items[key]["arrived"]["at"][:10], suspects),
+                         ("2026-03-31", "2026-12-29", {}))
+        _, suspects = self.build(skills=("fresh-skill",), new=[key])
+        self.assertEqual(suspects, {})
+        _, suspects = self.build(skills=("fresh-skill",), traced={("reg", "fresh-skill"): {**row, "floor": "0" * 12}})
+        self.assertEqual(suspects, {key: "trace-row-unused"})
+
+    def test_a_skill_named_like_an_older_section_or_a_removed_skill_is_unexplained(self):
+        self.skill("linking-it-well", "2026-12-29T00:00:00Z", "Add linking-it-well")
+        key = ("skill", "linking-it-well")
+        self.assertEqual(self.build(skills=("linking-it-well",))[1], {})
+        self.assertEqual(self.build(skills=("linking-it-well",), removed=("it-linking",))[1],
+                         {key: "name-seen-before"})
+        self.assertEqual(self.build(skills=("linking-it-well",), sections=(("linking-it-well", "Link it"),))[1],
+                         {key: "name-seen-before"})
+
+    def test_the_entry_claims_only_what_the_data_shows(self):
+        made = {"kind": "skill", "origin": "agent", "created": "2026-12-09T00:00:00Z"}
+        for subject, says in (({"verdict": None, "runs": 0}, "no eval run is on record yet"),
+                              ({"verdict": None, "runs": []}, "no eval run is on record yet"),
+                              ({"verdict": "insufficient", "runs": 4}, "its eval runs have not decided it yet"),
+                              ({"verdict": "keep", "runs": 9}, "its evals have decided it")):
+            self.assertEqual(agent_made.entry(made, subject)["why"], f"Added by an agent; {says}.")
+        moved = agent_made.entry({**made, "arrived": {"at": "2026-12-29T00:00:00Z", "how": "moved",
+                                                      "why": "Moved here.", "url": None}}, {"runs": 0})
+        self.assertEqual(moved, {"at": "2026-12-29T00:00:00Z", "label": "Moved into a skill",
+                                 "why": "Moved here.", "url": None})
+        for how in agent_made.HOWS:
+            self.assertIn((how, "skill"), agent_made._ARRIVED_LABELS)
+
+    def test_a_date_only_a_trailer_gives_is_unexplained(self):
+        self.skill("other", "2026-12-01T00:00:00Z", "Edit\n\nCaptures: skill ghost asked\n")
+        items, suspects = self.build(skills=("ghost",))
+        self.assertEqual(items[("skill", "ghost")]["method"], "trailer")
+        self.assertEqual(suspects, {("skill", "ghost"): "dated-by-trailer"})
+
 
 DRAFT_GATE = ("skills-evals draft-gate bot", "skills-evals@users.noreply.github.com")
 IMPROVE_GATE = ("skills-evals improve-gate bot", "skills-evals@users.noreply.github.com")

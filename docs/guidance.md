@@ -44,7 +44,8 @@ specs the standing routines follow.
   your privacy denylist when you have one (see the `privacy` check below).
 - `templates/` holds the other files the sync delivers: the agent-checks
   runner and its `privacy-denylist.py`, its guard hook, its warning-only `dated-phrasing` pass and its CI
-  workflow, and the Dependabot auto-merge sweep.
+  workflow, a pull request description template (added once, to a repo with none of its own, so you
+  can edit it), and the Dependabot auto-merge sweep.
 - `docs/routines/` and `docs/reference/` hold the routine specs
   ([routines](routines.md)), `docs/decisions/` the ADRs.
 

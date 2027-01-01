@@ -26,10 +26,30 @@ const items = (answer) => {
   return a.items;
 };
 
+/* One read of a search answer's pull request; null when GitHub refuses it. */
+const readPull = (call, p, method) => {
+  const [owner, repo] = String(p.repository_url || '').split('/').slice(-2);
+  return call('pull_request_read', { owner, repo, pullNumber: p.number, method }).then(unwrap, () => null);
+};
+/* The columns both pull request datasets share. */
+const pullRow = (p, pr) => ({
+  repo: String(p.repository_url || '').split('/').pop(), number: p.number, title: p.title,
+  author: (p.user && p.user.login) || '', url: p.html_url, branch: (pr && pr.head && pr.head.ref) || '',
+});
+
+/* The big file datasets, uploaded as {"gz": base64 of the gzipped JSON} because every upload stays
+   in the file store. Must match PACKED in dashboard/refresh/pack_datasets.py. A plain file passes
+   through, so an older upload still reads. */
+export const PACKED = ['explorer', 'run_stream', 'threads', 'usage_rows'];
+export const unpack = ({ answer }) => (answer && answer.gz
+  ? new Response(new Blob([Uint8Array.from(atob(answer.gz), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
+  : answer);
+
 export function registerLoaders(dash) {
   if (!dash || typeof dash.loader !== 'function') return;
+  PACKED.forEach((id) => dash.loader(id, { description: 'Unzips the file', fn: unpack }));
   dash.loader('open_prs', {
-    description: 'The GitHub search answer as one row per pull request, with its repo name; then its head branch, its check runs and commit statuses summed as one checks result, and any Claude session or Actions run link in its description',
+    description: 'One row per open pull request, with its head branch, its checks as one result, and any Claude session or Actions run link in its description; only the loop\'s',
     fn: async ({ answer, call }) => {
       const a = items(answer);
       // A check run that ended badly fails the PR; a cancelled one is usually superseded, so it is ignored.
@@ -44,20 +64,14 @@ export function registerLoaders(dash) {
         return list.length + statuses.length ? 'Passed' : 'No checks';
       };
       const rows = await Promise.all(a.map(async (p) => {
-        const parts = String(p.repository_url || '').split('/');
-        const owner = parts[parts.length - 2], repo = parts[parts.length - 1];
         const body = String(p.body || '');
         const session = (body.match(/claude\.ai\/code\/session_([A-Za-z0-9]+)/) || [])[1] || '';
         const run_url = (body.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+/) || [])[0] || '';
-        const q = { owner, repo, pullNumber: p.number };
-        const [pr, runs, status] = await Promise.all(['get', 'get_check_runs', 'get_status']
-          .map((method) => call('pull_request_read', { ...q, method }).then(unwrap, () => null)));
+        const [pr, runs, status] = await Promise.all(['get', 'get_check_runs', 'get_status'].map((method) => readPull(call, p, method)));
         return {
-          repo, number: p.number, title: p.title,
-          author: (p.user && p.user.login) || '', author_type: (p.user && p.user.type) || '', draft: !!p.draft,
+          ...pullRow(p, pr), author_type: (p.user && p.user.type) || '', draft: !!p.draft,
           labels: names(p.labels).join(', '),
-          created_at: p.created_at, updated_at: p.updated_at, url: p.html_url,
-          branch: (pr && pr.head && pr.head.ref) || '', session, run_url,
+          created_at: p.created_at, updated_at: p.updated_at, session, run_url,
           checks: runs || status ? checksOf(runs, status) : 'Unknown', checks_url: p.html_url + '/checks',
         };
       }));
@@ -65,19 +79,10 @@ export function registerLoaders(dash) {
     },
   });
   dash.loader('merged_prs', {
-    description: 'The GitHub search answer as one row per merged pull request, then its head branch; only the loop\'s',
+    description: 'One row per merged pull request, with its head branch; only the loop\'s',
     fn: async ({ answer, call }) => {
       const a = items(answer);
-      const rows = await Promise.all(a.map(async (p) => {
-        const parts = String(p.repository_url || '').split('/');
-        const pr = await call('pull_request_read', { owner: parts[parts.length - 2], repo: parts[parts.length - 1], pullNumber: p.number, method: 'get' })
-          .then(unwrap, () => null);
-        return {
-          repo: parts[parts.length - 1], number: p.number, title: p.title,
-          author: (p.user && p.user.login) || '', closed_at: p.closed_at, url: p.html_url,
-          branch: (pr && pr.head && pr.head.ref) || '',
-        };
-      }));
+      const rows = await Promise.all(a.map(async (p) => ({ ...pullRow(p, await readPull(call, p, 'get')), closed_at: p.closed_at })));
       return rows.filter((r) => isLoopBranch(r.branch));
     },
   });

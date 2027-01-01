@@ -12,7 +12,7 @@ import { table, navLink, badge } from './bits.js';
 const stakesOf = (raw) => (raw && raw.stakes && (raw.stakes.level === 'high' || raw.stakes.level === 'none') ? raw.stakes.level : 'normal');
 const modelsOf = (pooled) => pooled.models.filter((m) => m.n > 0 || m.nAbl > 0).map((m) => m.model);
 
-/* Every searchable thing in the document, plus `extra` from the private build. */
+/* Every searchable thing in the document, plus `extra` from the private dashboard. */
 export function searchItems(doc, extra) {
   const out = [];
   for (const s of skillItems(doc)) {
@@ -68,8 +68,7 @@ function select(label, key, values, current, onFilter, show) {
       values.map((v) => h('option', current === v ? { value: v, selected: '' } : { value: v }, show ? show(v) : v))));
 }
 
-export function searchView(doc, q, ctx) {
-  const items = searchItems(doc, ctx && ctx.ext && ctx.ext.searchExtra ? ctx.ext.searchExtra(ctx) : null);
+export function searchView(items, q, ctx) {
   const uniq = (f) => Array.from(new Set(items.flatMap((it) => [].concat(f(it) || [])))).filter(Boolean).sort();
   const on = (ctx && ctx.onFilter) || (() => {});
   const hits = filterItems(items, q).slice(0, 300);

@@ -2,6 +2,17 @@
 import { DATA_REPO } from '../config.js';
 import { spendWeekStartWords } from '../core/zone.js';
 export const P = {
+  tabs: { needs: 'Today', activity: 'Activity', private: 'Private use and cost' },
+  dueLabel: (n) => n + ' waiting on you',
+  toExplorer: 'Results are in the ACSI Explorer',
+  unlinked: 'The ACSI Explorer is not linked yet. Set explorer_url in config/site.json in your dashboard folder.',
+  movedHeading: 'Moved', movedText: 'This moved to the ACSI Explorer.', movedOpen: 'Open it there',
+  todayLead: 'The latest changes are on the ', todayChanges: 'Changes page of the ACSI Explorer',
+  searchLabel: 'Search pull requests, issues and private skills', searchPlaceholder: 'PRs, issues, private skills',
+  activityEmpty: 'No activity has loaded.', privateEmpty: 'No private data has loaded.', loadingPrivate: 'Loading the private results.',
+  privateSkills: 'Private skills', privateUntested: 'Listed, with no results yet:',
+  modelsHeading: 'Why each model is in use', colModel: 'Model', colRole: 'Role', colWhy: 'Why', modelSource: 'Source',
+  repoUse: (repo, uses, week) => repo + ': ' + uses + (uses === '1' ? ' use' : ' uses') + ', last week of ' + week,
   headThings: (n) => n + (n === 1 ? ' thing' : ' things'), headWait: (n) => (n === 1 ? ' is' : ' are') + ' waiting on you',
   colWhat: 'What', colWhere: 'Where', colSince: 'Since', colKind: 'Kind', colSeverity: 'Severity', colAge: 'Age',
   hbLine: (o, high, you, fixed) => 'Half-built and broken features: ' + o + ' open, of which ' + high + ' high severity and ' + you + (you === '1' ? ' needs you; ' : ' need you; ') + fixed + ' fixed in the last 7 days.',
@@ -47,7 +58,7 @@ export const P = {
   redCi: (n) => n + ' red in CI', inSessions: (n) => n + ' sessions', to: (when) => 'to ' + when,
   sourcesHeading: 'Where the counts come from', colFile: 'File', colFrom: 'From and to', colRead: 'Read', colMade: 'Made',
   colWhen: 'When', colRun: 'Run', colEvalRun: 'Eval run',
-  costHeading: 'Cost and benefit', costNote: (doc) => 'ACSI\'s own use. Weeks start ' + spendWeekStartWords(doc, 'at a time this page does not know') + '.',
+  costHeading: 'Cost and benefit', costNote: (doc) => 'ACSI\'s own use. Points are approximate (≈) and API credit is in dollars. Weeks start ' + spendWeekStartWords(doc, 'at a time this page does not know') + '.',
   devHeading: 'Development', devNote: 'Your project threads that build and refine ACSI; not in the figures above.',
   colMeasure: 'Measure', colValue: 'Value', colTarget: 'Target', colAllowancePoints: 'Allowance points', perPoint: ' per point', colChanges: 'Changes', colReach: 'Real-work reach', colMessages: 'Your messages',
   colPtsWeek: 'Points a week', perRun: (runs, pts) => runs + (Number(runs) === 1 ? ' run' : ' runs') + ' a week' + (pts ? ', ' + pts + ' each' : ''),
@@ -63,7 +74,7 @@ export const P = {
   issuesHeading: 'Open issues',
   threadsHeading: 'Project threads', threadsNoneOpen: 'No thread is still going.', threadsDone: (n) => 'Done (' + n + ')',
   ingestsHeading: 'Latest saved eval runs', ingestsNote: 'Each row is a finished eval run on the results branch, read live.', colSaved: 'Saved',
-  costByWeek: 'Cost by week', byRepoHeading: 'Use by repo', byWeekHeading: 'Use by week',
+  costByWeek: 'Cost by week', byWeekHeading: 'Use by week',
   conversionHeading: 'Building into decisive',
   conversionLead: (resolved, decided, pct, stranded, ratio, building, cost) => 'Of ' + resolved + ' eval runs that have resolved, ' + decided + ' helped decide keep or remove (' + pct
     + ') and ' + stranded + ' were stranded by a change first: ' + ratio + ' stranded for every one that decided. ' + building + ' eval runs (' + cost + ') are still building.',

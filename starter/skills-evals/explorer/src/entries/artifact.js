@@ -5,10 +5,10 @@
 import { EXPORTS } from './shared.js';
 import { webSource } from '../adapters/artifact.js';
 import { boot, inBrowser } from '../app.js';
-import { useFront } from '../views/page.js';
+import { useFront, renderRoute } from '../views/page.js';
 import { summaryView } from '../views/front.js';
 
 useFront(summaryView);
 
-if (inBrowser()) boot(webSource((u, o) => fetch(u, o), location.search, Date.now()));
+if (inBrowser()) boot(webSource((u, o) => fetch(u, o), location.search, Date.now()), { render: renderRoute });
 if (typeof globalThis.module !== 'undefined') globalThis.module.exports = EXPORTS;

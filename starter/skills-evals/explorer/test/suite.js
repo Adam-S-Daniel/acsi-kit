@@ -7,10 +7,11 @@ import { fileURLToPath } from 'node:url';
 import * as acorn from 'acorn';
 import vm from 'node:vm';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { bundle, bundleResult, bundleModule, loadDisplay, applyIssueRepos, buildDatasets, buildPublicPage, buildPrivatePage, buildArtifactPage, singleQuoted, compactCss, nestScope } from '../build.js';
 import { validateDisplay } from '../display-check.js';
-import { registerLoaders } from '../src/private/loaders.js';
+import { registerLoaders, PACKED } from '../src/private/loaders.js';
 import { readDashboard, dashboardSource, DATASET_ID } from '../src/adapters/dashboard.js';
 import { DEFAULT_DATA_URL, DATA_URL_PREFIX, allowedDataUrl } from '../src/adapters/web.js';
 import * as artifactAdapter from '../src/adapters/artifact.js';
@@ -21,6 +22,10 @@ import { fixtureQueue, requestIssue } from '../src/core/fixtures.js';
 import { privateSource, PRIVATE_DATASET_ID, GROUPS } from '../src/entries/private.js';
 import { makeExt, attentionRows, attentionGroups, capUse, routineHealth, snapshotMs, staleHours, etSchedule, byLine, taskCostLine } from '../src/private/views.js';
 import { mergePrivate } from '../src/private/merge.js';
+import { renderPrivate, privateSkillsPanel, barLink } from '../src/private/render.js';
+import { parsePrivate, tabOf, TABS } from '../src/private/route.js';
+import { explorerUrl } from '../src/private/explorer.js';
+import { P } from '../src/private/strings.js';
 import { rowsOf, some } from '../src/private/datasets.js';
 import { judgeCell } from '../src/views/subject.js';
 import { rangeBar, gainField } from '../src/views/gain.js';
@@ -32,6 +37,7 @@ import { EXPORTS as PRIVATE_EXPORTS } from '../src/entries/private.js';
 import { useByLine, useBySort, useByCell } from '../src/views/cards.js';
 import { renderRoute, useFront, usesUtcDays } from '../src/views/page.js';
 import { summaryView } from '../src/views/front.js';
+import { ACSI } from '../src/core/public-strings.js';
 import { buildFailure } from '../src/views/failure.js';
 import { runName, hasCron } from '../src/views/ops.js';
 import { applyCap, SKIP_OVER, refreshCap, markScroller, skipTarget } from '../src/views/bits.js';
@@ -124,6 +130,8 @@ function identifiersIn(js) {
 }
 /* A tree's text on one line; a table's head cells; many rows for a capped list. */
 const flat = (node) => textOf(node).replace(/\s+/g, ' ');
+/* A page without the word list at its foot, which names every term. */
+const aboveFoot = (node) => ({ ...node, children: node.children.filter((n) => !(n.attrs && n.attrs.class === 'foot')) });
 const rowsOfTable = (node, i) => findAll(node, (n) => n.tag === 'table')[i || 0];
 const headsOf = (t) => findAll(t, (n) => n.tag === 'th').map((th) => th.children.map(textOf).join('').trim());
 const manyPulls = (n) => Array.from({ length: n }, (_, i) => ({ repo: 'o/r', number: i + 1, title: 'T' + i, head_ref: 'b', state: i % 2 ? 'merged' : 'open', created_at: '2026-11-10T00:00:00Z',
@@ -173,6 +181,11 @@ await test('the weekly chart break mark becomes an SVG-namespace element', () =>
   eq(poly.length, 1, 'one break mark');
   eq(poly[0].ns, 'http://www.w3.org/2000/svg');
 });
+await test('gray means "without the fix", so the weekly chart draws no series in it', () => {
+  const node = weekChart([{ label: 'w', a: 2, b: 3 }], ['Local blocks', 'CI blocks'], 'a', 't', []);
+  const fills = findAll(node, (n) => n.tag === 'rect' && /--s/.test(n.attrs.fill || '')).map((n) => n.attrs.fill);
+  eq(fills.join(), 'var(--s1),var(--s3)');
+});
 // --- dashboard adapter ---------------------------------------------------------
 // --- drawing errors are not file errors (the dashboard's Activity log, Dec 9) ---
 await test('a drawing error is reported as one, with its message, not as an unreadable file', () => {
@@ -188,12 +201,12 @@ await test('the app reports a thrown view as a drawing error, never as kind pars
 });
 await test('one throwing Activity log panel stays in its panel; the rest still draw', () => {
   const boom = () => { throw new TypeError('rows.map is not a function'); };
-  const ext = { covers: () => false, opsTop: boom, opsBottom: boom };
+  const ext = Object.assign(makeExt(fakeDash({ run_stream: { status: 'ok', data: [{ key: 'k1', at: '2026-11-12T10:00:00Z', kind: 'workflow', source: 's', name: 'N', title: 'T', state: 'Failed', duration_s: 5, link: null }] } })), { opsTop: boom, opsBottom: boom });
   const quiet = console.error; console.error = () => {};
   let t;
-  try { t = textOf(renderRoute(doc(), { name: 'activity', id: null }, { ext })); } finally { console.error = quiet; }
+  try { t = textOf(renderPrivate(doc(), { name: 'activity', id: null }, { ext })); } finally { console.error = quiet; }
   ok(t.includes(STRINGS.panelFail('TypeError: rows.map is not a function')), 'the failing panel says why');
-  ok(t.includes(STRINGS.opsRuns) || t.includes(STRINGS.opsPrs) || t.includes(STRINGS.groups.activity), 'the view still draws');
+  ok(t.includes(P.runsHeading), 'the other panels still draw');
 });
 await test('readDashboard returns the document from the explorer dataset', () => {
   const d = doc({ newest_run: '2026-10-30T00:00:00Z' });
@@ -260,8 +273,8 @@ await test('placeholder rows never reach a panel, and an empty dataset hides it'
   eq(rowsOf(dash, 'routines'), null, 'loading');
   eq(rowsOf(dash, 'no_such'), null, 'missing');
   const ext = makeExt(dash);
-  eq(ext.covers('runs'), false, 'no run_stream: the public panel stays');
-  eq(ext.covers('cost'), false);
+  eq(ext.runs(), null, 'no run_stream: the panel hides, with no public runs in its place');
+  eq(ext.cost(doc()), null);
 });
 await test('the Needs you list merges half-built issues, document alerts and fires without results, medium first', () => {
   const dash = fakeDash({ half_built_issues: okData([{ key: 'k1', state: 'open', kind: 'partial', severity: 'low', title: 'Low one', url: 'https://github.com/example-owner/r/issues/1' },
@@ -290,8 +303,8 @@ await test('a regression alert is not a Needs attention row: it is trending towa
   const d = doc({ alerts: [{ kind: 'regression', name: 'example-skill', subject: 'skill', model: 'claude-opus-5-5', fixture: 'fx-one', verdict: 'regressed', measure: 'judge',
     previous: 7.5, current: 6.0000000000000009, drop: 1.5000000000000009, threshold: 1, noise: 0.472189541352795, text: 'x', url: 'https://github.com/example-owner/r/issues/5' }] });
   eq(attentionRows(fakeDash({}), d).length, 0, 'not an attention row');
-  const t = textOf(renderRoute(d, { name: 'changes', id: null }, { ext: makeExt(fakeDash({})) }));
-  ok(!textOf(renderRoute(d, { name: 'needs', id: null }, { ext: makeExt(fakeDash({})) })).includes(STRINGS.trendingHeading), 'Needs you no longer repeats it');
+  const t = textOf(renderRoute(d, { name: 'changes', id: null }, {}));
+  ok(!textOf(aboveFoot(renderPrivate(d, { name: 'needs', id: null }, { ext: makeExt(fakeDash({})) }))).includes(STRINGS.trendingHeading), 'Needs you no longer repeats it');
   ok(t.includes(STRINGS.trendingHeading) && /fell from 7\.50 to 6\.00, a drop of 1\.50\.\s+An alert needs a drop of at least 1\.00/.test(t.replace(/\s+/g, ' ')), t);
   ok(!/\d\.\d{3,}/.test(t), 'no long decimal on the page: ' + t);
 });
@@ -310,8 +323,8 @@ await test('a regression alert on a subject the loop decided to keep is not tren
   // it is a table of its own, information only.
   eq(trendingRows(d, 'all', true).map((r) => r.name).join(','), 'kept-section,kept-skill', 'the decided subjects are in the verdict-stands table');
   eq(attentionRows(fakeDash({}), d).length, 0, 'no regression is a Needs attention row');
-  // The dashboard keeps the decided subjects on each Results list, folded.
-  const listed = (name) => textOf(renderRoute(d, { name, id: null }, { ext: makeExt(fakeDash({})) })).replace(/\s+/g, ' ');
+  // Each Results list keeps the decided subjects, folded.
+  const listed = (name) => textOf(renderRoute(d, { name, id: null }, {})).replace(/\s+/g, ' ');
   for (const [route, count, subject] of [['guidance', 1, 'kept-section'], ['skills', 1, 'kept-skill']]) {
     const t = listed(route);
     ok(t.includes(STRINGS.alertRegressionDecided + ' (' + count + ')') && t.includes(subject), route + ' folds the decided subjects: ' + t);
@@ -347,15 +360,16 @@ await test('the allowance and routine health come from their datasets', () => {
     eq(r.due, r.ok + r.attention, 'on time counts only routines with a run due: ' + mix.join(','));
   }
 });
-await test('the private build has seven groups, Today first, and speaks to "you"', () => {
-  eq(GROUPS.join(','), 'needs,results,changes,evolution,spend,activity,method');
+await test('the private build has three tabs, Today first, and speaks to "you"', () => {
+  eq(GROUPS.join(','), 'needs,activity,private');
+  eq(GROUPS.map((g) => P.tabs[g]).join(','), 'Today,Activity,Private use and cost');
   const dash = fakeDash({ waiting: okData([{ id: 'w1', item: 'Approve the example hook', where: 'example-owner/r', link: 'https://github.com/example-owner/r/pull/3', since: '2026-10-30T00:00:00Z' }]) });
   useVoice('you');
   try {
-    const node = renderRoute(doc(), { name: 'needs', id: null }, { ext: makeExt(dash) });
+    const node = renderPrivate(doc(), { name: 'needs', id: null }, { ext: makeExt(dash) });
     const t = textOf(node);
     eq(flat(findAll(node, (n) => n.tag === 'h1')[0]).trim(), '1 thing is waiting on you');
-    ok(t.includes('Approve the example hook') && t.includes('example-owner/r') && STRINGS.groups.needs === 'Today', t);
+    ok(t.includes('Approve the example hook') && t.includes('example-owner/r') && P.tabs.needs === 'Today', t);
     ok(!/the owner/.test(t), 'no third person in the private voice');
     const hrefs = findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href);
     ok(hrefSet(hrefs).has('https://github.com/example-owner/r/pull/3'), 'the waiting item links to its page');
@@ -366,8 +380,8 @@ await test('the private build has seven groups, Today first, and speaks to "you"
 });
 await test('every route renders with the private overlays and every dataset empty or loading', () => {
   const ext = makeExt(fakeDash({}));
-  for (const name of ['summary', 'needs', 'hooks', 'skills', 'guidance', 'models', 'method', 'changes', 'evolution', 'spend', 'activity']) {
-    ok(textOf(renderRoute(doc(), { name, id: null }, { ext })).length > 0, name);
+  for (const [name, id] of [['needs', null], ['activity', null], ['private', null], ['skills', 'x'], ['moved', '#/hooks']]) {
+    ok(textOf(renderPrivate(doc(), { name, id }, { ext })).length > 0, name);
   }
 });
 
@@ -533,7 +547,7 @@ await test('C2: loop pull requests are selected by head-branch prefix, with the 
 const ALLOW = (over) => okData([Object.assign({ measure: 'eval_spend_since_reset', points: 54.4, account_week_used: 40, account_reading_at: '2026-11-12T17:00:00Z', week_resets_at: '2026-11-16T17:00:00Z' }, over || {})]);
 const BUDGET = okData([{ setting: 'weekly_cap', value: 0.25 }, { setting: 'stop_when_account_above', value: 0.9 }, { setting: 'per_run_cap', value: 0.01 }, { setting: 'per_run_overrun', value: 0.002 }]);
 const P_PAST_CAP = 'Use is above the weekly cap, but the guard still reports room';
-const needs = (allow) => renderRoute(doc(), { name: 'needs', id: null }, { ext: makeExt(fakeDash({ eval_allowance: allow, budget: BUDGET })) });
+const needs = (allow) => renderPrivate(doc(), { name: 'needs', id: null }, { ext: makeExt(fakeDash({ eval_allowance: allow, budget: BUDGET })) });
 await test('C3: the allowance label names its basis and reset, and a bar over the cap is not red while there is room', () => {
   const full = (n) => findAll(n, (x) => x.tag === 'div' && String(x.attrs && x.attrs.class || '').split(' ').includes('over')).length;
   const rolling = needs(ALLOW({ measure: 'eval_spend_7d', room_points: 3 }));
@@ -1075,7 +1089,7 @@ await test('conversion totals sum decided, building and stranded, group building
   eq(empty.conversion, null); eq(empty.strandedPerDecided, null);
 });
 await test('Cost shows building into decisive with its lead, table, planner link and stranded segments', () => {
-  const node = renderRoute(CDOC(), { name: 'spend' }, { ext: makeExt(fakeDash({})) });
+  const node = renderPrivate(CDOC(), { name: 'private' }, { ext: makeExt(fakeDash({})) });
   ok(!textOf(renderRoute(CDOC(), { name: 'spend' }, {})).includes('Building into decisive'), 'public render has no panel');
   const text = textOf(node);
   ok(text.includes('Building into decisive'), text);
@@ -1089,7 +1103,7 @@ await test('Cost shows building into decisive with its lead, table, planner link
   ok(findAll(node, (n) => n.tag === 'rect' && n.attrs['data-group'] === 'stranded').length === 2, 'stranded segments');
 });
 await test('building into decisive toggles between percent and run counts', () => {
-  const node = renderRoute(CDOC(), { name: 'spend' }, { ext: makeExt(fakeDash({})) });
+  const node = renderPrivate(CDOC(), { name: 'private' }, { ext: makeExt(fakeDash({})) });
   const btns = findAll(node, (n) => n.tag === 'button' && n.attrs['data-mode']);
   eq(btns.map((b) => b.attrs['data-mode'] + ':' + b.attrs['aria-pressed']).join(','), 'share:true,count:false');
   const share = textOf(conversionBody(CDOC(), 'share'));
@@ -1106,7 +1120,7 @@ await test('building into decisive toggles between percent and run counts', () =
 });
 await test('no building into decisive panel when no subject has run_utility', () => {
   ok(conversionView(doc({ skills: [{ name: 'a' }] })) === null, 'null view');
-  ok(!textOf(renderRoute(doc({ skills: [{ name: 'a' }] }), { name: 'spend' }, { ext: makeExt(fakeDash({})) })).includes('Building into decisive'), 'no heading');
+  ok(!textOf(renderPrivate(doc({ skills: [{ name: 'a' }] }), { name: 'private' }, { ext: makeExt(fakeDash({})) })).includes('Building into decisive'), 'no heading');
 });
 
 await test('the judge cell says why a judge was skipped, with both check counts', () => {
@@ -1134,10 +1148,12 @@ const NOW_ET4PM = Date.parse('2026-11-12T21:00:00Z');
 const SNAP_OK = () => okData([{ measure: 'eval_spend_since_reset', points: 10, room_points: 5, account_reading_at: '2026-11-12T12:00:00Z',
   week_resets_at: '2026-11-16T17:00:00Z', computed_at: '2026-11-12T20:00:00Z' }]);
 const routine = (name, health) => ({ name, health, last_run: '2026-11-12T10:00:00Z', link: null });
+const EXPLORER_AT = 'https://explorer.example.com/evals/';
+const REFRESH = (url) => okData([{ refreshed_at: '2026-11-12T20:00:00Z', refresh_every_hours: 24, explorer_url: url }]);
 const needsDash = (extra) => fakeDash(Object.assign({ eval_allowance: SNAP_OK(), budget: BUDGET, waiting: okData([{ id: 'none', item: 'Nothing waiting on you' }]),
   routines: okData([routine('R1', 'OK'), routine('R2', 'OK')]),
   half_built_summary: okData([{ checked_at: '2026-11-12T10:00:00Z', incomplete: false, status: 'clear' }]) }, extra || {}));
-const needsPage = (dash, d) => renderRoute(d || doc({ newest_run: '2026-11-12T15:00:00Z', generated_at: '2026-11-12T19:00:00Z' }), { name: 'needs', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
+const needsPage = (dash, d) => renderPrivate(d || doc({ newest_run: '2026-11-12T15:00:00Z', generated_at: '2026-11-12T19:00:00Z' }), { name: 'needs', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
 
 await test('a routine that has not run yet is left out of the on-time count, not counted as late', () => {
   const t = flat(needsPage(needsDash({ routines: okData([routine('R1', 'OK'), routine('R2', 'OK'), routine('R3', 'Not run yet')]) })));
@@ -1149,7 +1165,7 @@ await test('a routine that has not run yet is left out of the on-time count, not
   ok(none.includes('0 of 0 scheduled tasks healthy; 0 late, failing or to check; 1 not run yet'), none);
 });
 await test('R3 recommendation 3: with nothing waiting and every routine on time, Today says so, in order, and lists no healthy routine', () => {
-  const node = needsPage(needsDash());
+  const node = aboveFoot(needsPage(needsDash()));
   const t = flat(node);
   eq(flat(findAll(node, (n) => n.tag === 'h1')[0]).trim(), 'Nothing is waiting on you.');
   eq(findAll(node, (n) => n.tag === 'mark').length, 0, 'nothing is marked yellow');
@@ -1157,10 +1173,9 @@ await test('R3 recommendation 3: with nothing waiting and every routine on time,
   ok(t.includes('2 of 2 scheduled tasks healthy') && !t.includes('R1'), 'healthy routines are a count; the Activity page lists them');
   ok(!t.includes(STRINGS.trendingHeading) && !t.includes('Half-built and broken features'), 'no trending table, and no half-built line at zero');
   const at = (x) => t.indexOf(x);
-  const order = ['Nothing is waiting on you.', 'Needs attention', 'Scheduled tasks', 'Evals this week', 'Data Refreshed', STRINGS.frontFigures];
+  const order = ['Nothing is waiting on you.', 'Needs attention', 'Scheduled tasks', 'Evals this week', 'Data Refreshed', P.todayLead.trim()];
   ok(order.every((x, i) => at(x) >= 0 && (!i || at(order[i - 1]) < at(x))), 'the order: ' + order.map(at).join(','));
-  const hrefs = findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href);
-  for (const h of ['#/hooks', '#/skills', '#/guidance']) ok(hrefSet(hrefs).has(h), 'the figures link ' + h);
+  ok(!t.includes(STRINGS.frontFigures) && !t.includes(STRINGS.frontLately), 'the figures and the latest changes are on the Explorer');
 });
 await test('R3 recommendation 3: a late routine reads as a problem outside any fold, and a waiting item shows why', () => {
   const dash = needsDash({ routines: okData([routine('Good', 'OK'), routine('Bad', 'Late')]),
@@ -1177,13 +1192,13 @@ await test('R3 recommendation 3: a late routine reads as a problem outside any f
   ok(!unknown.includes('scheduled tasks healthy'), 'no routine data is not a healthy loop');
 });
 await test('R3 recommendation 3: an empty address opens Needs you in the private build only', () => {
-  const priv = GROUPS, pub = ['summary', 'results', 'changes', 'spend', 'activity', 'method'];
-  eq(parseRoute('', '', priv, 'needs').name, 'needs');
-  eq(parseRoute('', '', pub, 'needs').name, 'summary');
-  eq(parseRoute('#/summary', '', priv, 'needs').name, 'needs', 'the dashboard has no Summary: an old link opens Today');
+  const pub = ['summary', 'results', 'changes', 'spend', 'activity'];
+  eq(parsePrivate('', '').name, 'needs');
+  eq(parseRoute('', '', pub).name, 'summary');
+  eq(JSON.stringify(parsePrivate('#/summary', '')), '{"name":"moved","id":"#/summary"}', 'the dashboard has no Summary: an old link says it moved');
   eq(parseRoute('#/summary', '', pub).name, 'summary');
   const src = fs.readFileSync(path.join(EXPLORER, 'src', 'entries', 'private.js'), 'utf8');
-  ok(/home:\s*'needs'/.test(src), 'the private entry boots with home: needs');
+  ok(/home:\s*'#\/needs'/.test(src) && /parse:\s*parsePrivate/.test(src), 'the private entry boots on Today with its own routes');
 });
 const DRIFT = (n) => ({ kind: 'context-drift', subject: 'skill', name: 'skill-' + (n % 14), fixture: 'fx-' + n, repository: 'example-owner/r', drift_since: n === 0 ? '2026-11-02T10:00:00Z' : '2026-11-05T10:00:00Z' });
 await test('R3 recommendation 4: 29 context-drift rows are one row that says who acts, with all 29 under a fold', () => {
@@ -1209,7 +1224,7 @@ await test('R3 recommendation 4: 29 context-drift rows are one row that says who
 await test('PR 984: the refresh clock, not the allowance row, decides the banner', () => {
   const ALLOW = okData([{ measure: 'eval_spend_since_reset', points: 1, computed_at: '2026-11-12T00:00:00Z' }]);
   const refresh = (iso, every) => okData([{ refreshed_at: iso, refresh_every_hours: every }]);
-  const banner = (dash) => flat(renderRoute(doc(), { name: 'summary', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })).includes('last refreshed');
+  const banner = (dash) => flat(renderPrivate(doc(), { name: 'needs', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })).includes('last refreshed');
   // An unchanged allowance row for 20 hours (the Compare step skips unchanged datasets) is not a failed refresh.
   ok(!banner(fakeDash({ eval_allowance: ALLOW, refresh: refresh('2026-11-12T20:00:00Z', 12) })), 'fresh refresh clock, old allowance');
   eq(snapshotMs(fakeDash({ eval_allowance: ALLOW, refresh: refresh('2026-11-12T20:00:00Z', 12) })), Date.parse('2026-11-12T20:00:00Z'));
@@ -1227,18 +1242,18 @@ await test('R3 recommendation 9: a snapshot older than a refresh allows warns on
   eq(staleHours(NOW_ET4PM - 13 * 3600000 - 1, NOW_ET4PM), 13);
   eq(staleHours(NaN, NOW_ET4PM), null, 'no snapshot is no claim');
   eq(staleHours(NOW_ET4PM - 20 * 3600000, NOW_ET4PM, 24), null, 'a 24-hour interval allows 20 hours');
-  for (const name of ['summary', 'needs', 'changes', 'hooks', 'spend', 'activity']) {
-    const t = flat(renderRoute(doc(), { name, id: null }, { ext: makeExt(old, { now: () => NOW_ET4PM }) }));
+  for (const name of ['needs', 'activity', 'private', 'moved', 'skills']) {
+    const t = flat(renderPrivate(doc(), { name, id: null }, { ext: makeExt(old, { now: () => NOW_ET4PM }) }));
     ok(t.includes('This page was last refreshed Nov 11, 2026, 8:16 PM ET, 19 hours ago. It refreshes every 12 hours, so a refresh did not land.'), name + ': ' + t.slice(0, 200));
   }
   const fresh = fakeDash({ eval_allowance: SNAP('2026-11-12T20:00:00Z') });
-  for (const name of ['summary', 'needs', 'activity']) ok(!flat(renderRoute(doc(), { name, id: null }, { ext: makeExt(fresh, { now: () => NOW_ET4PM }) })).includes('last refreshed'), name + ' fresh');
+  for (const name of ['needs', 'activity', 'private']) ok(!flat(renderPrivate(doc(), { name, id: null }, { ext: makeExt(fresh, { now: () => NOW_ET4PM }) })).includes('last refreshed'), name + ' fresh');
   ok(!flat(renderRoute(doc(), { name: 'summary', id: null }, {})).includes('last refreshed'), 'the public build has no banner');
 });
 await test('R12: a page dates the dashboard snapshot once, at its foot, and names no dataset id', () => {
   const dash = needsDash({ routines: okData([routine('R1', 'OK')]) });
-  const node = renderRoute(doc(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
-  for (const page of [node, renderRoute(doc(), { name: 'spend', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })]) {
+  const node = renderPrivate(doc(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
+  for (const page of [node, renderPrivate(doc(), { name: 'private', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })]) {
     const t = flat(page);
     ok(t.includes('dashboard snapshot Nov 12, 2026, 3:00 PM ET'), t.slice(-400));
     eq(t.split('dashboard snapshot').length - 1, 1, 'once');
@@ -1280,6 +1295,22 @@ await test('R3 recommendation 5: the changes list is the last 30 days, newest fi
   ok(!flat(renderRoute(CHDOC(), { name: 'changes', id: null }, {})).includes('ancient'), 'removed before the window: only in the removals-only view');
   eq(changeRows(doc({})).length, 0);
 });
+await test('2027-01-01: a moved or renamed item is never called new, and each skill and section says what its own entry says', () => {
+  const made = (id, kind, origin, more) => Object.assign({ kind, id, origin, created: '2026-11-08T00:00:00Z', impact: {} }, more);
+  const d = CHDOC(), url = 'https://github.com/o/r/issues/1';
+  d.agent_made.items = [
+    made('moved', 'skill', 'agent', { created: '2026-03-31T00:00:00Z', entry: { at: '2026-11-09T00:00:00Z', label: 'Moved into a skill', why: 'Moved here from the guidance.', url } }),
+    made('long-ago', 'skill', 'agent', { entry: { at: '2026-09-24T00:00:00Z', label: 'Copied skill', why: 'x', url: null } }),
+    made('bare', 'section', 'agent'), made('loop-check', 'check', 'loop')];
+  const by = Object.fromEntries(changeRows(d).filter((r) => !r.pr).map((r) => [r.subject, r]));
+  eq(by.moved.why, 'Moved here from the guidance.');
+  ok(!('long-ago' in by), 'listed on the day it arrived, not the day it was made');
+  eq(by.bare.why, 'Added by an agent.', 'a document with no entry claims nothing more');
+  ok(by['loop-check'].why.startsWith('Added by the loop; no run'), by['loop-check'].why);
+  const page = renderRoute(d, { name: 'changes', id: null }, {});
+  for (const t of [flat(page), flat(renderRoute(d, { name: 'summary', id: null }, {}))]) ok(t.includes('Moved into a skill: moved') && !t.includes('New skill: moved'), t.slice(0, 400));
+  eq(findAll(page, (n) => n.tag === 'a' && n.attrs.href === url).length, 1, 'the move links its history');
+});
 await test('R3 recommendation 5: the page shows the list by day with change, target, reason, pull request and undo, and removals only on #/changes/removed', () => {
   const t = flat(renderRoute(CHDOC(), { name: 'changes', id: null }, {}));
   for (const w of ['What the loop changed', 'Edited skill', 'New skill', 'Removed skill', 'New hard check', 'Removed guidance section', STRINGS.changeWhy.checkRan(12, 3).slice(0, 12), STRINGS.changeUndo, 'Nov 10', 'acsi-agentskills #142', 'Revert']) ok(t.includes(w), w);
@@ -1296,34 +1327,30 @@ await test('R3 recommendation 5: the page shows the list by day with change, tar
   const went = seg.map((b) => { const location = {}; b.attrs.onclick({ currentTarget: { ownerDocument: { defaultView: { location } } } }); return b.attrs['aria-pressed'] + ':' + location.hash; });
   eq(went.join(' '), 'true:#/changes false:#/changes/removed');
 });
-await test('R3 recommendation 5: the private build adds its live merged pull requests, once each', () => {
-  const live = { repo: 'acsi-agentskills', number: 142, title: 'Proposed workflow-path-audit SKILL.md edit (improvement run 20261110T1)', author: 'x', closed_at: '2026-11-10T15:00:00Z', url: 'https://github.com/' + 'example-adopter/acsi-agentskills/pull/142' };
-  const extra = { repo: 'acsi-agentskills', number: 160, title: 'New skill: live-only', author: 'x', closed_at: '2026-11-11T15:00:00Z', url: 'https://github.com/' + 'example-adopter/acsi-agentskills/pull/160' };
-  const ext = makeExt(fakeDash({ merged_prs: okData([live, extra]) }));
-  const rows = changeRows(CHDOC(), ext.changePulls());
-  eq(rows.filter((r) => r.pr && r.pr.number === 142).length, 1, 'the pull request the document already lists is not doubled');
-  ok(rows.some((r) => r.subject === 'live-only'), 'a live-only pull request is added');
-  eq(makeExt(fakeDash({})).changePulls().length, 0);
-  ok(flat(renderRoute(CHDOC(), { name: 'changes', id: null }, { ext })).includes('live-only'));
+await test('R3 recommendation 5: live merged pull requests show on Activity, and the changes list keeps each pull request once', () => {
+  const pull = { repo: 'acsi-agentskills', number: 160, title: 'New skill: live-only', author: 'x', closed_at: '2026-11-11T15:00:00Z', url: 'https://github.com/' + 'example-adopter/acsi-agentskills/pull/160' };
+  const ext = makeExt(fakeDash({ merged_prs: okData([pull]) }));
+  ok(flat(renderPrivate(CHDOC(), { name: 'activity', id: null }, { ext })).includes('live-only'));
+  const d = CHDOC();
+  d.activity.pulls = d.activity.pulls.concat(d.activity.pulls);
+  eq(changeRows(d).length, changeRows(CHDOC()).length, 'a pull request listed twice is not doubled');
 });
-await test('R2 and R7: the stage text lives on How the evals work; Changes holds the one trending table and Needs you none', () => {
-  const stage = STRINGS.loopStages[0][1];
-  ok(flat(renderRoute(doc(), { name: 'method', id: null }, {})).includes(stage), 'on How the evals work');
-  ok(!flat(renderRoute(doc(), { name: 'changes', id: null }, {})).includes(stage), 'not on Changes');
+await test('R2 and R7: the stages are told by a story, not listed; Changes holds the one trending table and Needs you none', () => {
+  ok(!('loopStages' in STRINGS) && !('howEval' in STRINGS) && !('engineersHeading' in STRINGS), 'the How it works page\'s own text is gone');
   ok(!('loopPrsHeading' in STRINGS) && !('removedHeading' in STRINGS), 'the removed panels\' strings are gone');
 });
 await test('R4 and R5: Spend and use has no pull-request-by-week panel and no red CI panel, public or private', () => {
   const d = doc({ activity: { fetched_at: '2026-10-31T21:00:00Z', since: '2026-10-24T00:00:00Z', repos: ['example-adopter/skills-evals'], issues: [],
     pulls: [CPULL(1, 'x', null, '2026-10-30T10:00:00Z')], runs: [{ repo: 'example-adopter/skills-evals', run_id: 9, workflow: 'CI', title: 'CI', conclusion: 'failure', state: 'completed', created_at: '2026-10-30T10:00:00Z', url: 'https://github.com/Adam-S-Daniel/skills-evals/actions/runs/9' }] } });
   for (const ext of [null, makeExt(fakeDash({ usage_rows: okData([{ kind: 'repo', repo: 'r', week: '2026-10-26', prs_opened: 3 }]) }))]) {
-    const t = flat(renderRoute(d, { name: 'spend', id: null }, { ext }));
+    const t = flat(ext ? renderPrivate(d, { name: 'private', id: null }, { ext }) : renderRoute(d, { name: 'spend', id: null }, {}));
     ok(!/Pull requests by week|Red CI runs|Red in CI runs|Pull request outcomes/.test(t), t.slice(0, 300));
   }
   ok(!('impactPrs' in STRINGS) && !('impactRed' in STRINGS), 'their strings are gone');
 });
 await test('PR 984: an old route name with anything after it still opens its new home', () => {
   const all = Object.keys(ROUTE_GROUPS);
-  const at = (hash) => JSON.stringify(parseRoute(hash, '', all, 'needs'));
+  const at = (hash) => JSON.stringify(parseRoute(hash, '', all));
   eq(at('#/loop/x'), '{"name":"changes","id":null}');
   eq(at('#/loop/'), '{"name":"changes","id":null}');
   eq(at('#/impact/anything/else'), '{"name":"spend","id":null}');
@@ -1398,7 +1425,7 @@ await test('PR 984: private Spend shows the weekly money once, the cost table fo
   const weeks = [{ week: '2026-11-09', eval_runs: 3, plan_meter_points: 1, api_usd: 14.41, thread_spend_usd: 335.49, run_usd: 91.75 }];
   const dash = fakeDash({ cost_benefit_summary: okData([{ key: 'k', label: 'Summary measure', value: 1, target: null, status: null, note: '' }]),
     cost_benefit_weeks: okData([{ week: '2026-11-09', run_count: 1, run_points_est: 1, sched_points: 1, total_points: 2, api_usd: 1, dev_usd: 1, dev_points: 1, changes: 0, real_work_reach: 0, owner_messages: 0 }]) });
-  const node = renderRoute(doc({ generated_at: '2026-11-12T17:00:00Z', spend: { generated_at: '2026-11-12T01:00:00Z', weeks, rates: RATES } }), { name: 'spend', id: null }, { ext: makeExt(dash) });
+  const node = renderPrivate(doc({ generated_at: '2026-11-12T17:00:00Z', spend: { generated_at: '2026-11-12T01:00:00Z', weeks, rates: RATES } }), { name: 'private', id: null }, { ext: makeExt(dash) });
   const t = flat(node);
   eq(t.split('Points are approximate').length - 1, 1, 'approximate points explained once: ' + t.slice(0, 300));
   ok(t.includes('Summary measure'), 'the summary measures stay');
@@ -1421,11 +1448,11 @@ await test('the routines table shows each scheduled task\'s cost in points, with
 await test('the standing-yes panel lists the rows with links, or says why there are none', () => {
   const row = (id, date, thread, what, links) => ({ id, day: '2026-12-08', date, thread, what, links });
   const rows = [row('r5', 'Dec 8, 11:58 AM', 'Finish it', 'merged two bumps', [{ url: 'https://github.com/o/r/pull/1', label: 'r#1' }, { url: 'https://example.com/x', label: 'example.com' }])];
-  const panel = (data) => flat(makeExt(fakeDash(data ? { standing_yes: okData(data) } : {})).changesBottom());
+  const panel = (data) => flat(makeExt(fakeDash(data ? { standing_yes: okData(data) } : {})).standingYes());
   const t = panel(rows);
   ok(t.includes('What Claude did on its own, last 7 days') && t.includes('Actions threads took under your standing yes, without asking first.') && t.includes('Part of the loop.') && t.includes('Dec 8') && t.includes('Finish it') && t.includes('merged two bumps'), t);
   const links = [];
-  (function walk(n) { if (n && n.tag === 'a') links.push(n.attrs.href); if (n && n.children) n.children.forEach(walk); })({ children: [makeExt(fakeDash({ standing_yes: okData(rows) })).changesBottom()] });
+  (function walk(n) { if (n && n.tag === 'a') links.push(n.attrs.href); if (n && n.children) n.children.forEach(walk); })({ children: [makeExt(fakeDash({ standing_yes: okData(rows) })).standingYes()] });
   eq(links.length, 1, 'only the github link is an anchor; other hosts show as text');
   eq(new URL(links[0]).host, 'github.com');
   eq(new URL(links[0]).pathname, '/o/r/pull/1');
@@ -1434,25 +1461,25 @@ await test('the standing-yes panel lists the rows with links, or says why there 
   ok(!panel(null).includes('What Claude did on its own'), 'without the dataset the panel hides');
   const d = fakeDash({ standing_yes: okData(rows) });
   const ext = makeExt(d);
-  ok(flat(renderRoute(doc(), { name: 'changes', id: null }, { ext })).includes('What Claude did on its own'), 'the Changes view shows the panel');
-  ok(!flat(renderRoute(doc(), { name: 'activity', id: null }, { ext })).includes('What Claude did on its own'), 'the Activity log no longer shows it');
+  ok(flat(renderPrivate(doc(), { name: 'activity', id: null }, { ext })).includes('What Claude did on its own'), 'Activity shows the panel');
+  ok(!flat(renderRoute(doc(), { name: 'changes', id: null }, {})).includes('What Claude did on its own'), 'the public Changes view never does');
 });
 await test('the standing-yes links draw when the Dashboard hands them over as JSON text (Dec 9 phone error)', () => {
   // The Dashboard runtime gives a file dataset's nested list to the page as JSON text, not an array.
   const rows = [{ id: 'r1', day: '2026-12-09', date: 'Dec 9, 2:00 PM', thread: 'T', what: 'w', links: JSON.stringify([{ url: 'https://github.com/o/r/pull/7', label: 'r#7' }]) }];
   const hrefs = [];
-  (function walk(n) { if (n && n.tag === 'a') hrefs.push(n.attrs.href); if (n && n.children) n.children.forEach(walk); })({ children: [makeExt(fakeDash({ standing_yes: okData(rows) })).changesBottom()] });
+  (function walk(n) { if (n && n.tag === 'a') hrefs.push(n.attrs.href); if (n && n.children) n.children.forEach(walk); })({ children: [makeExt(fakeDash({ standing_yes: okData(rows) })).standingYes()] });
   eq(hrefs.length, 1, 'the link from JSON text is an anchor');
   eq(new URL(hrefs[0]).pathname, '/o/r/pull/7');
-  const t = flat(makeExt(fakeDash({ standing_yes: okData([Object.assign({}, rows[0], { links: '{not json' })]) })).changesBottom());
+  const t = flat(makeExt(fakeDash({ standing_yes: okData([Object.assign({}, rows[0], { links: '{not json' })]) })).standingYes());
   ok(t.includes('What Claude did on its own') && !t.includes(STRINGS.panelFail('')), 'unreadable link text draws the row without links');
 });
 await test('a panel that throws shows its own heading once, never the view name', () => {
   const quiet = console.error; console.error = () => {};
   let node;
-  try { node = renderRoute(doc(), { name: 'changes', id: null }, { ext: { changesBottom: () => { throw new TypeError('boom'); } } }); } finally { console.error = quiet; }
+  try { node = renderPrivate(doc(), { name: 'activity', id: null }, { ext: Object.assign(makeExt(fakeDash({})), { standingYes: () => { throw new TypeError('boom'); } }) }); } finally { console.error = quiet; }
   ok(flat(node).includes(STRINGS.panelFail('TypeError: boom')), 'says why');
-  const heads = findAll(node, (n) => (n.tag === 'h1' || n.tag === 'h2') && textOf(n).trim() === STRINGS.groups.changes);
+  const heads = findAll(node, (n) => (n.tag === 'h1' || n.tag === 'h2') && textOf(n).trim() === P.tabs.activity);
   ok(heads.length <= 1, 'the view name heads the view at most once, not the failure too: ' + heads.length);
 });
 await test('R11: no Decisions column, cleanup list or decisions panel is built, and no string for them is left', () => {
@@ -1460,9 +1487,9 @@ await test('R11: no Decisions column, cleanup list or decisions panel is built, 
     cost_benefit_weeks: okData([{ week: '2026-11-02', run_count: 1, run_points_est: 1, api_usd: 1, dev_usd: 1, dev_points: 1, changes: 0, real_work_reach: 0, owner_messages: 0, decisions: 4 }]),
     cleanup: okData([{ id: 'C1', item: 'Cleanup item text', done_when: 'x', status: 'Done' }]), decisions: okData([{ date: '2026-11-01', decision: 'A decision text', link: null }]) });
   const ext = makeExt(dash);
-  const cost = flat(renderRoute(doc(), { name: 'spend', id: null }, { ext }));
+  const cost = flat(renderPrivate(doc(), { name: 'private', id: null }, { ext }));
   ok(cost.includes('Cost and benefit') && !cost.includes('Decisions'), 'the weekly table has no Decisions column');
-  const ops = flat(renderRoute(doc(), { name: 'activity', id: null }, { ext }));
+  const ops = flat(renderPrivate(doc(), { name: 'activity', id: null }, { ext }));
   ok(!/Cleanup list|Your decisions|Cleanup item text|A decision text/.test(ops), 'no cleanup or decisions panel');
   const priv = fs.readFileSync(path.join(EXPLORER, 'src', 'private', 'strings.js'), 'utf8');
   ok(!/cleanupHeading|decisionsHeading|colDecisions/.test(priv));
@@ -1564,14 +1591,13 @@ await test('spend week starts come from the data document\'s calendar, not a har
   ok(!text(without).includes('this week from'), 'and does not call a week this one');
 });
 await test('recommendation 19: every route of the old six groups still opens a page, and each group leads with one question', () => {
-  const all = Object.keys(ROUTE_GROUPS);
   for (const hash of ['#/loop', '#/impact', '#/ops', '#/removed', '#loop', '#impact', '#overview', '#costbenefit', '#evals', '#cleanup', '#decisions', '#console', '#/hooks', '#/skills/x', '#/method']) {
-    const r = parseRoute(hash, '', all, 'needs');
-    ok(r.name !== 'summary', hash + ' leaves Summary: ' + JSON.stringify(r));
-    ok(textOf(renderRoute(doc(), r, { ext: makeExt(fakeDash({})) })).length > 0, hash + ' renders');
+    const r = parsePrivate(hash, '');
+    ok(textOf(renderPrivate(doc(), r, { ext: makeExt(fakeDash({})) })).length > 0, hash + ' renders');
+    const pub = parseRoute(hash, '');
+    ok(textOf(renderRoute(doc(), pub, {})).length > 0, hash + ' renders on the public page');
   }
   eq(ROUTE_GROUPS.results.join(','), 'hooks,skills,guidance,models');
-  eq(ROUTE_GROUPS.method.join(','), 'method', 'How it works is its own tab');
   ok(!Object.values(ROUTE_GROUPS).some((g) => g.includes('removed')), 'Removed is no route');
   eq(textOf(renderRoute(doc(), { name: 'hooks', id: null }, {})).includes('Removed'), false, 'no Removed sub-tab');
   const tabs = findAll(renderRoute(doc(), { name: 'hooks', id: null }, {}), (n) => n.tag === 'a' && /^sub-/.test(n.attrs.id || '')).map((n) => n.attrs.id);
@@ -1678,7 +1704,14 @@ function manyRuns(n) {
   return Array.from({ length: n }, (_, i) => ({ repo: 'o/r', run_id: i + 1, workflow: i % 2 ? 'Nightly sweep' : 'CI', title: i % 2 ? 'scheduled — 47 8 * * *' : 'CI', event: i % 2 ? 'schedule' : 'push',
     state: 'completed', conclusion: i % 9 === 0 ? 'failure' : 'success', created_at: '2026-11-1' + (i % 2) + 'T1' + (i % 10) + ':00:00Z', updated_at: '2026-11-12T12:00:00Z', url: 'https://github.com/o/r/actions/runs/' + (i + 1) }));
 }
-const ET_ROUTES = [['summary', null], ['changes', null], ['hooks', null], ['hooks', 'c1'], ['skills', null], ['skills', 'a'], ['guidance', null], ['models', null], ['method', null], ['spend', null], ['activity', null]];
+const ET_ROUTES = [['summary', null], ['changes', null], ['hooks', null], ['hooks', 'c1'], ['skills', null], ['skills', 'a'], ['guidance', null], ['models', null], ['spend', null], ['activity', null]];
+await test('hard check counts say how many runs of automated jobs they leave out', () => {
+  const said = 'Jobs that push on a timer are left out: 1,234 runs.';
+  const doc = ET_DOC();
+  for (const id of [null, 'c1']) ok(!textOf(renderRoute(doc, { name: 'hooks', id }, {})).includes('left out'), 'nothing left out, nothing said');
+  doc.hooks.left_out = said;
+  for (const id of [null, 'c1']) ok(textOf(renderRoute(doc, { name: 'hooks', id }, {})).includes(said), String(id));
+});
 await test('C4 guard: no page prints a "from the results document" line with the single document time', () => {
   for (const [name, id] of ET_ROUTES) {
     const lines = findAll(renderRoute(ET_DOC(), { name, id }, {}), (n) => n.tag === 'p' && textOf(n).includes('From the results document'));
@@ -1703,9 +1736,9 @@ await test('E10: the private build shows no UTC and no cron expression either', 
   run_stream: okData([{ key: 'k1', at: '2026-11-12T10:00:00Z', kind: 'workflow', source: 's', name: 'Nightly', title: 'scheduled — 47 8 * * *', state: 'Failed', duration_s: 5, link: 'https://github.com/o/r/actions/runs/1' }]),
   usage_rows: okData([{ kind: 'skill', name: 'a', repo: 'o/r', week: '2026-11-09', surface: 'local', invocations: 2, sessions: 1, blocked: 0, overridden: 0 }]),
   cost_benefit_weeks: okData([{ week: '2026-11-09', run_count: 1, run_points_est: 1, api_usd: 1, dev_usd: 1, dev_points: 1, changes: 1, real_work_reach: 1, owner_messages: 1 }]) });
-  for (const name of ['activity', 'spend', 'needs']) {
-    const t = textOf(renderRoute(ET_DOC(), { name, id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })).replace(/\s+/g, ' ');
-    eq((t.match(/\bUTC\b/g) || []).length, usesUtcDays({ name }) ? 1 : 0, name);
+  for (const name of ['activity', 'private', 'needs']) {
+    const t = textOf(renderPrivate(ET_DOC(), { name, id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })).replace(/\s+/g, ' ');
+    eq((t.match(/\bUTC\b/g) || []).length, name === 'private' ? 1 : 0, name);
     ok(!/\d+ \d+ \* \* \*/.test(t), name + ' prints a cron expression');
     eq((t.match(/\b\d{4}-\d{2}-\d{2}\b/g) || []).join(','), '', name + ' shows an ISO date');
   }
@@ -1718,13 +1751,25 @@ await test('the private use tables count sessions for a skill, not one session\'
   const row = (o) => ({ repo: 'o/r', week: '2026-11-09', surface: 'local', blocked: null, overridden: null, ...o });
   const dash = fakeDash({ usage_rows: okData([row({ kind: 'skill', name: 'fan-out', invocations: 777, sessions: 2 }),
     row({ kind: 'skill-surface', name: 'cli', invocations: 3, sessions: 888 })]) });
-  const uses = ['spend', 'activity', 'changes'].map((name) => textOf(renderRoute(ET_DOC(), { name, id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }))).join(' ');
+  const uses = ['private', 'activity', 'needs'].map((name) => textOf(renderPrivate(ET_DOC(), { name, id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }))).join(' ');
   ok(uses.includes('fan-out') && !uses.includes('777'), 'a skill row shows its sessions');
   eq((uses.match(/888/g) || []).length, 1, 'a surface row\'s every session stays in the Sessions column only');
 });
 await test('E10: the shared formatters give Eastern days, week labels and reset times', () => {
   eq(fmtDayKey('2026-11-12', NaN), 'Nov 12');
   eq(fmtDayKey('2025-12-30', Date.parse('2026-11-12T00:00:00Z')), 'Dec 30, 2025');
+  // In January the last weeks are in another year but need no year to be
+  // told apart, and a year on each label made the charts' labels overlap.
+  const newYear = Date.parse('2027-01-01T03:00:00Z');
+  eq(fmtDayKey('2026-12-21', newYear), 'Dec 21');
+  eq(fmtWeekStart('2026-11-09', newYear), 'Mon Nov 9');
+  eq(fmtDayKey('2026-06-01', newYear), 'Jun 1, 2026', 'over half a year away');
+  eq(fmtDayKey('2026-01-05', Date.parse('2026-11-12T00:00:00Z')), 'Jan 5', 'the same year needs none');
+  eq(fmtDayKey('2027-01-03', Date.parse('2026-12-20T00:00:00Z')), 'Jan 3, 2027', 'a day ahead keeps its year');
+  const jan = Object.assign(ET_DOC(), { generated_at: '2027-01-01T03:00:00Z' });
+  const labels = ['hooks', 'spend', 'summary'].flatMap((name) => findAll(renderRoute(jan, { name, id: name === 'hooks' ? 'c1' : null }, {}), (n) => n.tag === 'text' || n.attrs.class === 'wd').map(textOf));
+  ok(labels.some((t) => /^(Oct|Nov|Dec) \d+$/.test(t.trim())), 'the charts name their weeks: ' + labels.join('|'));
+  eq(labels.filter((t) => t.includes(', 2026')).join('|'), '', 'a chart label with a year');
   eq(fmtWeekStart('2026-11-09'), 'Mon Nov 9');
   eq(fmtDayKey('nonsense'), 'unknown');
   eq(weekKeyOf(Date.parse('2026-11-12T16:00:00Z')), '2026-11-09');
@@ -1813,7 +1858,7 @@ await test('E11: clearing "Problems only" shows the Show all button, and it reve
 await test('E11: the dashboard run console draws Show all after the switch is cleared too', () => {
   const run = (i) => ({ key: 'k' + i, at: '2026-11-12T10:00:00Z', kind: 'workflow', source: 's', name: 'N', title: 'T' + i, state: i < 9 ? 'Failed' : 'Succeeded', duration_s: 5, link: null });
   const dash = fakeDash({ run_stream: okData(Array.from({ length: 80 }, (_, i) => run(i))) });
-  const sec = findAll(renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }), (n) => n.tag === 'section' && textOf(n).includes('Workflow and scheduled task runs'))[0];
+  const sec = findAll(renderPrivate(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }), (n) => n.tag === 'section' && textOf(n).includes('Workflow and scheduled task runs'))[0];
   const { wrap, rows, btn } = stubWrap(sec, true);
   ok(btn.hidden, 'hidden while nine problems fit');
   wrap.only = false;
@@ -1838,7 +1883,7 @@ await test('E11: runName never returns a cron expression', () => {
 await test('E11: the dashboard runs table has one Run column, starts on problems and the threads list leads with the ones not done', () => {
   const dash = fakeDash({ run_stream: okData([{ key: 'k1', at: '2026-11-12T10:00:00Z', kind: 'workflow', source: 's', name: 'Nightly', title: 'scheduled — 47 8 * * *', state: 'Failed', duration_s: 5, link: 'https://github.com/o/r/actions/runs/1' }]),
     threads: okData([{ title: 'Doing', state: 'Working', last_active: '2026-11-12T10:00:00Z', link: null }, { title: 'Finished', state: 'Done', last_active: '2026-11-12T09:00:00Z', link: null }]) });
-  const node = renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
+  const node = renderPrivate(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
   const runs = findAll(node, (n) => n.tag === 'section' && textOf(n).includes('Workflow and scheduled task runs'))[0];
   eq(headsOf(rowsOfTable(runs)).join(','), 'Run,State,When,Took');
   ok(runs.attrs.class.includes('problems-only'), 'problems first');
@@ -1864,10 +1909,8 @@ function renderEverything() {
     cost_benefit_summary: okData([{ key: 'k', label: 'M', value: 1, target: null, status: null, note: '' }]) });
   const full = () => { const d = ET_DOC(); d.activity.pulls = manyPulls(2); d.activity.issues = manyIssues(2); return d; };
   const out = [];
-  for (const [name, id] of ET_ROUTES.concat([['needs', null]])) {
-    out.push(renderRoute(full(), { name, id }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }));
-    out.push(renderRoute(full(), { name, id }, {}));
-  }
+  for (const [name, id] of ET_ROUTES) out.push(renderRoute(full(), { name, id }, {}));
+  for (const name of ['needs', 'activity', 'private']) out.push(renderPrivate(full(), { name, id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }));
   return out;
 }
 await test('E12: every cell of every rendered table carries the data-label of its column heading', () => {
@@ -2014,7 +2057,7 @@ await test('E20: Tab reaches the second panel of the Activity log in under 15 pr
   ok(pub !== null && pub < 15, 'public: ' + pub);
   const dash = fakeDash({ routines: okData(Array.from({ length: 15 }, (_, i) => routine('R' + i, 'OK'))), checkins: okData([{ id: 'c', when: '2026-11-12T10:00:00Z', what: 'x' }]),
     run_stream: okData(Array.from({ length: 200 }, (_, i) => ({ key: 'k' + i, at: '2026-11-12T10:00:00Z', kind: 'workflow', source: 's', name: 'N', title: 'T' + i, state: 'Failed', duration_s: 5, link: 'https://github.com/o/r/actions/runs/' + i }))) });
-  const priv = pressesInWrap(renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }));
+  const priv = pressesInWrap(renderPrivate(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }));
   ok(priv !== null && priv < 15, 'private: ' + priv);
   // Without the skip button the same page costs far more: the control is what makes it work.
   ok(presses(renderRoute(d, { name: 'activity', id: null }, {})) > 40, 'the baseline is long');
@@ -2050,7 +2093,7 @@ await test('the Pull requests and Open issues tables put the title first, capped
   listCheck(pub, STRINGS.opsPrs, 40, two); listCheck(pub, STRINGS.opsIssues, 40, two);
   const dash = fakeDash({ open_prs: okData(manyPulls(40).map((p) => Object.assign(p, { author: 'a', checks: 'ok', labels: 'x' }))), merged_prs: okData(manyPulls(40).map((p) => Object.assign(p, { closed_at: '2026-11-11T00:00:00Z' }))),
     open_issues: okData(manyIssues(40).map((i) => Object.assign(i, { labels: 'x' }))) });
-  const priv = renderRoute(d, { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
+  const priv = renderPrivate(d, { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) });
   const sec = findAll(priv, (n) => n.tag === 'section' && textOf(n).includes('Pull requests'))[0];
   const tables = findAll(sec, (n) => n.tag === 'table');
   eq(tables.map((t) => headsOf(t).join(',')).join(';'), 'Title,CI checks,Opened;Title,Merged', 'private PR table columns');
@@ -2183,12 +2226,12 @@ await test('"Mon D at HH:MM UTC" in a routine note becomes Eastern, with the dat
   eq(etSchedule('ran Nov 3 at 02:00 UTC', ref), 'ran Nov 2 at 9:00 PM ET');
   eq(etSchedule('ran Mar 1 at 02:00 UTC', ref), 'ran Feb 28 at 9:00 PM ET', '2026 is not a leap year');
   const dash = fakeDash({ routines: okData([{ name: 'R', what: 'w', schedule: 'Daily, 4:00 AM ET', note: 'Ran Nov 2 at 16:57 UTC', last_run: null, health: 'OK', link: null }]) });
-  ok(!/UTC/.test(flat(renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })).replace(STRINGS.utcNote, '')), 'no UTC in the routine table');
+  ok(!/UTC/.test(flat(renderPrivate(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) })).replace(STRINGS.utcNote, '')), 'no UTC in the routine table');
 });
 await test('an open pull request says who opened it, a bot or a person, beside the title and without a new column', () => {
   eq(byLine('dependabot[bot]'), 'by a bot'); eq(byLine('acsi'), 'by acsi'); eq(byLine(''), ''); eq(byLine(null), '');
   const dash = fakeDash({ open_prs: okData([Object.assign(manyPulls(2)[0], { author: 'renovate[bot]', checks: 'ok', labels: '' }), Object.assign(manyPulls(2)[1], { number: 2, author: 'acsi', checks: 'ok', labels: '' })]) });
-  const sec = findAll(renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }), (n) => n.tag === 'section' && textOf(n).includes('Pull requests'))[0];
+  const sec = findAll(renderPrivate(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }), (n) => n.tag === 'section' && textOf(n).includes('Pull requests'))[0];
   const t = flat(sec);
   ok(t.includes('by a bot') && t.includes('by acsi'), t);
   eq(headsOf(rowsOfTable(sec, 0)).length, 3, 'still three columns');
@@ -2243,7 +2286,7 @@ await test('a pull request is by a bot when GitHub says its account is one, with
   eq(byLine('deploy-bot', 'User'), 'by deploy-bot', 'a person whose login ends in -bot');
   eq(byLine('acsi', 'User'), 'by acsi');
   const dash = fakeDash({ open_prs: okData([Object.assign(manyPulls(1)[0], { author: 'claude', author_type: 'Bot', checks: 'ok', labels: '' })]) });
-  const sec = findAll(renderRoute(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }), (n) => n.tag === 'section' && textOf(n).includes('Pull requests'))[0];
+  const sec = findAll(renderPrivate(ET_DOC(), { name: 'activity', id: null }, { ext: makeExt(dash, { now: () => NOW_ET4PM }) }), (n) => n.tag === 'section' && textOf(n).includes('Pull requests'))[0];
   ok(flat(sec).includes('by a bot'), 'the row carries the type');
   ok(fs.readFileSync(path.join(EXPLORER, 'src', 'private', 'loaders.js'), 'utf8').includes('author_type'), 'the loader keeps user.type');
 });
@@ -2257,13 +2300,13 @@ await test('Needs you: every row links to its evidence, a folded row while still
   const fx = Array.from({ length: 5 }, (_, i) => ({ finding_id: 'skills-evals/fixture-queue-unused-fixture-x' + i, kind: 'broken', severity: 'high', subject: 'guidance/x' + i,
     url: 'https://github.com/example-owner/r/tree/main/evals/x' + i }));
   const hb = Array.from({ length: 4 }, (_, i) => ({ key: 'h' + i, state: 'open', kind: 'broken', severity: 'high', title: 'T' + i, url: 'https://github.com/example-owner/r/issues/' + i, repo: 'example-owner/r', age_days: 1 }));
-  const dash = needsDash({ half_built_issues: okData(hb) });
+  const dash = needsDash({ half_built_issues: okData(hb), refresh: REFRESH(EXPLORER_AT) });
   const d = doc({ alerts: [retire], fixture_queue: { findings: fx }, generated_at: '2026-11-12T19:00:00Z' });
   const rows = attentionRows(dash, d);
   eq(rows.find((r) => r.name === 'demo-skill').url, '#/skills/demo-skill', 'an alert with no url links to its subject page');
   const groups = attentionGroups(rows);
   const fixGroup = groups.find((g) => /New evals/.test(g.kind));
-  eq(fixGroup.url, '#/changes', 'the fixture group links to the fixture requests on Changes');
+  eq(fixGroup.url, '#/changes', 'the fixture group points at the fixture requests on Changes');
   const hbGroup = groups.find((g) => /Half-built/.test(g.kind));
   ok(hbGroup.url.startsWith('https://github.com/search?') && decodeURIComponent(hbGroup.url).includes('label:half-built-or-broken') && decodeURIComponent(hbGroup.url).includes('user:example-owner') && decodeURIComponent(hbGroup.url).includes('"Kind: broken" in:body'), hbGroup.url);
   const node = needsPage(dash, d);
@@ -2271,8 +2314,8 @@ await test('Needs you: every row links to its evidence, a folded row while still
   // Outside every fold: the group titles and the single alert are links.
   const shut = (n) => n.tag === 'a' && !findAll(node, (x) => x.tag === 'details' && findAll(x, (y) => y === n).length).length;
   const shutHrefs = hrefSet(findAll(panelNode, shut).map((a) => a.attrs.href));
-  ok(shutHrefs.has('#/changes'), 'fixture group title is a link while shut');
-  ok(shutHrefs.has('#/skills/demo-skill'), 'the retirement alert links to its subject page');
+  ok(shutHrefs.has(EXPLORER_AT + '#/changes'), 'fixture group title is a link to the Explorer while shut');
+  ok(shutHrefs.has(EXPLORER_AT + '#/skills/demo-skill'), 'the retirement alert links to its subject page on the Explorer');
   ok(shutHrefs.has(hbGroup.url), 'half-built group title is a link while shut');
   // The fold names both states.
   const fold = findAll(node, (n) => n.tag === 'details' && textOf(n).includes('Show all 5'))[0];
@@ -2283,8 +2326,9 @@ await test('Needs you: every row links to its evidence, a folded row while still
 });
 await test('Folds swap their label on open in every build', async () => {
   const rules = ['details[open] > summary > .fold-open { display: inline; }', '.ex details > summary > .fold-open, .ex details[open] > summary > .fold-shut { display: none; }'];
-  // Every page ships its stylesheet compacted; the private one writes the .ex prefix once.
-  for (const [html, form] of [[await buildPublicPage(), compactCss], [await buildPrivatePage(), (r) => compactCss(r).replaceAll('.ex ', '& ')], [await buildArtifactPage(), compactCss]]) {
+  // Every page ships its stylesheet compacted, with the .ex prefix written once.
+  const form = (r) => compactCss(r).replaceAll('.ex ', '& ');
+  for (const html of [await buildPublicPage(), await buildPrivatePage(), await buildArtifactPage()]) {
     ok(rules.every((r) => html.includes(form(r))), 'the swap rules ship');
   }
 });
@@ -2527,6 +2571,33 @@ await test('datasets.json: the queries and sentences that name repos are written
   ok(one.open_issues.description.includes('in alpha (title and label rule'), one.open_issues.description);
   throwsWith(() => applyIssueRepos({}, ['zed/alpha']), 'has no dataset');
 });
+await test('a packed file dataset unpacks to the same document, a plain one passes through, and the page and the packer name the same datasets', async () => {
+  const fns = {};
+  registerLoaders({ loader: (id, def) => { fns[id] = def.fn; } });
+  const py = fs.readFileSync(path.join(EXPLORER, '..', 'dashboard', 'refresh', 'pack_datasets.py'), 'utf8');
+  eq([...py.match(/^PACKED = \((.*)\)$/m)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]).join(), PACKED.join(), 'the two lists');
+  const d = doc({ note: 'caf\u00e9 \u2014 \u{1F600}' });
+  for (const id of PACKED) {
+    const gz = zlib.gzipSync(JSON.stringify(d)).toString('base64');
+    eq(JSON.stringify(await fns[id]({ answer: { gz } })), JSON.stringify(d), id);
+    eq(await fns[id]({ answer: d }), d, id + ' plain');
+  }
+});
+await test('the pull request loaders keep each row\'s repo, branch and checks', async () => {
+  const fns = {};
+  registerLoaders({ loader: (id, def) => { fns[id] = def.fn; } });
+  const pull = { number: 7, title: 'T', repository_url: 'https://api.github.com/repos/o/r', user: { login: 'a', type: 'Bot' }, html_url: 'u', closed_at: 'c' };
+  const asked = [];
+  const call = async (tool, args) => {
+    asked.push([tool, args.owner, args.repo, args.pullNumber, args.method].join(' '));
+    return args.method === 'get' ? { head: { ref: 'eval-improve/x' } } : args.method === 'get_status' ? { total_count: 0 } : { check_runs: [{ status: 'completed', conclusion: 'success' }] };
+  };
+  const [merged] = await fns.merged_prs({ answer: { items: [pull] }, call });
+  eq([merged.repo, merged.number, merged.author, merged.branch, merged.closed_at, merged.url].join(), 'r,7,a,eval-improve/x,c,u');
+  const [open] = await fns.open_prs({ answer: { items: [pull] }, call });
+  eq([open.repo, open.branch, open.author_type, open.checks, open.url].join(), 'r,eval-improve/x,Bot,Passed,u');
+  eq(asked[0], 'pull_request_read o r 7 get');
+});
 await test('the open_issues loader reads each configured repo once and builds its links from the config', async () => {
   const d = loadDisplay(TEST_DISPLAY);
   let loader;
@@ -2683,7 +2754,7 @@ await test('evals on their own weekly limit: the line and the bar use that limit
 });
 await test('the standing-yes rows group by their day, one entry for each thread', () => {
   const row = (id, date, thread, what) => ({ id, day: '2026-12-08', date, thread, what, links: [] });
-  const node = makeExt(fakeDash({ standing_yes: okData([row('r2', 'Dec 8, 11:58 AM', '[Finish it](https://claude.ai/x)', 'merged'), row('r1', 'Dec 8, 9:00 AM', '[Finish it](https://claude.ai/x)', 'rebased')]) })).changesBottom();
+  const node = makeExt(fakeDash({ standing_yes: okData([row('r2', 'Dec 8, 11:58 AM', '[Finish it](https://claude.ai/x)', 'merged'), row('r1', 'Dec 8, 9:00 AM', '[Finish it](https://claude.ai/x)', 'rebased')]) })).standingYes();
   ok(flat(node).includes('Finish it') && !flat(node).includes('](') && flat(node).includes('rebased'), flat(node));
   eq(findAll(node, (n) => n.tag === 'h3').length, 1, 'two steps on one day get one day heading');
   eq(findAll(node, (n) => n.tag === 'li').length, 1, 'and one entry for the thread');
@@ -2846,16 +2917,402 @@ await test('a document without the models block, or with none to compare, keeps 
     ok(flat(pairsPage('models', block)).includes(STRINGS.noCards), 'Models says there is nothing yet');
   }
 });
-await test('only the public builds carry the front page: the private page opens on Today and has a size cap', () => {
+await test('only the public builds carry the front page and the public views: the private page opens on Today and has a size cap', () => {
   const front = 'src/views/front.js';
   eq([PUBLIC_INPUTS, ARTIFACT_INPUTS, PRIVATE_INPUTS].map((x) => x.has(front)).join(','), 'true,true,false');
-  for (const x of [PUBLIC_INPUTS, ARTIFACT_INPUTS, PRIVATE_INPUTS]) ok(x.has('src/views/pairs.js'), 'every build has the Models list');
+  for (const x of [PUBLIC_INPUTS, ARTIFACT_INPUTS]) ok(x.has('src/views/pairs.js'), 'both public builds have the Models list');
 });
-await test('the private page writes the shared prefix once and keeps every rule', () => {
+await test('every page writes the shared prefix once and keeps every rule', () => {
   const css = '.ex a,.ex b>.ex-c{color:red}@media print{.ex i{margin:0}}.host{x:y}.ex.dark u{c:d}';
   const nested = nestScope(css, '.ex');
   ok(nested.split('.ex ').length - 1 === 0 && nested.length <= css.length + 8, nested);
   for (const part of ['a,', '{color:red}', 'i{margin:0}', '.host{x:y}', 'u{c:d}']) ok(nested.includes(part), part + ' in ' + nested);
+});
+
+// --- the front page's stories (views/story.js, doc.tour) ------------------------
+const TOUR_WORDS = { head: 'Mistakes become fixes. Only good ones stay.', lead: 'Pick one.', steps: ['Mistake', 'Fix', 'Eval', 'Verdict'], check_step: 'Does it work?', about: 'What an eval is.',
+  task: 'The task', without: 'Without the fix', with: 'With the fix', replied: 'What it replied', attempts: 'Each square is one trial.',
+  across: 'One of {tasks} tasks: {with} of {total} with the fix, {without} of {total_without} without.',
+  field: 'Every skill and section', kinds_head: 'Three kinds', kinds_note: 'In this order.', models_head: 'Newer models',
+  kinds: { check: { name: 'Hard check', text: 'It refuses.' }, skill: { name: 'Skill', text: 'It is opened.' }, guidance: { name: 'Guidance', text: 'It is read.' } },
+  kept: 'kept', removed: 'removed', follow: 'Follow its story', sure: 'How sure is it?', spend_basis: 'What the guard charged. Measured:', evolution_basis: 'The measured use. Charged:', pages: { results: 'Which fixes work?', changes: 'What changed?', evolution: 'How did it change?', spend: 'What does it cost?', activity: 'What ran?' } };
+const storyDoc = (over) => {
+  const base = { mistake: { date: '2026-08-29', text: 'It went wrong.', quote: 'Link to it please.', url: 'https://github.com/o/r/commit/a' },
+    fix: { date: null, text: null, quote: 'Link it.', url: 'https://github.com/o/r/blob/main/x.md' }, eval: null, before: null, after: null, verdict: 'It stays.', removal_url: null };
+  const stories = [
+    { ...base, id: 'links', tab: 'No links', kind: 'skill', subject: 'demo-skill', outcome: 'kept', eval: { fixture: 'fx', prompt: 'Write `a` update.', attempts: 8, attempts_without: 7,
+      checks: [{ id: 'small', label: 'Small gain', with: 6, without: 5 }, { id: 'big', label: 'Big gain', with: 8, without: 1, of_without: 6 }], tasks: 3,
+      all: { with: 41, without: 12, total: 48, total_without: 45 }, replies: null } },
+    { ...base, id: 'upload', tab: 'Empty upload', kind: 'check', subject: 'c1', outcome: 'kept', mistake: { ...base.mistake, quote: null },
+      before: { section: 'demo-section', text: 'The note alone: {with} of {total}, and {without} of {total_without}.', with: 20, without: 19, total: 30, total_without: 31 },
+      after: 'It ran on {runs} uploads and blocked {blocked}.' },
+    { ...base, id: 'gone', tab: 'No help', kind: 'skill', subject: 'left-long-ago', outcome: 'removed', removal_url: 'https://github.com/o/r/pull/9',
+      eval: { fixture: 'fy', prompt: 'Do it.', attempts: 4, attempts_without: 4, checks: [{ id: 'one', label: 'Only check', with: 4, without: 4 }], tasks: 1, all: { with: 4, without: 4, total: 4, total_without: 4 }, replies: null } }];
+  return Object.assign(ET_DOC(), { skills: [{ name: 'demo-skill', status: 'covered', runs: [] }], tour: { words: TOUR_WORDS, stories } }, over);
+};
+const byClass = (node, c) => findAll(node, (n) => n.attrs && typeof n.attrs.class === 'string' && n.attrs.class.split(' ').includes(c));
+const storyPage = (id, over, name = 'summary', o = {}) => renderRoute(storyDoc(over), { name, id }, o);
+const squaresOf = (node) => byClass(node, 'sqs').map((s) => s.children.filter((i) => i.attrs.class === 'on').length + '/' + s.children.length);
+
+await test('a story with an eval draws one square a trial, and every count it shows is the data\'s', () => {
+  const node = storyPage('links'), t = flat(node);
+  const arms = byClass(node, 'arm');
+  eq(arms.map((a) => a.attrs['data-k'] + ':' + squaresOf(a).join(',')).join(' '), 'without:1/6,5/7 with:8/8,6/8', 'the biggest gain first, each side out of its own attempts');
+  for (const a of arms) for (const li of findAll(a, (n) => n.tag === 'li')) {
+    const sq = byClass(li, 'sqs')[0], said = sq.attrs['aria-label'];
+    eq(said.split(' of ').join('/'), squaresOf(li)[0], 'the words match the squares: ' + said);
+    ok(flat({ ...li, children: li.children.filter((c) => c !== sq) }).includes(said), 'and the count is written out beside them');
+  }
+  ok(t.includes('One of 3 tasks: 41 of 48 with the fix, 12 of 45 without.'), 'every task pooled: ' + t);
+  ok(!/[{}]/.test(t), 'no placeholder left');
+  ok(t.indexOf('Eval') < t.indexOf('What an eval is.') && t.indexOf('What an eval is.') < t.indexOf('The task'), 'what an eval is comes first in its step');
+  ok(byClass(node, 'rb').some((b) => b.attrs['aria-label'] === STRINGS.gainLine('41', '48', '12', '45')), 'the same pair as the range bar the other pages use');
+  const keys = (n) => byClass(n, 'rbkey').flatMap((k) => findAll(k, (i) => i.tag === 'i')).map((i) => (i.attrs || {}).class || 'with').join();
+  eq(keys(node), 'o,with', 'the key wears the bar\'s own colors');
+  const worse = storyDoc(); worse.tour.stories[0].eval.all.with = 2;
+  eq(keys(renderRoute(worse, { name: 'summary', id: 'links' }, {})), 'o,x', 'red when fewer passed with it');
+});
+await test('the switch is a pair of buttons that say which side shows, and it changes only that', () => {
+  const node = storyPage('links');
+  const tog = byClass(node, 'tog')[0], btns = findAll(tog, (n) => n.tag === 'button');
+  eq(tog.attrs.role + ' ' + tog.attrs['aria-label'], 'group Eval');
+  eq(btns.map((b) => b.attrs.type + ':' + b.attrs['data-k'] + ':' + b.attrs['aria-pressed']).join(), 'button:without:true,button:with:false', 'it opens without the fix');
+  eq(byClass(node, 'arm').map((a) => a.attrs.class).join(), 'arm without,arm with off', 'both sides are in the page');
+  const el = (k) => { const at = { 'data-k': k }; return { at, off: null, getAttribute: (n) => at[n], setAttribute: (n, v) => { at[n] = v; }, classList: { toggle(c, on) { el[k] = c + on; } } }; };
+  const live = [el('without'), el('with')], arms = [el('without'), el('with')];
+  const box = { querySelectorAll: (q) => (/button/.test(q) ? live : arms) };
+  live[1].closest = () => box;
+  btns[1].attrs.onclick({ currentTarget: live[1] });
+  eq(live.map((b) => b.at['aria-pressed']).join(), 'false,true', 'pressing "with" turns it on');
+  eq(el.without + ' ' + el.with, 'offtrue offfalse', 'and shows its side');
+});
+await test('a hard check\'s story has no switch: the note it replaced, then each week and each refusal', () => {
+  const node = storyPage('upload'), t = flat(node);
+  eq(byClass(node, 'tog').length + byClass(node, 'arm').length, 0, 'no eval, no switch');
+  ok(t.includes('The note alone: 20 of 30, and 19 of 31.') && t.includes('It ran on 14 uploads and blocked 3.'), t);
+  eq(byClass(node, 'looks').map((w) => squaresOf(w).join()).join(), '2/2,1/1', 'one square for each refusal, oldest week first');
+  eq(byClass(node, 'looks')[0].attrs['aria-label'], 'Nov 2: ' + STRINGS.blockedOf('2', '9') + ', Nov 9: ' + STRINGS.blockedOf('1', '5'));
+  const more = storyDoc(); more.hooks.checks[0].window_totals = { invocations: 40, blocked: 7 };
+  ok(flat(renderRoute(more, { name: 'summary', id: 'upload' }, {})).includes('It ran on 14 uploads and blocked 3.'), 'the sentence counts what the bars draw, not the unnamed repos in the window totals');
+});
+await test('weekly bars are drawn in proportion to their counts', () => {
+  const px = (node) => byClass(node, 'wb').map((n) => Number(/height:(\d+)px/.exec(n.attrs.style)[1]));
+  eq(px(byClass(storyPage('upload'), 'looks')[0]).join(), '58,33', '9 and 5 ran');
+  const d = storyDoc(); d.hooks.totals = { local: [['2026-10-19', 58], ['2026-10-26', 26], ['2026-11-02', 19]].map(([week, blocked]) => ({ week, invocations: 99, blocked })), ci: [] };
+  const tile = byClass(renderRoute(d, { name: 'summary', id: null }, {}), 'weekbars').find((n) => !/looks/.test(n.attrs.class));
+  const bars = px(tile).filter((n) => n > 0);
+  eq(bars.join(), '58,26,19', 'the front page tile too, where the three were once drawn the same height');
+});
+await test('squares stand in even lines of at most 32', () => {
+  const lines = (n) => {
+    const d = storyDoc(); Object.assign(d.tour.stories[2].eval, { attempts: n, attempts_without: n });
+    return /--n:(\d+)/.exec(byClass(renderRoute(d, { name: 'summary', id: 'gone' }, {}), 'sqs')[0].attrs.style)[1];
+  };
+  eq([4, 32, 33, 124].map(lines).join(), '4,32,17,31', 'never one square alone on a second line');
+});
+await test('the front page links the kit, and says what ACSI is once', () => {
+  for (const over of [{}, { tour: undefined }]) {
+    const node = storyPage(null, over);
+    eq(hrefsIn(node).filter((u) => u === 'https://github.com/Adam-S-Daniel/acsi-kit').length, 1);
+    eq(flat(node).includes(ACSI.what), 'tour' in over, 'the tour\'s lead says it already');
+  }
+});
+await test('a story whose target has left links to its removal, and one whose target is here to its page', () => {
+  const gone = hrefSet(hrefsIn(storyPage('gone'))), here = hrefSet(hrefsIn(storyPage('links')));
+  ok(gone.has('https://github.com/o/r/pull/9') && !gone.has('#/skills/left-long-ago'), 'no link to a page that is not there');
+  ok(here.has('#/skills/demo-skill') && hrefSet(hrefsIn(storyPage('upload'))).has('#/hooks/c1'));
+  ok(flat(storyPage('gone')).includes(STRINGS.gainLine('4', '4', '4', '4')), 'one task: the count is said plainly, not as one of 1 tasks');
+});
+await test('replies, when the data has them, sit over their marks; null draws the counts alone', () => {
+  const d = storyDoc();
+  eq(byClass(renderRoute(d, { name: 'summary', id: 'links' }, {}), 'tick').length, 0);
+  d.tour.stories[0].eval.replies = { date: '2026-12-01', model: 'claude-opus-5-5', without: { text: 'Waiting on a review.', passed: ['small'] }, with: { text: 'See https://github.com/o/r/pull/44 first.', passed: ['small', 'big'] } };
+  const arms = byClass(renderRoute(d, { name: 'summary', id: 'links' }, {}), 'arm');
+  eq(arms.map((a) => byClass(a, 'tick').map((n) => n.attrs['aria-label']).join('+')).join(' '), 'Missed+Passed Passed+Passed', 'a mark for each check, said in words');
+  ok(flat(arms[0]).includes('Waiting on a review.') && flat(arms[0]).includes('What it replied (Claude Opus 5.5)'), flat(arms[0]));
+  eq(findAll(arms[1], (n) => n.tag === 'code').map((n) => flat(n).trim()).join(), 'https://github.com/o/r/pull/44', 'an address in it stands out');
+});
+await test('the address names the story: an unknown one opens the first, and the picker marks the one shown', () => {
+  const now = (node) => findAll(node, (n) => n.tag === 'a' && n.attrs['aria-current'] === 'true').map((n) => n.attrs.id + ' ' + n.attrs.href).join();
+  eq(now(storyPage('gone')), 'pick-gone #/summary/gone');
+  for (const id of [null, 'no-such-story']) eq(now(storyPage(id)), 'pick-links #/summary/links', String(id));
+  eq(byClass(storyPage('gone'), 'next').map((n) => hrefsIn(n).join()).join(), '#/summary/links', 'the last leads back to the first');
+  const pub = ['summary', 'results', 'changes', 'evolution', 'spend', 'activity'];
+  eq(JSON.stringify(parseRoute('#/summary/gone', '', pub)), '{"name":"summary","id":"gone"}');
+  for (const hash of ['#/method', '#/method/gone']) eq(JSON.stringify(parseRoute(hash, '', pub)), '{"name":"summary","id":null}', hash + ' on the public page, which has no such tab');
+  eq(JSON.stringify(parsePrivate('#/method/gone', '')), '{"name":"moved","id":"#/summary/gone"}', 'the dashboard sends its old story links to the Explorer');
+});
+await test('a document with no tour still draws a front page', () => {
+  for (const over of [{ tour: undefined }, { tour: null }, { tour: { words: TOUR_WORDS, stories: [] } }]) {
+    const node = storyPage(null, over), t = flat(node);
+    eq(flat(findAll(node, (n) => n.tag === 'h1')[0]).replace(/ ([,.])/g, '$1').trim(), STRINGS.frontHeadNone);
+    ok(t.includes(STRINGS.frontLead) && t.includes(STRINGS.fieldHeading) && t.includes(STRINGS.frontFigures), t);
+    eq(byClass(node, 'picks').length + byClass(node, 'steps').length, 0, 'no empty picker');
+  }
+});
+await test('each page opens with the question it answers and ends with the word list', () => {
+  for (const [name, lead] of [['skills', 'results'], ['models', 'results'], ['changes', 'changes'], ['evolution', 'evolution'], ['spend', 'spend'], ['activity', 'activity']]) {
+    ok(byClass(storyPage(null, {}, name), 'lead').map((n) => flat(n).trim()).includes(TOUR_WORDS.pages[lead]), name);
+  }
+  for (const [name, id] of ET_ROUTES.concat([['evolution', null]])) {
+    const feet = byClass(storyPage(id, {}, name), 'foot');
+    eq(feet.length, 1, name); ok(flat(feet[0]).includes(STRINGS.glossaryHeading), name + ' has the word list');
+  }
+});
+await test('choosing a label says its rule under the filter', () => {
+  const node = labelFilter([{ chip: 'helps' }, { chip: 'worse' }], undefined, undefined, undefined, STRINGS.chipRules);
+  const line = byClass(node, 'rule')[0];
+  eq(line.attrs['aria-live'] + '|' + flat(line), 'polite|', 'silent until one is chosen');
+  const btn = findAll(node, (n) => n.tag === 'button')[1], said = {}, self = { getAttribute: () => 'helps', setAttribute() {} };
+  self.parentNode = { querySelectorAll: () => [self] };
+  self.closest = (q) => (q === '.seg' ? { nextElementSibling: said } : { querySelectorAll: () => [] });
+  btn.attrs.onclick({ currentTarget: self });
+  eq(said.textContent, STRINGS.chipRules.helps);
+  const bare = labelFilter([{ chip: 'helps' }, { chip: 'worse' }]);
+  eq(byClass(bare, 'rule').length, 0, 'a list with no rules leaves no empty line');
+  self.closest = () => ({ querySelectorAll: () => [] });
+  findAll(bare, (n) => n.tag === 'button')[1].attrs.onclick({ currentTarget: self });
+});
+await test('what base.css and strings.js mark @public stays out of the private page, which has no use for it', async () => {
+  const priv = await buildPrivatePage(), pub = await buildPublicPage();
+  for (const p of [STRINGS.frontHeadNone, STRINGS.fieldHeading, '.field a.col']) ok(pub.includes(p) && !priv.includes(p), p);
+  ok(!/\.field(Line|Aria|Heading|Note)\b|\.front(HeadNone|Lead)\b|@(public|end)\b/.test(priv), 'and nothing there asks for it');
+});
+const pullWhy = (title) => changeRows(doc({ generated_at: '2026-11-12T00:00:00Z', removed_skills: [{ name: 'old-skill', date: '2026-11-05' }],
+  activity: { pulls: title ? [PULL(1, title, 'retire-skill/old-skill')] : [] } })).find((r) => r.subject === 'old-skill').why;
+await test('the upload story says blocked and ran, as the other pages do', () => {
+  const t = flat(storyPage('upload'));
+  eq(STRINGS.story.ran + ', ' + STRINGS.story.blocked, 'Ran, One blocked');
+  ok(t.includes('Ran') && t.includes('One blocked') && !/looked at|refused [0-9]|One refused/i.test(t), t);
+});
+await test('cost and evolution each say which figure they show and link the other', () => {
+  const spend = { generated_at: '2026-11-12T01:00:00Z', weeks: [{ week: '2026-11-09', run_points: 1, scheduled_points: 1 }], rates: RATES };
+  for (const [page, other, over] of [['spend', 'evolution', { spend }], ['evolution', 'spend', { evolution: Object.assign(STORY(), { loop: SHARE() }) }]]) {
+    const d = Object.assign(storyDoc(), over);
+    const node = renderRoute(d, { name: page, id: null }, {});
+    const line = byClass(node, 'note').find((n) => flat(n).includes(TOUR_WORDS[page + '_basis']));
+    ok(line, page + ' says it');
+    eq(hrefsIn(line).join(), '#/' + other);
+    ok(flat(line).includes(STRINGS.groups[other]), 'and names the other page');
+    ok(!findAll(node, (n) => n.tag === 'details').some((f) => flat(f).includes(TOUR_WORDS[page + '_basis'])), 'outside every fold');
+  }
+});
+await test('the page of an item with a story links back to it', () => {
+  const links = (node) => hrefsIn(node).filter((u) => /^#\/(summary|method)\//.test(u)).join();
+  eq(links(storyPage('demo-skill', {}, 'skills')), '#/summary/links');
+  eq(links(storyPage('c1', {}, 'hooks')), '#/summary/upload');
+  eq(links(storyPage('left-long-ago', {}, 'skills')), '#/summary/gone', 'a removed item too, where Changes links');
+  eq(links(storyPage('demo-skill', { tour: undefined }, 'skills')), '', 'no tour, no link');
+  eq(links(storyPage('demo-section', {}, 'guidance')), '', 'no story about it, no link');
+});
+await test('an item with a verdict is not asked how close one is', () => {
+  const head = (verdict) => flat(storyPage('demo-skill', { skills: [{ name: 'demo-skill', status: 'covered', runs: [], verdict, confidence: { helps: 0.99, cells: [{ model: 'model-a', pairs: 3, gain: 10, low: 2, high: 20 }] } }] }, 'skills'));
+  for (const v of ['keep', 'retire']) ok(head(v).includes(TOUR_WORDS.sure) && !head(v).includes(STRINGS.confHeading), v);
+  ok(head('insufficient').includes(STRINGS.confHeading) && !head('insufficient').includes(TOUR_WORDS.sure), 'none yet');
+  ok(head('keep').includes('Likely range of the gain'), 'the chart says its bars are a likely range');
+});
+await test('a removal says which kind it was where the pull request title tells', () => {
+  eq(pullWhy('Remove skill old-skill: its eval verdict is retire'), STRINGS.changeWhy.removeNoBenefit);
+  eq(pullWhy('Remove a/old-skill: retire verdict (skills-evals#70)'), STRINGS.changeWhy.removeNoBenefit);
+  eq(pullWhy('Remove a/old-skill: unused (removal policy)'), STRINGS.changeWhy.removeUnused);
+  eq(pullWhy(null), STRINGS.changeWhy.removeSkill, 'no title to read: both are named');
+});
+await test('data built before these words draws no empty line or link', () => {
+  const words = { ...TOUR_WORDS };
+  for (const k of ['follow', 'sure', 'spend_basis', 'evolution_basis']) delete words[k];
+  const tour = { words, stories: storyDoc().tour.stories };
+  eq(hrefsIn(storyPage('demo-skill', { tour }, 'skills')).filter((u) => u.startsWith('#/summary')).join(), '');
+  ok(flat(storyPage('demo-skill', { tour, skills: [{ name: 'demo-skill', status: 'covered', runs: [], verdict: 'keep' }] }, 'skills')).includes(STRINGS.confHeading), 'the old heading');
+  const node = renderRoute(Object.assign(storyDoc({ tour }), { evolution: Object.assign(STORY(), { loop: SHARE() }) }), { name: 'evolution', id: null }, {});
+  ok(!hrefsIn(node).includes('#/spend'), 'no bare link to Cost');
+});
+// --- the dashboard keeps only what the public explorer does not show -------------------------
+const AT = EXPLORER_AT;
+const NOW_SPLIT = Date.parse('2026-11-12T21:00:00Z');
+const privDoc = (over) => mergePrivate(doc(Object.assign({ generated_at: '2026-11-12T19:00:00Z', newest_run: '2026-11-12T15:00:00Z',
+  skills: [{ name: 'public-skill', status: 'covered', verdict: 'keep', runs: [] }], guidance: { sections: [{ id: 'public-section', verdict: 'keep', runs: [] }] } }, over || {})),
+{ skills: [{ name: 'secret-skill', status: 'covered', description: 'Keeps a secret. More.', runs: [] }, { name: 'untested-skill', status: 'skipped', description: 'Not yet.' }], evals: { runs: [], bare_runs: [] } });
+const page = (route, tables, d) => renderPrivate(d || privDoc(), typeof route === 'string' ? parsePrivate(route, '') : route,
+  { ext: makeExt(fakeDash(Object.assign({ refresh: REFRESH(AT) }, tables || {})), { now: () => NOW_SPLIT }) });
+const words = (node) => textOf(aboveFoot(node)).replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1');
+const links = (node) => findAll(aboveFoot(node), (n) => n.tag === 'a').map((n) => n.attrs.href);
+const sectionOf = (node, heading) => findAll(node, (n) => (n.tag === 'section' || n.tag === 'details') && n.children.some((c) => c && (c.tag === 'h2' || c.tag === 'summary') && textOf(c).trim() === heading))[0];
+const USE = [{ kind: 'skill', name: 'shared-skill', repo: 'o/alpha', week: '2026-11-02', surface: 'local', invocations: 5, sessions: 3, blocked: 0, overridden: 0 },
+  { kind: 'skill', name: 'shared-skill', repo: 'o/beta', week: '2026-11-09', surface: 'local', invocations: 1, sessions: 1, blocked: 0, overridden: 0 }];
+const ACTIVITY_TABLES = () => ({
+  standing_yes: okData([{ id: 'r1', day: '2026-11-12', date: 'Nov 12', thread: 'T', what: 'merged a bump', links: [] }]),
+  routines: okData([{ name: 'Task one', what: 'w', schedule: 'Daily', last_run: null, health: 'OK', link: null, lane: 'meter', in_loop: true, points_per_run: 0.5, points_per_week: 3.5, runs_per_week: 7 }]),
+  checkins: okData([{ id: 'c', when: '2026-11-13T10:00:00Z', what: 'look again' }]),
+  run_stream: okData([{ key: 'k1', at: '2026-11-12T10:00:00Z', kind: 'workflow', source: 's', name: 'Console run', title: 'Console run', state: 'Failed', duration_s: 5, link: null }]),
+  open_prs: okData([{ repo: 'o/r', number: 1, title: 'Live open PR', url: 'https://github.com/o/r/pull/1', checks: 'ok', author: 'a', labels: '', created_at: '2026-11-11T00:00:00Z' }]),
+  open_issues: okData([{ repo: 'o/r', number: 2, title: 'Live issue', url: 'https://github.com/o/r/issues/2', labels: '', updated_at: '2026-11-11T00:00:00Z' }]),
+  eval_ingests: okData([{ run_id: 'saved-run-1', ingested_at: '2026-11-12T10:00:00Z', url: null }]),
+  threads: okData([{ title: 'A live thread', state: 'Working', last_active: '2026-11-12T10:00:00Z', link: null }])
+});
+
+await test('split, Today: the waiting list, attention, task health, allowance, coming up, data times, due count and stale banner stay', () => {
+  const tables = { waiting: okData([{ id: 'w', item: 'Waiting thing', why: 'why', where: 'here', since: '2026-11-11T10:00:00Z' }]),
+    half_built_issues: okData([{ key: 'k', state: 'open', kind: 'broken', severity: 'low', title: 'Broken thing', url: 'https://github.com/o/r/issues/3', repo: 'o/r' }]),
+    routines: ACTIVITY_TABLES().routines, checkins: ACTIVITY_TABLES().checkins, eval_allowance: SNAP_OK(), budget: BUDGET };
+  const t = words(page('#/needs', tables));
+  for (const w of ['Waiting thing', 'Needs attention', 'Broken thing', 'scheduled tasks healthy', 'Evals this week', 'Coming up', 'look again', 'Data Refreshed Nov 12', 'Newest eval run']) ok(t.includes(w), w + ': ' + t);
+  eq(makeExt(fakeDash(tables)).due(), 1);
+  ok(words(page('#/needs', Object.assign({ refresh: okData([{ refreshed_at: '2026-11-01T00:00:00Z', refresh_every_hours: 24, explorer_url: AT }]) }, tables))).includes('a refresh did not land'), 'the stale banner');
+});
+await test('split, Today: alerts and groups about a public check, skill, section or the changes page link to the Explorer; a private skill stays here', () => {
+  const alert = (name, subject) => ({ kind: 'retire', name, subject, text: 'due for removal' });
+  const d = privDoc({ alerts: [alert('public-skill', 'skill'), alert('public-section', 'guidance'), alert('secret-skill', 'skill')],
+    fixture_queue: { findings: Array.from({ length: 4 }, (_, i) => ({ finding_id: 'f' + i, kind: 'broken', severity: 'high', subject: 's' + i, url: 'https://github.com/o/r/tree/main/x' })) } });
+  const hrefs = hrefSet(links(page('#/needs', {}, d)));
+  for (const h of [AT + '#/skills/public-skill', AT + '#/guidance/public-section', AT + '#/changes', '#/skills/secret-skill']) ok(hrefs.has(h), h + ' in ' + [...hrefs].join(' '));
+  ok(!hrefs.has('#/skills/public-skill') && !hrefs.has('#/changes'), 'no local link to a page that moved');
+  const many = (subject) => privDoc({ alerts: Array.from({ length: 4 }, (_, i) => alert('x' + i, subject)) });
+  ok(hrefSet(links(page('#/needs', {}, many('skill')))).has(AT + '#/skills'), 'a folded skill group');
+  ok(hrefSet(links(page('#/needs', {}, many('guidance')))).has(AT + '#/guidance'), 'a folded guidance group');
+});
+await test('split, Today: the latest changes and three figures are gone, and one line links the Explorer\'s Changes page', () => {
+  const node = page('#/needs', {}, privDoc({ activity: { fetched_at: '2026-11-12T17:00:00Z', since: '2026-10-29T17:00:00Z', repos: [], issues: [], runs: [], pulls: [PULL(1, 'Remove skill gone: unused', 'retire-skill/gone')] } }));
+  const t = words(node);
+  ok(!t.includes(STRINGS.frontLately) && !t.includes(STRINGS.frontFigures) && !t.includes('Remove skill gone'), t);
+  eq(t.split(P.todayLead).length - 1, 1, 'one line');
+  ok(t.includes('The latest changes are on the Changes page of the ACSI Explorer.'), t);
+  eq(links(node).filter((h) => h === AT + '#/changes').length, 1);
+});
+await test('split, Today: what Claude did on its own stays short, and its "All N" link goes to Activity', () => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({ id: 'r' + i, date: 'Nov 12', thread: 'T', what: 'step ' + i, links: [] }));
+  const node = page('#/needs', { standing_yes: okData(rows) });
+  const t = words(node);
+  ok(t.includes('step 5') && !t.includes('step 6'), 'six rows');
+  const all = findAll(node, (n) => n.tag === 'a' && textOf(n).trim() === P.syAll(8))[0];
+  eq(all.attrs.href, '#/activity');
+});
+await test('split, Activity: the standing-yes panel, tasks with their cost, check-ins, the run console, PRs and issues, saved eval runs and threads', () => {
+  const t = words(page('#/activity', ACTIVITY_TABLES()));
+  for (const w of [P.syH, 'merged a bump', 'Task one', '\u22483.5 points', 'look again', 'Console run', 'Live open PR', 'Live issue', 'saved-run-1', 'A live thread']) ok(t.includes(w), w + ': ' + t);
+});
+await test('split, Activity: a panel with no data hides, and the public document\'s runs, PRs and issues never stand in', () => {
+  const d = privDoc({ activity: { fetched_at: '2026-11-12T17:00:00Z', since: '2026-10-29T17:00:00Z', repos: [],
+    runs: [{ repo: 'o/r', workflow: 'Public run', title: 'Public run', conclusion: 'failure', created_at: '2026-11-10T00:00:00Z' }],
+    pulls: [PULL(1, 'Public pull', 'x')], issues: [{ repo: 'o/r', number: 9, title: 'Public issue', updated_at: '2026-11-10T00:00:00Z' }] } });
+  const t = words(page('#/activity', { checkins: okData([{ id: 'none' }]), run_stream: okData([{ key: 'none' }]), open_prs: okData([]), threads: { status: 'loading' } }, d));
+  ok(!/Public run|Public pull|Public issue/.test(t), t);
+  for (const h of [P.routinesTable, P.checkinsHeading, P.runsHeading, P.prsHeading, P.issuesHeading, P.ingestsHeading, P.threadsHeading]) ok(!t.includes(h), h + ' hides');
+  ok(t.includes(P.activityEmpty), t);
+});
+await test('split, Private use and cost: cost and benefit, by week, development spend and building into decisive', () => {
+  const week = { week: '2026-11-09', run_count: 1, run_points_est: 1, sched_points: 1, total_points: 2, api_usd: 1, changes: 0, real_work_reach: 0, owner_messages: 0 };
+  const d = privDoc({ spend: { rates: RATES }, skills: [{ name: 'a', status: 'covered', run_utility: [{ class: 'decisive', date: '2026-11-09', runs: 3, cost_usd: 1 }] }] });
+  const node = page('#/private', { cost_benefit_summary: okData([{ key: 'k', label: 'Loop measure', value: 1 }, { key: 'd', group: 'development', label: 'Development measure', value: 2 }]), cost_benefit_weeks: okData([week]) }, d);
+  const t = words(node);
+  for (const w of [P.costHeading, 'Loop measure', P.costByWeek, P.devHeading, 'Development measure', P.conversionHeading]) ok(t.includes(w), w + ': ' + t);
+  ok(textOf(sectionOf(node, P.devHeading)).includes('Development measure') && !textOf(sectionOf(node, P.devHeading)).includes('Loop measure'), 'development apart');
+  eq(findAll(node, (n) => n.tag === 'h1').map((n) => textOf(n).trim()).join(), 'Private use and cost');
+});
+await test('split, Private use and cost: use in every repo, by week and the sources', () => {
+  const node = page('#/private', { usage_rows: okData(USE), usage_sources: okData([{ file: 'counts.json', surface: 'local', scope: 'laptop', from: '2026-11-01T00:00:00Z', to: '2026-11-12T00:00:00Z', scanned: 4, generated_at: '2026-11-12T00:00:00Z' }]) });
+  ok(textOf(sectionOf(node, P.useHeading)).includes('shared-skill'), 'every repo');
+  ok(textOf(sectionOf(node, P.byWeekHeading)).includes('local'), 'by week');
+  ok(textOf(sectionOf(node, P.sourcesHeading)).includes('counts.json'), 'sources');
+});
+await test('split, use by repo: the Repos cell opens to each repo\'s uses and last week seen', () => {
+  const node = page('#/private', { usage_rows: okData(USE) });
+  const cell = findAll(sectionOf(node, P.useHeading), (n) => n.tag === 'td' && n.attrs['data-label'] === P.colRepos)[0];
+  const open = findAll(cell, (n) => n.tag === 'details')[0];
+  eq(textOf(open.children[0]).trim(), '2', 'the count opens it');
+  const rows = findAll(open, (n) => n.tag === 'li').map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+  eq(rows.length, 2);
+  ok(/^o\/alpha: 3 uses, last week of .*Nov 2/.test(rows[0]) && /^o\/beta: 1 use, last week of .*Nov 9/.test(rows[1]), rows.join(' | '));
+});
+await test('split, Models: a fold lists each model, its role and why from the roster dataset', () => {
+  const node = page('#/private', { roster: okData([{ model: 'Model One', id: 'model-1', role: 'Tested', status: 'In use', why: 'Because it is new.', link: 'https://github.com/o/r/pull/5' },
+    { model: 'Model Two', id: 'model-2', role: 'Judge', status: 'Dropped Nov 1', why: 'It was slow.', link: '' }]) });
+  const fold = sectionOf(node, P.modelsHeading);
+  eq(fold.tag, 'details');
+  const t = textOf(fold).replace(/\s+/g, ' ');
+  for (const w of ['Model One', 'Tested', 'Because it is new.', 'Model Two', 'Judge', 'Dropped Nov 1', 'It was slow.']) ok(t.includes(w), w + ': ' + t);
+  eq(findAll(fold, (n) => n.tag === 'a').map((n) => n.attrs.href).join(), 'https://github.com/o/r/pull/5');
+});
+await test('split, private skills: a list on Private use and cost, and only a private skill opens a page here', () => {
+  const list = sectionOf(page('#/private'), P.privateSkills);
+  const t = textOf(list);
+  ok(t.includes('secret-skill') && t.includes('untested-skill') && !t.includes('public-skill'), t);
+  ok(hrefSet(findAll(list, (n) => n.tag === 'a').map((n) => n.attrs.href)).has('#/skills/secret-skill'), 'it links the page');
+  const own = page('#/skills/secret-skill');
+  eq(findAll(own, (n) => n.attrs.class === 'badge private').map((n) => textOf(n).trim()).join(), STRINGS.privateBadge);
+  ok(words(own).includes('Keeps a secret.') && hrefSet(links(own)).has('#/private'), 'the page, with its way back');
+  ok(words(page('#/skills/untested-skill')).includes(STRINGS.subjectUntested), 'an untested private skill has its page too');
+  const pub = page('#/skills/public-skill');
+  ok(words(pub).includes(P.movedText), words(pub));
+  eq(links(pub).join(), AT + '#/skills/public-skill');
+  const waiting = renderPrivate(doc(), parsePrivate('#/skills/secret-skill', ''), { ext: makeExt(fakeDash({ explorer_private: { status: 'loading' } })) });
+  ok(words(waiting).includes(P.loadingPrivate) && !words(waiting).includes(P.movedText), 'while the private results load, nothing is claimed');
+});
+await test('split, search: pull requests, issues and private skills only, and the placeholder says so', () => {
+  const d = privDoc({ activity: { pulls: [PULL(7, 'needle public pull', 'x')], issues: [] } });
+  const dash = fakeDash({ refresh: REFRESH(AT), open_prs: ACTIVITY_TABLES().open_prs, merged_prs: ACTIVITY_TABLES().open_prs, open_issues: ACTIVITY_TABLES().open_issues });
+  // The titles of the results, not the page: its heading repeats what was typed.
+  const find = (text) => findAll(renderPrivate(d, { name: 'needs', id: null }, { ext: makeExt(dash), search: { text, registry: '', verdict: '', model: '', stakes: '' } }),
+    (n) => n.tag === 'td' && n.attrs.class === 'name').map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+  eq(find('live open').length, 1, 'a pull request in two datasets shows once');
+  ok(find('secret').some((x) => x.startsWith('secret-skill')), 'a private skill');
+  ok(find('live issue').some((x) => x.startsWith('Live issue')), 'an issue');
+  for (const q of ['public-skill', 'public-section', 'needle']) eq(find(q).join(), '', q + ' is not searched here');
+  eq(P.searchPlaceholder, 'PRs, issues, private skills');
+  eq(P.searchLabel, 'Search pull requests, issues and private skills');
+  const src = fs.readFileSync(path.join(EXPLORER, 'src', 'entries', 'private.js'), 'utf8');
+  ok(/searchPlaceholder: P\.searchPlaceholder/.test(src) && /searchLabel: P\.searchLabel/.test(src), 'the entry uses them');
+});
+await test('split, tabs: Today, Activity, Private use and cost', () => {
+  eq(TABS.map((g) => P.tabs[g]).join(' | '), 'Today | Activity | Private use and cost');
+  eq(['needs', 'activity', 'private', 'skills', 'moved'].map(tabOf).join(), 'needs,activity,private,private,');
+});
+await test('split, old addresses: a moved page links the same address on the Explorer', () => {
+  for (const [hash, to] of [['#/hooks/x', '#/hooks/x'], ['#/hooks', '#/hooks'], ['#/skills', '#/skills'], ['#/guidance', '#/guidance'], ['#/guidance/a%20b', '#/guidance/a%20b'], ['#/models', '#/models'],
+    ['#/changes', '#/changes'], ['#/changes/removed', '#/changes/removed'], ['#/evolution', '#/evolution'], ['#/summary', '#/summary'], ['#/summary/s', '#/summary/s'],
+    ['#/method', '#/summary'], ['#/method/s', '#/summary/s'], ['#/loop', '#/changes'], ['#loop', '#/changes'], ['#evals', '#/skills'], ['#/removed', '#/changes/removed']]) {
+    const route = parsePrivate(hash, '');
+    eq(route.name, 'moved', hash);
+    const node = page(hash);
+    ok(words(node).includes('This moved to the ACSI Explorer.'), hash);
+    eq(links(node).join(), AT + to, hash);
+  }
+  eq(links(page(parsePrivate('', '?subject=guidance'))).join(), AT + '#/guidance');
+  for (const hash of ['#/spend', '#spend', '#impact', '#/impact', '#costbenefit', '#/costbenefit', '#/private']) eq(parsePrivate(hash, '').name, 'private', hash);
+  for (const hash of ['#overview', '#/needs', '', '#/nowhere', '#nowhere']) eq(parsePrivate(hash, '').name, 'needs', hash);
+  for (const hash of ['#cleanup', '#work', '#routines', '#console', '#decisions', '#/ops', '#/activity']) eq(parsePrivate(hash, '').name, 'activity', hash);
+});
+await test('split, explorer_url: linked when https, plain words and one line when null, never another scheme', () => {
+  const at = (url) => { const dash = fakeDash({ refresh: REFRESH(url) }); return { url: explorerUrl(dash), ext: makeExt(dash, { now: () => NOW_SPLIT }) }; };
+  eq(at(AT).url, AT);
+  const linked = barLink(at(AT).ext);
+  eq(textOf(linked).trim(), 'Results are in the ACSI Explorer');
+  eq(findAll(linked, (n) => n.tag === 'a')[0].attrs.href, AT);
+  for (const name of ['needs', 'activity', 'private']) ok(!words(page({ name, id: null })).includes(P.unlinked), name);
+  for (const bad of [null, 'http://example.com/', 'javascript:alert(1)', 'https://a b/', '', undefined]) {
+    const { url, ext } = at(bad);
+    eq(url, null, String(bad));
+    eq(textOf(barLink(ext)).trim(), 'Results are in the ACSI Explorer');
+    eq(findAll(barLink(ext), (n) => n.tag === 'a').length, 0, 'plain text');
+    for (const route of [parsePrivate('#/needs', ''), parsePrivate('#/activity', ''), parsePrivate('#/private', ''), parsePrivate('#/hooks/x', '')]) {
+      const node = renderPrivate(privDoc({ alerts: [{ kind: 'retire', name: 'public-skill', subject: 'skill', text: 'due' }] }), route, { ext });
+      eq(words(node).split(P.unlinked).length - 1, 1, route.name + ' says it once');
+      ok(findAll(node, (n) => n.tag === 'a').every((n) => /^(#\/(needs|activity|private)$|#\/skills\/(secret|untested)-skill$|https:\/\/github\.com\/)/.test(n.attrs.href || '')), route.name + ' has no broken link: ' + findAll(node, (n) => n.tag === 'a').map((n) => n.attrs.href).join(' '));
+    }
+  }
+  ok(/config\/site\.json/.test(P.unlinked) && /explorer_url/.test(P.unlinked), 'it says where to set it');
+  const loading = fakeDash({});
+  eq(explorerUrl(loading), undefined);
+  ok(!words(renderPrivate(doc(), { name: 'needs', id: null }, { ext: makeExt(loading) })).includes(P.unlinked), 'before the refresh row loads, no claim');
+});
+await test('split: the private bundle carries none of the public views', async () => {
+  const out = Object.values((await bundleResult('private.js', { minifySyntax: true, minifyWhitespace: false, minifyIdentifiers: false })).metafile.outputs)[0].inputs;
+  const carried = Object.keys(out).filter((k) => out[k].bytesInOutput > 0);
+  for (const view of ['page', 'front', 'whole', 'coverage', 'hooks', 'evolution', 'impact', 'pairs', 'roster', 'summary', 'trending']) ok(!carried.includes('src/views/' + view + '.js'), view);
+  ok(!carried.includes('src/entries/shared.js'), 'not the public export list');
+});
+await test('split: the public bundle carries none of the private page\'s words', () => {
+  const held = stringsIn(publicJs);
+  for (const t of [P.toExplorer, P.tabs.private, 'explorer_url', 'This moved to the ACSI Explorer.', P.unlinked, P.todayLead]) ok(!held.some((x) => x.includes(t)), t);
 });
 for (const f of failures) console.log('FAIL ' + f);
 console.log(passed + ' passed, ' + failures.length + ' failed');

@@ -294,7 +294,8 @@ def issue_matches(row: dict, spec: dict) -> bool:
 
 def values(spec, env: Env) -> list:
     """A value spec's values. A list of specs concatenates. One mapping holds
-    exactly one source: `explorer: <path>`; `results: {file, path, max_age_days}` (a JSON
+    exactly one source: `explorer: <path>` (with `if_missing`, that one value stands for a path the document lacks,
+    instead of `unknown`); `results: {file, path, max_age_days}` (a JSON
     file in the results checkout; with the optional `max_age_days`, the file's own
     top-level `generated_at` must be no older than that, else the check reads
     `unknown`: a workstation that is off must file and close nothing); `issues: {repo, state, labels_any, labels_none,
@@ -304,7 +305,12 @@ def values(spec, env: Env) -> list:
     if isinstance(spec, list):
         return [v for one in spec for v in values(one, env)]
     if "explorer" in spec:
-        return select(env.doc, spec["explorer"])
+        try:
+            return select(env.doc, spec["explorer"])
+        except Unreadable:
+            if "if_missing" not in spec:
+                raise
+            return [spec["if_missing"]]
     if "results" in spec:
         if env.results is None:
             raise Unreadable("no results checkout")

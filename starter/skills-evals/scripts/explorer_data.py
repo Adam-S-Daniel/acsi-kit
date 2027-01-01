@@ -145,8 +145,9 @@ alert waits for #570.
 
 `agent_made` (the owner, 2026-11-04) is scripts/agent_made.py's block: for each
 fleet check, skill and guidance section this document lists, the commit that
-created it (a `Captures:` trailer, else its first appearance in the
-`--guidance` or `--registry` checkout's full history), whether the loop (its
+created it (its first appearance in the `--guidance` or `--registry`
+checkout's full history, followed past renames and the traced copies and
+moves, never an edit's `Captures:` trailer), whether the loop (its
 gate bots or a loop pull request branch), an agent or a person made it, how
 many loop pull requests changed it since, whether that was after the
 guidance told agents to capture lessons, and its impact copied from this
@@ -167,6 +168,12 @@ compared two at a time on the tasks both ran while the task and the skill's or
 section's text were the same, each task counted once, for the skills and
 sections this document lists. Fixture names, counts and sentences only, never
 a digest; null while no two models share a task.
+
+`tour` (the owner, 2026-12-31) is scripts/explorer_tour.py's block, the front
+page's words and stories: explorer/tour.yml beside the evals directory, with
+each story's task from its fixture.yaml and its counts from the same run index
+as the pages. Absent without that file and in private mode; a story that cannot
+be built is left out and listed in `tour.skipped`.
 
 `fixture_queue` (the owner, 2026-11-03) is scripts/fixture_queue.py's report,
 `--fixture-queue`, carried as is: the fixture requests the weekly sweep
@@ -307,6 +314,7 @@ import eval_scope  # noqa: E402
 import eval_coverage  # noqa: E402
 import eval_facts  # noqa: E402
 import explorer_public  # noqa: E402
+import explorer_tour  # noqa: E402
 import context as context_mod  # noqa: E402  (harness/, via compute_gates)
 import gates  # noqa: E402  (harness/ is on sys.path via compute_gates)
 import improve_outcomes  # noqa: E402
@@ -2883,6 +2891,10 @@ def build(tree: Path, roster_path: Path, policy_path: Path, evals_dir: Path, as_
         "calendar": account_week.document()}
     if eval_mode is not None:
         doc["eval_mode"] = eval_mode
+    # The front page's stories are public subjects', so private mode has none.
+    tour = None if private else explorer_tour.build(doc, index, evals_dir, compact)
+    if tour is not None:
+        doc["tour"] = tour
     return doc
 
 

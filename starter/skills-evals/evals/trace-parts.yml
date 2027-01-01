@@ -222,6 +222,7 @@ parts:
     name: Session mining and lesson capture
     cross_checks:
       - lesson-funnel-vs-ledger
+      - older-item-shown-as-new
     paths:
       example-adopter/skills-evals:
         - "scripts/mine_sessions.py"
@@ -257,6 +258,7 @@ parts:
     cross_checks:
       - regression-issue-unlisted-subject
       - improvement-retest-wait
+      - front-page-story-left-out
     paths:
       example-adopter/skills-evals:
         - "harness/gates.py"

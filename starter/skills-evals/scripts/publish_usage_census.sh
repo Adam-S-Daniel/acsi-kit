@@ -101,6 +101,9 @@
 #   ACCOUNT_EXPORT_DIR, ACCOUNT_FEED_NAME  step 1c's two settings: the folder AI Usage
 #                     writes usage-hourly.json to, and the name of the export's feed
 #                     that holds this loop's eval runs. No defaults.
+#   USAGE_AUTOMATED_PUBLISHERS  the file of `owner/repo` lines whose hook runs
+#                     are left out (default
+#                     ${XDG_CONFIG_HOME:-~/.config}/skills-evals/automated-publishers)
 #   PYTHON            interpreter (default python3)
 set -euo pipefail
 
@@ -235,6 +238,11 @@ else
   fi
 fi
 census_args+=(--hook-logs "$hook_logs")
+# Repositories a timer pushes to, whose hook runs are nobody's work. The names
+# can be private, so they live in one file on this machine and nowhere in this
+# repository. Optional: with no file, nothing is left out and the summary says so.
+publishers="${USAGE_AUTOMATED_PUBLISHERS:-${XDG_CONFIG_HOME:-$HOME/.config}/skills-evals/automated-publishers}"
+census_args+=(--automated-publishers "$publishers")
 if [ -n "${USAGE_GUIDANCE_RECORDS:-}" ]; then
   guidance_records="$USAGE_GUIDANCE_RECORDS"
 else
@@ -412,6 +420,8 @@ try:
             and old_weekly.get("rows") == new_weekly["rows"]
             and [s.get("from") for s in old_weekly.get("sources")]
                 == [s["from"] for s in new_weekly["sources"]]
+            and [s.get("left_out_runs") for s in old_weekly.get("sources")]
+                == [s.get("left_out_runs") for s in new_weekly["sources"]]
             and 0 <= age.total_seconds() < refresh_days * 86400):
         state = "unchanged"
 except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -440,6 +450,12 @@ PY
 read -r state models turns calls hooks weeks events account_state <<<"$decision"
 
 summary="usage census: $models models, $turns assistant turns, $calls skill invocations, $hooks hook runs, $weeks weeks"
+publisher_note="$("$PY" -c 'import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+found = [s["left_out_runs"] for s in doc["sources"] if "left_out_runs" in s]
+print(f"{sum(sum(w.values()) for w in found)} runs left out" if found else "no list, nothing left out")' \
+  "$tmp/usage/weekly-local.json")"
+summary="$summary; automated publishers: $publisher_note"
 if [ -n "$cloud_note" ]; then summary="$summary; $cloud_note"; fi
 if [ -n "$registry_note" ]; then summary="$summary; $registry_note"; fi
 if [ -n "$account_note" ]; then summary="$summary; $account_note"; fi

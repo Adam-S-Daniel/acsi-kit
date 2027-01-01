@@ -3848,7 +3848,7 @@ class CiSalientDetectionTests(unittest.TestCase):
         output_path.write_text("", encoding="utf-8")
         env = {**os.environ, "EVENT_NAME": event_name,
               "SALIENT_PATHS": self.SALIENT_PATHS if salient_paths is None else salient_paths,
-              "GITHUB_OUTPUT": str(output_path)}
+              "SHARD": "1", "GITHUB_OUTPUT": str(output_path)}
         result = subprocess.run(["bash", "-c", self.SCRIPT], cwd=repo, env=env,
                                 capture_output=True, text=True)
         outputs = {}

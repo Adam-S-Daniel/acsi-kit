@@ -79,15 +79,11 @@ function issuesView(doc, refMs) {
   ], a.issues.filter(Boolean).slice().sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at))), { cls: 'list stack', tall: true, cap: LIST_CAP });
 }
 
-export function opsView(doc, ctx) {
+export function opsView(doc) {
   const refMs = parseTime(doc.generated_at);
-  const ext = ctx && ctx.ext;
-  const covers = (k) => !!(ext && ext.covers && ext.covers(k));
   return h('div', null,
-    ext && ext.opsTop ? guard(null, () => ext.opsTop(ctx)) : null,
-    guard(STRINGS.opsRuns, () => (covers('runs') ? ext.runs(ctx) : panel(STRINGS.opsRuns, runsView(doc), PROBLEMS_PANEL))),
-    guard(STRINGS.opsPrs, () => (covers('prs') ? ext.prs(ctx) : panel(STRINGS.opsPrs, prsView(doc, refMs)))),
-    guard(STRINGS.opsIssues, () => (covers('issues') ? ext.issues(ctx) : panel(STRINGS.opsIssues, issuesView(doc, refMs)))),
-    ext && ext.opsBottom ? guard(null, () => ext.opsBottom(ctx)) : null,
-    timesLine(doc, ['activity'], ext && ext.times ? ext.times() : []));
+    guard(STRINGS.opsRuns, () => panel(STRINGS.opsRuns, runsView(doc), PROBLEMS_PANEL)),
+    guard(STRINGS.opsPrs, () => panel(STRINGS.opsPrs, prsView(doc, refMs))),
+    guard(STRINGS.opsIssues, () => panel(STRINGS.opsIssues, issuesView(doc, refMs))),
+    timesLine(doc, ['activity']));
 }
