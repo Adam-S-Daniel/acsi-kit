@@ -16,8 +16,8 @@ Read from the kit, so the model follows them:
   harness/budget.py: Pro 10, Max 5x 2, Ultra 1), the budget's
   `legacy_usd_per_point` (dollars per Ultra point), and the two limits evals
   run under (evals/on-demand.yml: an ordinary week, and a new model's week);
-- how often the fleet worker fires on each plan (`fleet_worker_hours` in
-  bootstrap/lib/common.sh).
+- how often the fleet worker and the Loop worker fire on each plan
+  (`fleet_worker_hours` and `loop_worker_hours` in bootstrap/lib/common.sh).
 
 Measured or assumed, below: dollars per fire, fires a week, and the two
 unknowns that give every share a range (dollars per meter point, and how
@@ -53,37 +53,46 @@ def _allowance_scale() -> dict[str, int]:
     spec.loader.exec_module(module)
     return dict(module.ALLOWANCE_SCALE)
 
-#: Dollars per fire, API-equivalent at list prices: each session's own
-#: `total_cost_usd`, one fire of each on the owner's Max 20x account and
-#: 16-repo fleet (FLEET_SIZE), 2026-11-13. One fire is a thin sample.
+#: Dollars per fire, API-equivalent at list prices: the mean of each task's
+#: recorded sessions on the owner's Ultra account and fleet (FLEET_SIZE), all on
+#: Sonnet 5.5 or 5.6, 2026-12-16 to 2026-12-31. The owner's fire ledger keeps
+#: about one fire a day per task. Replaced the single fires of 2026-11-13.
 USD_PER_FIRE = {
-    "fleet_worker": 1.85,   # a fire that took an issue; an idle fire costs less
-    "changelog": 2.68,      # a fire that stopped at its first step
-    "memory": 4.54,         # ran on Opus
-    "sweep": 2.03,          # the parent session only; see FLEET_SIZE
+    "fleet_worker": 1.74,      # 13 fires, $1.13 to $3.49
+    "changelog": 1.47,         # 16 fires, $0.82 to $3.53
+    "memory": 1.83,            # 15 fires of the project task, $1.42 to $3.25
+    # The machine task's sessions are not in the ledger: 7 daily runs used 0.370
+    # points (2026-12-19 to 12-25), priced at what the project task's 7 runs
+    # came to in the same days ($11.12 for 0.541 points).
+    "memory_machine": 0.370 / 7 * 11.12 / 0.541,
+    "promotion": 1.37,         # 11 fires, $0.52 (nothing waiting) to $2.52
+    "sweep": 1.81,             # the parent session only, 9 fires since 2026-11-10; see FLEET_SIZE
+    "loop_worker": 1.20,       # 4 fires, $0.92 to $1.74; with evals only
+    "dashboard_refresh": 4.85, # 15 fires, $3.37 to $10.73, an Opus thread with Haiku and Sonnet helpers; with evals only
 }
-#: An eval fire: the mean of 304 routine fires from 2026-11-09 to 2026-11-12
-#: ($0.75) plus the runner session that starts it ($0.12).
-USD_PER_EVAL_FIRE = 0.87
+#: An eval run: the mean of one round (one task, one model, with and without)
+#: over 1,489 runs from 2026-12-16 to 2026-12-31, nearly all on Opus 5.6 and
+#: Sonnet 5.6 ($0.92), plus the routine session that starts it ($0.25).
+USD_PER_EVAL_FIRE = 0.92 + 0.25
 
 #: Fires a week that do not come from the kit's code. The changelog watcher's
-#: schedule is set by hand (docs/routines.md: weekly on Pro); the sweep fires
-#: when the changelog watcher asks, taken as weekly, as the first model did
-#: (the owner's record held two fires by 2026-11-13).
+#: schedule is set by hand (docs/routines.md: weekly on Pro); both memory
+#: curation tasks (one machine), memory promotion and the dashboard refresh run
+#: daily; the sweep fires when the changelog watcher asks, taken as weekly (the
+#: owner's record holds 9 fires in the 7 weeks to 2026-12-28).
 CHANGELOG_PER_WEEK = {"pro": 1, "max5x": 7, "max20x": 7}
-MEMORY_PER_WEEK = 1
+DAILY = 7
 SWEEP_PER_WEEK = 1
 
 #: Dollars per point of the Ultra (Max 20x) weekly meter. The cautious end is
-#: the exported budget's `legacy_usd_per_point` ($12.35, the lower of the two
-#: controlled quiet nights of 2026-11-19: $12.35 on Sonnet 5.5, $17.15 on
-#: Opus 5.5). Middle: $14, the lowest of three whole weeks of the account's
-#: known spend (at least $14, $17 and $20 a point), between the two nights.
-#: Favorable: $17, the Opus night and the middle whole week. The flat rate the
-#: budget used until 2026-11-20 ($6.67, then $10 as the middle) charged evals
-#: about 1.9 to 2.6 times their real use, so both are gone.
-USD_PER_POINT_MIDDLE = 14.0
-USD_PER_POINT_FAVORABLE = 17.0
+#: the exported budget's `legacy_usd_per_point` ($12.35, a controlled quiet
+#: night on Sonnet 5.5), which the guard books a call at when its weight table
+#: does not price the model. Middle: $19.70, the 1,489 eval runs above priced
+#: from their token counts at weight table 2026-12-27. Favorable: $22.00, what
+#: the owner's own sessions came to against the account's meter by 2026-12-31.
+#: Until 2026-12-31 these were $14 and $17, from Opus 5.5 and Sonnet 5.5.
+USD_PER_POINT_MIDDLE = 19.70
+USD_PER_POINT_FAVORABLE = 22.00
 
 #: A plan's week as a fraction of Ultra's. The cautious end is skills-evals'
 #: own scale (`1 / ALLOWANCE_SCALE`: Ultra is 10 times Pro's week and Max 5x
@@ -93,22 +102,29 @@ USD_PER_POINT_FAVORABLE = 17.0
 WEEK_RATIO_FAVORABLE = {"pro": 1 / 6, "max5x": 0.58, "max20x": 1.0}
 
 #: How two routines grow with the number of repos in the fleet. Bounds read
-#: from one fire's tool calls and context sizes, not a measured slope: the
-#: fleet worker's fire covered the owner's 16 repos (`cron_coverage.fleet` in
-#: _agent-guidance's repos.yml on 2026-11-13, the fire's date), and one small
-#: repo's sweep child session cost $0.46. measured_repos is a fact about that
-#: fire, so it stays fixed when the owner's fleet grows; the docs quote it and
-#: export/tests/test_plan_shares.py holds them to it.
-FLEET_SIZE = {"measured_repos": 16, "fleet_worker_usd_per_repo": (0.02, 0.09),
+#: from one fire's tool calls and context sizes (2026-11-13), not a measured
+#: slope; one small repo's sweep child session cost $0.46. measured_repos is
+#: the owner's fleet while USD_PER_FIRE was measured (`cron_coverage.fleet` in
+#: _agent-guidance's repos.yml), so it changes only with those figures; the
+#: docs quote it and export/tests/test_plan_shares.py holds them to it.
+FLEET_SIZE = {"measured_repos": 19, "fleet_worker_usd_per_repo": (0.02, 0.09),
               "sweep_child_usd_per_repo": 0.46}
 
 
-def fleet_worker_hours(plan: str) -> int:
+def _worker_hours(function: str, plan: str) -> int:
     out = subprocess.run(
-        ["bash", "-c", '. "$1"; fleet_worker_hours "$2"', "_",
-         str(KIT / "bootstrap" / "lib" / "common.sh"), plan],
+        ["bash", "-c", '. "$1"; "$2" "$3"', "_",
+         str(KIT / "bootstrap" / "lib" / "common.sh"), function, plan],
         check=True, capture_output=True, text=True).stdout
     return int(out)
+
+
+def fleet_worker_hours(plan: str) -> int:
+    return _worker_hours("fleet_worker_hours", plan)
+
+
+def loop_worker_hours(plan: str) -> int:
+    return _worker_hours("loop_worker_hours", plan)
 
 
 def model() -> dict[str, dict[str, float]]:
@@ -125,17 +141,28 @@ def model() -> dict[str, dict[str, float]]:
         fires = 168 / fleet_worker_hours(plan)
         base = (fires * USD_PER_FIRE["fleet_worker"]
                 + CHANGELOG_PER_WEEK[plan] * USD_PER_FIRE["changelog"]
-                + MEMORY_PER_WEEK * USD_PER_FIRE["memory"]
+                + DAILY * (USD_PER_FIRE["memory"] + USD_PER_FIRE["memory_machine"]
+                           + USD_PER_FIRE["promotion"])
                 + SWEEP_PER_WEEK * USD_PER_FIRE["sweep"])
+        upkeep = (168 / loop_worker_hours(plan) * USD_PER_FIRE["loop_worker"]
+                  + DAILY * USD_PER_FIRE["dashboard_refresh"])
+        # The cloud tasks evals/automatic-spend.yml counts inside the loop,
+        # which the guard takes out of `weekly_cap` before any eval.
+        reserve = (upkeep + CHANGELOG_PER_WEEK[plan] * USD_PER_FIRE["changelog"]
+                   + DAILY * (USD_PER_FIRE["memory"] + USD_PER_FIRE["promotion"]))
         week = {"cautious": 100 * usd_per_point,
                 "middle": 100 * USD_PER_POINT_MIDDLE * ratio,
                 "favorable": 100 * USD_PER_POINT_FAVORABLE * WEEK_RATIO_FAVORABLE[plan]}
-        evals = {"ordinary": on_demand["weekly_points"] * usd_per_point,
-                 "new_model": on_demand["new_model"]["raised_points"] * usd_per_point}
+        points = {"ordinary": on_demand["weekly_points"],
+                  "new_model": on_demand["new_model"]["raised_points"]}
+        evals = {f"{k}_{end}": v * week[end] / 100
+                 for k, v in points.items() for end in ("cautious", "middle")}
         out[plan] = {
-            "fleet_worker_fires": fires, "base_usd": base,
+            "fleet_worker_fires": fires, "base_usd": base, "upkeep_usd": upkeep,
+            "loop_reserve_points": reserve / usd_per_point,
             **{f"week_usd_{k}": v for k, v in week.items()},
             **{f"base_share_{k}": base / v for k, v in week.items()},
+            **{f"upkeep_share_{k}": upkeep / v for k, v in week.items()},
             **{f"eval_usd_{k}": v for k, v in evals.items()},
             **{f"eval_runs_{k}": v / USD_PER_EVAL_FIRE for k, v in evals.items()},
         }
@@ -164,7 +191,11 @@ def rows() -> list[str]:
         row("Base routines, share of the week (model)",
             lambda r: f"~{pct(r['base_share_middle'])} ({pct(r['base_share_favorable'])} to "
                       f"{pct(r['base_share_cautious'])})"),
-        *(row(label, lambda r, k=key: f"about {usd(r[f'eval_usd_{k}'])}: {r[f'eval_runs_{k}']:.0f} runs")
+        row("With evals, the Loop worker and dashboard refresh, a week",
+            lambda r: f"about ${r['upkeep_usd']:.0f}: ~{pct(r['upkeep_share_middle'])}"),
+        *(row(label, lambda r, k=key: f"about {usd(r[f'eval_usd_{k}_cautious'])} to "
+                                      f"{usd(r[f'eval_usd_{k}_middle'])}: "
+                                      f"{r[f'eval_runs_{k}_cautious']:.0f} to {r[f'eval_runs_{k}_middle']:.0f} runs")
           for key, label in (("ordinary", "Evals, at most, in an ordinary week"),
                              ("new_model", "Evals, at most, in a new model's one week"))),
     ]

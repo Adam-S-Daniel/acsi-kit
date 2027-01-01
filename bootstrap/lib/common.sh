@@ -857,9 +857,8 @@ REPO_VARIABLES=(
 
 # fleet_worker_hours <claude plan>: how often fleet-worker-fire.yml fires the
 # fleet worker (its FLEET_WORKER_EVERY_HOURS). About 56 cloud sessions a week
-# at 3 hours cost about $104 (one fire measured at $1.85, 2026-11-13): ~13%
-# of a Max 20x week at the middle estimate, but two Pro weeks, so Pro fires
-# weekly (168)
+# at 3 hours cost about $97 ($1.74 a fire, December 2026): ~5% of an Ultra
+# week at the middle estimate, but half a Pro week, so Pro fires weekly (168)
 # (docs/before-you-start.md#which-plan).
 fleet_worker_hours() {
   case $1 in
@@ -872,8 +871,8 @@ fleet_worker_hours() {
 
 # loop_worker_hours <claude plan>: how often fleet-worker-fire.yml fires the
 # Loop worker (its LOOP_WORKER_EVERY_HOURS, required, no default there). One
-# loop fire a week is about 1% of a Pro week at the measured $1.85 a fire;
-# daily is about 2% of a Max 5x week; 24 is the source owner's own setting on
+# loop fire a week is under 1% of a Pro week at the measured $1.20 a fire;
+# daily is about 1% of a Max 5x week; 24 is the source owner's own setting on
 # Ultra. A scheduled loop fire is also skipped while the account is ahead of
 # its weekly pace, so the cadence is a ceiling. Set on every track: harmless
 # while EVALS_REPO is none, because the fire is skipped then.

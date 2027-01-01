@@ -262,7 +262,9 @@ the weekly eval scope review.
 
 Evals may use 5 points of the weekly allowance in an ordinary week
 (`weekly_points` in `evals/on-demand.yml`) and 15 in a new model's one week
-(`raised_points`). A point is 1% of your own plan's week.
+(`raised_points`). A point is 1% of your own plan's week. These are limits,
+not what evals normally use: with nothing asked for and no new model, no eval
+runs.
 
 Above both limits, `evals/budget.yml` caps the whole loop, the Loop worker
 included, at 30% of the weekly allowance and one run at 0.01 plus a 0.0005
@@ -275,6 +277,14 @@ limits: the in-run stop in the harness, the pre-fire check
 can't read the GitHub API), and the plan, which spends only the room left.
 [What it costs](before-you-start.md#what-it-costs) turns these numbers into
 runs.
+
+The 30% covers more than evals. The guard first takes out what the loop's
+own scheduled tasks use in a week, and charges each eval run the session that
+started it. Both figures come from `spend/weekly.json` on
+`persistent/eval-results`, which only the private [dashboard
+refresh](routines.md#dashboard-refresh) writes. While the tasks' figure is
+missing or more than 3 days old, the guard refuses every eval ([issue
+246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)).
 
 An improve fire is charged about twelve eval fires at their measured mean
 (`IMPROVE_FIRE_UNITS` in `scripts/allowance_guard.py`), or that many full
