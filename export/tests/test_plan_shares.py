@@ -45,11 +45,20 @@ def test_the_docs_quote_the_measured_fleet_size():
 def test_the_base_counts_the_fleet_worker_at_its_cadence(monkeypatch):
     monkeypatch.setattr(plan_shares, "fleet_worker_hours", lambda plan: 168)
     after = plan_shares.model()["pro"]["base_usd"]
+    fire = plan_shares.USD_PER_FIRE
     assert after == pytest.approx(
-        plan_shares.USD_PER_FIRE["fleet_worker"]
-        + plan_shares.CHANGELOG_PER_WEEK["pro"] * plan_shares.USD_PER_FIRE["changelog"]
-        + plan_shares.USD_PER_FIRE["memory"]
-        + plan_shares.SWEEP_PER_WEEK * plan_shares.USD_PER_FIRE["sweep"])
+        fire["fleet_worker"]
+        + plan_shares.CHANGELOG_PER_WEEK["pro"] * fire["changelog"]
+        + 7 * (fire["memory"] + fire["memory_machine"] + fire["promotion"])
+        + plan_shares.SWEEP_PER_WEEK * fire["sweep"])
+
+
+def test_the_docs_quote_what_the_guard_reserves_on_pro():
+    # Lexical: one number in one sentence of prose.
+    found = re.findall(r"sets aside about (\d+) points", " ".join(DOC))
+    want = f"{plan_shares.model()['pro']['loop_reserve_points']:.0f}"
+    assert found and set(found) == {want}, (
+        f"docs/before-you-start.md quotes {found}; the model says {want}")
 
 
 @pytest.mark.parametrize("plan, scale", [("pro", 10), ("max5x", 2), ("max20x", 1)])

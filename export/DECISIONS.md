@@ -3911,3 +3911,15 @@ Reverse: revert this round's commit and re-run the export.
 It has run only against the test suite's stand-in for GitHub, not against real accounts.
 
 Reverse: revert this change. No export output depends on it.
+
+## Usage costs measured again (2026-12-31)
+
+`export/plan_shares.py` and the pages that quote it now use December's figures. Only the kit's own pages and model change; no export output depends on them.
+
+- **Dollars per fire** are means over the owner's recorded runs from 2026-12-16 to 2026-12-31, all on Sonnet 5.5 or 5.6 except the dashboard refresh. They replace one fire of each task from 2026-11-13, when the changelog watcher still ran on a dearer model and curation on Opus.
+- **The base now counts memory promotion and both daily memory curation tasks.** The old model had one curation run a week and no promotion, so a Pro week read about 8% and is about 18%.
+- **Dollars per point:** middle $19.70 (was $14), from 1,489 eval runs priced at weight table 2026-12-27; high end $22 (was $17). The low end stays the exported `legacy_usd_per_point`.
+- **Evals have a range of runs.** The low count is what fits at the legacy rate, which the guard charges when its table does not price the model.
+- **The Loop worker and the dashboard refresh have a row.** The guard needs the refresh before it lets an eval fire, which the pages did not say, and on Pro the loop's tasks use the whole cap (https://github.com/Adam-S-Daniel/acsi-kit/issues/246). The model's figure for those tasks on Ultra, 6.1 points a week, is close to the 5.8 the owner's own record gives.
+
+Reverse: revert this change.

@@ -4,8 +4,8 @@ A routine is a claude.ai cloud session started by a schedule or an API
 trigger (Claude Code's "cloud scheduled tasks"). You create each one at
 https://claude.ai/code/routines. ACSI runs five, plus the eval runner,
 and three more are optional: [article lift](#article-lift), the [dashboard
-refresh](#dashboard-refresh), and the site freshness fixer described with
-it. Each prompt is short and points to a spec file in a repo, so changes to
+refresh](#dashboard-refresh) (needed once you add evals), and the site
+freshness fixer described with it. Each prompt is short and points to a spec file in a repo, so changes to
 the procedure go through pull requests instead of a web form nobody can
 diff.
 
@@ -312,7 +312,13 @@ worker takes these issues, so without this task they wait.
 
 ## Dashboard refresh
 
-This is optional, and the loop runs without it. One source tree in
+Optional on the base track. With evals you need the private dashboard's
+refresh: it writes what the loop's tasks use, and without that figure, or once
+it is more than 3 days old, the allowance guard refuses every eval ([issue
+246](https://github.com/Adam-S-Daniel/acsi-kit/issues/246)). A run costs about
+$4.85 ([what the shares rest
+on](before-you-start.md#what-the-shares-rest-on)). The public page is
+optional either way. One source tree in
 `skills-evals`, [`explorer/src`](../starter/skills-evals/explorer/src),
 builds three pages. Run `npm run build` in `explorer/` to build them.
 `npm run check` fails if a committed page differs from a fresh build.
@@ -342,7 +348,7 @@ artifact, and a refresh republishes it.
    `dashboard/page/datasets.json` as a dataset, including `explorer`
    (`build.py` copies `explorer/latest.json` into it). Use your owner and
    repo names in the live queries. A scheduled task bound to the dashboard's
-   project thread refreshes it every 12 hours from
+   project thread refreshes it daily from
    `dashboard/tasks/refresh.md`.
 2. **The public explorer page.** Publish `explorer/dist/artifact/index.html`
    as a claude.ai artifact, with your `persistent/eval-results` branch's
