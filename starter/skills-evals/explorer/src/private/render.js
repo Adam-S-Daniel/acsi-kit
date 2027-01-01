@@ -1,5 +1,5 @@
 /* One route's content on the private dashboard: Today, Activity, Private use
-   and cost, a private skill's page, and the short page for what moved to the
+   and cost, Setup, a private skill's page, and the short page for what moved to the
    ACSI Explorer. */
 import { STRINGS, useEvalMode } from '../core/strings.js';
 import { fmtDateTime, parseTime, clean } from '../core/format.js';
@@ -81,6 +81,10 @@ export function renderPrivate(doc, route, opts) {
     title = P.tabs.private;
     body = useAndCost(doc, ext);
     foot = [snapshotLine(ext), h('p', { class: 'note utc-note' }, STRINGS.utcNote)];
+  } else if (route.name === 'setup') {
+    title = P.tabs.setup;
+    body = guard(null, () => ext.setup());
+    foot = snapshotLine(ext);
   } else if (route.name === 'skills') {
     if (privateSkills(doc).some((s) => s.name === route.id)) body = subjectPage(doc, 'skills', route.id, ctx);
     else body = ext.loadingPrivate() ? h('p', null, P.loadingPrivate) : movedView(base, hashFor('skills', route.id));

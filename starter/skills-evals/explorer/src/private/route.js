@@ -1,12 +1,12 @@
 /* The private dashboard's hash routes: #/needs (Today), #/activity,
-   #/private (use and cost) and #/skills/<name> (a private skill's page).
+   #/private (use and cost), #/setup (what is in place) and #/skills/<name> (a private skill's page).
    Everything else the dashboard used to show is on the ACSI Explorer, so an
    old address for it opens a short page with a link to the same one there. */
 import { has } from '../core/util.js';
 
-export const TABS = ['needs', 'activity', 'private'];
+export const TABS = ['needs', 'activity', 'private', 'setup'];
 const HERE = { needs: 'needs', overview: 'needs', activity: 'activity', ops: 'activity', cleanup: 'activity', work: 'activity',
-  routines: 'activity', console: 'activity', decisions: 'activity', private: 'private', spend: 'private', impact: 'private', costbenefit: 'private' };
+  routines: 'activity', console: 'activity', decisions: 'activity', private: 'private', spend: 'private', impact: 'private', costbenefit: 'private', setup: 'setup' };
 /* Old route name -> the Explorer route it moved to. The Explorer has no
    #/method: its stories are on the front page, under #/summary. */
 const MOVED = { hooks: 'hooks', skills: 'skills', guidance: 'guidance', models: 'models', changes: 'changes', loop: 'changes',

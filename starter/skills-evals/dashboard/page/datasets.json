@@ -296,5 +296,16 @@
   },
   "staleAfterHours": 50,
   "title": "Refresh clock"
+ },
+ "setup": {
+  "description": "Every component of the system, the pieces each needs, and whether each piece is in place, with what showed it. The list is dashboard/setup.yml; the readings come from GitHub, the scheduled tasks and the usage counts.",
+  "schedule": "Rebuilt on every refresh",
+  "source": {
+   "kind": "file",
+   "name": "setup.json",
+   "url": "/_blob/<uploaded id>"
+  },
+  "staleAfterHours": 50,
+  "title": "Setup"
  }
 }

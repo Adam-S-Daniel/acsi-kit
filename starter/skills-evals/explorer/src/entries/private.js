@@ -1,6 +1,6 @@
 /* The private ACSI Dashboard (dashboard/page/index.html, a claude.ai
    Dashboard artifact): only what the public Explorer does not show. Today,
-   Activity, and Private use and cost, from the dashboard's own datasets and
+   Activity, Private use and cost, and Setup, from the dashboard's own datasets and
    the part of the public document in `explorer`. Private-skill results
    (dataset `explorer_private`) merge in with a "Private" badge. Never
    imported by public.js. */

@@ -13,6 +13,7 @@ import { alertText, alertHref } from '../views/alerts.js';
 import { runsBlock, PROBLEMS_PANEL, runName } from '../views/ops.js';
 import { byKey } from '../views/changes.js';
 import { rowsOf, some, listCell } from './datasets.js';
+import { setupView } from './setup.js';
 import { P } from './strings.js';
 import { conversionView } from './conversion.js';
 import { isTrending, isSettled, alertKindLabel } from '../core/stats.js';
@@ -493,6 +494,7 @@ export function makeExt(dash, opts) {
     /* How many things wait on the owner, for the tab. */
     due: () => (rowsOf(dash, 'waiting') || []).length,
     snapshot: () => snapshotMs(dash),
+    setup: () => setupView(rowsOf(dash, 'setup')),
     /* True until the private-skill results have loaded or failed. */
     loadingPrivate() {
       try { return dash.data('explorer_private').status === 'loading'; } catch (e) { return false; }

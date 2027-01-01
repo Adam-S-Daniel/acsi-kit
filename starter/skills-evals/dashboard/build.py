@@ -37,11 +37,13 @@ from urllib.parse import urlsplit
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO / "harness"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import account_week  # noqa: E402
 import allowance_points  # noqa: E402
 from eval_facts import (add_costs, arm_model, cli_version, cost, fired_at, iso, judge,  # noqa: E402,F401
                         objective, scored_runs)
 import loop_activity  # noqa: E402
+import setup_status  # noqa: E402
 import store_space  # noqa: E402
 from spend_weeks import (API_BILLED, api_billed_usd, eval_rate as measured_eval_rate, eval_run_points,  # noqa: E402,F401
                          fires_wait, label_start, lock_due, locked_rows, parse, run_counts, week_of, week_starts,
@@ -1318,6 +1320,10 @@ def build(results, inputs, config, now, raw=None, tb=None):
     out["budget"] = budget()
     out["roster"] = roster(load(os.path.join(config, "roster.json"), {}))
     out["usage_rows"], out["usage_sources"], _ = usage(results)
+    out["setup"] = setup_status.rows(
+        setup_status.manifest(), inp(setup_status.PROBE_FILE, {}), now=now, site=site,
+        routines=load(os.path.join(config, "routines.json")), triggers=trigger_dump,
+        run_watch=inp("run_watch.json", {}), sources=out["usage_sources"])
     out["threads"] = threads(thread_dump, site, inp("thread_branches.json", {}))
     out["routines"] = routines(load(os.path.join(config, "routines.json")), trigger_dump,
                                inp("workflow_runs.json", {}), now, inp("workflow_states.json", {}))

@@ -13,7 +13,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 REFRESH = REPO / "dashboard" / "refresh"
-PY_HELPERS = ["threads_from_transcripts.py", "append_owner_messages.py", "append_session_costs.py", "append_routine_fires.py", "collect_runs.py", "copy_standing_yes.py", "stale_alarms.py", "run_watch.py", "dataset_docs.py", "store_usage.py", "pack_datasets.py"]
+PY_HELPERS = ["threads_from_transcripts.py", "append_owner_messages.py", "append_session_costs.py", "append_routine_fires.py", "collect_runs.py", "copy_standing_yes.py", "stale_alarms.py", "run_watch.py", "dataset_docs.py", "store_usage.py", "pack_datasets.py", "setup_probe.py"]
 SH_HELPERS = ["refresh.sh", "half_built.sh", "loop_prs.sh", "mark_published.sh"]
 
 
@@ -51,8 +51,9 @@ class RefreshHelpers(unittest.TestCase):
         # The fire ledger is not under DASHBOARD_HOME; its own variable is
         # checked in test_routine_fire_ledger_appends_once_per_session.
         # dataset_docs.py reads only the repository and writes only where --out says;
-        # pack_datasets.py works only in the folder it is given.
-        for name in [n for n in PY_HELPERS if n not in ("append_routine_fires.py", "dataset_docs.py", "pack_datasets.py")]:
+        # pack_datasets.py works only in the folder it is given;
+        # setup_probe.py takes no data argument (test_issue_dashboard_setup.py checks it).
+        for name in [n for n in PY_HELPERS if n not in ("append_routine_fires.py", "dataset_docs.py", "pack_datasets.py", "setup_probe.py")]:
             r = run_py(name, "[]")
             self.assertNotEqual(r.returncode, 0, name)
             self.assertIn("DASHBOARD_HOME", r.stderr + r.stdout, name)

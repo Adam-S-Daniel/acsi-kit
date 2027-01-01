@@ -1,0 +1,16 @@
+{
+ "read_at": "2026-01-06T12:00:00Z",
+ "readings": {
+  "repo|skills-evals": {
+   "state": "in",
+   "detail": "Found",
+   "at": "2026-01-06T12:00:00Z",
+   "url": "https://github.com/example-owner/skills-evals"
+  },
+  "secret|skills-evals||PRIVACY_DENYLIST|": {
+   "state": "missing",
+   "detail": "Not set",
+   "at": "2026-01-06T12:00:00Z"
+  }
+ }
+}

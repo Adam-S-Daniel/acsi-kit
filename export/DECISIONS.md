@@ -3973,3 +3973,17 @@ The daily re-sync held `skills-evals` back. The other four public sources move i
 | wsl-automation | `876b32c538b7` | `2a9ddbb76eba` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Re-pin round 49 (2027-01-01): `skills-evals`, for the dashboard's Setup tab
+
+The owner asked for a view, for adopters and the owner alike, of every component with its pieces and whether each is in place (https://github.com/Adam-S-Daniel/skills-evals/pull/1628).
+
+- **Ships with no edit.** `dashboard/setup.yml` lists the components; the ordinary name substitution makes it the adopter's.
+- **`export/tests/test_setup_tab.py`, new.** Every file, workflow, step, name and guide link in that list must exist in the kit, or the tab would call a complete setup incomplete. Renaming one here means changing `dashboard/setup.yml` in the source first.
+- **`docs/routines.md`** names the fourth tab and the one check to run on your own computer.
+
+| Source | Before | After |
+|---|---|---|
+| skills-evals | `54f336a48d9f` | `b15cb5ec72e1` |
+
+Reverse: revert this round's commit and re-run the export.
