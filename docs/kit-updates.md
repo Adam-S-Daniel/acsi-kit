@@ -49,7 +49,7 @@ today.
   lists it edited: the example repos it took out stay out, and `skills-evals`
   stays in.
 - **A release that both of you raised,** as Dependabot does, becomes the
-  higher one (`PyYAML==6.0.5`, `actions/checkout@v7.0.1`). Commit shas can't be
+  higher one, such as `PyYAML==6.0.5` over `PyYAML==6.0.4`. Commit shas can't be
   compared, so those are listed.
 - **A plugin's version** that both of you raised becomes the higher one plus one
   patch step.
