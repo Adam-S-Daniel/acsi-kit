@@ -214,6 +214,23 @@ edits:
     old: "        cal = aw.load()\n        self.assertEqual(cal, aw.CALENDAR)\n        self.assertEqual(cal.document(), GOOD)\n"
     new: "        # The file may hold your own week: it has to load, and the values\n        # compared are the fixture's (test/pinned_calendar.py).\n        self.assertIsInstance(aw.load(), aw.Calendar)\n        self.assertEqual(aw.CALENDAR.document(), GOOD)\n"
     why: The committed file holds the adopter's week once they write it.
+  # ---- An adopter's week need not start on a Monday (acsi-kit#265) ------
+  - path: scripts/ingest_routine_results.py
+    old: "        if day.weekday() != 0:\n            raise Rejected(f\"{where}: week {i} does not start on a Monday\")\n"
+    new: "        if day.weekday() != 0 and day.weekday() != _cost_weekday():  # Monday: rows from the shipped week\n            raise Rejected(f\"{where}: week {i} does not start on a Monday or on your reset day\")\n"
+    why: >-
+      The cost weeks start on the weekday of the adopter's own reset (UTC), and
+      the source's gate refused every spend file whose weeks were not Mondays.
+  - path: scripts/ingest_routine_results.py
+    old: "def _rate_share(run_id: str) -> float:\n"
+    new: "def _cost_weekday() -> int:\n    \"\"\"The weekday (Monday 0, UTC) the cost weeks start on (evals/account-week.yml).\"\"\"\n    _harness()\n    import account_week  # noqa: PLC0415\n    return account_week.cost_start().weekday()\n\n\ndef _rate_share(run_id: str) -> float:\n"
+    why: The weekday that gate compares with.
+  - path: dashboard/build.py
+    old: "    if change[\"kind\"].startswith(\"guidance\"):\n"
+    new: "    day = datetime.fromisoformat(label).date() + timedelta(days=3)  # usage rows are keyed by ISO Monday,\n    label = (day - timedelta(days=day.weekday())).isoformat()  # so take the one most of this cost week is in\n    if change[\"kind\"].startswith(\"guidance\"):\n"
+    why: >-
+      A cost week labeled with another weekday matched no usage row, so every
+      change read as unused.
   - path: explorer/glosses.yml
     old: "git-practices: "
     new: "working-habits: \"How Claude works in any project: test each change, keep to the task, and say what was run.\"\ngit-habits: \"Small commits that say why, and never rewriting work that is already shared.\"\ngit-practices: "

@@ -87,7 +87,7 @@ run `bash bootstrap/verify.sh` for the whole setup and show its result.
   allowance resets (claude.ai's Settings, Usage), in their `TIME_ZONE`, and
   opens a pull request that writes it. The user reads it off their own page;
   never guess it. Without a terminal, they set `WEEKLY_RESET` in `fleet.env`
-  and run `bash bootstrap/regenerate.sh account-week`.
+  and run `add-evals.sh` again.
 - **The merges** (steps 36 and 35): the `skills-evals` starter pull request,
   the allowance week's, then one each in `repo-settings` and `_agent-guidance`
   (`evals-fleet`). The user merges all of them. Until the last two merge, an "Unclassified for cron
