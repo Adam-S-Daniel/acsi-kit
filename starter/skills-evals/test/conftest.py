@@ -18,6 +18,7 @@ import tempfile
 
 import pytest
 
+import pinned_calendar  # noqa: F401  (pins the account week)
 from shard import assign, nodeid_key, parse_shard
 
 

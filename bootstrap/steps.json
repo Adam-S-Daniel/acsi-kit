@@ -367,7 +367,7 @@
     {
       "id": "35",
       "title": "Add skills-evals",
-      "run": "`bootstrap/add-evals.sh`, again if it stopped (it resumes). It is done once you merge the two pull requests it prints last (in `repo-settings` and `_agent-guidance`). By then it has created `skills-evals` with its labels and results branch, stored the privacy list, run `bootstrap/create-environments.sh` (only after the Loop worker's values are stored), stored the eval runner's values, declared `skills-evals` in `fleet.yml`, applied the settings, and turned on the session miner and usage census on this machine",
+      "run": "`bootstrap/add-evals.sh`, again if it stopped (it resumes). It is done once you merge the two pull requests it prints last (in `repo-settings` and `_agent-guidance`). By then it has created `skills-evals` with its labels and results branch, stored the privacy list, run `bootstrap/create-environments.sh` (only after the Loop worker's values are stored), stored the eval runner's values, asked for your weekly reset day and time and written it into `skills-evals`, declared `skills-evals` in `fleet.yml`, applied the settings, and turned on the session miner and usage census on this machine",
       "kind": "script",
       "part": "evals",
       "track": "evals",
@@ -383,6 +383,7 @@
           "variables",
           "regen:run-health-sha",
           "regen:actions-lock",
+          "regen:account-week",
           "regen:evals-fleet",
           "settings",
           "values:routine-fire"

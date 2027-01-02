@@ -781,6 +781,8 @@ def removed_with_runs(explorer):
 def week_uses(change, label, usage_rows):
     """Uses in one cost week of a change's subject: the sessions that used a skill (its invocations, in a row with no
     session count: one session's subagents can call a skill many times, skills-evals#1491), or that loaded guidance."""
+    day = datetime.fromisoformat(label).date() + timedelta(days=3)  # usage rows are keyed by ISO Monday,
+    label = (day - timedelta(days=day.weekday())).isoformat()  # so take the one most of this cost week is in
     if change["kind"].startswith("guidance"):
         return sum(r.get("sessions") or 0 for r in usage_rows
                    if r["kind"] == "guidance" and r["name"] == "full" and r["week"] == label)

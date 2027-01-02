@@ -46,6 +46,7 @@ handles it:
 | `wsl-automation` | The waiting feed's repository | 22 |
 | `skills-evals` | `.github/workflows/scheduled-run-health.yml` | 35 |
 | `skills-evals` | `.github/workflows/actions.lock` | 35 |
+| `skills-evals` | `evals/account-week.yml` | 35 |
 | `skills-evals` | The routine trigger id | 24, 35 |
 | `skills-evals` | `.github/workflows/eval.yml` | 36 |
 | `acsi-agentskills` | `skills.lock` | 4 |

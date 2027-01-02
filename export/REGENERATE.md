@@ -167,6 +167,16 @@ base repos' items for you, in their starter pull requests where it can.
 
 ## `skills-evals`
 
+- **`evals/account-week.yml`** is the source owner's allowance week: their
+  reset day, the resets they pressed and their first cost week. The allowance
+  guard and the dashboard read it. `bootstrap/add-evals.sh` asks for your
+  reset day and time, and `regenerate.sh account-week` writes yours from
+  `WEEKLY_RESET` and `TIME_ZONE` in `fleet.env`, with no reset history:
+
+  ```bash
+  bash bootstrap/regenerate.sh account-week
+  ```
+
 - **`.github/workflows/scheduled-run-health.yml`** calls `_agent-guidance`'s
   reusable at a placeholder sha (DECISIONS C4), as in `repo-settings` above;
   the same `sed` command fixes it.

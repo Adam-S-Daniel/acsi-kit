@@ -66,8 +66,12 @@ leaves this computer alone.
   Press Enter to skip.
 - The [eval runner](routines.md#the-eval-runner) routine's bearer and trigger
   id.
-- Three merges: the `skills-evals` starter pull request, then one pull
-  request each in `repo-settings` and `_agent-guidance`.
+- The day and time your weekly allowance resets, as claude.ai's Settings,
+  Usage shows it, in your `TIME_ZONE` (such as `Mon 13:00`). `skills-evals`
+  ships with the source owner's week, and a pull request makes it yours.
+- The merges: the `skills-evals` starter pull request, the one for your
+  allowance week, then one pull request each in `repo-settings` and
+  `_agent-guidance`.
 
 **What it does**
 
@@ -87,8 +91,9 @@ leaves this computer alone.
    `_agent-guidance`'s `EVALS_REPO`, which flips from `none` to
    `<you>/skills-evals`.
 7. `set-secrets.sh --only routine-fire`.
-8. `regenerate.sh run-health-sha` and `actions-lock` for `skills-evals`, only
-   if their checks fail. If they do, there is one more pull request to merge.
+8. `regenerate.sh account-week`, `run-health-sha` and `actions-lock` for
+   `skills-evals`, each only if its check fails, with a pull request to merge
+   for each that changes something.
 9. `regenerate.sh evals-fleet`. The starter's `fleet.yml` declares only the
    base repos. The `skills-evals` element waits in
    `repo-settings/fleet.evals.yml`, which nothing applies. The task appends

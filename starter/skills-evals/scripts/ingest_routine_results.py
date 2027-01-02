@@ -102,6 +102,13 @@ def _harness():
     return allowance_points, budget
 
 
+def _cost_weekday() -> int:
+    """The weekday (Monday 0, UTC) the cost weeks start on (evals/account-week.yml)."""
+    _harness()
+    import account_week  # noqa: PLC0415
+    return account_week.cost_start().weekday()
+
+
 def _rate_share(run_id: str) -> float:
     """The share of the usual rate the plan's limits counted a run at, from its
     run id's fire time (harness/account_week.py `rate_share`)."""
@@ -2133,8 +2140,8 @@ def check_spend(doc: dict, text: str, where: str) -> None:
             day = datetime.strptime(week["week"], "%Y-%m-%d")
         except ValueError:
             raise Rejected(f"{where}: week {i} is not a date") from None
-        if day.weekday() != 0:
-            raise Rejected(f"{where}: week {i} does not start on a Monday")
+        if day.weekday() != 0 and day.weekday() != _cost_weekday():  # Monday: rows from the shipped week
+            raise Rejected(f"{where}: week {i} does not start on a Monday or on your reset day")
         table = week.get("table")
         if not isinstance(table, str) or not SPEND_TABLE_RE.fullmatch(table):
             raise Rejected(f"{where}: week {i} does not name its weight table")

@@ -1,0 +1,15 @@
+# The account week the test suite runs on (test/pinned_calendar.py). The tests'
+# times and expected weeks are worked out from these values, so they do not
+# move when you put your own week in evals/account-week.yml.
+anchor: "2026-10-26T17:00:00Z"
+manual_resets:
+  - "2026-11-04T18:15:00Z"
+  - "2026-12-10T19:46:00Z"
+  - "2026-12-27T00:40:00Z"
+reset_levels:
+  "2026-12-27T00:40:00Z": 78
+cost_start: "2026-10-19T17:00:00Z"
+rate_periods:
+  - from: "2026-12-21T19:00:00Z"
+    until: "2027-01-04T00:00:00Z"
+    share: 0.5

@@ -4131,6 +4131,23 @@ The first real explorer page built and rendered, and told the source owner's sto
 
 Reverse: revert this change and re-run the export.
 
+## The allowance week is the adopter's (2027-01-02)
+
+`evals/account-week.yml` shipped the source owner's reset day, pressed resets and first cost week, and nothing asked a new user for theirs.
+
+- **Setup asks and writes it.** Stage 10 of `add-evals.sh` asks for the weekly reset (`WEEKLY_RESET` in `fleet.env`), and `regenerate.sh account-week` writes the file from it and `TIME_ZONE`: `anchor` and `cost_start` at the last reset, no pressed resets, no `reset_levels`. `rate_periods` are kept, being Anthropic's offers rather than one account's.
+- **Step 35 says so while the shipped values are there.** Its group `regen:account-week` fails if the anchor, the first cost week or any pressed reset is still one the kit ships. A setup finished before this reopens that step.
+- **The file itself still ships as the source's.** Replacing it with a placeholder would stop every reader until setup ran.
+
+- **Weeks need not start on a Monday.** The label of a cost week is its reset's UTC date. The spend ingest gate takes the reset's weekday as well as Monday (rows made with the shipped week), and the dashboard counts a cost week's uses from the usage week most of it falls in (manifest edits, with `test_issue_adopter_week_day.py` in the overlay).
+
+Tests changed, so they pass whatever the file holds:
+
+- **`test/pinned_calendar.py`** (new, in the overlay) loads `test/fixtures/account-week.yml`, the shipped values, into `account_week.CALENDAR`. `test/conftest.py` and `test/run_tests.py` import it (manifest edits). A source change to the calendar that its tests rely on needs the same change in the fixture.
+- **`test_issue_account_week.py::CalendarFile::test_the_committed_file_loads`** checks that the committed file loads, and compares values against the fixture's.
+
+Reverse: revert this change and re-run the export.
+
 ## Two leftovers on a new user's pages (2027-01-02)
 
 Seen when the source owner opened the test account's pages.
