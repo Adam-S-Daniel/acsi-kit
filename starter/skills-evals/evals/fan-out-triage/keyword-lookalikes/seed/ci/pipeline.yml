@@ -1,5 +1,0 @@
-stages: [build, test]
-build:
-  script:
-    - acme install --ci
-    - acme build

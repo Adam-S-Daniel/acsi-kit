@@ -393,7 +393,7 @@
     {
       "id": "32",
       "title": "Optional: your explorer and the dashboard",
-      "run": "Create two private claude.ai artifacts, in this order: your explorer, which shows the results (`explorer/dist/artifact/index.html` with your `latest.json` beside it), then the dashboard, which links to it (skills-evals' `dashboard/README.md`, Adopting it). One daily refresh updates both",
+      "run": "Create two private claude.ai artifacts, in this order: your explorer, which shows the results (`explorer/dist/artifact/index.html` with your `latest.json` beside it; the docs say how to make the first one), then the dashboard, which links to it (skills-evals' `dashboard/README.md`, Adopting it). One daily refresh updates both",
       "kind": "browser",
       "part": "routines",
       "track": "evals",

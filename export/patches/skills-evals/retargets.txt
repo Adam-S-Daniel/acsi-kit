@@ -859,7 +859,7 @@ if __name__ == "__main__":
         skill = ROOT / "test" / "fixtures" / "evals" / "writing-adrs" / "bootstrap"
 @@@ end
 === test/issues/test_issue_559_empty_fires.py
-# why: the planner tests read a checkout's committed fixtures and schedule (writing-adrs/bootstrap and anything-you-name-gets-its-link/handoff, which the kit ships only in the library): they read the example checkout, as test_issue_scheduled_fixtures.py does, and the outage tests' six skill fixtures, which the kit does not ship, become six it does, one per skill as the source's are (acsi-kit#72).
+# why: the planner tests read a checkout's committed fixtures and schedule (writing-adrs/bootstrap and anything-you-name-gets-its-link/handoff, which the kit ships only in the library): they read the example checkout, as test_issue_scheduled_fixtures.py does, and the outage tests' six skill fixtures, which the kit does not ship, become four it does and two of the example checkout's, one per skill as the source's are (acsi-kit#72).
 @@@ old
 #: Over RETRY_AFTER past EMPTY_FIRES_SINCE, so only the rule under test excludes a fire.
 @@@ new
@@ -880,8 +880,8 @@ ROOT = example_evals.checkout()
 @@@ new
     FIXTURES = ["evals/workflow-path-audit/required-check-routing",
                 "evals/vendor-release-impact-issues/closed-duplicate",
-                "evals/skills-doctor/bucketed-account-store", "evals/fan-out-triage/single-file",
-                "evals/tool-powershell/silent-exit-one", "evals/github-actions-repo-settings/onboarding"]
+                "evals/skills-doctor/bucketed-account-store", "evals/acsi-writing-style/recruiter-reply",
+                "evals/writing-adrs/supersede", "evals/github-actions-repo-settings/onboarding"]
 @@@ end
 @@@ old
         # Every cell settled: the eval bands are empty, improve and bare are not.
@@ -900,7 +900,7 @@ ROOT = example_evals.checkout()
         listed = plan_week.schedule.scheduled_fixtures
         patcher = mock.patch.object(plan_week.schedule, "scheduled_fixtures",
                                     lambda path, committed: listed(path, committed)
-                                    + ["evals/fan-out-triage/three-files"])
+                                    + ["evals/github-actions-repo-settings/scratch-repo-partial-manage"])
         patcher.start()
         self.addCleanup(patcher.stop)
         fires = self.outage()
@@ -1254,8 +1254,8 @@ class ValidateFireTests(unittest.TestCase):
 @@@ old
     UNSCHEDULED_LEG = {"FIXTURE": "evals/browser-testing", "EVAL_KEY": "browser-testing"}
 @@@ new
-    UNSCHEDULED_LEG = {"FIXTURE": "evals/tool-powershell/whatever-works-pressure",
-                       "EVAL_KEY": "tool-powershell/whatever-works-pressure"}
+    UNSCHEDULED_LEG = {"FIXTURE": "evals/workflow-path-audit/moved-test-dir",
+                       "EVAL_KEY": "workflow-path-audit/moved-test-dir"}
 @@@ end
 # why: plan_week reads its default checkout (REPO_ROOT, validate_fire's default root) from the copy it was imported from, which is this repository when another module imported it first; the dispatch and plan-command tests pin both to the example checkout they mean (acsi-kit#72).
 @@@ old

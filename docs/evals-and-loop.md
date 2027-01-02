@@ -333,6 +333,9 @@ improvement run waits until some evals have been measured.
   removed skill's fixtures off the schedule, and puts them back if the skill
   returns. The change is an `eval-scope/<run id>` pull request that merges on
   its own.
+- **Draft evals for uncovered skills:** off until you set the repository
+  variable `SKILL_GAP_PARENT_ISSUE` to the number of an open issue in
+  `skills-evals`. `skill-coverage.yml` then files up to three drafts a day under it.
 - **Remove:** every day, `skill-coverage.yml` computes each skill's verdict.
   A `retire` verdict on a skill or section you asked about gets a removal pull request (`retirement_mode: auto`)
   or an issue. The pull request merges only after a fresh-context agent

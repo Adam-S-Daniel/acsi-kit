@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "test"))
 from lockfile_pins import lock_problem  # noqa: E402
-import scaffold_skill_gaps as gaps  # noqa: E402
+with mock.patch.dict("os.environ", {"SKILL_GAP_PARENT_ISSUE": "62"}):
+    import scaffold_skill_gaps as gaps  # noqa: E402
 from scheduler_schedules import scheduled_on  # noqa: E402
 
 
@@ -209,6 +210,15 @@ class DraftTests(unittest.TestCase):
 
 
 class AutomationTests(unittest.TestCase):
+    def test_with_no_tracking_issue_the_census_is_published_and_nothing_proposed(self):
+        census, sources = world()
+        api = FakeGitHub()
+        with mock.patch.object(gaps, "PARENT", 0):
+            self.assertEqual(gaps.automate(api, census, sources, "42", "a" * 40, write=True), [])
+        written = [path for method, path, _ in api.calls if method != "GET"]
+        self.assertTrue(any("/contents/coverage/latest.json" in path for path in written))
+        self.assertFalse([path for path in written if "/contents/" not in path])
+
     def test_dry_run_makes_no_github_calls_and_selects_at_most_three(self):
         census, sources = world()
         tags = gaps.automate(None, census, sources, "42", "a" * 40, write=False)
