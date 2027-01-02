@@ -4048,6 +4048,17 @@ The owner said yes to lighter defaults on Max 5x. Daily, the watcher used about 
 
 Reverse: revert this change.
 
+## Max 5x refreshes the dashboard weekly (2027-01-02)
+
+The owner said yes to a weekly refresh on Max 5x, and then chose "Weekly, with a safe fallback" for the guard. A refresh costs about $4.85, so a daily one takes 3 to 5 points of a Max 5x week and a weekly one under 1.
+
+- **The guard** refused every eval once the measured figure was over 3 days old, which a weekly refresh passes each week. With `loop_jobs_estimate` in the budget, which setup writes, it now takes the larger of the old figure and the estimate (https://github.com/Adam-S-Daniel/skills-evals/pull/1634).
+- **`bootstrap/lib/plan_sizing.py`** writes the plan's interval into five `skills-evals` files on Max 5x (`refresh_edits`). Left at 24 hours, the page would call every figure late after two days, each run would report a missed one, and the daily check of the spend record would open an issue every week. Each text must be there as often as expected, or nothing is written.
+- **The docs and the plan table** say weekly on Max 5x and daily on Ultra. `export/plan_shares.py` prices each plan at its own interval.
+- **An adopter who added evals before this** keeps the daily interval until they take the newer starter, which `copy-starter.sh` sizes again. The README's update notes say to do that before changing the schedule.
+
+Reverse: revert this change.
+
 ## Clearer messages from the setup commands (2027-01-02)
 
 The same walk on a Free test account found places where a command's words sent the reader the wrong way, and one scheduled job that failed by design.
