@@ -281,13 +281,16 @@ class RefreshHelpers(unittest.TestCase):
         files = {k for k, v in defined.items() if v["source"]["kind"] == "file"}
         out = self.home / "docs"
 
-        def run(uploads):
+        def run(uploads, *more):
             return subprocess.run(["bash", "-c", 'exec python3 -I "$0" "$@"', str(REFRESH / "dataset_docs.py"), "--out",
-                                   str(out), "--at", "2026-01-05T12:00:00Z", json.dumps(uploads)],
+                                   str(out), "--at", "2026-01-05T12:00:00Z", json.dumps(uploads), *more],
                                   env=_env(None), capture_output=True, text=True, timeout=60, check=False)
 
         self.assertIn("no file dataset named nope", run({"nope": "/_blob/a"}).stderr)
         self.assertIn("not a /_blob/ url: threads", run({"threads": "https://example.com/a"}).stderr)
+        self.assertIn("no dataset named nope", run({}, "--without", "nope").stderr)
+        self.assertEqual(run({}, "--without", "explorer_private").returncode, 0)
+        self.assertEqual({p.stem for p in out.iterdir()}, files - {"explorer_private"})
         r = run({"threads": "/_blob/abc"})
         self.assertEqual(r.returncode, 0, r.stderr)
         docs = {p.stem: json.loads(p.read_text()) for p in out.iterdir()}

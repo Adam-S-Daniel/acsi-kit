@@ -4115,3 +4115,18 @@ Each fix above uncovered the next stop, because every test started from a system
 - **Two false alarms are gone.** The first build would have opened an issue about a front page story the kit does not ship, and one about three skills "older than shown". The cross-check now waits for `explorer/tour.yml` to exist, and `evals/agent-made-origins.yml` starts empty: its rows were the source owner's own history.
 
 Reverse: revert this change and re-run the export.
+
+## A new user's explorer shows only their own history (2027-01-02)
+
+The first real explorer page built and rendered, and told the source owner's story as the new user's.
+
+- **A removal counts only where the registry once had the skill.** "Latest changes" listed four skills the source owner removed, with "its eval runs showed no benefit". They came from `docs/skill-impact.md`, which the registry ships with its history. `explorer_data.py` now leaves out an entry for a skill that registry's own git history never held. The log itself stays as it is: the registry's check refuses any pull request that drops an entry, so shortening it would fail the update of every older copy.
+- **"0 help, of 4 evaluated" is "None evaluated yet."** The figure counted every skill that has an eval. It now counts those with a run or a verdict.
+- **A dashboard without a claude.ai project.** `new_folder.py --no-project` records it, and the refresh then lists no threads instead of stopping for them. One of `--project` and `--no-project` is required. Without a project there is no scheduled refresh, and the README says to run it by hand.
+- **"Adopting it" names what `refresh.sh` needs:** `DASHBOARD_HOME`, `ROUTINE_FIRES_LEDGER` and `WORKFLOWS_ROOT`.
+- **"Adopting it" can be followed to a real dashboard.** It builds the data first, says which artifact type to start from and which documents to write, and leaves out `explorer_private`, a file most people never have. `dataset_docs.py --without explorer_private` keeps a later refresh from updating that missing document, which failed every other update with it.
+- **No standing-yes log reads "Nothing logged yet",** with no count. A log that is named and can't be read still reads "Log not found".
+
+`export/tests/test_day_one.py` checks the first three on a new account's state.
+
+Reverse: revert this change and re-run the export.

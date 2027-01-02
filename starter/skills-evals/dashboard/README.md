@@ -415,7 +415,10 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
    For each changed file, run Artifact `publish` with the dashboard's `url`, `asset: true` and
    `file_path`, one file per call. Then run
    `python3 -I dashboard/refresh/dataset_docs.py --out <folder> --at <now, UTC> '{"<id>": "/_blob/<id>", ...}'`
-   with the uploaded files' urls: it writes one update per `file` dataset, uploaded or not, with
+   with the uploaded files' urls. Add `--without explorer_private` at the end when `refresh.sh` printed a
+   `SKIP:` line for it: the dashboard has no such document, and one update to a missing document fails them
+   all. The first time `refresh.sh` does write that file, `set` `datasets/explorer_private` to its whole entry
+   in `page/datasets.json`. The helper writes one update per `file` dataset, uploaded or not, with
    its title, description, schedule and freshness limit from `page/datasets.json`. Send them all as
    `update` writes on `datasets/<id>` in one call (ArtifactData `batch`, or `db_write_files` with
    each file's path), never typing the fields yourself, pinned with `if_version` (read the versions with ArtifactData `list` on
@@ -702,16 +705,30 @@ source holds them:
    your explorer is already a website, skip this.)
 2. Make the private dashboard folder, with no example rows in it:
    `python3 -I dashboard/refresh/new_folder.py <folder> --owner <you> --project <your claude.ai project id> --explorer-url <address>`.
-   Leave `--explorer-url` out if you have no explorer yet. Add `--eval-runner <trig_ id>` and
+   With no claude.ai project, give `--no-project` in place of `--project <id>`: the page then
+   lists no threads, and a refresh has no steps 1 to 3. Leave `--explorer-url` out if you have no explorer yet. Add `--eval-runner <trig_ id>` and
    `--fleet-worker <trig_ id>` for the scheduled tasks you have. Every other task you want in the
    table is a row you add to `config/routines.json`; `config.example/` shows each file filled in, with
    invented data.
    Then make the branch that keeps what each scheduled run cost, unless it exists, in a clone of
    your `acsi-agentskills-private`:
    `git switch --orphan persistent/usage-events && mkdir -p spend && touch spend/routine-fires.jsonl && git add spend && git commit -m "Start the fire cost ledger" && git push -u origin HEAD`.
-3. Create a Dashboard artifact. Write `page/index.html` to `files/index.html`,
-   and each entry of `page/datasets.json` to `datasets/<id>`, with your owner and
-   repo names in the live queries.
-4. Run one refresh by hand, then schedule `tasks/refresh.md` every 24 hours (7:29 AM ET; `REFRESH_INTERVAL_HOURS` in `build.py`).
-5. The page's words are in `explorer/src/core/strings.js` (shared) and
+3. Build the data: run "Refresh" above by hand, from step 0 through step 7. `refresh.sh` needs three
+   settings exported first: `DASHBOARD_HOME` (the folder from step 2), `ROUTINE_FIRES_LEDGER` (that
+   branch's `spend/routine-fires.jsonl`) and `WORKFLOWS_ROOT` (the folder that holds your
+   `_agent-guidance` clone). Refresh step 5 shows how to get the last two.
+4. Create the dashboard from claude.ai's Dashboard artifact type, which its list of types calls
+   "Data" (ask Claude to list the artifact types). Write these documents to it in one batch:
+   - `dash/meta`: `{"title": "ACSI Dashboard"}`.
+   - `files/index.html`: `page/index.html`, in the field `text`.
+   - `datasets/<id>`: each entry of `page/datasets.json`, with your owner and repo names in the live
+     queries. For each `file` entry, upload the file of that name that `refresh.sh` built (Refresh step 8
+     says how), put the address it gets in place of `/_blob/<uploaded id>`, and add
+     `"updated": {"at": "<now, UTC>", "by": "Claude"}`. Leave out `explorer_private` when there is no
+     such file: most people have none.
+   Then run `bash dashboard/refresh/mark_published.sh page`.
+5. Keep it current. The scheduled task needs a claude.ai project, where its thread tools and your
+   private folder are. With no project, keep the folder on your computer and run the refresh by hand
+   when you want newer numbers. In a project, schedule `tasks/refresh.md` every 24 hours (7:29 AM ET; `REFRESH_INTERVAL_HOURS` in `build.py`).
+6. The page's words are in `explorer/src/core/strings.js` (shared) and
    `explorer/src/private/strings.js` (this page only); rebuild after editing.

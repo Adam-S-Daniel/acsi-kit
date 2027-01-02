@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Write the live `datasets/<id>` update for every file dataset, one JSON file each.
 
-usage: dataset_docs.py --out <folder> --at <ISO time> '<json {dataset id: "/_blob/<id>"}>'
+usage: dataset_docs.py --out <folder> --at <ISO time> '<json {dataset id: "/_blob/<id>"}>' [--without <dataset id>]
+
+--without leaves out a dataset the live dashboard does not have.
 
 The argument names the files uploaded this run; a dataset not in it keeps its live
 `source` and is only stamped. Each file also carries FIELDS from page/datasets.json,
@@ -38,12 +40,17 @@ def docs(defined: dict[str, dict], uploads: dict[str, str], at: str) -> dict[str
 
 
 def main(argv: list[str]) -> None:
+    without = argv.pop() if len(argv) == 7 and argv[5] == "--without" else None
+    if without:
+        argv.pop()
     if len(argv) != 5 or argv[0] != "--out" or argv[2] != "--at":
         sys.exit(__doc__)
     if datetime.datetime.fromisoformat(argv[3].replace("Z", "+00:00")).tzinfo is None:
         sys.exit("--at needs a time zone")
     with DATASETS.open() as f:
         defined = json.load(f)
+    if without and defined.pop(without, None) is None:
+        sys.exit(f"STOP: page/datasets.json defines no dataset named {without}.")
     folder = Path(argv[1])
     folder.mkdir(parents=True, exist_ok=True)
     written = docs(defined, json.loads(argv[4]), argv[3])

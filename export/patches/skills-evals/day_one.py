@@ -10,6 +10,18 @@ issues about things that are not wrong:
    traced them past the source owner's own copies, and an adopter's history has
    other commits. The adopter's file starts with no row.
 
+The page those steps built then told the source owner's story as the new
+user's (DECISIONS "A new user's explorer shows only their own history"):
+
+3. "Latest changes" listed four skills the source owner removed, from the
+   change log the registry ships. A removal now counts only where the
+   registry's own history ever held the skill.
+4. "0 help, of 4 evaluated", when nothing had run. It now counts skills with a
+   run or a verdict, and says so when there is none.
+5. The dashboard said "Log not found" and "All 1 from the last 7 days" to
+   someone who never named a standing-yes log. It says "Nothing logged yet";
+   a log that is named and cannot be read is still "not found".
+
 Runs on the substituted tree, and fails the export when a text it edits moves.
 """
 
@@ -49,3 +61,52 @@ def apply(root: Path, ctx) -> None:
     _sub(root, "test/issues/test_issue_agent_made.py",
          "        rows = agent_made.load_traced()\n        self.assertTrue(rows)\n",
          "        rows = agent_made.load_traced()  # empty until you trace one\n")
+
+    _sub(root, "scripts/explorer_data.py",
+         "def removed_skills(registries: dict | None) -> list:\n",
+         "def _skills_ever_held(root: Path) -> set | None:\n"
+         "    \"\"\"Every skill name a registry checkout's history ever had. None when git cannot\n"
+         "    say (no repository, or a shallow clone), and then every entry counts.\"\"\"\n"
+         "    def git(*args: str) -> str | None:\n"
+         "        done = subprocess.run([\"git\", \"-c\", \"core.hooksPath=/dev/null\", \"-C\", str(root), *args],\n"
+         "                              stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)\n"
+         "        return done.stdout if done.returncode == 0 else None\n"
+         "    if (git(\"rev-parse\", \"--is-shallow-repository\") or \"\").strip() != \"false\":\n"
+         "        return None\n"
+         "    paths = git(\"log\", \"--format=\", \"--name-only\", \"--no-renames\", \"--\", \"*/SKILL.md\")\n"
+         "    return None if paths is None else {Path(p).parent.name for p in paths.splitlines() if p}\n\n\n"
+         "def removed_skills(registries: dict | None) -> list:\n")
+    _sub(root, "scripts/explorer_data.py",
+         "    button restores it. A registry without a checkout or that file adds\n    nothing.\"\"\"\n",
+         "    button restores it. A registry without a checkout or that file adds\n    nothing. Nor does an entry for a skill "
+         "this registry never held: the log\n    came with the kit's own history.\"\"\"\n")
+    _sub(root, "scripts/explorer_data.py",
+         "        name_of_repo = repo[\"repo\"].split(\"/\", 1)[-1]\n        out += [{",
+         "        held = _skills_ever_held(Path(root))\n"
+         "        name_of_repo = repo[\"repo\"].split(\"/\", 1)[-1]\n        out += [{")
+    _sub(root, "scripts/explorer_data.py",
+         "                for m in REMOVED_SKILL_RE.finditer(text)]\n",
+         "                for m in REMOVED_SKILL_RE.finditer(text) if held is None or m.group(3) in held]\n")
+
+    rel = "explorer/src/views/summary.js"
+    _sub(root, rel, "  const all = Array.isArray(doc.skills)",
+         "  const evaluated = tested.filter((s) => s.pooled.all.n > 0 || s.raw.verdict);\n  const all = Array.isArray(doc.skills)")
+    _sub(root, rel, "      value: fmtCount(tested.filter((s) => s.chip === 'helps').length),\n",
+         "      value: evaluated.length ? fmtCount(evaluated.filter((s) => s.chip === 'helps').length) : STRINGS.noValue,\n")
+    _sub(root, rel, "STRINGS.skillsHelpLine(tested.length)",
+         "evaluated.length ? STRINGS.skillsHelpLine(evaluated.length) : STRINGS.skillsNone")
+    _sub(root, "explorer/src/core/strings.js", "  skillsOf: (n) =>", "  skillsNone: 'None evaluated yet.',\n  skillsOf: (n) =>")
+
+    _sub(root, "dashboard/build.py",
+         "if os.path.isfile(log) else None, now)\n",
+         "if os.path.isfile(log) else None, now)\n"
+         "    if not site.get(\"standing_yes_log\") and not os.path.isfile(log):\n"
+         "        out[\"standing_yes\"][0][\"what\"] = \"Nothing logged yet\"  # none was ever named, so none is lost\n")
+    _sub(root, "explorer/src/private/views.js",
+         "    h('p', { class: 'more' }, link(hashFor('activity'), P.syAll(own.length)))] : null)));",
+         "    own.some((r) => r.date) ? h('p', { class: 'more' }, link(hashFor('activity'), P.syAll(own.length))) : null] : null)));")
+    _sub(root, "explorer/test/suite.js",
+         "  eq(all.attrs.href, '#/activity');\n",
+         "  eq(all.attrs.href, '#/activity');\n"
+         "  const none = words(page('#/needs', { standing_yes: okData([{ id: 'missing', date: null, thread: null, what: 'Nothing logged yet', links: [] }]) }));\n"
+         "  ok(none.includes('Nothing logged yet') && !none.includes(P.syAll(1)), 'a row that says there is none is not counted');\n")

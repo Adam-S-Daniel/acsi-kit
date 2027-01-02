@@ -33,6 +33,9 @@ nowdt=datetime.datetime.now(UTC)
 def ts(x): return datetime.datetime.fromisoformat(x.replace('Z','+00:00'))
 # Inputs that refresh.sh does not read itself must be fresh, or the page
 # shows old answers as current (2026-11-12 UX review, C6 and C7).
+# No claude.ai project (new_folder.py --no-project): there are no threads to list.
+if os.path.exists(H+'/config/site.json') and json.load(open(H+'/config/site.json')).get('project_channel_id','') is None:
+  open('threads.json','w').write('[]')
 if not os.path.exists('threads.json'):
   sys.exit("STOP: inputs/threads.json does not exist yet. Make it from list_threads as dashboard/README.md, Refresh step 1, says and run again.")
 age=(nowdt.timestamp()-os.path.getmtime('threads.json'))/3600

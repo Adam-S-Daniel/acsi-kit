@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Make a new private dashboard folder: config/ from your own names, and empty inputs/, ds/ and watch/.
 
-usage: new_folder.py <folder> --owner <GitHub login> --project <claude.ai project id>
+usage: new_folder.py <folder> --owner <GitHub login>
+           (--project <claude.ai project id> | --no-project)
            [--owner-two <login>] [--explorer-url <https address>]
            [--eval-runner <trig_ id>] [--fleet-worker <trig_ id>]
 
 config.example/ holds invented rows, to show each file's shape. Copied as it
 is, those rows show on the page as real: things waiting on you, late tasks.
 This writes the same files with none of them. It never changes a folder that
-already has a config/. Added by the adoption kit's export.
+already has a config/. With --no-project, `project_channel_id` is null and
+refresh.sh lists no threads. Added by the adoption kit's export.
 """
 
 import argparse
@@ -30,11 +32,11 @@ def shape(pattern: re.Pattern, what: str):
     return check
 
 
-def site(owner: str, owners: list[str], project: str, explorer_url: str | None) -> dict:
+def site(owner: str, owners: list[str], project: str | None, explorer_url: str | None) -> dict:
     repo = lambda name: f"{owner}/{name}"
     return {
         "report_base": f"https://github.com/{repo('skills-evals')}/blob/persistent/eval-results/",
-        "thread_url": f"https://claude.ai/code/project/{project}?thread=",
+        "thread_url": f"https://claude.ai/code/project/{project}?thread=" if project else None,
         "thread_titles": {},
         "project_channel_id": project,
         "github_owners": owners,
@@ -68,7 +70,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("folder", type=Path)
     ap.add_argument("--owner", required=True, type=shape(LOGIN, "GitHub login"))
     ap.add_argument("--owner-two", type=shape(LOGIN, "GitHub login"))
-    ap.add_argument("--project", required=True, type=shape(PROJECT, "project id"))
+    where = ap.add_mutually_exclusive_group(required=True)
+    where.add_argument("--project", type=shape(PROJECT, "project id"))
+    where.add_argument("--no-project", action="store_true", help="you have no claude.ai project, so no threads are listed")
     ap.add_argument("--explorer-url")
     ap.add_argument("--eval-runner", type=shape(TRIGGER, "scheduled task id (trig_...)"))
     ap.add_argument("--fleet-worker", type=shape(TRIGGER, "scheduled task id (trig_...)"))
