@@ -17,7 +17,7 @@ One-owner fleets). `stage()` gives a copied tree one of three forms:
             documented "drop the example repos" step done (below).
 
 For `one` and `two` it runs bootstrap/lib/substitute.py, plan_sizing.py
-(`--plan pro`), time_zone.py (a zone that is not the export's UTC, ZONES),
+(`--plan max5x`), time_zone.py (a zone that is not the export's UTC, ZONES),
 the explorer page rebuild for a tree with explorer/display.json (npm ci and
 node build.js, then build.js --check, as copy-starter.sh step 2c does: the
 pages embed the zone), staged_generated.py and repin.py in that order, as

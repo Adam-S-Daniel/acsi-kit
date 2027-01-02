@@ -606,8 +606,12 @@ assert_not "and prints no traceback" grep -q Traceback "$OUT" "$ERR"
 # ======================================================== plan sizing (acsi-kit#28)
 # The real exported budget, sized for each plan and read back with the YAML parser.
 sized() { # plan key file: the key's value in the sized file, as JSON
-  rm -rf "$T/size" && mkdir -p "$T/size/evals"
-  cp "$B/../starter/skills-evals/evals/budget.yml" "$T/size/evals/"
+  local f
+  rm -rf "$T/size"
+  for f in evals/budget.yml evals/cross-checks.yml dashboard/build.py dashboard/README.md dashboard/page/datasets.json dashboard/tasks/refresh.md; do
+    mkdir -p "$T/size/${f%/*}"
+    cp "$B/../starter/skills-evals/$f" "$T/size/$f"
+  done
   python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan "$1" >/dev/null || return 1
   python3 -I -c 'import json, sys, yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))[sys.argv[2]] if sys.argv[2] in yaml.safe_load(open(sys.argv[1])) else None))' \
     "$T/size/evals/$3" "$2"
@@ -660,6 +664,23 @@ done
 sized max5x claude_plan budget.yml >/dev/null
 python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan max5x >/dev/null 2>&1; rc=$?
 assert_eq "sizing an already sized tree is refused" "$rc" 2
+# The optional dashboard refresh: weekly on Max 5x, and as exported on Ultra.
+sized max5x claude_plan budget.yml >/dev/null
+assert "Max 5x: the refresh is weekly" grep -qx 'REFRESH_INTERVAL_HOURS = 168' "$T/size/dashboard/build.py"
+assert_eq "Max 5x: every snapshot is late after two weeks and 2 hours" \
+  "$(jq -c '[.[].staleAfterHours | select(. != null)] | unique' "$T/size/dashboard/page/datasets.json")" '[338]'
+assert "Max 5x: the refresh task says so" grep -q 'every 168 hours (once a week' "$T/size/dashboard/tasks/refresh.md"
+assert_eq "Max 5x: the spend record may be 8 days old" \
+  "$(python3 -I -c 'import sys, yaml; print([c["days"] for c in yaml.safe_load(open(sys.argv[1]))["checks"] if c["id"] == "spend-weekly-fresh"][0])' "$T/size/evals/cross-checks.yml")" 8
+sized ultra claude_plan budget.yml >/dev/null
+for f in evals/cross-checks.yml dashboard/build.py dashboard/README.md dashboard/page/datasets.json dashboard/tasks/refresh.md; do
+  assert "Ultra: $f stays as exported" cmp -s "$T/size/$f" "$B/../starter/skills-evals/$f"
+done
+sed -i 's/^REFRESH_INTERVAL_HOURS = .*/REFRESH_INTERVAL_HOURS = 12/' "$T/size/dashboard/build.py"
+cp "$B/../starter/skills-evals/evals/budget.yml" "$T/size/evals/budget.yml"
+python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan max5x >/dev/null 2>"$ERR"; rc=$?
+assert_eq "an interval the kit does not know is refused" "$rc" 2
+assert "and nothing is written" cmp -s "$T/size/evals/budget.yml" "$B/../starter/skills-evals/evals/budget.yml"
 rm -rf "$T/size" && mkdir -p "$T/size"
 python3 -I "$B/lib/plan_sizing.py" "$T/size" --plan pro >/dev/null; rc=$?
 assert_eq "a tree without evals/budget.yml is left alone" "$rc" 0

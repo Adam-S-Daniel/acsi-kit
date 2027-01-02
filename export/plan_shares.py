@@ -77,8 +77,8 @@ USD_PER_EVAL_FIRE = 0.92 + 0.25
 
 #: Fires a week that do not come from the kit's code. The changelog watcher's
 #: schedule is set by hand (docs/routines.md: daily on Ultra only); both memory
-#: curation tasks (one machine), memory promotion and the dashboard refresh run
-#: daily; the sweep fires when the changelog watcher asks, taken as weekly (the
+#: curation tasks (one machine) and memory promotion run daily; the dashboard
+#: refresh as often as plan_sizing.REFRESH_HOURS says; the sweep fires when the changelog watcher asks, taken as weekly (the
 #: owner's record holds 9 fires in the 7 weeks to 2026-12-28).
 CHANGELOG_PER_WEEK = {"pro": 1, "max5x": 1, "max20x": 7}
 DAILY = 7
@@ -127,6 +127,12 @@ def loop_worker_hours(plan: str) -> int:
     return _worker_hours("loop_worker_hours", plan)
 
 
+def refresh_hours(plan: str) -> int:
+    """Hours between dashboard refreshes. Pro has no evals, so no refresh; its
+    unprinted figure is counted daily."""
+    return plan_sizing.REFRESH_HOURS.get(plan_sizing.PLAN_NAMES[plan], 168 // DAILY)
+
+
 def model() -> dict[str, dict[str, float]]:
     budget = yaml.safe_load(
         (KIT / "starter/skills-evals/evals/budget.yml").read_text(encoding="utf-8"))
@@ -145,7 +151,7 @@ def model() -> dict[str, dict[str, float]]:
                            + USD_PER_FIRE["promotion"])
                 + SWEEP_PER_WEEK * USD_PER_FIRE["sweep"])
         loop_worker = 168 / loop_worker_hours(plan) * USD_PER_FIRE["loop_worker"]
-        refresh = DAILY * USD_PER_FIRE["dashboard_refresh"]
+        refresh = 168 / refresh_hours(plan) * USD_PER_FIRE["dashboard_refresh"]
         # The cloud tasks evals/automatic-spend.yml counts inside the loop,
         # which the guard takes out of `weekly_cap` before any eval. The
         # dashboard refresh is left out: it is optional, and an account that
@@ -207,8 +213,8 @@ def rows() -> list[str]:
         row("With evals, the Loop worker, a week",
             lambda r: f"about ${r['loop_worker_usd']:.0f}: ~{r['loop_worker_share_middle'] * 100:.1f}%",
             evals=True),
-        row("With evals, the optional dashboard refresh, daily, a week",
-            lambda r: f"about ${r['refresh_usd']:.0f}: ~{pct(r['refresh_share_middle'])}", evals=True),
+        row("With evals, the optional dashboard refresh, a week",
+            lambda r: f"about ${r['refresh_usd']:.0f}: ~{r['refresh_share_middle'] * 100:.1f}%", evals=True),
         *(row(label, lambda r, k=key: f"about {usd(r[f'eval_usd_{k}_cautious'])} to "
                                       f"{usd(r[f'eval_usd_{k}_middle'])}: "
                                       f"{r[f'eval_runs_{k}_cautious']:.0f} to {r[f'eval_runs_{k}_middle']:.0f} runs", evals=True)
