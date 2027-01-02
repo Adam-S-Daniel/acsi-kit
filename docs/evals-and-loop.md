@@ -93,7 +93,9 @@ leaves this computer alone.
    base repos. The `skills-evals` element waits in
    `repo-settings/fleet.evals.yml`, which nothing applies. The task appends
    that element to `fleet.yml`'s `repos:` list (leaving it alone if
-   `fleet.yml` already declares it) and deletes the fragment. In
+   `fleet.yml` already declares it) and deletes the fragment. That pull
+   request's `drift` check is red by design: it lists the settings that the
+   next step applies. Merge it anyway. In
    `_agent-guidance` it adds `skills-evals` to `repos.yml`
    `cron_coverage.fleet`, the list of repos the Dependabot health check, the
    fleet worker and the prompt-audit sweep cover. The starter's list leaves

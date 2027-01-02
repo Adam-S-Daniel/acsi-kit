@@ -199,6 +199,7 @@ elif check evals-fleet; then
   skip "regenerate.sh evals-fleet is done"
 else
   child regenerate.sh --track evals evals-fleet
+  log "The drift check on the repo-settings pull request is red by design: it lists the settings this stage applies after the merge. Merge it anyway."
   WAITS+=("repo-settings|regenerate/evals-fleet|pr:evals-fleet" "_agent-guidance|regenerate/evals-fleet|pr:evals-fleet")
 fi
 if [ ${#WAITS[@]} -gt 0 ] && [ "$DRY_RUN" = 0 ]; then
