@@ -237,6 +237,12 @@ case $NEXT in 0|1) log "  Before step 1: bash bootstrap/preflight.sh$(config_arg
 if [ -n "${DETAIL[$NEXT]:-}" ]; then
   log "  Not done yet:"
   printf '%s\n' "${DETAIL[$NEXT]}" | sed 's/^/    /'
+  # verify.sh names the one script that sets a value, while the step's command
+  # is the one that runs them all in order.
+  case $run_text in *setup-base.sh*|*add-evals.sh*)
+    [[ ${DETAIL[$NEXT]} != *create-environments.sh* ]] \
+      || log "  The command after \"Run:\" runs create-environments.sh too, so either one fixes the lines that name it." ;;
+  esac
 fi
 if [ "${CTYPE[$NEXT]}" = ask ]; then
   log "  status.sh cannot see this one. Once it is done: bootstrap/status.sh$(config_arg)$(track_arg) --mark $NEXT"
