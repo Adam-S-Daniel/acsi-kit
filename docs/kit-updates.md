@@ -44,10 +44,21 @@ today.
 
 - **What the setup wrote stays:** the commits of your own repos that
   `regenerate.sh` put in, their checksums, and the daily schedule that starts
-  with them. They keep moving the way they did before the update.
+  with them. They keep moving the way they did before the update. So do the
+  lists it edited: the example repos it took out stay out, and `skills-evals`
+  stays in.
 - **A plugin's version** that both of you raised becomes the higher one plus one
-  patch step. A `skills.lock` that both changed is listed: rebuild it with
+  patch step.
+- **It rebuilds the files that must match the new ones,** so the pull request's
+  own checks can pass: `.github/workflows/actions.lock` (when the
+  `gh actions-lock` extension is installed, else it is listed), the
+  `skills.lock` of `acsi-agentskills`, and the two pins below. In another repo
+  a `skills.lock` that both changed is listed: rebuild it with
   `bash bootstrap/regenerate.sh skills-locks`.
+- **`acsi-agentskills` and `_agent-guidance` each pin a file of the other.**
+  Update both, then run the first one again. Its pin could not be set before
+  the other repo had the new file, so it was listed; the second run sets it in
+  the same pull request. The workflow below does this by itself.
 - **Optional content you chose** stays. From your own clone, run
   [`update-kit.sh`](../README.md#update-your-copy-of-the-kit) first, which puts
   it back in the kit's copy. The update refuses when it is missing.
@@ -55,8 +66,8 @@ today.
   versions is read from your repo's history, which a squash throws away. If you
   squashed the setup pull request, name the kit commit you set up with:
   `--update --from <kit commit>`.
-- **An open update pull request is never changed**, because you may have worked
-  on it. Merge it, or close it and delete its branch, before the next one.
+- **An open update pull request is not changed**, apart from that one pin,
+  because you may have worked on it. Merge it, or close it and delete its branch, before the next one.
 
 To run it yourself, from your kit clone, first with `--dry-run`:
 

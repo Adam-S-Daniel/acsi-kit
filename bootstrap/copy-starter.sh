@@ -64,8 +64,13 @@
 #      1) when the repo holds optional content this kit copy does not have
 #      yet, naming the add-content.sh command, and exits 3 when it finds no
 #      base. Its branch is kit-update/<folder name>; an open pull request
-#      there is left as it is, since you may have worked on it. kit-update.sh
-#      uses it;
+#      there is left as it is, since you may have worked on it. It rebuilds
+#      the generated files its own checks read (lib/update_pins.sh):
+#      actions.lock, when gh actions-lock is installed, the hook's pin in
+#      _agent-guidance's repos.yml, and acsi-agentskills' skills.lock and
+#      its pin of the guidance installer. Those two repos pin each other, so
+#      update both, then run the first one again: its open pull request gets
+#      the pin that waited, and nothing else. kit-update.sh does all that;
 #   4. commits on branch starter/<folder name>, pushes it without force
 #      (never the default branch), checks the commit is on the remote branch
 #      with git merge-base --is-ancestor, and opens a pull request with gh.
@@ -89,6 +94,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/pr.sh"
 # shellcheck source=lib/run_health.sh
 . "$HERE/lib/run_health.sh"
+# shellcheck source=lib/update_pins.sh
+. "$HERE/lib/update_pins.sh"
 
 FORCE=0 MISSING_ONLY=0 UPDATE=0 FROM="" NO_PR=0 PR_ONLY=0
 parse_common_args "$@"
@@ -202,9 +209,18 @@ print("\nReview every file, above all anything under .github/workflows/, before 
       "not a squash or a rebase: the next update reads this branch's history to tell your changes from the kit's.")
 PY
 }
+# update_report: the lists in $W/update.json, one path a line, and the counts.
+update_report() {
+  local k
+  for k in added replaced merged removed; do
+    jq -r --arg k "$k" '.[$k][] | "\($k): \(.)"' "$W/update.json"
+  done
+  jq -r '.listed[] | "LISTED: \(.path): \(.why)"' "$W/update.json" >&2
+  log "$(jq -r '"\(.added | length) added, \(.replaced | length) replaced, \(.merged | length) merged, \(.removed | length) removed, \(.listed | length) need you"' "$W/update.json")"
+}
 # update_repo: --update, on the staged starter and the fresh clone.
 update_repo() {
-  local G=(git -C "$W/repo") default branch="kit-update/$NAME" rc=0 missing url gh_list base=() k n
+  local G=(git -C "$W/repo") default branch="kit-update/$NAME" rc=0 missing url gh_list base=() n
   default=$(default_branch_of "$W/repo")
   # An update must not take away content you chose: this kit copy has to hold it.
   missing=$(comm -23 \
@@ -217,6 +233,7 @@ update_repo() {
       || die "could not list pull requests of $REPO (HTTP $(_status_from "$BOOT_WORK/err"))"
     url=$(jq -r '.[0].url // empty' <<<"$gh_list")
     [ -n "$url" ] || die "$REPO has a branch $branch that was never merged and has no open pull request; delete it to get a new update (gh api -X DELETE repos/$REPO/git/refs/heads/$branch), then run this again"
+    finish_pins "$W/repo" "$default" "$branch"
     skip "pull request already open: $url. Merge it, or close it and delete its branch, before the next update"
     return 0
   fi
@@ -229,20 +246,22 @@ update_repo() {
     exit 3
   fi
   [ "$rc" = 0 ] || die "could not compare the three versions (see above)"
-  for k in added replaced merged removed; do
-    jq -r --arg k "$k" '.[$k][] | "\($k): \(.)"' "$W/update.json"
-  done
-  jq -r '.listed[] | "LISTED: \(.path): \(.why)"' "$W/update.json" >&2
-  log "$(jq -r '"\(.added | length) added, \(.replaced | length) replaced, \(.merged | length) merged, \(.removed | length) removed, \(.listed | length) need you"' "$W/update.json")"
   "${G[@]}" checkout --quiet -B "$branch" "origin/$default"
   if [ "$(jq -r .tree "$W/update.json")" = "$("${G[@]}" rev-parse 'HEAD^{tree}')" ]; then
+    update_report
     skip "$REPO: nothing to update"; return 0
   fi
   "${G[@]}" read-tree --reset -u "$(jq -r .tree "$W/update.json")"
+  update_hook_pin "$W/repo"
+  update_installer_pin "$W/repo"
+  update_actions_lock "$W/repo"
+  ! registry_lock_ours "$W/repo" || up_note '.listed |= map(select(.path != "skills.lock"))'
+  update_report
   # The commit gets the kit's whole starter as a second parent: the next
   # update's base. Git reads the second parent of a commit from MERGE_HEAD.
   jq -r .kit "$W/update.json" > "$W/repo/.git/MERGE_HEAD"
   n=$(jq '.listed | length' "$W/update.json")
+  AFTER_COMMIT=repin_registry_lock \
   open_pr "$W/repo" "$REPO" "$default" "$branch" "Update the $NAME files to a newer kit$([ "$n" = 0 ] || printf ' (%s need you)' "$n")" "$(update_body)"
 }
 

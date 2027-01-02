@@ -56,7 +56,8 @@ request, never on a default branch and never with a force push),
 `lib/substitute.py` (the owner names), `lib/stages.sh` (what `setup-base.sh`
 and `add-evals.sh` share), `lib/example_repos.py` (the example repos' rows), `lib/run_health.sh` (the
 `scheduled-run-health.yml` pin), `lib/catch_code.py` (the App manifest
-redirect), and `lib/content.py` (the library
+redirect), `lib/three_way.py` and `lib/update_pins.sh` (`copy-starter.sh
+--update`), `lib/hook_pin.py` (the hook pin in `repos.yml`), and `lib/content.py` (the library
 installer `add-content.sh` runs).
 
 ## Variables and secrets set by hand

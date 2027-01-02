@@ -386,7 +386,10 @@ edits:
                   exit 1
                 fi
                 brc=0
-                python "$RUNNER_TEMP/base-repo_settings.py" diff --config "$RUNNER_TEMP/base-fleet.yml" --owner "$OWNER" --jobs 8 \
+                base=( python "$RUNNER_TEMP/base-repo_settings.py" diff --config "$RUNNER_TEMP/base-fleet.yml" --owner "$OWNER" --jobs 8 )
+                # An engine from before `--jobs` refuses it: leave the last two words out.
+                grep -q -e '"--jobs"' "$RUNNER_TEMP/base-repo_settings.py" || base=("${base[@]:0:${#base[@]}-2}")
+                "${base[@]}" \
                   --changes-json "$RUNNER_TEMP/base-changes.json" > /dev/null || brc=$?
                 if [ "$brc" -gt 1 ]; then
                   echo "::warning title=drift::could not plan the base branch's fleet.yml (exit $brc); reporting every drift as this pull request's"

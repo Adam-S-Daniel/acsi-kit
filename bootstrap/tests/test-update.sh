@@ -52,7 +52,8 @@ new_repo() { # <repo>: as create-repos.sh leaves it, and your clone of it
   git init -q --bare "$g"; git init -q "$w"
   bash -c '. "$1/lib/common.sh"; generated_readme "$2"' _ "$B" "$1" > "$w/README.md"
   git -C "$w" add -A && git -C "$w" commit -qm init && git -C "$w" remote add origin "$g" && git -C "$w" push -q origin HEAD:main
-  jqset --arg r "$O/$1" --arg n "$1" '.repos[$r] = {full_name: $r, name: $n, visibility: "private", private: true, default_branch: "main", has_commits: true, labels: []}'
+  jqset --arg r "$O/$1" --arg n "$1" '.repos[$r] = {full_name: $r, name: $n, visibility: "private", private: true, default_branch: "main", has_commits: true, labels: [],
+    allow_merge_commit: true, allow_squash_merge: false, allow_rebase_merge: false, allow_auto_merge: true, delete_branch_on_merge: true}'
 }
 # merge_pr <repo> <branch> [--squash]: merges on the remote's main; your clone follows.
 merge_pr() {
@@ -207,6 +208,111 @@ kit stash -qu
 copy --update starter/agent-skills "$O/acsi-agentskills"; rc=$?
 assert_eq "an update without that skill is refused" "$rc" 1
 assert "and names the command that adds it" has "$ERR" "bootstrap/add-content.sh --config $CFG --items $id"
+
+# ------------------- the setup's own edits, and what an update rebuilds itself
+# A second owner with the real starters, set up the way the docs say, then a
+# newer kit that changes the lines beside every list the setup edited.
+kit checkout -q -- . ; kit clean -fdq
+mv "$T/w" "$T/w-one"   # its clones, by repo name
+O=acme-two CFG="$T/two.env"
+printf '%s\n' "OWNER=$O" "OWNER_TWO=$O" PLAN=free CLAUDE_PLAN=max5x TIME_ZONE=UTC "OWNER_NAME=Acme Two" > "$CFG"
+OLD_KIT=${OLD_KIT:-}   # a kit commit to start from instead of this tree, for a trial by hand
+kit checkout -q -b real
+for t in repo-settings agent-guidance agent-skills; do
+  rm -rf "${KIT:?}/starter/$t"
+  if [ -n "$OLD_KIT" ]; then git -C "$K" archive "$OLD_KIT" "starter/$t" | tar -x -C "$KIT"
+  else cp -R "$K/starter/$t" "$KIT/starter/$t"; fi
+done
+save_kit real >/dev/null
+for r in repo-settings _agent-guidance acsi-agentskills skills-evals; do new_repo "$r"; done
+regen() { bash "$KIT/bootstrap/regenerate.sh" --config "$CFG" "$1" >"$OUT" 2>"$ERR" || bad "regenerate $1: $(tail -n 3 "$ERR")"; }
+for p in repo-settings:repo-settings agent-guidance:_agent-guidance agent-skills:acsi-agentskills; do
+  copy "starter/${p%%:*}" "$O/${p##*:}" || bad "the copy of ${p%%:*}: $(tail -n 3 "$ERR")"
+  merge_pr "${p##*:}" "starter/${p%%:*}"
+done
+regen example-repos; for r in repo-settings _agent-guidance; do merge_pr "$r" regenerate/example-repos; done
+regen evals-fleet; for r in repo-settings _agent-guidance; do merge_pr "$r" regenerate/evals-fleet; done
+regen hook-pin; merge_pr _agent-guidance regenerate/hook-pin
+R="$T/w/acsi-agentskills"
+(cd "$R" && python3 -I scripts/generate_skills_lock.py --registry "$O/acsi-agentskills" --bundles "$(jq -r '.bundles | join(",")' skills.lock)" -o skills.lock >/dev/null) || bad "the registry's lock"
+python3 -I -B "$KIT/bootstrap/lib/guidance_pins.py" setup-set "$R/scripts/cloud-env-setup.sh" it "$(sha _agent-guidance main)" || bad "the installer's pin"
+edit acsi-agentskills
+names() { python3 -I -c 'import sys, yaml
+d = yaml.safe_load(sys.stdin)
+for k in sys.argv[1].split("."): d = d[k]
+print(" ".join(x["name"].split("/")[1] if isinstance(x, dict) else x for x in d or []))' "$1"; }
+assert_eq "the setup dropped the examples and added skills-evals" "$(at _agent-guidance main repos.yml | names cron_coverage.fleet | tr ' ' '\n' | grep 'skills-evals\|example')" skills-evals
+
+# The newer kit: this tree, with a changed hook, a changed skill, a new
+# workflow, and comments or keys changed right beside the edited lists.
+for t in repo-settings agent-guidance agent-skills; do
+  rm -rf "${KIT:?}/starter/$t"; cp -R "$K/starter/$t" "$KIT/starter/$t"
+  echo '# a newer hook' >> "$KIT/starter/$t/.claude/hooks/skills-bootstrap.sh"
+done
+FM=.claude/hooks/fleet-memory.sh BFM=plugins/acsi-anything-anywhere/hooks/fleet-guidance/fleet-memory.sh
+for f in "agent-guidance/$FM" "agent-skills/$BFM"; do echo '# a newer installer' >> "$KIT/starter/$f"; done
+NS="$KIT/starter"
+python3 -I - "$NS/repo-settings/repo-settings/fleet.yml" "$NS/agent-guidance/repos.yml" "$NS/repo-settings/repo-settings/fleet.evals.yml" <<'PY'
+import re, sys
+rows = {sys.argv[1]: r"(?m)^( *)- name: \S+/example-site-", sys.argv[2]: r"(?m)^( *)- example-site-"}
+for path, row in rows.items():
+    text = open(path, encoding="utf-8").read()
+    new, n = re.subn(r"(?m)^( *)- (name: \S+/|)wsl-automation$", r"\1# newer kit words\n\g<0>", text)
+    assert n and re.search(row, text), path
+    open(path, "w", encoding="utf-8").write(new)
+text = open(sys.argv[3], encoding="utf-8").read()
+assert "manage:" in text
+open(sys.argv[3], "w", encoding="utf-8").write(re.sub(r"(?m)^( *)manage:", r"\1# newer evals words\n\g<0>", text, count=1))
+PY
+skill=$(cd "$NS/agent-skills" && find plugins -name SKILL.md | LC_ALL=C sort | head -n 1)
+echo 'A newer line.' >> "$NS/agent-skills/$skill"
+printf 'name: new\non: workflow_dispatch\njobs: {}\n' > "$NS/repo-settings/.github/workflows/new.yml"
+save_kit newer >/dev/null
+
+UP=kit-update/repo-settings LK=.github/workflows/actions.lock
+GH_STUB_ACTIONS_LOCK_VERIFY=1 GH_STUB_ACTIONS_LOCK_LINE='# rebuilt' copy --update starter/repo-settings "$O/repo-settings"; rc=$?
+assert_eq "repo-settings updates" "$rc:$(grep LISTED "$ERR")" 0:
+assert "the newer words around the example rows arrive" grep -q "newer kit words" <(at repo-settings $UP repo-settings/fleet.yml)
+assert "and so do the evals fragment's, in fleet.yml" grep -q "newer evals words" <(at repo-settings $UP repo-settings/fleet.yml)
+assert_eq "the fragment stays merged" "$(at repo-settings $UP repo-settings/fleet.evals.yml)" ""
+assert_eq "the repos are still yours" "$(at repo-settings $UP repo-settings/fleet.yml | names repos)" "$(at repo-settings main repo-settings/fleet.yml | names repos)"
+assert_eq "actions.lock is rebuilt for the new workflow" "$(at repo-settings $UP $LK | tail -n 1)" '# rebuilt'
+assert "the recorded kit commit is the starter as shipped" grep -q example-site <(at repo-settings "$UP^2" repo-settings/fleet.yml)
+
+UA=kit-update/agent-guidance
+hook_sha() { at "$1" "$2" .claude/hooks/skills-bootstrap.sh | sha256sum | cut -d' ' -f1; }
+pin_of() { at _agent-guidance $UA repos.yml | python3 -I -c 'import sys, yaml; b = yaml.safe_load(sys.stdin)["skills_bootstrap"]; print(b["ref"], b["sha256"])'; }
+GH_STUB_NO_ACTIONS_LOCK=1 copy --update starter/agent-guidance "$O/_agent-guidance"; rc=$?
+assert_eq "_agent-guidance updates, with one pin waiting" "$rc:$(grep -c LISTED "$ERR")" 0:1
+assert "before acsi-agentskills has the new hook, the pin is listed" has "$ERR" "LISTED: repos.yml: its skills_bootstrap pin is for the old"
+assert "with what to do" has "$ERR" "update acsi-agentskills, then run this update again"
+
+US=kit-update/agent-skills
+# The registry's own pre-push hook refuses a lock that does not match.
+copy --update starter/agent-skills "$O/acsi-agentskills"; rc=$?
+assert_eq "acsi-agentskills updates, its skills.lock not listed" "$rc:$(grep 'LISTED: skills.lock' "$ERR")" 0:
+assert_eq "its skills.lock is rebuilt in a commit of its own, pinning the update" \
+  "$(at acsi-agentskills $US skills.lock | jq -r .ref) $(git --git-dir="$T/remotes/$O/acsi-agentskills.git" diff --name-only "$US~1" $US)" \
+  "$(git --git-dir="$T/remotes/$O/acsi-agentskills.git" rev-parse "$US~1") skills.lock"
+assert_eq "it pins the guidance installer on _agent-guidance's update branch" \
+  "$(at acsi-agentskills $US scripts/cloud-env-setup.sh | sed -n 's/^fleet_pin_[a-z0-9]*=//p' | row)" \
+  "$(sha _agent-guidance $UA) $(at acsi-agentskills $US $BFM | sha256sum | cut -d' ' -f1)"
+git -C "$R" fetch -q && git -C "$R" checkout -q --detach origin/$US
+assert "and it matches the skills" bash -c 'cd "$1" && python3 -I scripts/generate_skills_lock.py --check' _ "$R"
+
+tip=$(sha _agent-guidance $UA)
+copy --update starter/agent-guidance "$O/_agent-guidance"; rc=$?
+assert_eq "run again, _agent-guidance's open pull request gets its pin" "$rc:$(grep LISTED "$ERR")" 0:
+assert_eq "and nothing else" "$(git --git-dir="$T/remotes/$O/_agent-guidance.git" diff --name-only "$tip" $UA)" repos.yml
+copy --update starter/agent-guidance "$O/_agent-guidance"; tip=$(sha _agent-guidance $UA)
+assert_eq "a third run adds nothing" "$(git --git-dir="$T/remotes/$O/_agent-guidance.git" log -1 --format=%s "$tip")" "Set the pin that waited for the other repo's update"
+assert_eq "its hook pin follows the registry's update branch" "$(pin_of)" \
+  "$(sha acsi-agentskills $US) $(hook_sha _agent-guidance $UA)"
+assert "the newer words in the coverage list arrive" grep -q "newer kit words" <(at _agent-guidance $UA repos.yml)
+assert_eq "the coverage list is still yours" "$(at _agent-guidance $UA repos.yml | names cron_coverage.fleet)" "$(at _agent-guidance main repos.yml | names cron_coverage.fleet)"
+assert_eq "and the worker spec lists the same repos" \
+  "$(at _agent-guidance $UA docs/routines/fleet-worker.md | sed -n '/Attached repos, the same/,/^  ```$/p' | grep -o "$O/[^ ]*" | cut -d/ -f2 | LC_ALL=C sort | row)" \
+  "$(at _agent-guidance $UA repos.yml | names cron_coverage.fleet | tr ' ' '\n' | LC_ALL=C sort | row)"
 
 for a in --force --missing-only --no-pr --pr-only; do
   copy --update "$a" starter/repo-settings "$O/repo-settings"; assert_eq "--update refuses $a" "$?" 1

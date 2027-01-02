@@ -31,14 +31,17 @@ starts with them (keep_setup). A plugin.json whose version both sides
 raised gets the higher version plus one patch step, because plugin content
 then changed again. A skills.lock the repo rebuilt is listed: it holds hashes,
 so lines from two versions never fit together. So is an actions.lock whose
-lines clash.
+lines clash (copy-starter.sh rebuilds that one). The lists the setup edits
+(regenerate.sh example-repos and evals-fleet) get the same edits on the base
+and the new version first, so a list changed by both still merges
+(replay_setup).
 
 It writes git objects to the clone and changes no branch, index or working
 tree. It prints one JSON object: `tree` (the result), `kit` (a commit holding
 the whole new starter, to be merged in as the next run's base; its author is
 git's own environment), the lists `added`, `replaced`, `merged`, `removed`,
 and `listed` ({path, why}). Exit 3 means no base was found, 1 any other
-refusal. Python 3 standard library and git only.
+refusal. Needs git, and PyYAML for replay_setup.
 """
 from __future__ import annotations
 
@@ -50,6 +53,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # python3 -I leaves it out
 
 NO_BASE = 3
 LINK = "120000"
@@ -187,6 +192,85 @@ def keep_setup(b: bytes, o: bytes, t: bytes) -> tuple[bytes, bytes]:
     return put(b), put(t)
 
 
+FLEET, FRAGMENT = "repo-settings/fleet.yml", "repo-settings/fleet.evals.yml"
+REPOS, SPEC = "repos.yml", "docs/routines/fleet-worker.md"
+EVALS = "skills-evals"
+
+
+def _fleet_edits(b: dict, o: dict, t: dict) -> None:
+    """repo-settings: the example rows dropped, the evals fragment merged in."""
+    import example_repos as ex
+    import fleet_fragment as ff
+    keys = ["repos"]
+
+    def names(text: str) -> list:
+        return [n for n in map(ex._row_name, ex._list_node(text, keys).value) if n]
+
+    have = {n.lower() for n in names(o[FLEET])}
+    gone = {n for n in names(b[FLEET]) if n.lower() not in have}
+    for side in (b, t):
+        side[FLEET] = ex.drop_example_rows(side[FLEET], keys, None, gone)
+    if FRAGMENT in o or FRAGMENT not in b or not {n.lower() for n in names(b[FRAGMENT])} <= have:
+        return
+    for side in (b, t):
+        if FRAGMENT in side:
+            side[FLEET] = ff.merged(side[FLEET], side.pop(FRAGMENT))[0]
+
+
+def _coverage_edits(b: dict, o: dict, t: dict) -> None:
+    """_agent-guidance: the example rows dropped and skills-evals added, in
+    repos.yml's lists and in the worker spec a test holds to them."""
+    import coverage_fleet as cf
+    import example_repos as ex
+    have = cf.names(o[REPOS])
+    gone = {n for n in cf.names(b[REPOS]) if n.startswith(ex.EXAMPLE_PREFIX) and n not in have}
+    row = re.compile(rf"(?m)^  [A-Za-z0-9-]+/({ex.EXAMPLE_PREFIX}\S+)\n")
+    for side in (b, t):
+        for _, keys, _ in ex.DROPS["agent-guidance"]:
+            side[REPOS] = ex.drop_example_rows(side[REPOS], keys, None, gone)
+        if EVALS in have:
+            side[REPOS] = cf.add(side[REPOS], EVALS)
+    # The new spec follows repos.yml. The base's gets only what ours shows: an
+    # older setup edited repos.yml alone.
+    spec = o.get(SPEC, "")
+    for side in (b, t):
+        if SPEC in side:
+            side[SPEC] = row.sub(lambda m: m[0] if m[1] not in gone or (side is b and m[0] in spec) else "", side[SPEC])
+    owner = re.search(rf"(?m)^  ([A-Za-z0-9-]+)/{re.escape('_agent-guidance')}$", t.get(SPEC, ""))
+    if EVALS in have and owner:
+        full = f"{owner[1]}/{EVALS}"
+        t[SPEC] = cf.attach(t[SPEC], full)
+        if f"  {full}\n" in spec and cf.ATTACHED.search(b.get(SPEC, "")):
+            b[SPEC] = cf.attach(b[SPEC], full)
+
+
+def replay_setup(git: Git, name: str, base: dict, ours: dict, theirs: dict) -> tuple[dict, dict]:
+    """The base and the new version with the edits regenerate.sh's example-repos
+    and evals-fleet made in ours, so that they are not taken for the
+    adopter's own. A file in another shape is compared as it is."""
+    edits, paths = {"repo-settings": (_fleet_edits, (FLEET, FRAGMENT)),
+                    "agent-guidance": (_coverage_edits, (REPOS, SPEC))}.get(name, (None, ()))
+    trees = (base, ours, theirs)
+    if edits is None or any(paths[0] not in x for x in trees):
+        return base, theirs
+    import yaml
+    from coverage_fleet import ShapeError
+    from example_repos import FormError
+    from fleet_fragment import Refused as FragmentRefused
+    try:
+        texts = [{p: git.read(x[p][1]).decode() for p in paths if p in x} for x in trees]
+        edits(*texts)
+    except (UnicodeDecodeError, yaml.YAMLError, ShapeError, FormError, FragmentRefused):
+        return base, theirs
+    out = []
+    for tree, text in ((base, texts[0]), (theirs, texts[2])):
+        tree = {p: e for p, e in tree.items() if p not in paths or p in text}
+        for p, x in text.items():
+            tree[p] = (tree[p][0], git.blob(x.encode()))
+        out.append(tree)
+    return out[0], out[1]
+
+
 def merge(git: Git, path: str, b: tuple, o: tuple, t: tuple) -> tuple | None:
     """The merged entry, or None when it needs a person."""
     if LINK in (b[0], o[0], t[0]):
@@ -218,6 +302,8 @@ def update(git: Git, ref: str, name: str, stage: Path, base_dir: Path | None) ->
         base = git.store(base_dir)
     if not base:
         raise LookupError
+    pristine = theirs
+    base, theirs = replay_setup(git, name, base, ours, theirs)
     res: dict = {"added": [], "replaced": [], "merged": [], "removed": [], "listed": []}
     new: dict = {}
 
@@ -269,7 +355,7 @@ def update(git: Git, ref: str, name: str, stage: Path, base_dir: Path | None) ->
     res["kit"] = git.run("commit-tree", *parent, "-m", f"Kit files of {name}", "-m",
                          "The kit's files with your names, before they are merged with yours. The next "
                          "update reads them to tell your changes from the kit's.",
-                         git.write_tree(theirs)).decode().strip()
+                         git.write_tree(pristine)).decode().strip()
     return res
 
 

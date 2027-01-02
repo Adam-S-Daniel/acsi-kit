@@ -178,6 +178,17 @@ for repo in "${EXISTING[@]}"; do
   fi
   LINES+=("$line")
 done
+# _agent-guidance and acsi-agentskills pin a file of each other, so the first
+# one updated had to wait for the second: run it again to set its pin.
+if [ "$DRY_RUN" = 0 ]; then
+  for i in "${!LINES[@]}"; do
+    for repo in _agent-guidance acsi-agentskills; do
+      [[ ${LINES[i]} == "- \`$repo\`:"*"then run this update again"* ]] || continue
+      tree=$(kit_tree "$repo"); run_copy --update
+      [ "$rc" != 0 ] || grep -q '^LISTED: ' "$BOOT_WORK/copy.err" || LINES[i]+=$'\n'"  - The pin that waited for the other repo is set now, in the same pull request."
+    done
+  done
+fi
 
 # ---- 3. the record pull request
 clone_repo "$HOST_FULL" "$BOOT_WORK/host"

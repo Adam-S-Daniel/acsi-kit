@@ -37,6 +37,7 @@ ASCII-only"); the patch checks it.
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location("kit_wsl_text", Path(__file__).with_name("_text.py"))
@@ -531,6 +532,8 @@ WRAPPER_CALL_NEW = """    Set-WslAutomationScheduledTasks -ScriptsDir $ScriptsDi
         -CodexCloudEnvironmentSyncTaskName $CodexCloudEnvironmentSyncTaskName -EnableCodexTasks:$EnableCodexTasks `
         -UsageCensusTaskName $UsageCensusTaskName -UsageCensusTime $UsageCensusTime `
         -SessionMinerTaskName $SessionMinerTaskName -SessionMinerTime $SessionMinerTime `
+        -MemoryMapRefreshTaskName $MemoryMapRefreshTaskName -MemoryMapRefreshDay $MemoryMapRefreshDay `
+        -MemoryMapRefreshTime $MemoryMapRefreshTime `
         -MemoryCurationTaskName $MemoryCurationTaskName -MemoryCurationTime $MemoryCurationTime `
         -WaitingFeedTaskName $WaitingFeedTaskName `
         -DockerWatchdogTaskName $DockerWatchdogTaskName -DockerWatchdogIntervalMinutes $DockerWatchdogIntervalMinutes `
@@ -557,6 +560,10 @@ def _wrapper(text: str, where: str) -> str:
     text = T.sub_once(text, WRAPPER_CLAUDE_PARAMS, "", where)
     text = T.sub_once(text, WRAPPER_PWSH_COMMENT_OLD, WRAPPER_PWSH_COMMENT_NEW, where)
     text = T.replace_between(text, WRAPPER_CALL_START, WRAPPER_CALL_END, WRAPPER_CALL_NEW, where)
+    declared = re.findall(r"(?m)^    \[[^\]]+\]+\$(\w+)", text)
+    unused = [p for p in declared if len(re.findall(rf"\${p}\b", text)) < 2]
+    if unused or "MemoryMapRefreshTime" not in declared:
+        raise T.PatchError(f"{where}: declared and never passed on: {unused or 'no parameters found'}")
     for gone in ("BackupDir", "ResticRepoDir", "KeeperTaskName", "restic", "the keeper", "keeper task",
                  "TaskHealth", "task-health", "task health", "NoCodexRemoteControl", "Keeper",
                  "ClaudeSettingsSync", "sync-claude-settings", "Claude settings", "Claude Settings"):

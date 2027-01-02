@@ -84,14 +84,17 @@ def drift_step():
 # interpreter.
 STUB = """#!/usr/bin/env bash
 if [ "$1" = scripts/repo_settings.py ] || [ "${1##*/}" = base-repo_settings.py ]; then
+  args=$*
   echo "stub engine $1: $(head -n 1 "$1")" >&2
   cfg="" out=""
+  case " $* " in *" --jobs "*) grep -q -e '"--jobs"' "$1" || { echo "unrecognized arguments: --jobs" >&2; exit 2; } ;; esac
   while [ $# -gt 0 ]; do
     case $1 in --config) cfg=$2; shift ;; --changes-json) out=$2; shift ;; esac
     shift
   done
   if [ "$cfg" = repo-settings/fleet.yml ]; then side=HEAD; else side=BASE; fi
   echo "stub diff $side" >&2
+  echo "stub args $side $args" >&2
   v="${side}_CHANGES"; printf '%s' "${!v}" > "$out"
   v="${side}_RC"; exit "${!v}"
 fi
@@ -122,7 +125,7 @@ class DriftStepScriptTests(unittest.TestCase):
         git("init", "-q", "-b", "main", cwd=self.origin)
         (self.work / "scripts").mkdir()
         (self.work / "scripts" / "drift_this_pr.py").write_bytes(SCRIPT.read_bytes())
-        (self.work / "scripts" / "repo_settings.py").write_text("# HEAD ENGINE\n")
+        (self.work / "scripts" / "repo_settings.py").write_text('# HEAD ENGINE\n"--jobs"\n')
         git("init", "-q", "-b", "main", cwd=self.work)
         git("remote", "add", "origin", str(self.origin), cwd=self.work)
 
@@ -175,6 +178,16 @@ class DriftStepScriptTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("base-repo_settings.py: # BASE ENGINE", out)
         self.assertIn("stub engine scripts/repo_settings.py: # HEAD ENGINE", out)
+
+    def test_a_base_engine_gets_jobs_only_when_it_has_the_option(self):
+        # An older kit's engine refuses `--jobs`; a newer one gets it.
+        sha = self.base_commit(True)
+        self.assertEqual(self.run_step(sha, [PIN], 1, [PIN], 1)[0], 0)
+        (self.origin / "scripts" / "repo_settings.py").write_text('# BASE ENGINE\n"--jobs"\n')
+        self.git("commit", "-q", "-am", "newer engine", cwd=self.origin)
+        code, out = self.run_step(self.git("rev-parse", "HEAD", cwd=self.origin), [PIN], 1, [PIN], 1)
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"stub args BASE .*--jobs 8")
 
     def test_a_base_without_the_engine_fails_on_every_drift(self):
         code, out = self.run_step(self.base_commit(True, with_engine=False), [PIN], 1)
