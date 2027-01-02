@@ -123,6 +123,18 @@ exclude:
     why: X4 and X9 (a platform-only skill's fixtures).
   - path: evals/rename-pdfs/
     why: X9 (a personal PDF skill).
+  - path: evals/audit-by-tracing/
+    why: X9 and Content tiers (the fixtures of a skill the kit does not ship). The coverage census refuses a fixture whose skill is in no registry, and then the explorer has no data.
+  - path: evals/fan-out-triage/
+    why: X9 and Content tiers (the fixtures of a skill the kit does not ship). The coverage census refuses a fixture whose skill is in no registry, and then the explorer has no data.
+  - path: evals/launch-top-level-claude-session/
+    why: X9 and Content tiers (the fixtures of a skill the kit does not ship). The coverage census refuses a fixture whose skill is in no registry, and then the explorer has no data.
+  - path: evals/red-ci-adamdaniel-ai/
+    why: X9 and Content tiers (the fixtures of a skill the kit does not ship). The coverage census refuses a fixture whose skill is in no registry, and then the explorer has no data.
+  - path: evals/scheduled-task-setup/
+    why: X9 and Content tiers (the fixtures of a skill the kit does not ship). The coverage census refuses a fixture whose skill is in no registry, and then the explorer has no data.
+  - path: evals/tool-powershell/
+    why: X9 and Content tiers (the fixtures of a skill the kit does not ship). The coverage census refuses a fixture whose skill is in no registry, and then the explorer has no data.
   - path: evals/windows-elevation-from-wsl/
     why: X9 and Content tiers (the fixtures of a skill the kit does not ship).
   - path: badges/workflow-path-audit.json
@@ -137,6 +149,10 @@ exclude:
   # ---- X9 / C8: test modules that only lock a left-out fixture (each listed in DECISIONS.md)
   - path: test/issues/test_issue_87.py
     why: X9. Every test in it locks the platform's admin-config-render fixture, which the kit does not ship.
+  - path: scripts/build_routines_stand_in.py
+    why: It packs a stand-in into the scheduled-task-setup seeds, which are excluded above.
+  - path: test/issues/test_issue_tool_powershell_preview.py
+    why: It tests only a tool-powershell fixture, which is excluded above.
   - path: test/issues/test_issue_88_fixture.py
     why: X9. Every test in it locks the platform's code-quality fixture, which the kit does not ship.
   - path: test/issues/test_issue_90.py
@@ -226,6 +242,46 @@ edits:
     why: >-
       Round 40. An invented identity on a reserved test domain reads as an
       email address to the kit's leak scan, which passes example.com.
+  - path: scripts/scaffold_skill_gaps.py
+    old: "PARENT = 62\n"
+    new: "#: The open issue draft evals for uncovered skills are filed under. Unset: the census is still published, and no draft is proposed.\nPARENT = int(os.environ.get(\"SKILL_GAP_PARENT_ISSUE\") or 0)\n"
+    why: >-
+      First data, 2027-01-02. The source's tracking issue, number 62, is not in
+      an adopter's repo: the census was published and then the run failed with
+      HTTP 404, or hung drafts on whatever issue had that number. Drafts are
+      proposed only when a repository variable names a tracking issue.
+  - path: scripts/scaffold_skill_gaps.py
+    old: "    parent = api.request(\"GET\", f\"/repos/{REPO}/issues/{PARENT}\")\n"
+    new: "    if not PARENT:\n        return []\n    parent = api.request(\"GET\", f\"/repos/{REPO}/issues/{PARENT}\")\n"
+    why: >-
+      First data, 2027-01-02. The source's tracking issue, number 62, is not in
+      an adopter's repo: the census was published and then the run failed with
+      HTTP 404, or hung drafts on whatever issue had that number. Drafts are
+      proposed only when a repository variable names a tracking issue.
+  - path: .github/workflows/skill-coverage.yml
+    old: "          RUN_ID: ${{ github.run_id }}\n          MAIN_SHA: ${{ github.sha }}\n        run: |\n          python3 scripts/scaffold_skill_gaps.py automate"
+    new: "          RUN_ID: ${{ github.run_id }}\n          MAIN_SHA: ${{ github.sha }}\n          # Optional: the number of an open issue to file draft evals under.\n          SKILL_GAP_PARENT_ISSUE: ${{ vars.SKILL_GAP_PARENT_ISSUE }}\n        run: |\n          python3 scripts/scaffold_skill_gaps.py automate"
+    why: >-
+      First data, 2027-01-02. The source's tracking issue, number 62, is not in
+      an adopter's repo: the census was published and then the run failed with
+      HTTP 404, or hung drafts on whatever issue had that number. Drafts are
+      proposed only when a repository variable names a tracking issue.
+  - path: test/issues/test_issue_60.py
+    old: "import scaffold_skill_gaps as gaps  # noqa: E402\n"
+    new: "with mock.patch.dict(\"os.environ\", {\"SKILL_GAP_PARENT_ISSUE\": \"62\"}):\n    import scaffold_skill_gaps as gaps  # noqa: E402\n"
+    why: >-
+      First data, 2027-01-02. The source's tracking issue, number 62, is not in
+      an adopter's repo: the census was published and then the run failed with
+      HTTP 404, or hung drafts on whatever issue had that number. Drafts are
+      proposed only when a repository variable names a tracking issue.
+  - path: test/issues/test_issue_60.py
+    old: "class AutomationTests(unittest.TestCase):\n"
+    new: "class AutomationTests(unittest.TestCase):\n    def test_with_no_tracking_issue_the_census_is_published_and_nothing_proposed(self):\n        census, sources = world()\n        api = FakeGitHub()\n        with mock.patch.object(gaps, \"PARENT\", 0):\n            self.assertEqual(gaps.automate(api, census, sources, \"42\", \"a\" * 40, write=True), [])\n        written = [path for method, path, _ in api.calls if method != \"GET\"]\n        self.assertTrue(any(\"/contents/coverage/latest.json\" in path for path in written))\n        self.assertFalse([path for path in written if \"/contents/\" not in path])\n\n"
+    why: >-
+      First data, 2027-01-02. The source's tracking issue, number 62, is not in
+      an adopter's repo: the census was published and then the run failed with
+      HTTP 404, or hung drafts on whatever issue had that number. Drafts are
+      proposed only when a repository variable names a tracking issue.
   # ---- Re-pin round 32: the source owner's time zone is never a setting here.
   - path: dashboard/build.py
     old: 'STANDING_YES_ZONE = "America/New_York"'

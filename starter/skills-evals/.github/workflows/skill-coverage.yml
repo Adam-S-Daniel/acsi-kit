@@ -170,6 +170,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.run_id }}
           MAIN_SHA: ${{ github.sha }}
+          # Optional: the number of an open issue to file draft evals under.
+          SKILL_GAP_PARENT_ISSUE: ${{ vars.SKILL_GAP_PARENT_ISSUE }}
         run: |
           python3 scripts/scaffold_skill_gaps.py automate \
             --artifact "$RUNNER_TEMP/skill-coverage" \

@@ -4083,3 +4083,13 @@ The same walk got further: the evals setup merged, and the first explorer build 
 - **`verify.sh` says what it leaves out.** Without `--only` it does not check whether the settings are applied, and it ended with "0 failed". It now names `status.sh`, which does.
 
 Reverse: remove `private_context.py` and its manifest entry, revert the text changes, and re-run the export.
+
+## The first explorer data (2027-01-02)
+
+With the private repo skipped (above), the first explorer build still had no data. These stood in the way, one after the other.
+
+- **Six evals without their skills are left out:** `audit-by-tracing`, `fan-out-triage`, `launch-top-level-claude-session`, the red-CI one for an example site, `scheduled-task-setup` and `tool-powershell`. The kit does not ship those skills. The skill count refuses an eval whose skill is in no registry, so it never published a count, and the explorer build stops without one. Their tests and one helper script go too. `export/tests/test_starter_census.py` runs the real count over what the kit ships.
+- **The count failed after it was published.** It looked up the source's tracking issue by number. An adopter has no such issue, or has another one with that number. It now proposes draft evals only when the variable `SKILL_GAP_PARENT_ISSUE` names an issue.
+- **Step 32 says how to make the first results file.** `skill-coverage.yml` run by hand is a dry run unless told otherwise, and nothing said that `explorer-data.yml` needs it first.
+
+Reverse: revert this change and re-run the export.
