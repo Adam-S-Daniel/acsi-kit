@@ -2438,6 +2438,38 @@ assert_eq "a second regenerate evals-fleet exits 0" "$rc" 0
 assert_eq "a second regenerate evals-fleet opens nothing" "$(since "$n")" 0
 run bash "$B/regenerate.sh" --config "$CFGP" --check --track base evals-fleet; rc=$?
 assert_eq "evals-fleet is not a base task" "$rc" 1
+# account-week: the starter ships the source owner's allowance week, and step
+# 35 stays open until the account's own is on the default branch.
+AW=evals/account-week.yml
+run bash "$B/regenerate.sh" --config "$CFGP" --check account-week; rc=$?
+assert_eq "account-week --check fails on the shipped week" "$rc" 1
+assert "and says the shipped values are still there" has "$OUT" "NOT DONE: acme-example/skills-evals $AW still has the allowance week the kit ships"
+run bash "$B/verify.sh" --config "$CFGP" --only regen:account-week; rc=$?
+assert_eq "verify.sh fails it too" "$rc" 1
+assert "with the same reason" has "$OUT" "still has the allowance week the kit ships"
+run bash "$B/regenerate.sh" --config "$CFGP" account-week; rc=$?
+assert_eq "without WEEKLY_RESET account-week stops" "$rc" 1
+assert "and asks for it" has "$ERR" "set WEEKLY_RESET in fleet.env"
+assert_not "leaving no branch" git --git-dir="$T/remotes/$O/skills-evals.git" rev-parse -q --verify refs/heads/regenerate/account-week
+cp "$CFGP" "$T/cfgp.bak"; printf 'WEEKLY_RESET=Mon 13:00\n' >> "$CFGP"
+regen_and_merge account-week
+assert_eq "regenerate account-week exits 0" "$RC" 0
+assert "the merged week is the account's own, with no reset history" python3 -I -c '
+import datetime as d, sys, yaml
+doc = yaml.safe_load(sys.argv[1])
+start = d.datetime.strptime(doc["anchor"], "%Y-%m-%dT%H:%M:%SZ")
+assert doc["cost_start"] == doc["anchor"] and doc["manual_resets"] == [] and "reset_levels" not in doc
+assert (start.weekday(), start.minute) == (0, 0)' "$(on_main skills-evals "$AW")"
+run bash "$B/regenerate.sh" --config "$CFGP" --check account-week; rc=$?
+assert_eq "account-week --check passes after the merge" "$rc" 0
+n=$(log_lines "$GH_LOG")
+run bash "$B/regenerate.sh" --config "$CFGP" account-week; rc=$?
+assert_eq "a second regenerate account-week exits 0" "$rc" 0
+assert_eq "a second regenerate account-week opens nothing" "$(since "$n")" 0
+cp "$T/cfgp.bak" "$CFGP"
+printf 'OWNER=acme-example\nPLAN=free\nCLAUDE_PLAN=max5x\nWEEKLY_RESET=noonish\n' > "$T/bad-reset.env"
+run bash "$B/status.sh" --config "$T/bad-reset.env"
+assert "a malformed WEEKLY_RESET is refused" has "$OUT" "invalid value for WEEKLY_RESET"
 n=$(log_lines "$GH_LOG")
 run bash "$B/regenerate.sh" --config "$CFGP" run-health-sha; rc=$?
 assert_eq "a second regenerate run-health-sha exits 0" "$rc" 0

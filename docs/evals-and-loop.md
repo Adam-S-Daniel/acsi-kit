@@ -66,8 +66,12 @@ leaves this computer alone.
   Press Enter to skip.
 - The [eval runner](routines.md#the-eval-runner) routine's bearer and trigger
   id.
-- Three merges: the `skills-evals` starter pull request, then one pull
-  request each in `repo-settings` and `_agent-guidance`.
+- The day and time your weekly allowance resets, as claude.ai's Settings,
+  Usage shows it, in your `TIME_ZONE` (such as `Mon 13:00`). `skills-evals`
+  ships with the source owner's week, and a pull request makes it yours.
+- The merges: the `skills-evals` starter pull request, the one for your
+  allowance week, then one pull request each in `repo-settings` and
+  `_agent-guidance`.
 
 **What it does**
 

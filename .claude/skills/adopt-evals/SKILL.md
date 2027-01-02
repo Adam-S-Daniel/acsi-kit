@@ -82,9 +82,15 @@ run `bash bootstrap/verify.sh` for the whole setup and show its result.
   `<owner>/skills-evals`. After that a scheduled Loop worker fire fails while
   either is unset. Never run `create-environments.sh` on the evals track by
   hand before step 41, even when `create-apps.sh` mentions it.
+- **The weekly reset** (step 35): `skills-evals` ships with the source owner's
+  allowance week. `add-evals.sh` asks for the day and time the user's weekly
+  allowance resets (claude.ai's Settings, Usage), in their `TIME_ZONE`, and
+  opens a pull request that writes it. The user reads it off their own page;
+  never guess it. Without a terminal, they set `WEEKLY_RESET` in `fleet.env`
+  and run `bash bootstrap/regenerate.sh account-week`.
 - **The merges** (steps 36 and 35): the `skills-evals` starter pull request,
-  then one each in `repo-settings` and `_agent-guidance` (`evals-fleet`). The
-  user merges all three. Until the last two merge, an "Unclassified for cron
+  the allowance week's, then one each in `repo-settings` and `_agent-guidance`
+  (`evals-fleet`). The user merges all of them. Until the last two merge, an "Unclassified for cron
   coverage" issue naming `skills-evals` in `_agent-guidance` is expected (the
   drift report opens it once the repo exists and closes it after the merge).
   Once `repo-settings`' one is merged, `repo-settings.yml` also applies

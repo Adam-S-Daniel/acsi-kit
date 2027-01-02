@@ -178,9 +178,10 @@ GOOD = {"anchor": "2026-10-26T17:00:00Z", "manual_resets": ["2026-11-04T18:15:00
 
 class CalendarFile(unittest.TestCase):
     def test_the_committed_file_loads(self):
-        cal = aw.load()
-        self.assertEqual(cal, aw.CALENDAR)
-        self.assertEqual(cal.document(), GOOD)
+        # The file may hold your own week: it has to load, and the values
+        # compared are the fixture's (test/pinned_calendar.py).
+        self.assertIsInstance(aw.load(), aw.Calendar)
+        self.assertEqual(aw.CALENDAR.document(), GOOD)
 
     def test_a_shape_the_file_may_not_have_is_refused_by_key_and_rule(self):
         cases = {

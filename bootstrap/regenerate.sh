@@ -74,6 +74,14 @@
 #                  .github/workflows/actions.lock, proposing any change;
 #                  --check runs `gh actions-lock --verify`. Needs the gh
 #                  extension: gh extension install github/gh-actions-lock.
+#   account-week   skills-evals evals/account-week.yml, which ships with the
+#                  source owner's allowance week, becomes yours
+#                  (lib/account_week.py): anchor and cost_start are the last
+#                  weekly reset before now, from WEEKLY_RESET (the day and time
+#                  claude.ai's usage page shows, such as Mon 13:00) read in
+#                  TIME_ZONE, both in fleet.env, with no reset history. A file
+#                  that holds none of the shipped values is left alone.
+#                  --check passes once none is left on the default branch.
 #   evals-fleet    declares skills-evals in the two lists the base leaves it
 #                  out of. repo-settings: merges repo-settings/fleet.evals.yml
 #                  (the starter's skills-evals element) into
@@ -193,6 +201,34 @@ propose() {
   fi
   git -C "$d" --no-pager diff --stat -- "$@"
   open_pr "$d" "$O/$repo" "$default" "$branch" "$title" "$body" "$@"
+}
+
+# ------------------------------------------------------------ account-week
+ACCOUNT_WEEK="$HERE/lib/account_week.py"
+AW=evals/account-week.yml
+edit_account_week() {
+  python3 -I -B "$ACCOUNT_WEEK" write "$1/$AW" "$KIT/starter/skills-evals/$AW" \
+    --reset "$CFG_WEEKLY_RESET" --zone "$CFG_TIME_ZONE" || die "could not write $AW (see above)"
+}
+task_account_week() {
+  local rc=0
+  need skills-evals scripts/plan_week.py
+  python3 -I -B "$ACCOUNT_WEEK" check "$CLONE/$AW" "$KIT/starter/skills-evals/$AW" || rc=$?
+  case $rc in
+    0) current "$O/skills-evals $AW is your own allowance week"; return 0 ;;
+    1) ;;
+    *) exit 1 ;;
+  esac
+  if [ "$CHECK" = 1 ]; then
+    notdone "$O/skills-evals $AW still has the allowance week the kit ships (its source owner's): set WEEKLY_RESET in fleet.env to the day and time yours resets, then run bootstrap/regenerate.sh$(config_arg) account-week"
+    return 0
+  fi
+  require_time_zone
+  [ -n "$CFG_WEEKLY_RESET" ] \
+    || die "set WEEKLY_RESET in fleet.env to the day and time your weekly allowance resets, as claude.ai's Settings, Usage shows it, such as Mon 13:00 (read in TIME_ZONE)"
+  propose skills-evals "Set the allowance week to your account's" \
+    "Replaces the source owner's allowance week in $AW with yours: weeks start at your $CFG_WEEKLY_RESET reset ($CFG_TIME_ZONE), with no reset history, and the dashboard's costs start at the current week. Check it against the reset time claude.ai's Settings, Usage shows." \
+    edit_account_week "$AW"
 }
 
 # ------------------------------------------------------------ example-repos
@@ -561,6 +597,7 @@ case $TASK in
   run-health-sha) task_run_health_sha ;;
   codex-pin) task_codex_pin ;;
   actions-lock) task_actions_lock ;;
+  account-week) task_account_week ;;
   evals-fleet) task_evals_fleet ;;
 esac
 if [ "$CHECK" = 1 ]; then

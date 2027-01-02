@@ -198,6 +198,22 @@ exclude:
       committed words.
 
 edits:
+  # ---- The tests keep one account week, whatever the adopter's file says ----
+  - path: test/conftest.py
+    old: "from shard import assign, nodeid_key, parse_shard\n"
+    new: "import pinned_calendar  # noqa: F401  (pins the account week)\nfrom shard import assign, nodeid_key, parse_shard\n"
+    why: >-
+      evals/account-week.yml is the adopter's to write, and many tests work out
+      their times and expected weeks from one calendar, so the suite reads the
+      fixture that overlay/skills-evals/test/pinned_calendar.py loads.
+  - path: test/run_tests.py
+    old: "import run_eval  # noqa: E402\n"
+    new: "import run_eval  # noqa: E402\nimport pinned_calendar  # noqa: E402,F401  (pins the account week)\n"
+    why: The same pin for a serial run, which loads no conftest.py.
+  - path: test/issues/test_issue_account_week.py
+    old: "        cal = aw.load()\n        self.assertEqual(cal, aw.CALENDAR)\n        self.assertEqual(cal.document(), GOOD)\n"
+    new: "        # The file may hold your own week: it has to load, and the values\n        # compared are the fixture's (test/pinned_calendar.py).\n        self.assertIsInstance(aw.load(), aw.Calendar)\n        self.assertEqual(aw.CALENDAR.document(), GOOD)\n"
+    why: The committed file holds the adopter's week once they write it.
   - path: explorer/glosses.yml
     old: "git-practices: "
     new: "working-habits: \"How Claude works in any project: test each change, keep to the task, and say what was run.\"\ngit-habits: \"Small commits that say why, and never rewriting work that is already shared.\"\ngit-practices: "

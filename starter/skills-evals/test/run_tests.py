@@ -95,6 +95,7 @@ def main_keeping_environ(argv: list[str]) -> int:
 sys.path.insert(0, str(HARNESS_DIR))
 import roster  # noqa: E402
 import run_eval  # noqa: E402
+import pinned_calendar  # noqa: E402,F401  (pins the account week)
 
 
 def _fixture_git(*args: str, cwd: Path) -> subprocess.CompletedProcess:

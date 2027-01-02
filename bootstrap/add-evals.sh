@@ -22,7 +22,9 @@
 #   8. waits for the skills-evals pull request to be merged, then
 #      create-environments.sh
 #   9. set-secrets.sh --only routine-fire (the eval runner routine)
-#  10. regenerate.sh run-health-sha and actions-lock, only if their checks fail
+#  10. asks for your weekly reset day and time while WEEKLY_RESET is empty in
+#      fleet.env (Enter skips), then regenerate.sh account-week, run-health-sha
+#      and actions-lock, each only if its check fails
 #  11. regenerate.sh evals-fleet (two pull requests), waits for every open
 #      pull request to be merged, then apply-settings.sh
 #  12. this machine (not with --no-machine): in wsl-automation's settings.env,
@@ -176,8 +178,33 @@ child set-secrets.sh --only routine-fire
 stage 10 "Pin skills-evals' generated files"
 WAITS=()
 if [ "$DRY_RUN" = 1 ] && [ "$STARTED" = 0 ]; then
-  later "regenerate.sh run-health-sha and actions-lock, if their checks fail"
+  later "regenerate.sh account-week, run-health-sha and actions-lock, if their checks fail"
 else
+  # skills-evals ships with the source owner's allowance week.
+  if check account-week; then skip "regenerate.sh account-week is done"
+  else
+    if [ -z "$CFG_WEEKLY_RESET" ] && [ "$DRY_RUN" = 0 ]; then
+      log "skills-evals still has the allowance week the kit ships, not yours. Give the day and time your weekly"
+      log "  allowance resets, as claude.ai's Settings, Usage shows it, in your TIME_ZONE. Enter skips."
+      printf 'Weekly reset (such as Mon 13:00): ' >&2
+      v=""
+      IFS= read -r v || true
+      v=$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<<"$v")
+      if [ -n "$v" ]; then
+        _valid_value WEEKLY_RESET "$v" || die "stage 10: that is not a day and a 24-hour time, such as Mon 13:00. $RESUME"
+        set_config_value WEEKLY_RESET "$v"
+        CFG_WEEKLY_RESET=$v
+      fi
+    fi
+    if [ -n "$CFG_WEEKLY_RESET" ]; then
+      child regenerate.sh --track evals account-week
+      WAITS+=("$EVALS_REPO|regenerate/account-week|account-week")
+    elif [ "$DRY_RUN" = 1 ]; then
+      later "ask for your weekly reset day and time, and regenerate.sh account-week"
+    else
+      log "Skipped. Step 35 stays not done until the allowance week is yours: set WEEKLY_RESET in fleet.env and run add-evals.sh again."
+    fi
+  fi
   for task in run-health-sha actions-lock; do
     if [ "$task" = actions-lock ] && ! "$GH" actions-lock --help >/dev/null 2>&1; then
       warn "gh actions-lock is not installed (gh extension install github/gh-actions-lock), so actions.lock was not checked; verify.sh --only regen:actions-lock does later"

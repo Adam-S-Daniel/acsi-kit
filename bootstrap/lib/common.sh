@@ -146,7 +146,7 @@ starter_file() {
 
 # ------------------------------------------------------------------ config
 CONFIG_KEYS=(
-  OWNER OWNER_TWO OWNER_TYPE PLAN CLAUDE_PLAN TIME_ZONE REVIEWER OWNER_NAME
+  OWNER OWNER_TWO OWNER_TYPE PLAN CLAUDE_PLAN TIME_ZONE WEEKLY_RESET REVIEWER OWNER_NAME
   VISIBILITY_AGENT_GUIDANCE VISIBILITY_SKILLS_EVALS VISIBILITY_WSL_AUTOMATION
   APP_NAME_PREFIX REPOS_DIR
   GUIDANCE_SYNC_APP_ID SETTINGS_ADMIN_APP_ID SETTINGS_READ_APP_ID
@@ -227,6 +227,8 @@ _valid_value() { # key value
     # An IANA zone name (Europe/Berlin, America/Argentina/Buenos_Aires) or UTC;
     # time_zone_loads checks that the tz database knows it.
     TIME_ZONE) [[ $v =~ ^[A-Za-z]+(/[A-Za-z0-9_+-]+)+$ || $v == UTC ]] && time_zone_loads "$v" ;;
+    # A day and a 24-hour time, such as Mon 13:00, read in TIME_ZONE.
+    WEEKLY_RESET) [[ ${v,,} =~ ^(mon(day)?|tue(sday)?|wed(nesday)?|thu(rsday)?|fri(day)?|sat(urday)?|sun(day)?)\ ([01]?[0-9]|2[0-3]):[0-5][0-9]$ ]] ;;
     VISIBILITY_*) [[ $v == public || $v == private ]] ;;
     APP_NAME_PREFIX) [[ $v =~ ^[a-z0-9][a-z0-9-]{0,19}$ ]] ;;
     REPOS_DIR) [[ $v =~ ^(~|/)[A-Za-z0-9._/~-]{0,200}$ ]] ;;
@@ -412,6 +414,7 @@ regen_repos() {
     hook-pin) echo _agent-guidance ;;
     run-health-sha) printf '%s\n' repo-settings skills-evals acsi-agentskills wsl-automation ;;
     codex-pin) echo wsl-automation ;;
+    account-week) echo skills-evals ;;
     actions-lock) printf '%s\n' "${FLEET_REPOS[@]}" ;;
     evals-fleet) printf '%s\n' repo-settings _agent-guidance ;;
     *) return 1 ;;
@@ -798,7 +801,7 @@ LOOP_APP=eval-improve
 
 # The generated files regenerate.sh rebuilds (export/REGENERATE.md), in the
 # order the quick start runs them; verify.sh's regen:<task> groups.
-REGEN_TASKS=(example-repos skills-locks hook-pin run-health-sha codex-pin actions-lock evals-fleet)
+REGEN_TASKS=(example-repos skills-locks hook-pin run-health-sha codex-pin actions-lock account-week evals-fleet)
 
 # Secrets and variables that are not App credentials (set-secrets.sh).
 # Format: repo|environment (- = repository level)|kind (secret|variable)|name|source

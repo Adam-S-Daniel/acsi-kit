@@ -129,7 +129,7 @@ fresh() {
   new_config
   gh repo create "$O/repo-settings" --private >/dev/null
   gh repo create "$O/_agent-guidance" --public >/dev/null
-  touch "$T/done.run-health-sha" "$T/done.actions-lock"
+  touch "$T/done.account-week" "$T/done.run-health-sha" "$T/done.actions-lock"
   mkdir -p "$(dirname "$SET")"
   printf '# c\nSKILLS_EVALS_URL=none\nWAITING_FEED_URL=none\n' > "$SET"; chmod 640 "$SET"
 }
@@ -157,6 +157,7 @@ copy-starter starter/skills-evals $O/skills-evals
 create-apps eval-improve registry-read
 create-environments
 set-secrets --only routine-fire
+regenerate --track evals --check account-week
 regenerate --track evals --check run-health-sha
 regenerate --track evals --check actions-lock
 regenerate --track evals --check evals-fleet
@@ -205,6 +206,25 @@ fresh; rm "$T/done.actions-lock"
 GH_STUB_NO_ACTIONS_LOCK=1 run "$URL\n$BEARER\n\n" --no-machine; rc=$?
 assert_eq "without gh actions-lock it goes on" "$rc" 0
 assert "and warns" has "$ERR" "gh actions-lock is not installed"
+
+# ================================================ the weekly reset
+fresh; rm "$T/done.account-week"
+run "$URL\n$BEARER\n\n Tue 09:00 \n" --no-machine; rc=$?
+assert_eq "a run that asks for the weekly reset exits 0" "$rc" 0
+[ "$rc" = 0 ] || show
+assert "it asks for the day and time" has "$ERR" "Weekly reset (such as Mon 13:00)"
+assert_eq "and writes it to fleet.env" "$(grep '^WEEKLY_RESET=' "$CFG")" "WEEKLY_RESET=Tue 09:00"
+assert "then proposes the account week" grep -qx 'regenerate --track evals account-week' "$CALLS"
+assert_eq "and waits for the merge" "$(jqs "[.prs[\"$O/skills-evals\"][] | .state] | join(\" \")")" "merged merged"
+fresh; rm "$T/done.account-week"
+run "$URL\n$BEARER\n\n\n" --no-machine; rc=$?
+assert_eq "Enter at the weekly reset goes on" "$rc" 0
+assert "saying step 35 stays open" has "$OUT" "Step 35 stays not done until the allowance week is yours"
+assert_not "and proposes nothing" grep -qx 'regenerate --track evals account-week' "$CALLS"
+fresh; rm "$T/done.account-week"
+run "$URL\n$BEARER\n\nnoonish\n" --no-machine; rc=$?
+assert_eq "an answer that is no day and time stops the run" "$rc" 1
+assert_not "and is not written" grep -q '^WEEKLY_RESET=' "$CFG"
 
 # ================================================ refusals and failures
 fresh; jqset "del(.repos[\"$O/repo-settings\"])"
