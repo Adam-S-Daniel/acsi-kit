@@ -267,7 +267,6 @@ class GuardReserveTests(unittest.TestCase):
             st = self.state(loop_jobs_estimate=0.067)
             self.assertAlmostEqual(st["loop_reserve"], 0.067)
             self.assertAlmostEqual(st["cap"], 0.25 - 0.067)
-            self.assertTrue(st["loop_reserve_estimated"])
             self.assertIn("6.7 reserved for the loop's automatic jobs, the budget's estimate",
                           guard.describe(st))
 
@@ -275,12 +274,24 @@ class GuardReserveTests(unittest.TestCase):
         self.put(spend_doc(points=2.1))
         st = self.state(loop_jobs_estimate=0.067)
         self.assertAlmostEqual(st["loop_reserve"], 0.021)
-        self.assertFalse(st["loop_reserve_estimated"])
+        self.assertEqual(st["loop_reserve_note"], "")
         self.assertNotIn("estimate", guard.describe(st))
 
-    def test_the_estimate_never_covers_a_stale_or_broken_figure(self):
-        stale = spend_doc(as_of=NOW - timedelta(days=3, seconds=1))
-        for doc in (stale, spend_doc(points=-1), spend_doc(loop_jobs=None), []):
+    def test_a_stale_figure_reserves_the_larger_of_it_and_the_estimate(self):
+        # A weekly refresh: evals go on between two refreshes, and never with
+        # less set aside than an account that runs no refresh.
+        for age in (timedelta(days=3, seconds=1), timedelta(days=90)):
+            for points, want in ((2.1, 0.053), (8.4, 0.084)):
+                self.put(spend_doc(points=points, as_of=NOW - age))
+                st = self.state(loop_jobs_estimate=0.053)
+                self.assertAlmostEqual(st["loop_reserve"], want)
+                self.assertAlmostEqual(st["cap"], 0.25 - want)
+                self.assertIn("the larger of the budget's estimate and a figure measured over 3 days ago",
+                              guard.describe(st))
+
+    def test_the_estimate_never_covers_a_broken_figure(self):
+        ahead = spend_doc(as_of=NOW + timedelta(hours=2))
+        for doc in (ahead, spend_doc(points=-1), spend_doc(loop_jobs=None), []):
             self.put(doc)
             with self.assertRaises(guard.GuardError):
                 self.state(loop_jobs_estimate=0.067)

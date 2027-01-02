@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: 1bf8de541389e05fdcf0142c9335532ac13cf0fe
+source_sha: b42d434f3d17ee86adfc00c3e5696f26c6dca079
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
@@ -182,6 +182,13 @@ exclude:
       committed words.
 
 edits:
+  - path: explorer/glosses.yml
+    old: "git-practices: "
+    new: "working-habits: \"How Claude works in any project: test each change, keep to the task, and say what was run.\"\ngit-habits: \"Small commits that say why, and never rewriting work that is already shared.\"\ngit-practices: "
+    why: >-
+      The kit splits these two optional sections out of the source's, so the
+      source has no sentence for them, and the tree's own check wants one for
+      every section on its list.
   - path: README.md
     old: "opens on the Overview, which follows one mistake to its end (`#/summary/<story>`\nopens a given one); the Results"
     new: "opens on the Overview (once you write `explorer/tour.yml`, it follows one mistake to its\nend, and `#/summary/<story>` opens a given one); the Results"
@@ -1091,13 +1098,6 @@ patches:
       Re-pin round 42. The source's docs and comments say its private workflow
       scheduler starts each run; the kit's workflows run on GitHub's own cron
       (export/schedules.py).
-  - file: owner_constants.py
-    why: >-
-      C2 and C10. The miner test's two owner constants are named after the
-      people; they become OWNER and OWNER_TWO, found from the parsed module so
-      no name is spelled in the kit. The one assertion whose order follows the
-      names' sort order is reordered ("example-adopter-two/" sorts before
-      "example-adopter/").
   - file: library_fixtures.py
     why: >-
       Content tiers. The recommended and opinionated items' fixtures, weekly
@@ -1192,12 +1192,6 @@ protect_except:
       (citation-shaped), and test_issue_routine_improve.py asserts the
       substituted link; the body names the adopter's issue, not the source
       owner's.
-  - path: test/issues/test_issue_real_work_miner.py
-    why: >-
-      Its closing-keyword cases spell cross-repository references
-      (citation-shaped test data) that mine_real_work.closing_refs must
-      resolve against the substituted owner; left as the source owner's,
-      the "another owner's repo" cases would test the wrong thing.
   - path: test/issues/test_issue_fixture_pr_gate.py
     why: >-
       Its pull request bodies name the fixture-need issue as an
@@ -1275,6 +1269,12 @@ regenerate:
       the tree's own `npm run check` passes. The pinned esbuild comes from
       the source checkout's explorer/node_modules, installed from the
       source's lockfile at source_sha (ci.yml and resync.yml do that).
+  - run: python3 -I -B "$KIT_DIR/bootstrap/lib/guidance_ids.py" . "$EXPORT_TREE_AGENT_GUIDANCE/agents-md/eval-coverage.yml"
+    why: >-
+      tool/test/guidance-ids.json lists the sections of _agent-guidance's
+      manifest, and the tree's own check compares the two. The source's list
+      names sections the kit does not ship, so it is rebuilt from the kit's
+      manifest (add-content.sh and copy-starter.sh rebuild it again).
   - run: python3 -I -B scripts/build_rules.py
     why: >-
       docs/rules.md and docs/rules.json are build_rules.py's output from the

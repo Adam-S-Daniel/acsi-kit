@@ -639,6 +639,7 @@ def _regenerate(repo: str, steps, root: Path, staged: dict, env_extra: dict, sou
             env = dict(os.environ)
             env.update({k: str(v) for k, v in env_extra.items()})
             env["EXPORT_SOURCES"] = str(sources)
+            env["KIT_DIR"] = str(KIT)
             for name, path in staged.items():
                 env["EXPORT_TREE_" + re.sub(r"[^A-Za-z0-9]", "_", name).strip("_").upper()] = str(path)
             proc = subprocess.run(["bash", "-c", step["run"]], cwd=root, env=env, capture_output=True, text=True)

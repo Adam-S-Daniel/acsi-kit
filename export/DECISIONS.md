@@ -4019,6 +4019,22 @@ The owner chose "No monthly reading, one cost question" (https://github.com/Adam
 
 Reverse: revert this round's commit and re-run the export.
 
+## Re-pin round 52 (2027-01-02): the evals setup finishes for one account
+
+The first real evals setup, on one GitHub Free account, opened a `skills-evals` pull request whose required check failed 8 tests. Nobody with one account could merge it. The kit's CI ran `skills-evals` only under the invented owner names, with none of the optional content.
+
+- **Six tests that need two accounts** are fixed in the source (https://github.com/Adam-S-Daniel/skills-evals/pull/1635). The miner's tests now use invented logins of their own, so the `owner_constants.py` patch and that file's `protect_except` entry are gone.
+- **A paused fixture had no row.** `add-content.sh` copied an item's rows from `evals/scheduled.yml` and `evals/unscheduled.yml`, but a guidance fixture that the source paused is only in `evals/scope-auto.yml`. `library_fixtures.py` now carries that row too (`paused-rows.yml`). `export/tests/test_content_evals.py` fails for a library fixture with no row.
+- **The list of guidance sections was the source's.** `tool/test/guidance-ids.json` must equal the manifest in the adopter's `_agent-guidance`. The new `bootstrap/lib/guidance_ids.py` writes it from the kit's manifest at export, again when `add-content.sh` changes the choices, and from the adopter's own repo when `copy-starter.sh` copies `skills-evals`. A section the adopter wrote gets a sentence made from its heading in `explorer/glosses.yml`.
+- **CI runs `skills-evals` in all three owner forms.** Form `one` also installs the recommended content, in every tree. Both adopter forms put `_agent-guidance` and the registry beside `skills-evals`, as its own CI does, because some tests compare the repos only then. The legs run side by side, so the wait is about the same.
+- **The allowance guard's weekly refresh of the loop's estimated use** (https://github.com/Adam-S-Daniel/skills-evals/pull/1634) ships with no edit.
+
+| Source | Before | After |
+|---|---|---|
+| skills-evals | `1bf8de541389` | `b42d434f3d17` |
+
+Reverse: revert this round's commit and re-run the export.
+
 ## Max 5x runs the changelog watcher weekly (2027-01-01)
 
 The owner said yes to lighter defaults on Max 5x. Daily, the watcher used about 1 to 1.7 points of a Max 5x week, so the new cost question (round 51) would have asked every Max 5x adopter about it, with an answer we already know.

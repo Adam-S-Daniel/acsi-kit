@@ -1392,7 +1392,7 @@ def main(argv=None):
             doc["loop_jobs"] = jobs
         elif tb:
             # The ledger and the workflows were given, so the block is owed. Without it the allowance guard
-            # refuses every eval fire (2026-12-21: the fire workflow's cron had moved to the scheduler's
+            # refuses every eval fire, or falls back to the budget's estimate (2026-12-21: the fire workflow's cron had moved to the scheduler's
             # file, and the build wrote a file without the block). Stop: the file already on the results
             # branch stays good for LOOP_RESERVE_MAX_AGE.
             sys.exit("STOP: spend file not written: loop_jobs cannot be worked out. No rate for: "

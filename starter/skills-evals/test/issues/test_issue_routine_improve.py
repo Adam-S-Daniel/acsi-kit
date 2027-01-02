@@ -1511,7 +1511,9 @@ class ThreePrGateTests(unittest.TestCase):
         reaching = []
         for path in sorted(WORKFLOWS.glob("*.y*ml")):
             text = path.read_text(encoding="utf-8")
-            if ROUTINE_ID in text or "eval-improve" in text \
+            # The branch and label, not an App's login: a fleet's loop App
+            # may be named `<owner>-eval-improve[bot]`.
+            if ROUTINE_ID in text or re.search(r"eval-improve(?!\[bot\])", text) \
                     or "propose_skill_edit" in text:
                 reaching.append(path.name)
                 with self.subTest(workflow=path.name):

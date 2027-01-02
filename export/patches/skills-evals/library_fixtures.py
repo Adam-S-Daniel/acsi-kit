@@ -1,7 +1,6 @@
 """Content tiers (2026-10-29): the optional items' fixtures and tests move to the library.
 
-Runs on the substituted tree, after owner_constants.py and before
-machinery_tests.py (which removes, by AST extent, the tests named in
+Runs on the substituted tree, before machinery_tests.py (which removes, by AST extent, the tests named in
 removed_tests.txt; the optional items' tests are among them). For each
 recommended or opinionated skill or guidance section
 (bootstrap/content-catalog.json), this moves to
@@ -9,8 +8,8 @@ library/<kind>/<id>/skills-evals/:
 
 - its fixture folders (evals/<skill>/, evals/guidance/<section>/), whole;
 - its weekly rows from evals/scheduled.yml, and its rows in
-  evals/unscheduled.yml (empty_config.py keeps only the core rows), appended
-  again by add-content.sh;
+  evals/unscheduled.yml and evals/scope-auto.yml (empty_config.py keeps only
+  the core rows), appended again by add-content.sh;
 - its row in evals/stakes.yml, if it has one (empty_config.py keeps only the
   rows of items in the tree): a skill row goes back before `sections:`, a
   section row at the end;
@@ -163,6 +162,9 @@ def apply(root: Path, ctx) -> None:
     # evals/unscheduled.yml (new in the source, re-pin 2026-11-03): a skill
     # fixture off the schedule needs its row there, so the item carries it.
     off_rows = _scheduled_rows(root, "unscheduled.yml")
+    # evals/scope-auto.yml: a fixture the source's scope pass paused is on
+    # neither list, and a guidance one is explained only here.
+    paused_rows = _scheduled_rows(root, "scope-auto.yml")
     run_tests = (root / RUN_TESTS).read_text(encoding="utf-8")
     gates = (root / GATES).read_text(encoding="utf-8")
     rt_classes, gate_classes = _classes(run_tests), _classes(gates)
@@ -181,6 +183,10 @@ def apply(root: Path, ctx) -> None:
         if off:
             lib.write_fragment(kind, item, TREE, "unscheduled-rows.yml", "".join(off))
             ops.append({"op": "append-lines", "file": "evals/unscheduled.yml", "fragment": "unscheduled-rows.yml"})
+        paused = [paused_rows[p] for p in sorted(paused_rows) if p == folders[0] or p.startswith(folders[0] + "/")]
+        if paused:
+            lib.write_fragment(kind, item, TREE, "paused-rows.yml", "".join(paused))
+            ops.append({"op": "append-lines", "file": "evals/scope-auto.yml", "fragment": "paused-rows.yml"})
         row = stakes.get(("skill" if kind == "skill" else "section", item))
         if row:
             lib.write_fragment(kind, item, TREE, "stakes-row.yml", row)

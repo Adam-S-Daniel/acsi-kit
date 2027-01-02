@@ -9,7 +9,9 @@ One-owner fleets). `stage()` gives a copied tree one of three forms:
   invented  the tree as exported (no change);
   one       --owner acme-solo --owner-two ACME-Solo: one account. The case
             difference is deliberate: logins compare case-insensitively, and
-            substitute.py's collapse has to see through it;
+            substitute.py's collapse has to see through it. This form also has
+            the recommended content, as `add-content.sh --items recommended`
+            installs it (CONTENT, starter_with_content);
   two       --owner zeta-user --owner-two Alpha-Org: two accounts whose names
             sort the other way round from the invented ones, and the
             documented "drop the example repos" step done (below).
@@ -25,6 +27,10 @@ left it. Form `two` then
 removes the example repos' rows with bootstrap/lib/example_repos.py. Fewer
 rows than expected is an error: a tree that no longer has them needs that
 module's table changed.
+
+An adopter's skills-evals CI checks out their _agent-guidance and registry
+beside it, and some of its tests compare the trees only then. So an adopter
+form of a tree in SIBLINGS gets those trees beside it, staged the same way.
 """
 
 from __future__ import annotations
@@ -55,6 +61,12 @@ CHOICES = ("invented", "one", "two")
 ZONES = {"one": "America/Chicago", "two": "Asia/Kolkata"}
 
 
+# form -> the optional content (add-content.sh's --items) its trees are given.
+CONTENT = {"one": "recommended"}
+# starter folder -> the starter folders its CI checks out beside it.
+SIBLINGS = {"skills-evals": ("agent-guidance", "agent-skills")}
+
+
 class FormError(Exception):
     pass
 
@@ -73,7 +85,24 @@ def drop_example_repos(tree: Path, kit_name: str) -> list:
 def _run(argv, env=None):
     p = subprocess.run([sys.executable, "-I", *argv], capture_output=True, text=True, env=env)
     if p.returncode != 0:
-        raise FormError(f"{Path(argv[0]).name} exited {p.returncode}: {(p.stderr or p.stdout).strip()[-1500:]}")
+        raise FormError(f"{next(Path(a).name for a in argv if not a.startswith('-'))} exited {p.returncode}: {(p.stderr or p.stdout).strip()[-1500:]}")
+
+
+def starter_with_content(form: str, tmp: Path, env=None) -> Path:
+    """The starter/ the form's trees are copied from: the kit's own, or a copy
+    under `tmp` with the form's optional content installed by content.py."""
+    spec = CONTENT.get(form)
+    if spec is None:
+        return KIT / "starter"
+    kit = tmp / "kit-with-content"
+    skip = shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache", "node_modules")
+    for name in ("starter", "library"):
+        shutil.copytree(KIT / name, kit / name, symlinks=True, ignore=skip)
+    (kit / "bootstrap").mkdir()
+    shutil.copy2(KIT / "bootstrap" / "content-catalog.json", kit / "bootstrap")
+    _run(["-B", str(BOOTSTRAP_LIB / "content.py"), "install", "--kit", str(kit), "--items", spec,
+          "--record", str(kit / "content-choices.json")], env)
+    return kit / "starter"
 
 
 def rebuild_explorer(tree: Path, env=None) -> None:

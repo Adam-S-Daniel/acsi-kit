@@ -244,6 +244,7 @@ def test_only_skills_evals_declares_a_venv():
 # ---- --owners: the copy gets the names and edits of an adopter's tree
 
 def _named_tree(tmp_path, monkeypatch, name="t"):
+    monkeypatch.setattr(run_suites.owner_forms, "CONTENT", {})   # no library beside these trees
     d = tmp_path / name
     d.mkdir()
     (d / "f.txt").write_text("example-adopter and example-adopter-two\n")
@@ -328,9 +329,31 @@ def test_known_failures_still_excuse_a_failure_in_a_substituted_form(tmp_path, m
     assert notes == ["known failure (excused): FAIL: test_m.T.test_a"]
 
 
+def test_an_adopter_form_gets_the_trees_its_ci_checks_out_beside_it(tmp_path, monkeypatch):
+    for name in ("t", "agent-guidance"):
+        _named_tree(tmp_path, monkeypatch, name)
+    monkeypatch.setattr(run_suites.owner_forms, "SIBLINGS", {"t": ("agent-guidance",)})
+    suite = {"git_init": True, "command": "ls ..; git -C ../_agent-guidance show HEAD:f.txt"}
+    ok, _, log, _ = run_suites.run_one("t", suite, keep=False, owners="one")
+    assert ok and "acme-solo and acme-solo" in log, log
+    ok, _, log, _ = run_suites.run_one("t", {"command": "ls .."}, keep=False)
+    assert ok and "_agent-guidance" not in log, log
+
+
+def test_a_form_with_content_copies_the_tree_the_content_was_installed_in(tmp_path, monkeypatch):
+    _named_tree(tmp_path, monkeypatch)
+    other = tmp_path / "with-content"
+    (other / "t").mkdir(parents=True)
+    (other / "t" / "f.txt").write_text("example-adopter chose more\n")
+    monkeypatch.setattr(run_suites.owner_forms, "CONTENT", {"one": "recommended"})
+    monkeypatch.setattr(run_suites.owner_forms, "starter_with_content", lambda form, tmp, env=None: other)
+    ok, _, log, _ = run_suites.run_one("t", {"command": "cat f.txt"}, keep=False, owners="one")
+    assert ok and "acme-solo chose more" in log, log
+
+
 # ---- starter/run-all-tests.sh: which runs it starts, and how it counts them
 
-TREES = ("agent-guidance", "repo-settings", "agent-skills", "agent-skills-private", "wsl-automation")
+TREES = ("agent-guidance", "repo-settings", "agent-skills", "agent-skills-private", "wsl-automation", "skills-evals")
 
 
 def _run_all(tmp_path, fail_key="", forms=None):
@@ -341,7 +364,7 @@ def _run_all(tmp_path, fail_key="", forms=None):
     shutil.copy(KIT / "starter" / "run-all-tests.sh", tmp_path / "starter" / "run-all-tests.sh")
     manifests = tmp_path / "export" / "manifests"
     manifests.mkdir(parents=True)
-    for tree in TREES + ("skills-evals",):
+    for tree in TREES:
         (manifests / f"{tree}.yml").write_text(f"kit_name: {tree}\n")
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
@@ -366,27 +389,27 @@ def _run_all(tmp_path, fail_key="", forms=None):
     return p, sorted(seen.read_text().split())
 
 
-def test_run_all_starts_each_base_tree_in_three_forms_and_skills_evals_once(tmp_path):
+def test_run_all_starts_every_tree_in_three_forms(tmp_path):
     p, seen = _run_all(tmp_path)
     assert p.returncode == 0, p.stdout + p.stderr
-    want = sorted([f"{t}.{f}" for t in TREES for f in ("invented", "one", "two")] + ["skills-evals.invented"])
+    want = sorted([f"{t}.{f}" for t in TREES for f in ("invented", "one", "two")])
     assert seen == want
-    assert p.stdout.splitlines()[-1].startswith("runs: 16 passed, 0 failed, 16 total")
+    assert p.stdout.splitlines()[-1].startswith("runs: 18 passed, 0 failed, 18 total")
 
 
 def test_run_all_fails_when_one_form_of_one_tree_fails(tmp_path):
     p, _ = _run_all(tmp_path, fail_key="repo-settings.two")
     assert p.returncode == 1
     assert "FAIL repo-settings (two) (exit 1):" in p.stdout
-    assert p.stdout.splitlines()[-1].startswith("runs: 15 passed, 1 failed, 16 total")
+    assert p.stdout.splitlines()[-1].startswith("runs: 17 passed, 1 failed, 18 total")
 
 
 @pytest.mark.parametrize("forms, want", [
     ("one", [f"{t}.one" for t in TREES]),
-    ("invented", [f"{t}.invented" for t in TREES] + ["skills-evals.invented"]),
+    ("invented", [f"{t}.invented" for t in TREES]),
     ("two one", [f"{t}.{f}" for t in TREES for f in ("one", "two")]),
 ])
-def test_run_all_forms_limits_the_runs_and_skills_evals_goes_with_invented(tmp_path, forms, want):
+def test_run_all_forms_limits_the_runs(tmp_path, forms, want):
     p, seen = _run_all(tmp_path, forms=forms)
     assert p.returncode == 0, p.stdout + p.stderr
     assert seen == sorted(want)

@@ -15,7 +15,7 @@ Never switch this task off, even for a quiet window. It starts a fresh thread
 each run, and an agent cannot switch such a task back on (`update_trigger`
 refuses); only the owner can, on claude.ai. While it is off, no refresh writes
 `spend/weekly.json`, so the loop guard refuses every eval fire once that file
-goes stale. If a measurement needs quiet, subtract the refresh's own use instead
+goes stale (unless `evals/budget.yml` sets `loop_jobs_estimate`). If a measurement needs quiet, subtract the refresh's own use instead
 of pausing it. `fire_trigger` still runs a disabled task, which can bridge a gap
 until the owner switches it back on.
 
