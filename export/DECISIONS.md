@@ -4072,3 +4072,14 @@ The same walk on a Free test account found places where a command's words sent t
 - **`credit-lane.yml` waits for the federation.** It is an optional step, and without it each dispatch failed. Now the run ends with a notice and dispatches nothing.
 
 Reverse: revert this change.
+
+## Private context repos, and three messages (2027-01-02)
+
+The same walk got further: the evals setup merged, and the first explorer build failed with a 404. The kit makes `repo-settings` private, and `explorer-data.yml` checked it out with `skills-evals`' own job token, which reads no other private repo.
+
+- **The workflows skip a context repo that is not public.** `explorer-data.yml`, `routine-fixture-supply.yml` and `eval.yml` had the same checkout of `repo-settings` and `wsl-automation` (new patch `private_context.py`). Each asks GitHub first, without credentials. What needs a skipped repo reads as unknown, or is skipped with a reason.
+- **No wider App.** Giving the `registry-read` App access to `repo-settings` would also work. But the explorer page is public and takes every context repo as public, so it must not get a private one.
+- **The red `drift` check is now explained.** The pull request that adds `skills-evals` to `fleet.yml` brings settings that are not applied yet, and the check lists them. The docs, the pull request's own text and `add-evals.sh` say to merge it anyway. The check stays strict, because its list is what the reviewer reads.
+- **`verify.sh` says what it leaves out.** Without `--only` it does not check whether the settings are applied, and it ended with "0 failed". It now names `status.sh`, which does.
+
+Reverse: remove `private_context.py` and its manifest entry, revert the text changes, and re-run the export.

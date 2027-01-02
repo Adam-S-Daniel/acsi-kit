@@ -447,5 +447,7 @@ if sel content off || { [ -z "$ONLY" ] && [ -n "$CHOICES" ] && [ -f "$CHOICES" ]
   fi
 fi
 
+# Without --only the slow groups are not checked, so "0 failed" is not "done".
+[ -n "$ONLY" ] || log "Not checked here: whether your settings are applied and the generated files are current. bash bootstrap/status.sh$(config_arg)$(track_arg "$TRACK") checks those too."
 printf '%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIPPED"
 [ "$FAIL" = 0 ]

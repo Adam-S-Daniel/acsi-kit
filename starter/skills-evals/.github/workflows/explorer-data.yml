@@ -182,7 +182,22 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: See which context repositories are public
+        # A private one is skipped, not an error: this job's token reads no
+        # other private repository. Asked without credentials.
+        id: public
+        run: |
+          set -uo pipefail
+          for name in repo-settings wsl-automation; do
+            if GIT_TERMINAL_PROMPT=0 git ls-remote --quiet "https://github.com/example-adopter/$name.git" HEAD > /dev/null 2>&1; then
+              echo "${name//-/_}=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice title=$name::not public, so this run goes on without it; what needs it stays unknown or is skipped"
+            fi
+          done
+
       - name: Check out repo-settings
+        if: steps.public.outputs.repo_settings == 'true'
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/repo-settings
@@ -191,6 +206,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out wsl-automation
+        if: steps.public.outputs.wsl_automation == 'true'
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/wsl-automation
@@ -750,6 +766,13 @@ jobs:
               public+=("--$name" "$RUNNER_TEMP/$name.json")
             fi
           done
+          contexts=()
+          if [ -d "$GITHUB_WORKSPACE/context-repo-settings/.git" ]; then
+            contexts+=( --context-repo "example-adopter/repo-settings=$GITHUB_WORKSPACE/context-repo-settings" )
+          fi
+          if [ -d "$GITHUB_WORKSPACE/context-wsl-automation/.git" ]; then
+            contexts+=( --context-repo "example-adopter/wsl-automation=$GITHUB_WORKSPACE/context-wsl-automation" )
+          fi
           python3 scripts/explorer_data.py \
             --results-tree "$GITHUB_WORKSPACE/eval-results" \
             --roster evals/roster.yml --policy evals/gate-policy.yml \
@@ -763,8 +786,7 @@ jobs:
             --context-repo "example-adopter/skills-evals=$GITHUB_WORKSPACE/skills-evals" \
             --context-repo "example-adopter/acsi-agentskills=$GITHUB_WORKSPACE/registry-agentskills" \
             --context-repo "example-adopter/_agent-guidance=$GITHUB_WORKSPACE/agent-guidance" \
-            --context-repo "example-adopter/repo-settings=$GITHUB_WORKSPACE/context-repo-settings" \
-            --context-repo "example-adopter/wsl-automation=$GITHUB_WORKSPACE/context-wsl-automation" \
+            "${contexts[@]}" \
             --fire-runs "$RUNNER_TEMP/fire-runs.json" \
             --bump-runs "$RUNNER_TEMP/bump-runs.json" \
             --fixture-queue "$RUNNER_TEMP/fixture-queue/fixture-queue.json" \

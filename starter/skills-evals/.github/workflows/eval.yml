@@ -1648,7 +1648,22 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: See which context repositories are public
+        # A private one is skipped, not an error: this job's token reads no
+        # other private repository. Asked without credentials.
+        id: public
+        run: |
+          set -uo pipefail
+          for name in repo-settings wsl-automation; do
+            if GIT_TERMINAL_PROMPT=0 git ls-remote --quiet "https://github.com/example-adopter/$name.git" HEAD > /dev/null 2>&1; then
+              echo "${name//-/_}=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice title=$name::not public, so this run goes on without it; what needs it stays unknown or is skipped"
+            fi
+          done
+
       - name: Check out repo-settings (in-place context)
+        if: steps.public.outputs.repo_settings == 'true'
         # Read-only deployed context for in-place fixtures (ADR 0012), NOT a
         # skill registry: never passed as --registry. No in-place fixture
         # reaches this job today (the plan refuses them, skills-evals#587);
@@ -1661,6 +1676,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out wsl-automation (in-place context)
+        if: steps.public.outputs.wsl_automation == 'true'
         # Read-only deployed context for in-place fixtures (ADR 0012), NOT a
         # skill registry: never passed as --registry. No in-place fixture
         # reaches this job today (the plan refuses them, skills-evals#587);

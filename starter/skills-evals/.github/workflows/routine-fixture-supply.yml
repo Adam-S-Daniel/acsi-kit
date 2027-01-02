@@ -151,8 +151,22 @@ jobs:
           path: ctx/acsi-agentskills
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out wsl-automation
+      - name: See which context repositories are public
+        # A private one is skipped, not an error: this job's token reads no
+        # other private repository. Asked without credentials.
+        id: public
         if: steps.switch.outputs.idle == 'false'
+        run: |
+          set -uo pipefail
+          for name in repo-settings wsl-automation; do
+            if GIT_TERMINAL_PROMPT=0 git ls-remote --quiet "https://github.com/example-adopter/$name.git" HEAD > /dev/null 2>&1; then
+              echo "${name//-/_}=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice title=$name::not public, so this run goes on without it; what needs it stays unknown or is skipped"
+            fi
+          done
+      - name: Check out wsl-automation
+        if: steps.switch.outputs.idle == 'false' && (steps.public.outputs.wsl_automation == 'true')
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/wsl-automation
@@ -160,7 +174,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check out repo-settings
-        if: steps.switch.outputs.idle == 'false'
+        if: steps.switch.outputs.idle == 'false' && (steps.public.outputs.repo_settings == 'true')
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/repo-settings
@@ -175,6 +189,7 @@ jobs:
           as_of="$(git -C eval-results-branch log -1 --format=%cI)"
           args=()
           for repo in _agent-guidance acsi-agentskills wsl-automation repo-settings; do
+            [ -d "ctx/${repo}/.git" ] || continue  # not public: skipped above
             args+=(--context-repo "example-adopter/${repo}=ctx/${repo}")
           done
           python3 scripts/contextualize_fixtures.py "${args[@]}" \
@@ -189,6 +204,7 @@ jobs:
           as_of="$(git -C eval-results-branch log -1 --format=%cI)"
           args=()
           for repo in _agent-guidance acsi-agentskills wsl-automation repo-settings; do
+            [ -d "ctx/${repo}/.git" ] || continue  # not public: skipped above
             args+=(--context-repo "example-adopter/${repo}=ctx/${repo}")
           done
           python3 scripts/repin_drifted_fixtures.py "${args[@]}" \
