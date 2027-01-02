@@ -1304,3 +1304,51 @@ class DispatchLegTests(unittest.TestCase):
 import test_issue_88_fixture as golang  # noqa: E402
 @@@ new
 @@@ end
+=== test/issues/test_issue_reset_window_fixtures.py
+# why: every class here tests a fixture the kit leaves out or ships only in the library, which needs this module to put two of them back. The runner's own check refuses a module with no test, so the shared helper they use is tested here.
+@@@ old
+if __name__ == "__main__":
+@@@ new
+class PlayedHelper(unittest.TestCase):
+    """The helper above tells a passing check from a failing one."""
+
+    def test_only_the_failing_check_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            played = Played()
+            played.ws = Path(folder)
+            (played.ws / "a.txt").write_text("old", encoding="utf-8")
+            look = "import sys; sys.exit(open('a.txt').read() != 'new')"
+            played.fixture = {"objective_checks": [
+                {"id": "fine", "type": "command_succeeds", "argv": [sys.executable, "-c", "pass"]},
+                {"id": "edited", "type": "command_succeeds", "argv": [sys.executable, "-c", look]}]}
+            self.assertEqual(played.failed(), {"edited"})
+            played.edit("a.txt", "old", "new")
+            self.assertEqual(played.failed(), set())
+
+
+if __name__ == "__main__":
+@@@ end
+=== test/issues/test_issue_fair_checks_ci_and_tasks.py
+# why: as for test_issue_reset_window_fixtures.py above: without a content choice no class is left here, and the library puts one back.
+@@@ old
+if __name__ == "__main__":
+@@@ new
+class ScoredHelper(unittest.TestCase):
+    """The helper above scores the one check it is asked for, on a copy of the seed."""
+
+    def test_the_files_laid_over_the_seed_decide_the_named_check(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            scored = Scored()
+            scored.fixture_dir = Path(folder)
+            (scored.fixture_dir / "seed").mkdir()
+            (scored.fixture_dir / "seed" / "a.txt").write_text("old", encoding="utf-8")
+            fixture = {"objective_checks": [
+                {"id": "other", "type": "file_matches", "paths": ["b.txt"], "must_match": ["x"]},
+                {"id": "edited", "type": "file_matches", "paths": ["a.txt"], "must_match": ["new"]}]}
+            with mock.patch.object(run_eval, "load_fixture", lambda _: dict(fixture)):
+                scored.expect("edited", right={"edited": {"a.txt": "new"}}, wrong={"the seed": {}})
+            scored.doCleanups()
+
+
+if __name__ == "__main__":
+@@@ end

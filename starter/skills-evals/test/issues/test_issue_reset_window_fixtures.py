@@ -69,5 +69,22 @@ class Played(unittest.TestCase):
 
 
 
+class PlayedHelper(unittest.TestCase):
+    """The helper above tells a passing check from a failing one."""
+
+    def test_only_the_failing_check_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            played = Played()
+            played.ws = Path(folder)
+            (played.ws / "a.txt").write_text("old", encoding="utf-8")
+            look = "import sys; sys.exit(open('a.txt').read() != 'new')"
+            played.fixture = {"objective_checks": [
+                {"id": "fine", "type": "command_succeeds", "argv": [sys.executable, "-c", "pass"]},
+                {"id": "edited", "type": "command_succeeds", "argv": [sys.executable, "-c", look]}]}
+            self.assertEqual(played.failed(), {"edited"})
+            played.edit("a.txt", "old", "new")
+            self.assertEqual(played.failed(), set())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -93,5 +93,22 @@ def setup(text: str, **more: str) -> dict[str, str]:
 
 
 
+class ScoredHelper(unittest.TestCase):
+    """The helper above scores the one check it is asked for, on a copy of the seed."""
+
+    def test_the_files_laid_over_the_seed_decide_the_named_check(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            scored = Scored()
+            scored.fixture_dir = Path(folder)
+            (scored.fixture_dir / "seed").mkdir()
+            (scored.fixture_dir / "seed" / "a.txt").write_text("old", encoding="utf-8")
+            fixture = {"objective_checks": [
+                {"id": "other", "type": "file_matches", "paths": ["b.txt"], "must_match": ["x"]},
+                {"id": "edited", "type": "file_matches", "paths": ["a.txt"], "must_match": ["new"]}]}
+            with mock.patch.object(run_eval, "load_fixture", lambda _: dict(fixture)):
+                scored.expect("edited", right={"edited": {"a.txt": "new"}}, wrong={"the seed": {}})
+            scored.doCleanups()
+
+
 if __name__ == "__main__":
     unittest.main()
