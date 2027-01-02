@@ -109,13 +109,13 @@ point is 1% of the plan's own weekly allowance.
 | `claude_plan` in `evals/budget.yml` | no evals | `max5x` | `ultra` |
 | Allowance scale skills-evals applies (`ALLOWANCE_SCALE`) | no evals | 2 | 1 |
 | `stop_when_session_above` (5-hour window) | no evals | `0.90` | not set |
-| `loop_jobs_estimate`, the loop's own tasks, as a fraction of the week | no evals | `0.067` | `0.034` |
+| `loop_jobs_estimate`, the loop's own tasks, as a fraction of the week | no evals | `0.053` | `0.034` |
 | Fleet worker (`FLEET_WORKER_EVERY_HOURS` on `_agent-guidance`) | weekly (`168`) | every 12 hours | every 3 hours |
 | Loop worker, with evals (`LOOP_WORKER_EVERY_HOURS` on `_agent-guidance`) | no evals | daily (`24`) | daily (`24`) |
-| Agent changelog watcher (you set its schedule, [routines](routines.md#agent-changelog-watcher)) | weekly | daily | daily |
+| Agent changelog watcher (you set its schedule, [routines](routines.md#agent-changelog-watcher)) | weekly | weekly | daily |
 | One week of the plan, in API-equivalent dollars (model) | about $200 ($120 to $370) | about $980 ($620 to $1,300) | about $2,000 ($1,200 to $2,200) |
-| Base routines, a week | about $35 | about $66 | about $140 |
-| Base routines, share of the week (model) | ~18% (10% to 28%) | ~7% (5% to 11%) | ~7% (6% to 11%) |
+| Base routines, a week | about $35 | about $58 | about $140 |
+| Base routines, share of the week (model) | ~18% (10% to 28%) | ~6% (5% to 9%) | ~7% (6% to 11%) |
 | With evals, the Loop worker, a week | no evals | about $8: ~0.9% | about $8: ~0.4% |
 | With evals, the optional dashboard refresh, daily, a week | no evals | about $34: ~3% | about $34: ~2% |
 | Evals, at most, in an ordinary week | no evals | about $31 to $49: 26 to 42 runs | about $62 to $98: 53 to 84 runs |
@@ -129,7 +129,7 @@ higher is what fits once it has them.
 
 The guard also takes the loop's own tasks out of the 30% cap before any
 eval: the changelog watcher, the two daily memory tasks in the cloud and the
-Loop worker. Setup sets aside 6.7 points on Max 5x and 3.4 on Ultra, an
+Loop worker. Setup sets aside 5.3 points on Max 5x and 3.4 on Ultra, an
 estimate from the owner's measured costs. If you run the dashboard refresh,
 the figure it measures, its own use included, replaces the estimate.
 
@@ -166,8 +166,9 @@ Why each setting differs:
   so Pro fires it once a week, on Tuesday at 00:20 UTC, after the allowance
   week turns over.
 - **The changelog watcher.** One fire costs about $1.47, so running it daily
-  costs about $10 a week, or 5% of a Pro week at the middle estimate. A weekly
-  run reads the week's vendor releases all at once.
+  costs about $10 a week: 5% of a Pro week at the middle estimate, or about 1%
+  of a Max 5x week. So both run it weekly, and that run reads the week's vendor
+  releases all at once. Only Ultra runs it daily.
 - **The memory tasks.** They run daily on every plan: memory curation in your
   project, the same on one machine, and memory promotion. Together they cost
   about $30 a week. That is 2% of an Ultra week, 3% of a Max 5x week, and 15%
@@ -238,9 +239,10 @@ a half above it on the Max plans.
 
 Max 5x runs the whole kit, and Pro runs the base, both more slowly than Ultra:
 
-- **Max 5x.** The fleet worker fires twice a day. At the worst end of the
+- **Max 5x.** The fleet worker fires twice a day, and the changelog watcher
+  runs weekly. At the worst end of the
   ranges, the base routines, the Loop worker and a full 5 points of evals
-  together take about 17% of an ordinary week, and about 23% with a daily
+  together take about 16% of an ordinary week, and about 21% with a daily
   dashboard refresh.
 - **Pro.** The fleet worker fires once a week, and the base routines take
   about 18% of the week, 28% at the worst end. Evals need a bigger plan. The

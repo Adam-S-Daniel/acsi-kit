@@ -51,7 +51,7 @@ SESSION_STOP = {"max5x": 0.90, "ultra": None}
 #: The loop's own tasks' use of a week, as a fraction of the plan's allowance:
 #: `loop_tasks_points` in export/plan_shares.py, rounded up to a tenth of a
 #: point. export/tests/test_plan_shares.py holds the two together.
-LOOP_JOBS_ESTIMATE = {"max5x": 0.067, "ultra": 0.034}
+LOOP_JOBS_ESTIMATE = {"max5x": 0.053, "ultra": 0.034}
 #: The name skills-evals' budget gives each CLAUDE_PLAN value.
 PLAN_NAMES = {"pro": "pro", "max5x": "max5x", "ultra": "ultra", "max20x": "ultra"}
 PLAN_LINE = re.compile(r"^claude_plan:[ \t]*[a-z0-9_]+[ \t]*$", re.MULTILINE)

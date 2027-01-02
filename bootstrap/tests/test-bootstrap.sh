@@ -619,7 +619,7 @@ assert "and leaves the budget as it was" cmp -s "$T/size/evals/budget.yml" "$B/.
 assert_eq "Max 5x: claude_plan max5x" "$(sized max5x claude_plan budget.yml)" '"max5x"'
 assert_eq "Max 5x: no points_per_usd is written" "$(sized max5x points_per_usd budget.yml)" null
 assert_eq "Max 5x: a 5-hour stop at 0.9" "$(sized max5x stop_when_session_above budget.yml)" 0.9
-assert_eq "Max 5x: the loop's own tasks are estimated" "$(sized max5x loop_jobs_estimate budget.yml)" 0.067
+assert_eq "Max 5x: the loop's own tasks are estimated" "$(sized max5x loop_jobs_estimate budget.yml)" 0.053
 assert_eq "Ultra: the loop's own tasks are estimated" "$(sized max20x loop_jobs_estimate budget.yml)" 0.034
 for plan in max5x ultra; do
   sized $plan claude_plan budget.yml >/dev/null
