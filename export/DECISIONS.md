@@ -4145,3 +4145,12 @@ Tests changed, so they pass whatever the file holds:
 - **`test_issue_account_week.py::CalendarFile::test_the_committed_file_loads`** checks that the committed file loads, and compares values against the fixture's.
 
 Reverse: revert this change and re-run the export.
+
+## Two leftovers on a new user's pages (2027-01-02)
+
+Seen when the source owner opened the test account's pages.
+
+- **The front page's chart says "Nothing has been evaluated yet."** With no result it kept its heading and a note on how to read columns that were not there.
+- **A scheduled workflow is not "Late" before its first run.** A row with no cron was late the moment it was added. It now reads "Not run yet" until twice its interval has passed since its `added` date. A row with no date is still late.
+
+Reverse: revert this change and re-run the export.

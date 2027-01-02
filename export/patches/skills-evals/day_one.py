@@ -21,6 +21,10 @@ user's (DECISIONS "A new user's explorer shows only their own history"):
 5. The dashboard said "Log not found" and "All 1 from the last 7 days" to
    someone who never named a standing-yes log. It says "Nothing logged yet";
    a log that is named and cannot be read is still "not found".
+6. The front page explained how to read a chart that was not there. It says
+   nothing has been evaluated yet.
+7. A workflow row with no cron was "Late" the moment it was added. It is "Not
+   run yet" until twice its interval has passed since it was added.
 
 Runs on the substituted tree, and fails the export when a text it edits moves.
 """
@@ -110,3 +114,15 @@ def apply(root: Path, ctx) -> None:
          "  eq(all.attrs.href, '#/activity');\n"
          "  const none = words(page('#/needs', { standing_yes: okData([{ id: 'missing', date: null, thread: null, what: 'Nothing logged yet', links: [] }]) }));\n"
          "  ok(none.includes('Nothing logged yet') && !none.includes(P.syAll(1)), 'a row that says there is none is not counted');\n")
+
+    _sub(root, "explorer/src/views/front.js",
+         "[h('p', { class: 'note' }, STRINGS.fieldNote, it ? STRINGS.story.marked : null), gainField(sets, it)]",
+         "sets.some((x) => x.rows.length) ? [h('p', { class: 'note' }, STRINGS.fieldNote, it ? STRINGS.story.marked : null), gainField(sets, it)]\n"
+         "      : h('p', null, STRINGS.noCards)")
+    _sub(root, "dashboard/build.py",
+         "            # is past, or it expects runs and none is scheduled), else \"Not run yet\".\n",
+         "            # is past, or it expects runs, none is scheduled and nothing says when it was\n"
+         "            # added), else \"Not run yet\".\n")
+    _sub(root, "dashboard/build.py",
+         "(r.get(\"expect_every_hours\") and not next_run)\n",
+         "(r.get(\"expect_every_hours\") and not next_run and not added)\n")
