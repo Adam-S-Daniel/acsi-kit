@@ -208,7 +208,7 @@ token (an RFC 7523 jwt-bearer exchange), so no API key is stored anywhere.
 waiting guidance subjects, spending up to `soft_cap_usd` of your API credit. It dispatches only the
 guidance sections you asked about, plus the high-stakes ones in a new
 model's week, and the credit pays before your plan's allowance does.
-With the ids below unset, such a dispatch fails. To stop it, set
+With the ids below unset, each run ends with a notice and dispatches nothing. To stop it, set
 `enabled: false` there.
 
 If you leave these unset, the daily

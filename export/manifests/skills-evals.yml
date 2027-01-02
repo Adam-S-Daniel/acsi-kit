@@ -378,6 +378,41 @@ edits:
       that only regenerate.sh (step 16) replaces, and the source no longer has
       a schedule of its own in the file, so the schedule arrives with the pin,
       in the same pull request, as in the other callers.
+  # ---- the credit lane waits for the optional federation
+  - path: .github/workflows/credit-lane.yml
+    stage: output
+    old: |2
+            - name: Plan
+              id: plan
+              working-directory: skills-evals
+    new: |2
+            # eval.yml needs the workload identity federation, which is optional:
+            # without it every dispatch would fail, so plan nothing. With no plan
+            # the later steps are skipped too.
+            - name: Say that the federation is not set up
+              if: vars.ANTHROPIC_FEDERATION_RULE_ID == ''
+              run: echo "::notice::Nothing dispatched. The API credit needs workload identity federation (docs/evals-and-loop.md in the kit), and the repository variable ANTHROPIC_FEDERATION_RULE_ID is unset"
+
+            - name: Plan
+              id: plan
+              if: vars.ANTHROPIC_FEDERATION_RULE_ID != ''
+              working-directory: skills-evals
+    why: >-
+      kit departure: the federation is an optional step of the setup. An adopter
+      who skips it would otherwise get failing scheduled evals.
+  - path: test/issues/test_issue_credit_lane.py
+    stage: output
+    old: |2
+          def test_the_workflow_is_tabled_and_locked(self):
+    new: |2
+          def test_nothing_is_planned_without_the_federation(self):
+              steps = {s.get("name"): s for s in self.job["steps"]}
+              self.assertEqual(steps["Plan"]["if"], "vars.ANTHROPIC_FEDERATION_RULE_ID != ''")
+              for name in ("Read the trials from the policy", "Dispatch eval.yml"):
+                  self.assertIn("steps.plan.outputs.dispatch == 'true'", steps[name]["if"])
+
+          def test_the_workflow_is_tabled_and_locked(self):
+    why: The test of the edit above.
   # ---- C7: the routine's trigger id is the adopter's, held in a repo variable
   - path: .github/workflows/routine-eval-fire.yml
     stage: output

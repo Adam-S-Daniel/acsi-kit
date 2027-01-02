@@ -1428,7 +1428,7 @@ head_before=$(git --git-dir="$T/remotes/$O/acsi-agentskills-private.git" rev-par
 run bash "$B/copy-starter.sh" --config "$CFGP" starter/agent-skills-private "$O/acsi-agentskills-private"; rc=$?
 assert_eq "copy-starter second run exits 0" "$rc" 0
 assert_eq "copy-starter second run makes no commit" "$(git --git-dir="$T/remotes/$O/acsi-agentskills-private.git" rev-parse starter/agent-skills-private)" "$head_before"
-assert "copy-starter second run says the new files are already on the branch" grep -qE "^.*[1-9][0-9]* of these are already on the branch starter/agent-skills-private, so the commit has 0 file" <<<"$OUT"
+assert "copy-starter second run says the new files are already on the branch" grep -qE "^.*[1-9][0-9]* of these are already on the branch starter/agent-skills-private, so the commit has 0 file" "$OUT"
 assert_eq "copy-starter second run opens no second pull request" "$(since "$n")" 0
 for r in "${FLEET[@]}"; do merge "$r" "starter/$(tree_of "$r")"; done
 # A file on main that differs from the starter is refused without --force.

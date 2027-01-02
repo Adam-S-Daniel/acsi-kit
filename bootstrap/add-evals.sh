@@ -147,7 +147,7 @@ else
   for k in "${FED[@]}"; do
     v=CFG_$k
     if [ -z "${!v}" ]; then
-      log "Skipped. credit-lane.yml ships on, and its dispatches fail until the four ids are set (docs/evals-and-loop.md#workload-identity-federation)."
+      log "Skipped. credit-lane.yml ships on, and each run ends with a notice until the four ids are set (docs/evals-and-loop.md#workload-identity-federation)."
       break
     fi
   done
