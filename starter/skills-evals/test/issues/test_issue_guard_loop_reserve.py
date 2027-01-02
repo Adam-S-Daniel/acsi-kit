@@ -23,6 +23,7 @@ import allowance_guard as guard  # noqa: E402
 import budget  # noqa: E402
 import explorer_public  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
+from ultra_plan import hold_ultra_plan  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("dashboard_build_reserve", ROOT / "dashboard" / "build.py")
 build = importlib.util.module_from_spec(spec)
@@ -69,6 +70,7 @@ class ProducerTests(unittest.TestCase):
         self.ledger.write_text(json.dumps(row) + "\n", encoding="utf-8")
 
     def test_loop_jobs_is_the_measured_meter_use_in_points(self):
+        hold_ultra_plan(self)
         got = build.loop_jobs(self.inputs, self.config, str(self.workflows), NOW, str(self.ledger))
         # One daily fire at $2 is $14 a week; at $12.35 a point that is 14 / 12.35 points.
         self.assertEqual(got["as_of"], iso(NOW))
@@ -84,6 +86,7 @@ class ProducerTests(unittest.TestCase):
         self.assertAlmostEqual(got["points_per_week"], 2 * 14.0 / 12.35)
 
     def test_big_parts_names_each_part_over_the_line_and_no_figure(self):
+        hold_ultra_plan(self)
         # t1 is 14 / 12.35 points a week (just over 1) and t2 half that, in another part; t3 has no fire yet and is
         # priced like the dearest one, so its part passes the line too.
         write_json(self.inputs / "triggers.json",
@@ -267,7 +270,6 @@ class GuardReserveTests(unittest.TestCase):
             st = self.state(loop_jobs_estimate=0.067)
             self.assertAlmostEqual(st["loop_reserve"], 0.067)
             self.assertAlmostEqual(st["cap"], 0.25 - 0.067)
-            self.assertTrue(st["loop_reserve_estimated"])
             self.assertIn("6.7 reserved for the loop's automatic jobs, the budget's estimate",
                           guard.describe(st))
 
@@ -275,12 +277,24 @@ class GuardReserveTests(unittest.TestCase):
         self.put(spend_doc(points=2.1))
         st = self.state(loop_jobs_estimate=0.067)
         self.assertAlmostEqual(st["loop_reserve"], 0.021)
-        self.assertFalse(st["loop_reserve_estimated"])
+        self.assertEqual(st["loop_reserve_note"], "")
         self.assertNotIn("estimate", guard.describe(st))
 
-    def test_the_estimate_never_covers_a_stale_or_broken_figure(self):
-        stale = spend_doc(as_of=NOW - timedelta(days=3, seconds=1))
-        for doc in (stale, spend_doc(points=-1), spend_doc(loop_jobs=None), []):
+    def test_a_stale_figure_reserves_the_larger_of_it_and_the_estimate(self):
+        # A weekly refresh: evals go on between two refreshes, and never with
+        # less set aside than an account that runs no refresh.
+        for age in (timedelta(days=3, seconds=1), timedelta(days=90)):
+            for points, want in ((2.1, 0.053), (8.4, 0.084)):
+                self.put(spend_doc(points=points, as_of=NOW - age))
+                st = self.state(loop_jobs_estimate=0.053)
+                self.assertAlmostEqual(st["loop_reserve"], want)
+                self.assertAlmostEqual(st["cap"], 0.25 - want)
+                self.assertIn("the larger of the budget's estimate and a figure measured over 3 days ago",
+                              guard.describe(st))
+
+    def test_the_estimate_never_covers_a_broken_figure(self):
+        ahead = spend_doc(as_of=NOW + timedelta(hours=2))
+        for doc in (ahead, spend_doc(points=-1), spend_doc(loop_jobs=None), []):
             self.put(doc)
             with self.assertRaises(guard.GuardError):
                 self.state(loop_jobs_estimate=0.067)

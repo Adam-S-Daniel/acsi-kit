@@ -229,10 +229,13 @@ Loop reserve estimate (the owner, 2026-12-31, for ACSI Kit: "Estimate at setup")
 only the private dashboard refresh measures `loop_jobs`, so an account without
 it could start no eval. A budget may set `loop_jobs_estimate`, and `account`
 reserves that while `loop_jobs` has never been written: no spend file, or a
-readable one without the key. Once the key is there the estimate is never
-used, so a stale or malformed block refuses as before. The state's
-`loop_reserve_estimated` and `describe` say when the figure is the estimate.
-A budget without the key refuses as before.
+readable one without the key. Once the key is there, a block older than
+`LOOP_RESERVE_MAX_AGE` reserves the larger of its own figure and the estimate
+(the owner, 2027-01-01, for a weekly refresh on Max 5x: "Weekly, with a safe
+fallback"), never less than an account with no refresh reserves. A malformed
+block, or one ahead of the clock, refuses as before. The state's
+`loop_reserve_note` and `describe` say which figure it is. A budget without
+the key refuses in every one of these cases.
 
 Eval routine session (the owner, 2026-11-24: "Make this measured cost thing
 automated and dynamic"): the routine session that runs an eval has calls of
@@ -1231,30 +1234,47 @@ def session_hold(runs: list[Path], limits: dict, now: datetime) -> bool:
 
 
 class LoopReserveUnwritten(GuardError):
-    """No `loop_jobs` block was ever written: the one case a budget's
-    `loop_jobs_estimate` stands in for."""
+    """No `loop_jobs` block was ever written: a budget's `loop_jobs_estimate`
+    stands in for it."""
 
 
-def reserve_loop_jobs(tree: Path, limits: dict, now: datetime) -> tuple[float, bool]:
-    """(the loop reserve, whether it is the budget's estimate): the measured
-    `loop_reserve_fraction`, or `loop_jobs_estimate` when none was ever
-    written and the budget sets one. Raises GuardError as that does."""
+class LoopReserveStale(GuardError):
+    """A well-formed `loop_jobs` block older than `LOOP_RESERVE_MAX_AGE`:
+    the larger of its `fraction` and a budget's `loop_jobs_estimate` stands in."""
+
+    def __init__(self, message: str, fraction: float) -> None:
+        super().__init__(message)
+        self.fraction = fraction
+
+
+def reserve_loop_jobs(tree: Path, limits: dict, now: datetime) -> tuple[float, str]:
+    """(the loop reserve, a note when it is not a fresh measured figure): the
+    measured `loop_reserve_fraction`; or, when the budget sets
+    `loop_jobs_estimate`, that while none was ever written, and the larger of
+    the two once the measured one is stale. Raises GuardError as that does."""
+    estimate = limits.get(budget_file.LOOP_JOBS_ESTIMATE)
     try:
-        return loop_reserve_fraction(tree, now), False
+        return loop_reserve_fraction(tree, now), ""
     except LoopReserveUnwritten:
-        estimate = limits.get(budget_file.LOOP_JOBS_ESTIMATE)
         if estimate is None:
             raise
-        return estimate, True
+        return estimate, "the budget's estimate until the dashboard refresh measures it"
+    except LoopReserveStale as stale:
+        if estimate is None:
+            raise
+        return max(stale.fraction, estimate), (
+            f"the larger of the budget's estimate and a figure measured over "
+            f"{LOOP_RESERVE_MAX_AGE.days} days ago")
 
 
 def loop_reserve_fraction(tree: Path, now: datetime) -> float:
     """The loop's automatic jobs' weekly meter use as a fraction of the
     allowance (points / 100), from `LOOP_RESERVE_FILE`'s `loop_jobs`. Raises
     GuardError (`LoopReserveUnwritten` when the file or the key is not there
-    at all), saying how to fix it, when the file or key is missing,
-    unreadable or malformed, or its `as_of` is older than
-    `LOOP_RESERVE_MAX_AGE` (or ahead of `now` by more than an hour)."""
+    at all, `LoopReserveStale` when its `as_of` is older than
+    `LOOP_RESERVE_MAX_AGE`), saying how to fix it, when the file or key is
+    missing, unreadable, malformed, stale or ahead of `now` by more than an
+    hour."""
     fix = ("run the dashboard refresh (dashboard/README.md, Refresh step 9) with "
            "ROUTINE_FIRES_LEDGER set so spend/weekly.json carries a fresh loop_jobs block, "
            "and let routine-eval-ingest.yml place it on the results branch")
@@ -1288,8 +1308,9 @@ def loop_reserve_fraction(tree: Path, now: datetime) -> float:
     except ValueError:
         raise GuardError(f"{where}: loop_jobs.as_of is not a UTC timestamp; {fix}") from None
     if now - measured > LOOP_RESERVE_MAX_AGE:
-        raise GuardError(f"the loop reserve is stale: {where} was measured {as_of}, more than "
-                         f"{LOOP_RESERVE_MAX_AGE.days} days before this check; {fix}")
+        raise LoopReserveStale(
+            f"the loop reserve is stale: {where} was measured {as_of}, more than "
+            f"{LOOP_RESERVE_MAX_AGE.days} days before this check; {fix}", points / 100)
     if measured - now > timedelta(hours=1):
         raise GuardError(f"{where}: loop_jobs.as_of is ahead of the clock; {fix}")
     return points / 100
@@ -1423,7 +1444,7 @@ def account(tree: Path, limits: dict, now: datetime,
     # The file's points a week are at the usual rate; the limits may count part of
     # this week at less (`rate_periods`).
     week = account_week.scheduled_week_start(now)
-    reserved, estimated = reserve_loop_jobs(tree, limits, now) if loop_reserve else (0.0, False)
+    reserved, reserve_note = reserve_loop_jobs(tree, limits, now) if loop_reserve else (0.0, "")
     reserved *= account_week.mean_rate_share(week, week + WINDOW)
     routine, routine_source = eval_routine(tree, now)
     per_fire = routine["points_per_fire"] / 100 if routine else limits["per_run_overrun"]
@@ -1550,7 +1571,7 @@ def account(tree: Path, limits: dict, now: datetime,
             "fires": fires_7d, "recent": recent, "reservation": reserve,
             "cap": cap,
             "cap_configured": limits["weekly_cap"], "loop_reserve": reserved,
-            "loop_reserve_estimated": estimated,
+            "loop_reserve_note": reserve_note,
             "eval_routine_per_fire": per_fire, "eval_routine_source": routine_source,
             "account_used": used, "account_carried": carried, "week_elapsed": elapsed,
             "improve_fires": improve_7d + len(matched), "improve_charge": charge,
@@ -1735,8 +1756,7 @@ def describe(state: dict) -> str:
             f"{points(state['cap'])} ("
             + (f"{points(state['cap_configured'])} configured less "
                f"{points(state['loop_reserve'])} reserved for the loop's automatic jobs"
-               + (", the budget's estimate until the dashboard refresh measures it"
-                  if state.get("loop_reserve_estimated") else "") + "; "
+               + (f", {state['loop_reserve_note']}" if state.get("loop_reserve_note") else "") + "; "
                if "cap_configured" in state else "")
             + "since the account's weekly reset, at most 7 days)")
     if state.get("on_demand"):

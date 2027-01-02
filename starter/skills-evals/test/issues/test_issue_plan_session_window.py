@@ -76,11 +76,9 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(budget.parse_budget(
             BASE + "claude_plan: ultra\nstop_when_session_above: 0.9\n")["stop_when_session_above"], 0.9)
 
-    def test_the_committed_budget_is_ultra_without_a_session_stop(self):
-        committed = budget.load_budget()
-        self.assertEqual(committed["claude_plan"], "ultra")
-        self.assertNotIn("stop_when_session_above", committed)
-        self.assertNotIn("working_hours", committed)
+    def test_the_committed_budget_sets_no_working_hours(self):
+        # Its 5-hour stop: test_issue_921_session_stop.
+        self.assertNotIn("working_hours", budget.load_budget())
 
 
 class WorkingHoursFileTests(unittest.TestCase):

@@ -357,30 +357,38 @@ assert_eq "and the manifest keeps the old redirect" "$(jq -r .redirect_url "$T/m
 # ================================================ copy-starter's pin
 fresh
 gh repo create "$O/skills-evals" --public >/dev/null
-# remote <repo> <path> <text>: a bare remote whose main holds one file.
+# remote <repo> <path> <text>...: a bare remote whose main holds those files.
 remote() {
   rm -rf "$T/remotes/$O/$1.git" "$T/seed"
-  mkdir -p "$T/seed/$(dirname "$2")"; printf '%s\n' "$3" > "$T/seed/$2"
+  local name=$1; shift
+  while [ $# -gt 1 ]; do
+    mkdir -p "$T/seed/$(dirname "$1")"; printf '%s\n' "$2" > "$T/seed/$1"; shift 2
+  done
   git -C "$T/seed" init -q && git -C "$T/seed" add -A \
     && git -C "$T/seed" -c user.name=t -c user.email=t@example.com commit -qm seed \
-    && git clone -q --bare "$T/seed" "$T/remotes/$O/$1.git"
+    && git clone -q --bare "$T/seed" "$T/remotes/$O/$name.git"
 }
 README=$(bash -c '. "$1"; generated_readme skills-evals' _ "$B/lib/common.sh")
 RH=.github/workflows/scheduled-run-health.yml
 # A small tree of the real starter's files (the whole one takes minutes).
 MINI="$T/mini/skills-evals"
-for f in "$RH" evals/budget.yml evals/roster-policy.yml explorer/display.json; do
+for f in "$RH" evals/budget.yml evals/roster-policy.yml explorer/display.json explorer/glosses.yml tool/test/guidance-ids.json; do
   mkdir -p "$MINI/$(dirname "$f")"; cp "$K/starter/skills-evals/$f" "$MINI/$f"
 done
 pinned_file() { git --git-dir="$T/remotes/$O/skills-evals.git" show "starter/skills-evals:$RH"; }
 remote skills-evals README.md "$README"
-remote _agent-guidance .github/workflows/scheduled-run-health-reusable.yml 'on: {workflow_call: {}}'
+remote _agent-guidance .github/workflows/scheduled-run-health-reusable.yml 'on: {workflow_call: {}}' \
+  agents-md/eval-coverage.yml $'- id: git-practices\n  heading: Git practices\n- id: our-own-rule\n  heading: Our own rule'
 sha=$(git --git-dir="$T/remotes/$O/_agent-guidance.git" rev-parse main)
 bash "$B/copy-starter.sh" --config "$CFG" "$MINI" "$O/skills-evals" >"$OUT" 2>"$ERR"; rc=$?
 assert_eq "copy-starter skills-evals exits 0" "$rc" 0
 [ "$rc" = 0 ] || show
 assert "its first pull request pins your _agent-guidance" grep -qF "scheduled-run-health-reusable.yml@$sha" <<<"$(pinned_file)"
 assert "with the daily schedule" grep -qF -- "- cron: '47 8 * * *'" <<<"$(pinned_file | grep -v '#')"
+assert_eq "and lists the guidance sections your repo has" \
+  "$(git --git-dir="$T/remotes/$O/skills-evals.git" show starter/skills-evals:tool/test/guidance-ids.json | tr -d ' \n')" '["git-practices","our-own-rule"]'
+assert "with a sentence for the one you wrote" grep -qxF 'our-own-rule: "Your own section: Our own rule."' \
+  <<<"$(git --git-dir="$T/remotes/$O/skills-evals.git" show starter/skills-evals:explorer/glosses.yml)"
 assert_not "and no placeholder" grep -qE '@0{40}|schedule-starts-with-the-pin' <<<"$(pinned_file)"
 remote skills-evals README.md "$README"
 remote _agent-guidance README.md 'no reusable workflow'

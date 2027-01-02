@@ -32,6 +32,8 @@ sections:
   subagent-delegation: Give every subagent an explicit model and effort, keep judgment work yourself, require a verifier's exit code back, and leave the tree alone while a subagent works.
   skills-ecosystem: Get skills from the acsi-agentskills registry, install them in cloud sessions through skills.lock, and leave repos to opt in on their own.
   two-setup-gaps: Check two setup gaps (cloud multi-repo skills and the local plugin marketplace) once per session, prompt or fix only when one is missing, and never nag.
+  working-habits: Do only what was asked, test every change, and say what was run.
+  git-habits: Write small commits that say why, and never rewrite work that is already shared.
   git-practices: Write small commits that explain why, never amend published commits or force-push, merge with merge commits, and watch for closing keywords.
   section-docker: Pin base images, run as a non-root user, keep secrets out of images, ship a .dockerignore, and add health checks to long-running services.
   section-dotnet: Enable nullable references, stay on the project's .NET version, and build with warnings as errors and run tests before finishing.

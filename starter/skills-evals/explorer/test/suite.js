@@ -24,7 +24,7 @@ import { makeExt, attentionRows, attentionGroups, capUse, routineHealth, snapsho
 import { mergePrivate } from '../src/private/merge.js';
 import { renderPrivate, privateSkillsPanel, barLink } from '../src/private/render.js';
 import { parsePrivate, tabOf, TABS } from '../src/private/route.js';
-import { explorerUrl } from '../src/private/explorer.js';
+import { explorerUrl, outLink } from '../src/private/explorer.js';
 import { P } from '../src/private/strings.js';
 import { rowsOf, some } from '../src/private/datasets.js';
 import { judgeCell } from '../src/views/subject.js';
@@ -48,7 +48,7 @@ import { utilityTotals, periodStart, inPeriod, NO_USE } from '../src/views/utili
 import { textOf, findAll, h, toDom, SVG_TAGS } from '../src/core/h.js';
 // The href attribute values read off the rendered links, as a set: a link is matched by exact equality, never as a substring.
 const hrefSet = (hrefs) => new Set(hrefs);
-import { hashFor, parseRoute, GROUPS as ROUTE_GROUPS } from '../src/core/route.js';
+import { hashFor, parseRoute, plainHash, GROUPS as ROUTE_GROUPS } from '../src/core/route.js';
 import { sectionItems, skillItems } from '../src/core/items.js';
 import { trendingRows, changeNodes } from '../src/views/trending.js';
 import { changeRows, pullKind, pullSubject, checkWhy } from '../src/views/changes.js';
@@ -3331,6 +3331,21 @@ await test('split, explorer_url: linked when https, plain words and one line whe
   const loading = fakeDash({});
   eq(explorerUrl(loading), undefined);
   ok(!words(renderPrivate(doc(), { name: 'needs', id: null }, { ext: makeExt(loading) })).includes(P.unlinked), 'before the refresh row loads, no claim');
+});
+await test('split: a link to an explorer on claude.ai uses a plain #name, which the explorer opens at the same page', () => {
+  const all = Object.keys(ROUTE_GROUPS);
+  const routes = [hashFor('changes'), hashFor('changes', 'removed'), hashFor('hooks'), hashFor('hooks', 'pr-tldr'), hashFor('skills', 'rename-pdfs'), hashFor('guidance', 'security'), hashFor('models'), hashFor('spend')];
+  for (const hash of routes) {
+    const plain = plainHash(hash);
+    ok(/^#[A-Za-z0-9-]+$/.test(plain), plain);
+    eq(JSON.stringify(parseRoute(plain, '', all)), JSON.stringify(parseRoute(hash, '', all)), plain);
+  }
+  eq(plainHash(''), '');
+  eq(plainHash(hashFor('hooks', 'a_b.c')), '#hooks', 'an id with no plain form opens its list');
+  eq(JSON.stringify(parseRoute('#nothing-here', '', all)), '{"name":"summary","id":null}');
+  const href = (base) => outLink(base, '#/skills/rename-pdfs', 'x').attrs.href;
+  eq(href('https://claude.ai/artifact/abc'), 'https://claude.ai/artifact/abc#skills-rename-pdfs');
+  eq(href('https://example.com/evals/'), 'https://example.com/evals/#/skills/rename-pdfs', 'a website keeps its routes');
 });
 await test('split: the private bundle carries none of the public views', async () => {
   const out = Object.values((await bundleResult('private.js', { minifySyntax: true, minifyWhitespace: false, minifyIdentifiers: false })).metafile.outputs)[0].inputs;

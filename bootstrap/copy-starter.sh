@@ -36,7 +36,9 @@
 #      (the census fails on a waiver that matches nothing);
 #   2e. for skills-evals, names your _agent-guidance default branch's commit in
 #      .github/workflows/scheduled-run-health.yml and starts its schedule
-#      (lib/run_health.sh; the edit regenerate.sh run-health-sha makes);
+#      (lib/run_health.sh; the edit regenerate.sh run-health-sha makes), and
+#      lists that repo's guidance sections (lib/guidance_ids.py), which the
+#      starter's required check compares with it;
 #   2f. re-pins, with lib/repin.py, each sha256 that names a file of the same
 #      tree, because step 2 changed that file's bytes (the digest of the
 #      bundled fleet-memory.sh in agent-skills' scripts/cloud-env-setup.sh,
@@ -187,6 +189,13 @@ if [ "$NAME" = "$EVALS_REPO" ] && [ -f "$W/stage/$RH" ]; then
       && AG_SHA=$(git -C "$W/ag" rev-parse HEAD); then
     edit_run_health "$W/stage"
     log "pinned $RH to $CFG_OWNER/_agent-guidance at ${AG_SHA:0:12}"
+    # Its required check compares its section list with that repo's, which
+    # holds the sections you chose or wrote (lib/guidance_ids.py).
+    if [ -f "$W/stage/tool/test/guidance-ids.json" ] && [ -f "$W/ag/agents-md/eval-coverage.yml" ]; then
+      python3 -I "$HERE/lib/guidance_ids.py" "$W/stage" "$W/ag/agents-md/eval-coverage.yml" \
+        || die "could not list your guidance sections in the starter (see above)"
+      log "listed the guidance sections of $CFG_OWNER/_agent-guidance"
+    fi
   else
     warn "could not read $CFG_OWNER/_agent-guidance's scheduled-run-health reusable workflow, so $RH keeps its placeholder; once this is merged, run bootstrap/regenerate.sh$(config_arg) run-health-sha"
   fi

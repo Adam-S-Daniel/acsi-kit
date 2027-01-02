@@ -70,6 +70,7 @@ import ingest_routine_results as ingest  # noqa: E402
 import run_eval  # noqa: E402
 from scorers import judge as judge_scorer  # noqa: E402
 from scorers.bash_ast import parse_bash  # noqa: E402
+from ultra_plan import hold_ultra_plan  # noqa: E402
 
 RUN_ID = "20261006T194256Z-f944ea"
 BRANCH = f"claude/eval-{RUN_ID}"
@@ -1596,6 +1597,7 @@ class EstimateTests(unittest.TestCase):
         self.assertAlmostEqual(found["points_per_usd_high"], 0.04 / 1.0)
 
     def test_estimated_points_come_from_each_invocations_tokens(self):
+        hold_ultra_plan(self)
         import allowance_points
         for k, cost in enumerate((0.5, 1.5)):
             self.write_trial(RUN_ID, f"t{k}", {

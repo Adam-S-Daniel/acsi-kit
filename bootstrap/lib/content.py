@@ -14,7 +14,8 @@ bootstrap/content-catalog.json, `recommended` for every recommended item, or
 2. rebuilds what the export generates from the changed files: base.md's
    mirror (.claude/hooks/fleet-guidance.md) and the agent-checks runner
    (.githooks/agent-checks) in every tree, each tree's AGENTS.md, the
-   section byte counts in eval-coverage.yml, the registry's README table and
+   section byte counts in eval-coverage.yml, skills-evals' list of the
+   sections, the registry's README table and
    skills.lock, and the private registry's copy of the lock;
 3. compares the scratch copy with starter/ and, without --dry-run, writes the
    files that differ back and records the installed items in <file>.
@@ -45,6 +46,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves it out
+import guidance_ids  # noqa: E402
 
 KIND_DIRS = {"skill": "skills", "guidance": "guidance", "git-hook": "git-hooks"}
 OPTIONAL_TIERS = ("recommended", "opinionated")
@@ -553,6 +557,12 @@ def regenerate(starter: Path) -> None:
     if missing:
         raise Refused("eval-coverage.yml rows with no section in their file: " + ", ".join(missing))
     write(ag / "agents-md" / "eval-coverage.yml", cov)
+    # skills-evals lists the manifest's sections (its required check compares them).
+    if (evals / guidance_ids.IDS).is_file():
+        try:
+            guidance_ids.update(evals, coverage_rows(cov))
+        except guidance_ids.IdsError as e:
+            raise Refused(str(e)) from None
     reg = starter / REGISTRY
     run([sys.executable, "-I", "-B", "scripts/generate_readme_table.py"], reg)
     text = lock(reg)

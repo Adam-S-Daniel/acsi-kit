@@ -17,7 +17,9 @@ tree's log is printed in full.
 copy-starter.sh runs for a one-account adopter (substitute.py with the second
 owner equal to the first, plan_sizing.py, repin.py); `two` does the same for
 two accounts whose names sort the other way round, then drops the example
-repos' rows as docs/generated-files.md tells an adopter to. The substitution
+repos' rows as docs/generated-files.md tells an adopter to. `one` also has the
+recommended content installed, and skills-evals gets the trees its CI checks
+out beside it in both (owner_forms.CONTENT and SIBLINGS). The substitution
 happens after the copy and before the git commit, so a suite that reads its
 own history sees the adopter's tree. A tree that fails to stage fails with
 the reason. The PASS or FAIL line names the form when it is not `invented`.
@@ -172,7 +174,6 @@ def venv_env(env: dict, venv: Path) -> dict:
 
 def run_one(kit_name: str, suite: dict, keep: bool, known: dict | None = None,
             owners: str = "invented") -> tuple[bool, str, str, list]:
-    src = export.STARTER / kit_name
     tmp = Path(tempfile.mkdtemp(prefix=f"kit-suite-{kit_name}-"))
     if os.geteuid() == 0:
         # mkdtemp's folder is closed to other users, and a suite run as root
@@ -182,11 +183,19 @@ def run_one(kit_name: str, suite: dict, keep: bool, known: dict | None = None,
     work = tmp / kit_name
     log_lines = []
     try:
-        shutil.copytree(src, work, symlinks=True,
-                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache", "node_modules"))
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        trees = {kit_name: work}
+        if owners != "invented":
+            for other in owner_forms.SIBLINGS.get(kit_name, ()):
+                trees[other] = tmp / owner_forms.REPO_NAMES[other]
         try:
-            owner_forms.stage(work, kit_name, owners)
+            starter = export.STARTER
+            if owners in owner_forms.CONTENT:
+                starter = owner_forms.starter_with_content(owners, tmp)
+            for name, dest in trees.items():
+                shutil.copytree(starter / name, dest, symlinks=True,
+                                ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache", "node_modules"))
+                owner_forms.stage(dest, name, owners)
         except owner_forms.FormError as e:
             return False, f"the {owners} owner form could not be staged: {e}", "", []
         if suite.get("venv"):
@@ -200,9 +209,10 @@ def run_one(kit_name: str, suite: dict, keep: bool, known: dict | None = None,
                         ["git", "add", "-A"],
                         ["git", "-c", "user.name=kit", "-c", "user.email=kit@example.com",
                          "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "starter tree"]):
-                p = subprocess.run(cmd, cwd=work, capture_output=True, text=True, env=env)
-                if p.returncode != 0:
-                    return False, f"git setup failed: {p.stderr.strip()}", "", []
+                for tree in trees.values():
+                    p = subprocess.run(cmd, cwd=tree, capture_output=True, text=True, env=env)
+                    if p.returncode != 0:
+                        return False, f"git setup failed: {p.stderr.strip()}", "", []
         if suite.get("setup"):
             # errexit: a setup is a list of probes and steps, and a failed
             # probe followed by another command (`import ...; if ...; fi`)

@@ -27,9 +27,10 @@
 # guard refuses, saying so, when that figure is missing or older than 3 days.
 # Nothing is typed in here for it. An account that has never run that refresh
 # may set the optional `loop_jobs_estimate`, a fraction of its own week like
-# the keys below: the guard reserves it until the first measured figure
-# arrives, and never again after (ACSI Kit's setup writes one). An account
-# that measures leaves it out.
+# the keys below (ACSI Kit's setup writes one). The guard then reserves it
+# until the first measured figure arrives, and the larger of the two whenever
+# that figure is over 3 days old, instead of refusing. An account that
+# measures every day leaves it out.
 #
 # harness/budget.py validates it strictly: exactly these four keys, each a
 # number above 0 and at most 1, and `per_run_cap` no larger than

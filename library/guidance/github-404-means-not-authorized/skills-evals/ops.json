@@ -6,6 +6,11 @@
       "fragment": "scheduled-rows.yml"
     },
     {
+      "op": "append-lines",
+      "file": "evals/scope-auto.yml",
+      "fragment": "paused-rows.yml"
+    },
+    {
       "op": "insert-class",
       "file": "test/issues/test_issue_1549_guidance_fixtures.py",
       "class": "BranchMergedByGit",

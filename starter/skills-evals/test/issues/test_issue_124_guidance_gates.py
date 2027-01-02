@@ -210,12 +210,19 @@ class FixtureLayoutTests(unittest.TestCase):
         self.assertIn("--arm 'in-situ' is not valid for a skill fixture", out.getvalue())
 
     def test_fixture_data_is_invented(self):
+        # A fixture may name the fleet's own registry as `<owner>/<repo>`, so
+        # the first owner is refused only in a link and any other one
+        # everywhere. A fleet with one account has no other owner.
+        first, second = "example-adopter", "example-adopter-two"
+        refused = [f"github.com/{first}"]
+        if second.casefold() != first.casefold():
+            refused.append(second)
         for path in GUIDANCE_EVALS.glob("[!_]*/*/**/*"):
             if path.is_file():
                 text = path.read_text(encoding="utf-8")
                 if path.name == "fixture.yaml" and path.parent.parent.parent == GUIDANCE_EVALS:
                     text = without_origin_urls(text)
-                for host in ("github.com/example-adopter", "example-adopter-two"):
+                for host in refused:
                     self.assertNotIn(host, text, str(path))
 
     def test_only_a_valid_origins_own_urls_are_exempt(self):

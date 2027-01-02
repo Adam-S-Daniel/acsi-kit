@@ -47,7 +47,8 @@ skills only.
 
 Where `#/needs` or an alert is about a public check, skill or section, or about
 what changed, it links to the explorer: `explorer_url` from `config/site.json`
-plus the same route. With `explorer_url` `null` there are no such links, and one
+plus the same route (`#skills-<name>` in place of `#/skills/<name>` when the address is on
+claude.ai, where an artifact page receives only a plain `#name`). With `explorer_url` `null` there are no such links, and one
 line says where to set it. An old address of a page that moved (`#/hooks/<check>`,
 `#/skills/<public>`, `#/guidance`, `#/models`, `#/changes`, `#/evolution`,
 `#/summary`, `#/method`) shows a short "This moved to the ACSI Explorer" page with
@@ -441,7 +442,8 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
 9. **Spend.** Keep `ROUTINE_FIRES_LEDGER` and `WORKFLOWS_ROOT` exported from step 5, and build
    with `--spend` (below) plus `--workflows-root "$WORKFLOWS_ROOT"`: the spend file's
    `loop_jobs` (the loop's automatic jobs' weekly meter use) needs both, and
-   `scripts/allowance_guard.py` refuses every fire once it is missing or 3 days old. When the
+   `scripts/allowance_guard.py` refuses every fire once it is missing or over 3 days old (a
+   budget with `loop_jobs_estimate` reserves that estimate instead, or the old figure if larger). When the
    weeks or `loop_jobs` changed, push only
    `spend/weekly.json` from a detached worktree at origin/main to
    `claude/spend-<YYYYMMDDTHHMMSSZ>` (noreply identity); check the "Ingest routine eval results"

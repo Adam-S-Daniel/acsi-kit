@@ -1,6 +1,8 @@
 /* The public page's hash routes: #/summary, #/summary/<story>, #/changes,
    #/changes/removed, #/hooks, #/hooks/<check>, #/skills, #/skills/<name>,
    #/guidance, #/guidance/<id>, #/models, #/evolution, #/spend, #/activity.
+   A claude.ai artifact page is handed only a plain `#name` from its address,
+   so each route also answers to one with hyphens: #changes, #skills-<name>.
    The private dashboard has its own (private/route.js). */
 import { has } from './util.js';
 
@@ -44,7 +46,8 @@ export function parseRoute(hash, search, groups) {
     const to = LEGACY[raw.slice(1)];
     return have.includes(groupOf(to)) ? { name: to, id: null } : front();
   }
-  const m = /^#\/([a-z]+)(?:\/(.*))?$/.exec(raw);
+  const plain = /^#([a-z]+)(?:-(.+))?$/.exec(raw);
+  const m = plain || /^#\/([a-z]+)(?:\/(.*))?$/.exec(raw);
   if (!m) {
     const q = new URLSearchParams(search || '');
     if (q.get('subject') === 'guidance') return { name: 'guidance', id: null };
@@ -66,4 +69,13 @@ export function parseRoute(hash, search, groups) {
 
 export function hashFor(name, id) {
   return '#/' + name + (id ? '/' + encodeURIComponent(id) : '');
+}
+
+/* A `#/name/id` route in the plain form a claude.ai artifact's address can
+   carry (letters, digits and hyphens). An id with any other character has no
+   plain form, so its link opens the list it is in. */
+export function plainHash(hash) {
+  const m = /^#\/([a-z]+)(?:\/(.*))?$/.exec(hash);
+  if (!m) return hash;
+  return '#' + m[1] + (m[2] && /^[A-Za-z0-9-]+$/.test(m[2]) ? '-' + m[2] : '');
 }

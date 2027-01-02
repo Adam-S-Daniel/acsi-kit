@@ -29,6 +29,8 @@ test-that-can-signal-kills-every-session: "A test once stopped every program on 
 subagent-delegation: "How Claude hands work to helper assistants, chooses cheaper models when that is safe, and checks their work before trusting it."
 skills-ecosystem: "Where the owner's skills come from, how they are installed, and how a project chooses which ones to load."
 two-setup-gaps: "Two one-time setup steps Claude may help with, mentioned once at most and never repeated as nagging."
+working-habits: "How Claude works in any project: test each change, keep to the task, and say what was run."
+git-habits: "Small commits that say why, and never rewriting work that is already shared."
 git-practices: "How to save and combine changes: short, clear notes explaining why, one change at a time, and never rewriting shared history."
 section-docker: "For building software containers: fixed versions, no administrator access, and no passwords inside."
 section-dotnet: "For C# code: switch on the strictest warnings and keep to the version the project already uses."

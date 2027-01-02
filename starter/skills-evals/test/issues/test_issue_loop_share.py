@@ -268,7 +268,9 @@ class BuildTests(unittest.TestCase):
         self.assertEqual([weeks[w]["tasks"] for w in WEEKS], [6.0, 3.5, 6.0 * elapsed])
         self.assertEqual(weeks["2026-11-02"]["note"], "Cap: 25%. Evals alone, from midweek: 5%.")
         self.assertEqual(got["words"], {"row": "Share"})
-        self.assertEqual(got["ratio"], "One Ultra week holds about as much use as 2 Max weeks or 10 Pro weeks.")
+        ratios = {"ultra": "One Ultra week holds about as much use as 2 Max weeks or 10 Pro weeks.",
+                  "max5x": "One Max week holds about as much use as 5 Pro weeks."}
+        self.assertEqual(got["ratio"], ratios[loop_share.budget_file.load_budget()["claude_plan"]])
 
     def test_the_block_names_the_limits_that_held_and_the_ones_kept(self):
         both = [f"week of {w}, the loop's cap (25%)" for w in WEEKS[1:]]

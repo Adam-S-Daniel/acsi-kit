@@ -514,7 +514,9 @@ class CommandTests(CheckoutCase):
         # run_eval reads it strictly, whatever dated blocks the budget holds.
         import budget  # noqa: PLC0415
         self.assertEqual(budget.parse_budget(seen["text"])["stop_when_account_above"], 1.0)
-        self.assertNotIn("stop_when_session_above", budget_doc)
+        # A plan without a 5-hour stop gains none; one with it has it lifted.
+        committed = yaml.safe_load((ROOT / "evals" / "budget.yml").read_text(encoding="utf-8"))
+        self.assertEqual("stop_when_session_above" in budget_doc, "stop_when_session_above" in committed)
 
     def test_no_override_means_no_budget_flag(self):
         self.fire(payload(), writes=False)

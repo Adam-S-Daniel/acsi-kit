@@ -42,10 +42,11 @@ KEYS = ("weekly_cap", "per_run_cap", "per_run_overrun", "stop_when_account_above
 #: sweep can use up a whole 5-hour window long before the week's meter moves
 #: much. Absent, the 5-hour window is not read.
 #: `loop_jobs_estimate` is what the loop's own scheduled tasks are expected to
-#: use in a week, for an account that has never measured it: the allowance
-#: guard reserves it until spend/weekly.json carries a `loop_jobs` block
+#: use in a week, for an account that has not measured it or measures it
+#: weekly: the allowance guard reserves it until spend/weekly.json carries a
+#: `loop_jobs` block, and the larger of the two once that block is stale
 #: (scripts/allowance_guard.py, "Loop reserve estimate"). Absent, the guard
-#: refuses until the measured figure is there.
+#: refuses in both cases.
 LOOP_JOBS_ESTIMATE = "loop_jobs_estimate"
 OPTIONAL_KEYS = ("stop_when_session_above", LOOP_JOBS_ESTIMATE)
 #: The subscription plan (required): it decides whether the 5-hour stop

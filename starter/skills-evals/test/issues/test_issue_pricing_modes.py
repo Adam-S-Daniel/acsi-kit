@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "test" / "issues"))
 import allowance_guard as guard  # noqa: E402
 import allowance_points as ap  # noqa: E402
 from one_table import hold_one_table  # noqa: E402
+from ultra_plan import hold_ultra_plan  # noqa: E402
 import automatic_spend  # noqa: E402
 import budget as budget_file  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
@@ -454,6 +455,7 @@ class SpendWeekTests(TmpCase):
             self.assertEqual(doc["weeks"][2]["table"], T2)
 
     def test_allowance_per_verdict_prices_every_week_at_the_current_table(self):
+        hold_ultra_plan(self)
         _w, one_summary, _d = self.refresh(12.35)
         with second_table(self.tmp):
             _w, summary, _doc = self.refresh(T2_RATE)
