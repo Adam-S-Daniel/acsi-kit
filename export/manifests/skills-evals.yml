@@ -1216,6 +1216,11 @@ patches:
       public registry (test_issue_60, test_issue_64, test_issue_70_retire,
       test_issue_adr0012_delivery and TestIssue63 in run_tests.py) move to the registries the kit ships;
       the counts follow the new denominator.
+  - file: private_context.py
+    why: >-
+      Cold start. The kit makes repo-settings private, and wsl-automation may
+      be, so explorer-data.yml, routine-fixture-supply.yml and eval.yml check
+      each out only when it is public; before, the checkout failed the job.
   - file: retirement_exempt.py
     why: >-
       Content tiers. The automatic retirement skips the core items:

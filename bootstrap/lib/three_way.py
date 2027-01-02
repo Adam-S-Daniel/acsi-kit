@@ -25,10 +25,13 @@ folder instead, for a repo whose history was squashed.
   deleted        changed             stays deleted, listed
   not the kit's  there, different    left alone, listed
 
-Two cases have a rule of their own. A plugin.json whose version both sides
+Some cases have a rule of their own. What bootstrap/regenerate.sh wrote stays:
+the commits and checksums of the adopter's own repos, and the schedule that
+starts with them (keep_setup). A plugin.json whose version both sides
 raised gets the higher version plus one patch step, because plugin content
 then changed again. A skills.lock the repo rebuilt is listed: it holds hashes,
-so lines from two versions never fit together.
+so lines from two versions never fit together. So is an actions.lock whose
+lines clash.
 
 It writes git objects to the clone and changes no branch, index or working
 tree. It prints one JSON object: `tree` (the result), `kit` (a commit holding
@@ -50,6 +53,8 @@ from pathlib import Path
 
 NO_BASE = 3
 LINK = "120000"
+PIN = re.compile(rb"\b(?:[0-9a-f]{64}|[0-9a-f]{40})\b")
+MARK = re.compile(rb"^  # schedule-starts-with-the-pin: (- cron: .*)$", re.M)
 VERSION = re.compile(r'("version"\s*:\s*")(\d+)\.(\d+)\.(\d+)(")')
 
 
@@ -152,6 +157,36 @@ def level_versions(texts: list) -> list:
     return [VERSION.sub(lambda m: m[1] + v + m[5], x) for x in texts]
 
 
+def keep_setup(b: bytes, o: bytes, t: bytes) -> tuple[bytes, bytes]:
+    """The base and the new version, holding what regenerate.sh wrote into ours.
+
+    That is the daily schedule behind its marker (lib/run_health.sh), and the
+    commits and checksums that name the adopter's own repos. Once one of them
+    differs from the kit's, all in the file are the repo's: a commit and the
+    checksum of a file at that commit only work as a pair. A `uses:` line the
+    repo did not change is a third party's and follows the kit.
+    """
+    if MARK.search(b) and not MARK.search(o):
+        b, t = (MARK.sub(rb"  schedule:\n    \1", x) for x in (b, t))
+
+    def pins(text: bytes) -> dict:
+        found: dict = {}
+        for line in text.split(b"\n"):
+            if PIN.search(line):
+                found.setdefault(PIN.sub(b"#", line), []).append(line)
+        return {shape: lines[0] for shape, lines in found.items() if len(lines) == 1}
+
+    pb, po, pt = pins(b), pins(o), pins(t)
+    shared = [s for s in pb if s in po and s in pt]
+    mine = {s for s in shared if po[s] != pb[s]}
+    if mine:
+        mine |= {s for s in shared if b"uses:" not in s}
+
+    def put(text: bytes) -> bytes:
+        return b"\n".join(po[s] if (s := PIN.sub(b"#", line)) in mine else line for line in text.split(b"\n"))
+    return put(b), put(t)
+
+
 def merge(git: Git, path: str, b: tuple, o: tuple, t: tuple) -> tuple | None:
     """The merged entry, or None when it needs a person."""
     if LINK in (b[0], o[0], t[0]):
@@ -162,6 +197,8 @@ def merge(git: Git, path: str, b: tuple, o: tuple, t: tuple) -> tuple | None:
             texts = [x.encode() for x in level_versions([x.decode() for x in texts])]
         except UnicodeDecodeError:
             return None
+    elif path.rsplit("/", 1)[-1] != "actions.lock":
+        texts[0], texts[2] = keep_setup(*texts)
     with tempfile.TemporaryDirectory() as d:
         names = []
         for n, x in zip(("base", "ours", "theirs"), texts):
@@ -213,7 +250,9 @@ def update(git: Git, ref: str, name: str, stage: Path, base_dir: Path | None) ->
             listed(path, "both changed it; rebuild it with bootstrap/regenerate.sh skills-locks")
         else:
             m = merge(git, path, b, o, t)
-            if m is None:
+            if m is None and path.rsplit("/", 1)[-1] == "actions.lock":
+                listed(path, "both changed it; once this is merged, rebuild it with bootstrap/regenerate.sh actions-lock")
+            elif m is None:
                 listed(path, "you and the kit changed the same lines" if LINK not in (b[0], o[0], t[0])
                        else "you and the kit changed the same link")
             elif m != o:

@@ -530,7 +530,7 @@ task_evals_fleet() {
     sed -n 's/^NOT DONE: /&/p; s/^ERROR: /&/p' "$BOOT_WORK/frag.out"; NOT_DONE=$((NOT_DONE + 1))
   else
     propose repo-settings "Declare skills-evals in fleet.yml" \
-      "Moves skills-evals' element from $FRAG into repo-settings/fleet.yml and deletes the fragment, so the next settings apply protects skills-evals (the kit's export/DECISIONS.md C13). Merge it once the eval-improve App's id is set as ROSTER_WRITER_APP_ID: fleet.yml then names it." \
+      "Moves skills-evals' element from $FRAG into repo-settings/fleet.yml and deletes the fragment, so the next settings apply protects skills-evals (the kit's export/DECISIONS.md C13). Merge it once the eval-improve App's id is set as ROSTER_WRITER_APP_ID: fleet.yml then names it. The drift check on this pull request is red by design: it lists the settings that the apply after the merge makes, so read them and merge anyway." \
       edit_evals_fleet repo-settings/fleet.yml "$FRAG"
   fi
   # _agent-guidance: the audits' list names it, now that the repo exists.

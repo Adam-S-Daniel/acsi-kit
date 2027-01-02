@@ -4048,6 +4048,17 @@ The owner said yes to lighter defaults on Max 5x. Daily, the watcher used about 
 
 Reverse: revert this change.
 
+## Max 5x refreshes the dashboard weekly (2027-01-02)
+
+The owner said yes to a weekly refresh on Max 5x, and then chose "Weekly, with a safe fallback" for the guard. A refresh costs about $4.85, so a daily one takes 3 to 5 points of a Max 5x week and a weekly one under 1.
+
+- **The guard** refused every eval once the measured figure was over 3 days old, which a weekly refresh passes each week. With `loop_jobs_estimate` in the budget, which setup writes, it now takes the larger of the old figure and the estimate (https://github.com/Adam-S-Daniel/skills-evals/pull/1634).
+- **`bootstrap/lib/plan_sizing.py`** writes the plan's interval into five `skills-evals` files on Max 5x (`refresh_edits`). Left at 24 hours, the page would call every figure late after two days, each run would report a missed one, and the daily check of the spend record would open an issue every week. Each text must be there as often as expected, or nothing is written.
+- **The docs and the plan table** say weekly on Max 5x and daily on Ultra. `export/plan_shares.py` prices each plan at its own interval.
+- **An adopter who added evals before this** keeps the daily interval until they take the newer starter, which `copy-starter.sh` sizes again. The README's update notes say to do that before changing the schedule.
+
+Reverse: revert this change.
+
 ## Clearer messages from the setup commands (2027-01-02)
 
 The same walk on a Free test account found places where a command's words sent the reader the wrong way, and one scheduled job that failed by design.
@@ -4069,8 +4080,20 @@ The owner chose "Build all of it". Until now `--missing-only` was the only way t
 - **`copy-starter.sh --update`** compares what the kit gave the repo, what the repo holds and what the kit ships now (`bootstrap/lib/three_way.py`; the table is in `docs/kit-updates.md`). A copy nobody changed ends up equal to a new one. Measured with the kit of 2026-11-26 in all six repos: no file needed a person.
 - **The first version comes from the repo's own history,** where the setup pull request's commit holds the kit's files with the adopter's names. Each update adds a commit with the kit's whole starter as a second parent, because its own result also holds the adopter's changes.
 - **A file with one clash is left alone as a whole** and listed. No conflict marks are written, so a workflow or script never breaks on one.
+- **What the kit's own setup wrote is kept** (2027-01-02, found by the dry run on a real account). `regenerate.sh` writes commits of the adopter's own repos, their checksums and the daily schedule into files the kit also changes, so every adopter would have had the same clashes. `three_way.py` puts those values into the other two versions before it merges. A commit and its checksum stay together: keeping only one would switch the guidance hook off. The jobs that move these values later are the same as before.
 - **Optional content is never taken out.** The update refuses when the kit's copy lacks content the repo holds. `kit-update.sh` puts it into a scratch copy of the kit first.
 - **No draft pull requests.** GitHub Free has none for private repos, so the title says how many files need the owner.
 - **`--missing-only` stays** for a repo whose history was squashed, when no `--from` is given.
 
 Reverse: remove `--update` and `three_way.py`, and have `kit-update.sh` and `update-kit.sh` use `--missing-only` again.
+
+## Private context repos, and three messages (2027-01-02)
+
+The same walk got further: the evals setup merged, and the first explorer build failed with a 404. The kit makes `repo-settings` private, and `explorer-data.yml` checked it out with `skills-evals`' own job token, which reads no other private repo.
+
+- **The workflows skip a context repo that is not public.** `explorer-data.yml`, `routine-fixture-supply.yml` and `eval.yml` had the same checkout of `repo-settings` and `wsl-automation` (new patch `private_context.py`). Each asks GitHub first, without credentials. What needs a skipped repo reads as unknown, or is skipped with a reason.
+- **No wider App.** Giving the `registry-read` App access to `repo-settings` would also work. But the explorer page is public and takes every context repo as public, so it must not get a private one.
+- **The red `drift` check is now explained.** The pull request that adds `skills-evals` to `fleet.yml` brings settings that are not applied yet, and the check lists them. The docs, the pull request's own text and `add-evals.sh` say to merge it anyway. The check stays strict, because its list is what the reviewer reads.
+- **`verify.sh` says what it leaves out.** Without `--only` it does not check whether the settings are applied, and it ended with "0 failed". It now names `status.sh`, which does.
+
+Reverse: remove `private_context.py` and its manifest entry, revert the text changes, and re-run the export.

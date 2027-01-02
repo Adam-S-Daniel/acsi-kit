@@ -80,6 +80,14 @@ done
 mkdir "$S/plug"; plugin up 1.0.0 > "$S/plug/plugin.json"; echo lock-1 > "$S/skills.lock"
 printf '#!/bin/sh\n' > "$S/run.sh"; ln -s untouched.txt "$S/link"
 echo "owner example-adopter" > "$S/names.txt"
+# Three files that regenerate.sh writes your own commits into, between other lines.
+pin() { printf "%$2s" '' | tr ' ' "$1"; }
+hook() { printf 'skills_bootstrap:\n  # %s\n  ref: %s\n  # sha256 of the file\n  sha256: %s\n' "$1" "$2" "$3"; }
+health() { printf 'on:\n  # %s\n%s\n  workflow_dispatch:\njobs:\n  a:\n    uses: you/r/.github/workflows/scheduled-run-health-reusable.yml@%s\n  b:\n    steps:\n      - uses: other/x@%s\n' "$@"; }
+hook "old words" "$(pin 1 40)" "$(pin 2 64)" > "$S/repos.yml"
+MARK="  # schedule-starts-with-the-pin: - cron: '47 8 * * *'" SCHED=$'  schedule:\n    - cron: \'47 8 * * *\''
+health "old words" "$MARK" "$(pin 0 40)" "$(pin 3 40)" > "$S/health.yml"
+echo lock-1 > "$S/actions.lock"
 cp -R "$S" "$KIT/starter/wsl-automation"
 V1=$(save_kit v1)
 new_repo repo-settings
@@ -99,20 +107,24 @@ assert_eq "and pushes nothing" "$(sha repo-settings kit-update/repo-settings)" "
 W1="$T/w/repo-settings"
 echo mine >> "$W1/mine.txt"; swap 's/^one$/ONE/' "$W1/both.txt"; swap 's/^four$/mine/' "$W1/clash.txt"
 echo mine >> "$W1/gone-mine.txt"; git -C "$W1" rm -q deleted.txt deleted-same.txt
-plugin up 1.0.3 > "$W1/plug/plugin.json"; echo lock-mine > "$W1/skills.lock"; echo yours > "$W1/own.txt"; echo yours > "$W1/taken.txt"
+plugin up 1.0.3 > "$W1/plug/plugin.json"; echo lock-mine > "$W1/skills.lock"; echo lock-mine > "$W1/actions.lock"; echo yours > "$W1/own.txt"; echo yours > "$W1/taken.txt"
+hook "old words" "$(pin a 40)" "$(pin 2 64)" > "$W1/repos.yml"
+health "old words" "$SCHED" "$(pin b 40)" "$(pin 3 40)" > "$W1/health.yml"
 edit repo-settings
 kit checkout -q -b v2
 for d in "$S" "$KIT/starter/wsl-automation"; do
   swap 's/^two$/TWO/' "$d/untouched.txt"; swap 's/^seven$/SEVEN/' "$d/both.txt"; swap 's/^four$/kit/' "$d/clash.txt"
   swap 's/^four$/kit/' "$d/deleted.txt"; kit rm -q "$d/gone.txt" "$d/gone-mine.txt"
-  plugin up 1.1.0 > "$d/plug/plugin.json"; echo lock-2 > "$d/skills.lock"; echo kit > "$d/taken.txt"; echo new > "$d/new.txt"
+  plugin up 1.1.0 > "$d/plug/plugin.json"; echo lock-2 | tee "$d/actions.lock" > "$d/skills.lock"; echo kit > "$d/taken.txt"; echo new > "$d/new.txt"
+  hook "new words" "$(pin 4 40)" "$(pin 5 64)" > "$d/repos.yml"
+  health "new words" "$MARK" "$(pin 0 40)" "$(pin 6 40)" > "$d/health.yml"
   chmod +x "$d/run.sh"; ln -sfn both.txt "$d/link"; echo "and example-adopter again" >> "$d/names.txt"
 done
 save_kit v2 >/dev/null
 main=$(sha repo-settings main)
 copy --dry-run --update starter/repo-settings "$O/repo-settings"; rc=$?
 assert_eq "the dry run exits 0" "$rc" 0
-assert "the dry run counts each kind" has "$OUT" "1 added, 4 replaced, 2 merged, 1 removed, 5 need you"
+assert "the dry run counts each kind" has "$OUT" "1 added, 4 replaced, 4 merged, 1 removed, 6 need you"
 assert_eq "the dry run pushes nothing" "$(sha repo-settings kit-update/repo-settings)" ""
 copy --update starter/repo-settings "$O/repo-settings"; rc=$?
 assert_eq "the update exits 0" "$rc" 0
@@ -131,10 +143,15 @@ assert_eq "a file of your own is left alone" "$(at repo-settings $U own.txt)" yo
 assert_eq "and so is one at a path the kit now uses" "$(at repo-settings $U taken.txt)" yours
 assert_eq "a plugin both sides raised gets the higher version plus one" "$(at repo-settings $U plug/plugin.json | jq -r .version)" 1.1.1
 assert_eq "a rebuilt skills.lock is left alone" "$(at repo-settings $U skills.lock)" lock-mine
+assert_eq "a commit the setup wrote stays, with its checksum" "$(at repo-settings $U repos.yml)" "$(hook "new words" "$(pin a 40)" "$(pin 2 64)")"
+assert_eq "so does the schedule it starts, and a third party's commit moves on" "$(at repo-settings $U health.yml)" \
+  "$(health "new words" "$SCHED" "$(pin b 40)" "$(pin 6 40)")"
+assert_eq "an actions.lock that clashes is left alone" "$(at repo-settings $U actions.lock)" lock-mine
 assert_eq "an executable bit arrives" "$(mode_of repo-settings $U run.sh)" 100755
 assert_eq "a link arrives as a link" "$(mode_of repo-settings $U link) $(at repo-settings $U link)" "120000 both.txt"
 for p in clash gone-mine deleted taken; do assert "$p.txt is listed" has "$ERR" "LISTED: $p.txt: "; done
 assert "skills.lock is listed with its command" has "$ERR" "LISTED: skills.lock: both changed it; rebuild it with bootstrap/regenerate.sh skills-locks"
+assert "and so is actions.lock" has "$ERR" "rebuild it with bootstrap/regenerate.sh actions-lock"
 assert_not "a deleted file the kit left alone is not listed" has "$ERR" deleted-same
 assert_eq "every commit is made under one identity, the kit's" "$(git --git-dir="$T/remotes/$O/repo-settings.git" log --format='%ae%n%ce' main..$U | sort -u)" \
   "$(git --git-dir="$T/remotes/$O/repo-settings.git" log -1 --format=%ae starter/repo-settings)"

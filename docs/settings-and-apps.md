@@ -352,7 +352,10 @@ branch pass on a starter pull request: `_agent-guidance`'s "Guidance touch
 gate" (in `checks`) and `acsi-agentskills`' skill gates (in `pytest`) find no
 guidance or skills on a base that holds only the README, and say there is
 nothing to judge. `repo-settings`' `drift` job fails only on drift the pull
-request itself brings, not on settings not yet applied. Later pull requests
+request itself brings, not on settings not yet applied. So it is always red on
+the pull request that adds `skills-evals` to `fleet.yml`, and on any later one
+that changes a setting: it lists what the apply after the merge will do. Read
+the list, then merge. Later pull requests
 are judged as usual. A repo copied from a kit older than these fixes
 (2026-11-27) still shows them red on its starter and `repo-settings` pull
 requests; merge them anyway before you apply `fleet.yml`.

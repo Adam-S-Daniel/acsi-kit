@@ -113,11 +113,12 @@ point is 1% of the plan's own weekly allowance.
 | Fleet worker (`FLEET_WORKER_EVERY_HOURS` on `_agent-guidance`) | weekly (`168`) | every 12 hours | every 3 hours |
 | Loop worker, with evals (`LOOP_WORKER_EVERY_HOURS` on `_agent-guidance`) | no evals | daily (`24`) | daily (`24`) |
 | Agent changelog watcher (you set its schedule, [routines](routines.md#agent-changelog-watcher)) | weekly | weekly | daily |
+| Dashboard refresh, optional, with evals (you set its schedule, [routines](routines.md#dashboard-refresh)) | no evals | weekly | daily |
 | One week of the plan, in API-equivalent dollars (model) | about $200 ($120 to $370) | about $980 ($620 to $1,300) | about $2,000 ($1,200 to $2,200) |
 | Base routines, a week | about $35 | about $58 | about $140 |
 | Base routines, share of the week (model) | ~18% (10% to 28%) | ~6% (5% to 9%) | ~7% (6% to 11%) |
 | With evals, the Loop worker, a week | no evals | about $8: ~0.9% | about $8: ~0.4% |
-| With evals, the optional dashboard refresh, daily, a week | no evals | about $34: ~3% | about $34: ~2% |
+| With evals, the optional dashboard refresh, a week | no evals | about $5: ~0.5% | about $34: ~1.7% |
 | Evals, at most, in an ordinary week | no evals | about $31 to $49: 26 to 42 runs | about $62 to $98: 53 to 84 runs |
 | Evals, at most, in a new model's one week | no evals | about $93 to $150: 79 to 126 runs | about $190 to $300: 158 to 253 runs |
 
@@ -131,7 +132,9 @@ The guard also takes the loop's own tasks out of the 30% cap before any
 eval: the changelog watcher, the two daily memory tasks in the cloud and the
 Loop worker. Setup sets aside 5.3 points on Max 5x and 3.4 on Ultra, an
 estimate from the owner's measured costs. If you run the dashboard refresh,
-the figure it measures, its own use included, replaces the estimate.
+the figure it measures, its own use included, replaces the estimate for 3
+days. After that, until the next refresh, the guard takes the larger of the
+two.
 
 Why each setting differs:
 
@@ -240,10 +243,10 @@ a half above it on the Max plans.
 Max 5x runs the whole kit, and Pro runs the base, both more slowly than Ultra:
 
 - **Max 5x.** The fleet worker fires twice a day, and the changelog watcher
-  runs weekly. At the worst end of the
+  and the optional dashboard refresh run weekly. At the worst end of the
   ranges, the base routines, the Loop worker and a full 5 points of evals
-  together take about 16% of an ordinary week, and about 21% with a daily
-  dashboard refresh.
+  together take about 16% of an ordinary week, with or without the refresh.
+  A daily refresh would bring that to about 21%.
 - **Pro.** The fleet worker fires once a week, and the base routines take
   about 18% of the week, 28% at the worst end. Evals need a bigger plan. The
   loop's own tasks would take about 20 of the 30 points the loop may use, and

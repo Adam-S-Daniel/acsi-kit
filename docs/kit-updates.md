@@ -42,6 +42,9 @@ today.
 | Changed | Gone | Left alone, and listed |
 | You deleted it | Changed | Stays deleted, and is listed |
 
+- **What the setup wrote stays:** the commits of your own repos that
+  `regenerate.sh` put in, their checksums, and the daily schedule that starts
+  with them. They keep moving the way they did before the update.
 - **A plugin's version** that both of you raised becomes the higher one plus one
   patch step. A `skills.lock` that both changed is listed: rebuild it with
   `bash bootstrap/regenerate.sh skills-locks`.

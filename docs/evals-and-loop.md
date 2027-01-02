@@ -93,7 +93,9 @@ leaves this computer alone.
    base repos. The `skills-evals` element waits in
    `repo-settings/fleet.evals.yml`, which nothing applies. The task appends
    that element to `fleet.yml`'s `repos:` list (leaving it alone if
-   `fleet.yml` already declares it) and deletes the fragment. In
+   `fleet.yml` already declares it) and deletes the fragment. That pull
+   request's `drift` check is red by design: it lists the settings that the
+   next step applies. Merge it anyway. In
    `_agent-guidance` it adds `skills-evals` to `repos.yml`
    `cron_coverage.fleet`, the list of repos the Dependabot health check, the
    fleet worker and the prompt-audit sweep cover. The starter's list leaves
@@ -290,10 +292,10 @@ in the same file. So evals run without the private dashboard.
 
 If you run the optional [dashboard refresh](routines.md#dashboard-refresh), it
 writes measured figures to `spend/weekly.json` on `persistent/eval-results`,
-and the guard uses those from then on. It never goes back to the estimate by
-itself: once the tasks' measured figure is more than 3 days old, it refuses
-every eval. If you stop the refresh for good, remove the `loop_jobs`
-block from that file, and the estimate applies again.
+and the guard uses those while they are fresh. Once the tasks' measured figure
+is more than 3 days old, it takes the larger of that figure and the estimate,
+so evals go on between two weekly refreshes, and after you stop the refresh.
+Without `loop_jobs_estimate` in the budget it refuses every eval instead.
 
 Those figures also feed one cost question. When a part of the loop uses more
 than 1 point a week, a daily check opens an issue in `skills-evals` that asks
