@@ -4139,7 +4139,7 @@ Reverse: revert this change and re-run the export.
 - **Step 35 says so while the shipped values are there.** Its group `regen:account-week` fails if the anchor, the first cost week or any pressed reset is still one the kit ships. A setup finished before this reopens that step.
 - **The file itself still ships as the source's.** Replacing it with a placeholder would stop every reader until setup ran.
 
-- **Weeks need not start on a Monday.** The label of a cost week is its reset's UTC date. The spend ingest gate takes the reset's weekday as well as Monday (rows made with the shipped week), and the dashboard counts a cost week's uses from the usage week most of it falls in (manifest edits, with `test_adopter_week_day.py` in the overlay).
+- **Weeks need not start on a Monday.** The label of a cost week is its reset's UTC date. The spend ingest gate takes the reset's weekday as well as Monday (rows made with the shipped week), and the dashboard counts a cost week's uses from the usage week most of it falls in (manifest edits, with `test_issue_adopter_week_day.py` in the overlay).
 
 Tests changed, so they pass whatever the file holds:
 
