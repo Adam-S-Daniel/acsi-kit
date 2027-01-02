@@ -81,7 +81,7 @@ update_installer_pin() {
   log "pinned the guidance installer in $UP_SETUP to _agent-guidance at ${PIN_REF:0:12}"
 }
 
-# finish_pins <clone> <default branch> <branch>: on an update pull request
+# finish_pins <clone> <default branch> <branch> <pull request URL>: on an update pull request
 # that is still open, set the two pins above once the other repo has the new
 # file. Nothing else on the branch is touched.
 finish_pins() {
@@ -93,6 +93,35 @@ finish_pins() {
   jq -r '.listed[] | "LISTED: \(.path): \(.why)"' "$W/update.json" >&2
   git -C "$dir" diff --cached --quiet || OTHERS_OK=1 open_pr "$dir" "$REPO" "$default" "$branch" "Set the pin that waited for the other repo's update" \
     "The file it names is now on that repo's default branch or its update branch."
+  [ "$DRY_RUN" = 1 ] || [ "$(jq '.listed | length' "$W/update.json")" != 0 ] || settle_body "$4"
+}
+
+# settle_body <pull request URL>: take the pin that waited out of the
+# description and the title's count, now that it is set.
+settle_body() {
+  local api="repos/$REPO/pulls/${1##*/}"
+  gh_read "$api" || { warn "could not read $1 to correct its description (HTTP $GH_HTTP)"; return 0; }
+  python3 -I - 3<<<"$GH_OUT" > "$W/pr.json" <<'PY'
+import json
+import os
+import re
+
+pr = json.load(os.fdopen(3, encoding="utf-8"))
+body, title = pr.get("body") or "", pr["title"]
+body, n = re.subn(r"(?m)^- `[^`\n]+`: .* then run this update again, .*\n?", "", body)
+if n:
+    def less(m):
+        return f"{int(m[1]) - n}{m[2]}"
+    body = re.sub(r"(\d+)( file\(s\) need you\.)", less, body, count=1)
+    title = re.sub(r"(?<= \()(\d+)( need you\)$)", less, title)
+    title = title.removesuffix(" (0 need you)")
+    if " 0 file(s) need you." in body:
+        body = re.sub(r"(?s)\n## Files that need you\n.*?(?=\n## |\nReview every file)", "", body, count=1)
+    print(json.dumps({"title": title, "body": body}))
+PY
+  [ -s "$W/pr.json" ] || return 0
+  "$GH" api -X PATCH "$api" --input "$W/pr.json" >/dev/null 2>"$BOOT_WORK/err" \
+    || warn "could not correct the description of $1 (HTTP $(_status_from "$BOOT_WORK/err"))"
 }
 
 update_actions_lock() {

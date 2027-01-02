@@ -120,7 +120,7 @@ CENSUS_TIME_NEW = """        Time of day (HH:mm) the usage census task's daily t
 """
 
 MINER_HELP_START = "    .PARAMETER SessionMinerTaskName\n"
-MINER_HELP_END = "    .PARAMETER MemoryCurationTaskName\n"
+MINER_HELP_END = "    .PARAMETER MemoryMapRefreshTaskName\n"
 MINER_PARAMS = """    .PARAMETER SessionMinerTaskName
         Name of the scheduled task that runs the session miner from WSL (skills-evals'
         scripts/run_session_miner.sh through scripts/run-session-miner.sh). Defaults to
@@ -278,7 +278,7 @@ WAITING_COMMENT_NEW = """    # minute with the indefinite-repetition constructio
 """
 
 MINER_BLOCK_START = "    # --- Session miner: one daily trigger, wsl.exe as the action ------------\n"
-MINER_BLOCK_END = "    # --- Memory curation: one daily trigger, wsl.exe as the action\n"
+MINER_BLOCK_END = "    # --- Memory map refresh: one weekly trigger, wsl.exe as the action ------\n"
 HEALTH_BLOCK_START = "    # --- Task health publish: one daily trigger, wsl.exe as the action ------\n"
 DOCKER_BLOCK_START = "    # --- Docker WSL integration watchdog: logon + every 30 minutes, conhost --headless ----------\n"
 CLAUDE_SYNC_BLOCK_START = "    # --- Claude settings sync task: Windows <-> WSL settings.json ---------------\n"

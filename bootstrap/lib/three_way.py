@@ -20,7 +20,9 @@ folder instead, for a repo whose history was squashed.
   unchanged      gone                removed
   changed        unchanged           left alone
   changed        changed elsewhere   both changes, merged line by line
-  changed        changed there too   left alone, listed
+  changed        changed there too   the side that holds both changes, with the
+                                     higher of two releases; else left alone,
+                                     listed
   changed        gone                left alone, listed
   deleted        changed             stays deleted, listed
   not the kit's  there, different    left alone, listed
@@ -46,12 +48,14 @@ refusal. Needs git, and PyYAML for replay_setup.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # python3 -I leaves it out
@@ -60,6 +64,8 @@ NO_BASE = 3
 LINK = "120000"
 PIN = re.compile(rb"\b(?:[0-9a-f]{64}|[0-9a-f]{40})\b")
 MARK = re.compile(rb"^  # schedule-starts-with-the-pin: (- cron: .*)$", re.M)
+# A pinned release: `==1.2.3`, `@v1.2.3`, `@v4`. Never a commit sha.
+RELEASE = re.compile(rb"(?<===)\d+(?:\.\d+)+(?![\w.])|(?<=@v)\d+(?:\.\d+)*(?![\w.])")
 VERSION = re.compile(r'("version"\s*:\s*")(\d+)\.(\d+)\.(\d+)(")')
 
 
@@ -271,6 +277,75 @@ def replay_setup(git: Git, name: str, base: dict, ours: dict, theirs: dict) -> t
     return out[0], out[1]
 
 
+def changes(base: list, side: list) -> tuple[Counter, Counter] | None:
+    """The lines a side added to and removed from the base; None when it also
+    moved lines, which counting cannot tell."""
+    added, gone = Counter(side) - Counter(base), Counter(base) - Counter(side)
+    moved = sum(j2 - j1 for op, _, _, j1, j2 in
+                difflib.SequenceMatcher(None, base, side, autojunk=False).get_opcodes() if op != "equal")
+    return None if moved != added.total() else (added, gone)
+
+
+def level_releases(ours: list, base: list, theirs: list) -> tuple[list, list]:
+    """Both sides with the higher release on each line where that is all that
+    differs and neither side went below the base."""
+    def found(side: list) -> dict:
+        out: dict = {}
+        for line in side:
+            if len(m := RELEASE.findall(line)) == 1:
+                out.setdefault(RELEASE.sub(b"#", line), []).append((tuple(int(x) for x in m[0].split(b".")), line))
+        return {shape: pins[0] for shape, pins in out.items() if len(pins) == 1}
+
+    o, b, t = found(ours), found(base), found(theirs)
+    top = {s: max(o[s], t[s]) for s in o if s in b and s in t and min(o[s][0], t[s][0]) >= b[s][0]}
+
+    def put(side: list) -> list:
+        return [top[s][1] if (s := RELEASE.sub(b"#", line)) in top else line for line in side]
+    return put(ours), put(theirs)
+
+
+def settle(ours: list, base: list, theirs: list) -> list | None:
+    """One clash: the side that already holds every change the other made there
+    (Dependabot raised a version the kit raised too, say), else None."""
+    ours, theirs = level_releases(ours, base, theirs)
+    o, t = changes(base, ours), changes(base, theirs)
+    if o is None or t is None:
+        return None
+    if o[0] <= t[0] and o[1] <= t[1]:
+        return theirs
+    if t[0] <= o[0] and t[1] <= o[1]:
+        return ours
+    return None
+
+
+def settle_all(text: bytes, size: int) -> bytes | None:
+    """git merge-file --diff3's output with each clash settled, or None when
+    one is not."""
+    out: list = []
+    part: dict | None = None
+    at = ""
+    for line in text.split(b"\n"):
+        head = line[:size]
+        if part is None:
+            if head == b"<" * size:
+                part, at = {"o": [], "b": [], "t": []}, "o"
+            else:
+                out.append(line)
+        elif head == b"|" * size:
+            at = "b"
+        elif line == b"=" * size:
+            at = "t"
+        elif head == b">" * size:
+            side = settle(part["o"], part["b"], part["t"])
+            if side is None:
+                return None
+            out += side
+            part = None
+        else:
+            part[at].append(line)
+    return None if part is not None else b"\n".join(out)
+
+
 def merge(git: Git, path: str, b: tuple, o: tuple, t: tuple) -> tuple | None:
     """The merged entry, or None when it needs a person."""
     if LINK in (b[0], o[0], t[0]):
@@ -288,11 +363,14 @@ def merge(git: Git, path: str, b: tuple, o: tuple, t: tuple) -> tuple | None:
         for n, x in zip(("base", "ours", "theirs"), texts):
             (Path(d) / n).write_bytes(x)
             names.append(str(Path(d) / n))
-        p = subprocess.run(["git", "merge-file", "-p", "-q", names[1], names[0], names[2]],
+        size = 60   # longer than any line of marks a file would hold itself
+        p = subprocess.run(["git", "merge-file", "-p", "-q", "--diff3", f"--marker-size={size}", names[1], names[0], names[2]],
                            capture_output=True, check=False)
-    if p.returncode != 0:
+    # The exit code is the number of clashes; 128 and up is a refusal (a binary file).
+    if p.returncode < 0 or p.returncode >= 128:
         return None
-    return (t[0] if o[0] == b[0] else o[0], git.blob(p.stdout))
+    result = p.stdout if p.returncode == 0 else settle_all(p.stdout, size)
+    return None if result is None else (t[0] if o[0] == b[0] else o[0], git.blob(result))
 
 
 def update(git: Git, ref: str, name: str, stage: Path, base_dir: Path | None) -> dict:

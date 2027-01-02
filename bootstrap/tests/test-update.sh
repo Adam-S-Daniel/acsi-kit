@@ -210,6 +210,21 @@ assert_eq "an update without that skill is refused" "$rc" 1
 assert "and names the command that adds it" has "$ERR" "bootstrap/add-content.sh --config $CFG --items $id"
 
 # ------------------- the setup's own edits, and what an update rebuilds itself
+# One clash at a time, straight at three_way.py's settle().
+settled() { python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import three_way
+side = three_way.settle(*([x.encode() for x in a.split(",") if x] for a in sys.argv[2:]))
+print("listed" if side is None else b",".join(side).decode())' "$B/lib" "$@"; }   # ours base theirs
+assert_eq "a version both raised, with more from the kit, takes the kit's" "$(settled x@2 x@1 "timeout,x@2")" "timeout,x@2"
+assert_eq "rows both removed, with one more from the kit, too" "$(settled a,d a,b,c,d a)" a
+assert_eq "the higher of two releases stays" "$(settled P==6.0.5 P==6.0.3 P==6.0.4)" P==6.0.5
+assert_eq "compared as numbers, beside another change" "$(settled u@v1.9.0 u@v1.2.0 "timeout,u@v1.10.0")" "timeout,u@v1.10.0"
+assert_eq "but not a release you went back from" "$(settled P==6.0.1 P==6.0.3 P==6.0.4)" listed
+assert_eq "nor commit shas" "$(settled "u@$(pin 3 40)" "u@$(pin 1 40)" "u@$(pin 2 40)")" listed
+assert_eq "yours stays when it holds the kit's change" "$(settled "mine,x@2" x@1 x@2)" "mine,x@2"
+assert_eq "two different changes are listed" "$(settled x@3 x@1 x@2)" listed
+assert_eq "so is a change only you made" "$(settled "mine,x@2" x@1 "timeout,x@2")" listed
+assert_eq "and lines you moved" "$(settled b,a a,b "b,a,c")" listed
+
 # A second owner with the real starters, set up the way the docs say, then a
 # newer kit that changes the lines beside every list the setup edited.
 kit checkout -q -- . ; kit clean -fdq
@@ -303,6 +318,8 @@ assert "and it matches the skills" bash -c 'cd "$1" && python3 -I scripts/genera
 tip=$(sha _agent-guidance $UA)
 copy --update starter/agent-guidance "$O/_agent-guidance"; rc=$?
 assert_eq "run again, _agent-guidance's open pull request gets its pin" "$rc:$(grep LISTED "$ERR")" 0:
+assert_eq "its title and description no longer say a file needs you" \
+  "$(jq -r --arg r "$O/_agent-guidance" '.prs[$r][-1] | .title, .body' "$GH_STUB_STATE" | grep -c 'need you)\|run this update again\|0 file(s) need you\|Files that need you' | row)" 1
 assert_eq "and nothing else" "$(git --git-dir="$T/remotes/$O/_agent-guidance.git" diff --name-only "$tip" $UA)" repos.yml
 copy --update starter/agent-guidance "$O/_agent-guidance"; tip=$(sha _agent-guidance $UA)
 assert_eq "a third run adds nothing" "$(git --git-dir="$T/remotes/$O/_agent-guidance.git" log -1 --format=%s "$tip")" "Set the pin that waited for the other repo's update"

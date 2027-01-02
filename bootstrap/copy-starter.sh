@@ -233,7 +233,7 @@ update_repo() {
       || die "could not list pull requests of $REPO (HTTP $(_status_from "$BOOT_WORK/err"))"
     url=$(jq -r '.[0].url // empty' <<<"$gh_list")
     [ -n "$url" ] || die "$REPO has a branch $branch that was never merged and has no open pull request; delete it to get a new update (gh api -X DELETE repos/$REPO/git/refs/heads/$branch), then run this again"
-    finish_pins "$W/repo" "$default" "$branch"
+    finish_pins "$W/repo" "$default" "$branch" "$url"
     skip "pull request already open: $url. Merge it, or close it and delete its branch, before the next update"
     return 0
   fi

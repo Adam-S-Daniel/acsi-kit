@@ -38,7 +38,8 @@ today.
 | Not changed | Gone | Removed |
 | Changed | Not changed | Left alone |
 | Changed | Changed, on other lines | Both changes kept |
-| Changed | Changed, on the same lines | Left alone, and listed |
+| Changed | Changed, on the same lines, and one side has all of the other's changes | That side |
+| Changed | Changed, on the same lines, in another way | Left alone, and listed |
 | Changed | Gone | Left alone, and listed |
 | You deleted it | Changed | Stays deleted, and is listed |
 
@@ -47,6 +48,9 @@ today.
   with them. They keep moving the way they did before the update. So do the
   lists it edited: the example repos it took out stay out, and `skills-evals`
   stays in.
+- **A release that both of you raised,** as Dependabot does, becomes the
+  higher one (`PyYAML==6.0.5`, `actions/checkout@v7.0.1`). Commit shas can't be
+  compared, so those are listed.
 - **A plugin's version** that both of you raised becomes the higher one plus one
   patch step.
 - **It rebuilds the files that must match the new ones,** so the pull request's

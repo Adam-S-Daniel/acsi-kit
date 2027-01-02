@@ -109,6 +109,19 @@ function Set-WslAutomationScheduledTasks {
         Time of day (HH:mm) the session miner task's daily trigger fires. Defaults to '07:17':
         off the hour, and hours away from the usage census, which reads the same transcripts.
 
+    .PARAMETER MemoryMapRefreshTaskName
+        Name of the scheduled task that runs the weekly memory map refresh from WSL. Defaults to
+        'Memory Map Refresh'.
+
+    .PARAMETER MemoryMapRefreshDay
+        Day of the week the memory map refresh task's weekly trigger fires. Defaults to
+        'Sunday': weekly is enough for a map, and Sunday stays clear of the Monday noon to 2 PM
+        ET window.
+
+    .PARAMETER MemoryMapRefreshTime
+        Time of day (HH:mm) the memory map refresh task's weekly trigger fires. Defaults to
+        '09:17', a quiet time well away from the 12:37 to 12:47 daily census and miner slot.
+
     .PARAMETER MemoryCurationTaskName
         Name of the scheduled task that runs the daily memory curation from WSL. Defaults to
         'Memory Curation'.
@@ -450,6 +463,34 @@ function Set-WslAutomationScheduledTasks {
         if ($PSCmdlet.ShouldProcess($SessionMinerTaskName, 'Register scheduled task')) {
             Register-WslScheduledTask -TaskName $SessionMinerTaskName -Action $sessionMinerAction -Trigger $sessionMinerTrigger `
                 -Settings $sessionMinerSettings -Principal $sessionMinerPrincipal
+        }
+    }
+
+    # --- Memory map refresh: one weekly trigger, wsl.exe as the action ------
+    # Built like the session miner above (wsl.exe directly, S4U, session 0), but weekly, with its
+    # OWN settings: the cloud fetch plus the collector can outlast the 15 minute catch-up limit
+    # the daily publish tasks share, so the limit is 60 minutes. StartWhenAvailable and the
+    # restarts are kept: a missed Sunday is caught up on wake, and a run that hits WSL's
+    # post-wake window is retried. No model is called, and the refresh never pushes to main.
+    $memoryMapRefreshArguments = "--distribution $DistroName --cd `"$ScriptsDir`" --exec /bin/bash ./run-memory-map-refresh.sh"
+    $memoryMapRefreshAction = New-ScheduledTaskAction -Execute $WslExePath -Argument $memoryMapRefreshArguments
+    $memoryMapRefreshTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $MemoryMapRefreshDay -At $MemoryMapRefreshTime | ConvertTo-WslLocalTimeTrigger
+    $memoryMapRefreshSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -StartWhenAvailable -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 10) `
+        -ExecutionTimeLimit (New-TimeSpan -Minutes 60) -MultipleInstances IgnoreNew
+    $memoryMapRefreshPrincipal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U
+
+    $existingMemoryMapRefreshTask = Get-ScheduledTask -TaskName $MemoryMapRefreshTaskName -ErrorAction SilentlyContinue
+    if ($existingMemoryMapRefreshTask) {
+        if ($PSCmdlet.ShouldProcess($MemoryMapRefreshTaskName, 'Update scheduled task')) {
+            Set-WslScheduledTask -TaskName $MemoryMapRefreshTaskName -Action $memoryMapRefreshAction -Trigger $memoryMapRefreshTrigger `
+                -Settings $memoryMapRefreshSettings -Principal $memoryMapRefreshPrincipal
+        }
+    }
+    else {
+        if ($PSCmdlet.ShouldProcess($MemoryMapRefreshTaskName, 'Register scheduled task')) {
+            Register-WslScheduledTask -TaskName $MemoryMapRefreshTaskName -Action $memoryMapRefreshAction -Trigger $memoryMapRefreshTrigger `
+                -Settings $memoryMapRefreshSettings -Principal $memoryMapRefreshPrincipal
         }
     }
 
