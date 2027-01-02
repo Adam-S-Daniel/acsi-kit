@@ -250,7 +250,10 @@ class DayOne(unittest.TestCase):
         explorer = self.published("explorer/latest.json")
         self.assertEqual(explorer["schema_version"], 1)
         self.assertEqual((explorer["removed_skills"], explorer["guidance"]["removed"]), ([], []), "nothing was ever removed here")
-        self.assertIn("None evaluated yet.", self.front_page())
+        front = self.front_page()
+        self.assertIn("None evaluated yet.", front)
+        self.assertIn("Nothing has been evaluated yet.", front)
+        self.assertNotIn("One column each", front, "a note on reading a chart that is not there")
         for job in ("queue-alerts", "copy-alerts", "cross-checks", "trace-triggers"):
             self.run_job("explorer-data.yml", job)
         filed = [args for line in (self.tmp / "gh.log").read_text().splitlines()

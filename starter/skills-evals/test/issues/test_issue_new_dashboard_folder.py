@@ -56,6 +56,14 @@ class NewFolder(unittest.TestCase):
         summary = json.loads((self.tmp / "ds" / "cost_benefit_summary.json").read_text())
         self.assertFalse([r["key"] for r in summary if r["key"].startswith("bar_")])
 
+    def test_a_workflow_with_no_run_is_late_only_after_twice_its_interval(self):
+        row = {"name": "Explorer data", "source": {"kind": "workflow", "repo": "someone/skills-evals", "workflow": "explorer-data.yml"},
+               "what": "x", "schedule": "Daily", "note": "", "link": "https://github.com/", "expect_every_hours": 24}
+        now = build.parse("2027-01-04T12:00:00Z")
+        for added, health in (("2027-01-04", "Not run yet"), ("2027-01-01", "Late"), (None, "Late")):
+            with self.subTest(added=added):
+                self.assertEqual(build.routines([{**row, "added": added}], {}, {}, now)[0]["health"], health)
+
     def test_a_folder_in_use_is_left_alone_and_bad_values_are_refused(self):
         (self.home / "config").mkdir(parents=True)
         again = make(self.home)

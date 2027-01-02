@@ -362,13 +362,14 @@ def routines(cfg, triggers, workflow_runs, now, workflow_states=None):
             health = "Check"
         elif not last_run:
             # No recorded run is never "OK". It is "Late" once a run was due (its next run
-            # is past, or it expects runs and none is scheduled), else "Not run yet".
+            # is past, or it expects runs, none is scheduled and nothing says when it was
+            # added), else "Not run yet".
             # A routine that expects runs and has had twice its interval since `added`
             # (a date in the config) is late too, whatever its next scheduled run says:
             # a workflow that never fired always has a future cron slot.
             wait = timedelta(hours=2 * r["expect_every_hours"]) if r.get("expect_every_hours") else None
             added = parse(r["added"] + "T00:00:00Z" if len(r.get("added") or "") == 10 else r.get("added"))
-            due = ((next_run and parse(next_run) <= now) or (r.get("expect_every_hours") and not next_run)
+            due = ((next_run and parse(next_run) <= now) or (r.get("expect_every_hours") and not next_run and not added)
                    or (wait and added and now - added > wait))
             health = "Late" if due else "Not run yet"
         elif r.get("expect_every_hours") and now - parse(last_run) > timedelta(hours=2 * r["expect_every_hours"]):
