@@ -4044,3 +4044,15 @@ The owner said yes to lighter defaults on Max 5x. Daily, the watcher used about 
 - **`loop_jobs_estimate`** for Max 5x goes from 0.067 to 0.053, by the same rule as before (the model, rounded up). An adopter who keeps the watcher daily on a new setup should set it to 0.067.
 
 Reverse: revert this change.
+
+## Clearer messages from the setup commands (2027-01-02)
+
+The same walk on a Free test account found five places where a command's words sent the reader the wrong way. Only the messages change.
+
+- **A refused push** now prints what git said before it names gh's sign-in. A repo's own hook may be what refused it.
+- **After `CLAUDE_PLAN` changes,** `status.sh` names one command after "Next" and its failed lines name another. It now says that the first runs the second.
+- **`update-kit.sh`** names `copy-starter.sh --missing-only` in its "Do this now" block.
+- **`copy-starter.sh`** counted files that an earlier run's `starter/` branch already holds as new. It now says how many, and how many the commit has.
+- **`add-evals.sh --dry-run`** no longer points at install links it did not print.
+
+Reverse: revert this change.

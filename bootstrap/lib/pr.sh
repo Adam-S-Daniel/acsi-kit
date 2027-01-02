@@ -64,7 +64,9 @@ open_pr() {
     [ "$("${G[@]}" rev-parse --abbrev-ref HEAD)" = "$branch" ] || die "not on $branch"
     WRITES=$((WRITES + 1))
     GIT_TERMINAL_PROMPT=0 "${G[@]}" push --quiet origin "HEAD:refs/heads/$branch" 2>"$BOOT_WORK/err" \
-      || die "the push to $branch failed: check that \`gh auth status\` shows the owner and run \`gh auth setup-git\`; a branch that adds .github/workflows/ files needs the token's workflow scope: gh auth refresh -h github.com -s workflow; bash bootstrap/preflight.sh$(config_arg) checks these"
+      || die "the push to $branch failed. git said:
+$(tail -n 20 "$BOOT_WORK/err" | sed 's/^/    /')
+If a hook of the repo refused it, fix what it names, then run this again. If GitHub refused it, check that \`gh auth status\` shows the owner and run \`gh auth setup-git\`; a branch that adds .github/workflows/ files needs the token's workflow scope: gh auth refresh -h github.com -s workflow; bash bootstrap/preflight.sh$(config_arg) checks these"
     "${G[@]}" fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
     "${G[@]}" merge-base --is-ancestor "$sha" "origin/$branch" \
       || die "the commit $sha is not on origin/$branch after the push"

@@ -257,5 +257,10 @@ for p in "${CHANGE[@]}"; do
   rm -f "$W/repo/$p"
   cp -a "$W/stage/$p" "$W/repo/$p"
 done
+# A starter branch from an earlier run can already hold some of these files,
+# so the commit has fewer than the count above: say so.
+"${G[@]}" add -A -- "${CHANGE[@]}"
+left=$("${G[@]}" diff --cached --name-only | wc -l | tr -d ' ')
+[ "$left" = ${#CHANGE[@]} ] || log "$(( ${#CHANGE[@]} - left )) of these are already on the branch $BRANCH, so the commit has $left file(s)"
 open_pr "$W/repo" "$REPO" "$DEFAULT" "$BRANCH" "Add the $NAME starter files" "$(starter_body "${#CHANGE[@]}")" "${CHANGE[@]}"
 finish
