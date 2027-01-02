@@ -21,7 +21,8 @@ ARGS = ["--owner", "someone", "--project", "chan_abc"]
 
 
 def make(folder: Path, *more: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-I", str(REFRESH / "new_folder.py"), str(folder), *ARGS, *more],
+    """Through bash, which execs python3 on that one file, so no argv here can name the suite."""
+    return subprocess.run(["bash", "-c", 'exec python3 -I "$0" "$@"', str(REFRESH / "new_folder.py"), str(folder), *ARGS, *more],
                           capture_output=True, text=True, timeout=60)
 
 
@@ -79,7 +80,7 @@ class FirstRefresh(unittest.TestCase):
         self.assertNotIn("Traceback", done.stderr)
 
     def helper(self, *args: str) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, "-I", str(REFRESH / "threads_from_transcripts.py"), *args],
+        return subprocess.run(["bash", "-c", 'exec python3 -I "$0" "$@"', str(REFRESH / "threads_from_transcripts.py"), *args],
                               env=self.env, capture_output=True, text=True, timeout=60)
 
     def test_the_first_thread_list_can_come_from_two_copies(self):
