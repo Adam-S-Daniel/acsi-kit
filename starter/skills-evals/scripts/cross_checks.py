@@ -866,7 +866,8 @@ def main(argv: list | None = None, *, gh=retire_skill.default_gh, out=sys.stdout
     args = parser.parse_args(argv)
     now = now or dt.datetime.now(dt.timezone.utc)
     try:
-        checks = load_checks(args.checks)
+        checks = [c for c in load_checks(args.checks)
+                  if "needs_file" not in c or Path(c["needs_file"]).is_file()]
         doc = json.loads(args.doc.read_text(encoding="utf-8"))
     except (CheckError, OSError, ValueError, UnicodeDecodeError, RecursionError) as exc:
         print(f"cross_checks: {type(exc).__name__}: {exc}", file=sys.stderr)

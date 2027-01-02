@@ -18,8 +18,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "test"))
 from lockfile_pins import lock_problem  # noqa: E402
-with mock.patch.dict("os.environ", {"SKILL_GAP_PARENT_ISSUE": "62"}):
-    import scaffold_skill_gaps as gaps  # noqa: E402
+import scaffold_skill_gaps as gaps  # noqa: E402
+
+gaps.PARENT = 62  # the tracking issue these tests use, whichever module imported it first
 from scheduler_schedules import scheduled_on  # noqa: E402
 
 
