@@ -7,7 +7,7 @@
 repo: skills-evals
 kit_name: skills-evals
 source: skills-evals
-source_sha: ad05da3e96fefc220ef903468fb7d21471229256
+source_sha: 29a5fbfc734eeb57a43b1b5cd013096e9267e810
 # The vendored fleet files (payload mirror, agent-checks runner and guard,
 # AGENTS.md's managed half) are rebuilt from the kit's own _agent-guidance.
 after: [_agent-guidance]
