@@ -26,7 +26,8 @@ export function summaryView(doc, ctx) {
     // A line breaks between the sentences first.
     h('h1', null, (W ? W.head : STRINGS.frontHeadNone).match(/[^.]+\.?/g).map((t) => [h('span', null, t), ' '])), h('p', { class: 'lead' }, W ? W.lead : STRINGS.frontLead), W ? null : h('p', null, ACSI.what),
     s ? storyView(doc, s, 'summary') : null,
-    panel(W ? W.field : STRINGS.fieldHeading, [h('p', { class: 'note' }, STRINGS.fieldNote, it ? STRINGS.story.marked : null), gainField(sets, it)]),
+    panel(W ? W.field : STRINGS.fieldHeading, sets.some((x) => x.rows.length) ? [h('p', { class: 'note' }, STRINGS.fieldNote, it ? STRINGS.story.marked : null), gainField(sets, it)]
+      : h('p', null, STRINGS.noCards)),
     panel(W ? W.kinds_head : STRINGS.frontFigures, [W ? h('p', { class: 'note' }, W.kinds_note) : null, figures(doc, W && W.kinds)]),
     M ? panel(W ? W.models_head : M.words.heading, h('div', { class: 'grid2 tell' },
       h('div', null, h('p', null, M.finding), h('p', { class: 'more' }, navLink(hashFor('models'), M.words.more))),
