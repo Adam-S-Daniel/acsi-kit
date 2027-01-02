@@ -4130,3 +4130,23 @@ The first real explorer page built and rendered, and told the source owner's sto
 `export/tests/test_day_one.py` checks the first three on a new account's state.
 
 Reverse: revert this change and re-run the export.
+
+## Re-pin round 53 (2027-01-02): follow all five public sources to their heads
+
+The daily re-sync held `_agent-guidance` back because the `github_cron.py` patch no longer matched `workflow-rules.js`.
+
+- **Required checks are matched by who reports them** (`_agent-guidance`). A job now counts as a required check's producer only when it can report that exact context on a pull request, so callers and called workflows are read too. `checkWorkflow` takes that matcher (`produced`) where it took the list of required checks. The patch's three anchors follow the new signature and call, and it still removes only the rule against adding a cron. The new tests ship unchanged.
+- **The secrets hook catches more** (`agentskills`): names with a `PAT` part, Slack tokens, and a password inside a database URL. The GitHub write hook now matches a GitHub server's tools in any letter case. Both ship as they are, with their tests and the new plugin versions.
+- **Two skill-impact log entries** (`agentskills`) ship unchanged.
+- **`repo-settings`, `skills-evals` and `wsl-automation`** moved with no change to the kit of their own.
+- **Pages.** `docs/guidance.md` and `docs/skills.md` were read against the changed files. Neither needed an edit.
+
+| Source | Before | After |
+|---|---|---|
+| _agent-guidance | `667174bb5734` | `c2ca59362b8c` |
+| agentskills | `c7ac52ecb5c5` | `3f915dd669bb` |
+| repo-settings | `bbeb31b44fe6` | `05ecf62552d4` |
+| skills-evals | `ad05da3e96fe` | `29a5fbfc734e` |
+| wsl-automation | `2a9ddbb76eba` | `48014b2bd2fb` |
+
+Reverse: revert this round's commit and re-run the export.
