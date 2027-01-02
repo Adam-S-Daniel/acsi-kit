@@ -372,9 +372,9 @@ artifact, and a refresh republishes it.
    already show the explorer on your own website, use that address instead.
 3. **The dashboard.** Follow `skills-evals`'
    [`dashboard/README.md`](../starter/skills-evals/dashboard/README.md),
-   "Adopting it". Put the explorer's address in `config/site.json` as
-   `explorer_url`, or `null` to have no links to results; the build stops
-   while that key is missing. Then create a
+   "Adopting it". Its `new_folder.py` command makes the private folder the
+   dashboard is built from. Give it the explorer's address as
+   `--explorer-url`, or leave that out to have no links to results. Then create a
    Dashboard artifact with `dashboard/page/index.html` as its page and every
    entry of `dashboard/page/datasets.json` as a dataset. Use your owner and
    repo names in the live queries.

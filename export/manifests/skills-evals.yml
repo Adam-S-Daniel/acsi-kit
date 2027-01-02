@@ -282,6 +282,58 @@ edits:
       an adopter's repo: the census was published and then the run failed with
       HTTP 404, or hung drafts on whatever issue had that number. Drafts are
       proposed only when a repository variable names a tracking issue.
+  - path: dashboard/refresh/refresh.sh
+    old: "cd \"$DASHBOARD_HOME/inputs/\"\n"
+    new: "mkdir -p \"$DASHBOARD_HOME/inputs\" \"$DASHBOARD_HOME/ds\" \"$DASHBOARD_HOME/watch\"\n[ -e \"$DASHBOARD_HOME/watch/log.md\" ] || : > \"$DASHBOARD_HOME/watch/log.md\"\ncd \"$DASHBOARD_HOME/inputs/\"\n"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/refresh/refresh.sh
+    old: "age=(nowdt.timestamp()-os.path.getmtime('threads.json'))/3600\n"
+    new: "if not os.path.exists('threads.json'):\n  sys.exit(\"STOP: inputs/threads.json does not exist yet. Make it from list_threads as dashboard/README.md, Refresh step 1, says and run again.\")\nage=(nowdt.timestamp()-os.path.getmtime('threads.json'))/3600\n"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/refresh/refresh.sh
+    old: "newest=max(x['last_activity_at'] for x in json.load(open('threads.json')))\n"
+    new: "newest=max((x['last_activity_at'] for x in json.load(open('threads.json')) if x.get('last_activity_at')),default=None)\n"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/refresh/refresh.sh
+    old: "if (ts(newest)-ts(through))"
+    new: "if newest and (ts(newest)-ts(through))"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/refresh/refresh.sh
+    old: "# explorer_private goes to the private artifact only, never to ds/ here.\n"
+    new: "# explorer_private goes to the private artifact only, never to ds/ here. It is optional: nothing in\n# the kit writes explorer/private.json, so a registry without one is skipped, and one that cannot\n# be read still stops the refresh.\n"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/refresh/refresh.sh
+    old: "  ( cd \"$P\" && git fetch -q origin +persistent/eval-results:refs/remotes/origin/persistent/eval-results && git show origin/persistent/eval-results:explorer/private.json ) > $DS/explorer_private.json 2>/dev/null || { rm -f $DS/explorer_private.json; echo \"STOP: cannot read explorer/private.json from adam-agentskills-private at $P; attach that repo (add_repo) and run again.\"; exit 1; }\n"
+    new: "  rc=0; refs=$(git -C \"$P\" ls-remote --heads origin 2>/dev/null) || rc=$?\n  if [ \"$rc\" != 0 ]; then echo \"STOP: cannot read adam-agentskills-private at $P; attach that repo (add_repo) and run again.\"; exit 1; fi\n  if ! grep -q 'refs/heads/persistent/eval-results$' <<<\"$refs\"; then\n    echo \"SKIP: adam-agentskills-private has no persistent/eval-results branch, so the page shows no private skill results\"\n  else\n    git -C \"$P\" fetch -q origin +persistent/eval-results:refs/remotes/origin/persistent/eval-results || { echo \"STOP: cannot fetch persistent/eval-results of adam-agentskills-private at $P; run again.\"; exit 1; }\n    if ! git -C \"$P\" cat-file -e origin/persistent/eval-results:explorer/private.json 2>/dev/null; then\n      echo \"SKIP: adam-agentskills-private has no explorer/private.json, so the page shows no private skill results\"\n    else\n      git -C \"$P\" show origin/persistent/eval-results:explorer/private.json > \"$DS/explorer_private.json\"\n    fi\n  fi\n"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/refresh/refresh.sh
+    old: "diff <(python3"
+    new: "[ ! -f \"$B/eval_allowance.json\" ] || diff <(python3"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/refresh/threads_from_transcripts.py
+    old: "    try:\n        with open(OUT) as f:\n            rows = {r[\"thread_id\"]: r for r in json.load(f)}\n"
+    new: "    if not os.path.exists(OUT):\n        return {}  # the first refresh: every thread counts as changed\n    try:\n        with open(OUT) as f:\n            rows = {r[\"thread_id\"]: r for r in json.load(f)}\n"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/refresh/threads_from_transcripts.py
+    old: "def window(rows: dict[str, dict]) -> str:\n"
+    new: "def window(rows: dict[str, dict]) -> str:\n    if not rows:\n        return \"2020-01-01T00:00:00Z\"\n"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/build.py
+    old: "    out[\"half_built_issues\"], out"
+    new: "    # The bar_* rows are two goals the source owner set for Dec 15, 2026, and their verdict.\n    out[\"cost_benefit_summary\"] = [r for r in out[\"cost_benefit_summary\"] if not r[\"key\"].startswith(\"bar_\")]\n    out[\"half_built_issues\"], out"
+    why: First dashboard refresh, 2027-01-02. Two goals the source owner set for Dec 15, 2026 and their verdict, which showed on an adopter's page as missed.
+  - path: dashboard/README.md
+    old: "2. Copy `config.example/` somewhere private and fill it in. Put the explorer's address in\n   `config/site.json` as `explorer_url`, or leave `null` if you have none yet.\n"
+    new: "2. Make the private dashboard folder, with no example rows in it:\n   `python3 -I dashboard/refresh/new_folder.py <folder> --owner <you> --project <your claude.ai project id> --explorer-url <address>`.\n   Leave `--explorer-url` out if you have no explorer yet. Add `--eval-runner <trig_ id>` and\n   `--fleet-worker <trig_ id>` for the scheduled tasks you have. Every other task you want in the\n   table is a row you add to `config/routines.json`; `config.example/` shows each file filled in, with\n   invented data.\n   Then make the branch that keeps what each scheduled run cost, unless it exists, in a clone of\n   your `acsi-agentskills-private`:\n   `git switch --orphan persistent/usage-events && mkdir -p spend && touch spend/routine-fires.jsonl && git add spend && git commit -m \"Start the fire cost ledger\" && git push -u origin HEAD`.\n"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: dashboard/README.md
+    old: "   branch on every run and stops if it cannot be read, since an unstamped copy ages the header.\n"
+    new: "   branch on every run, and stops if that repo cannot be read. Nothing in the kit writes that file,\n   so a repo without it is skipped and the page shows no private skill results.\n"
+    why: First dashboard refresh, 2027-01-02. A new dashboard folder has none of the source owner's history, and the first refresh stopped or crashed on each piece in turn.
+  - path: test/issues/test_issue_dashboard_refresh_helpers.py
+    old: "        self.assertIn(\"STOP: inputs/threads.json is missing\", run(\"--window\").stderr)\n"
+    new: "        self.assertEqual(run(\"--window\").stdout, \"2020-01-01T00:00:00Z\\n\")  # the first refresh reads every thread\n        path.write_text(\"[]\")\n        self.assertIn(\"STOP: inputs/threads.json is missing or empty\", run(\"--window\").stderr)\n        path.unlink()\n"
+    why: First dashboard refresh, 2027-01-02. A missing thread list is a new folder; an empty one still stops.
   # ---- Re-pin round 32: the source owner's time zone is never a setting here.
   - path: dashboard/build.py
     old: 'STANDING_YES_ZONE = "America/New_York"'

@@ -7,6 +7,8 @@ set -e
 : "${DASHBOARD_HOME:?is not set: export it as the private dashboard folder (config/, inputs/, ds/, watch/)}"
 DASHBOARD_HOME=$(cd "$DASHBOARD_HOME" && pwd); export DASHBOARD_HOME
 SE=$(cd "$(dirname "$0")/../.." && pwd); export SE
+mkdir -p "$DASHBOARD_HOME/inputs" "$DASHBOARD_HOME/ds" "$DASHBOARD_HOME/watch"
+[ -e "$DASHBOARD_HOME/watch/log.md" ] || : > "$DASHBOARD_HOME/watch/log.md"
 cd "$DASHBOARD_HOME/inputs/"
 python3 - "$1" "$2" <<'EOF'
 import json,re,subprocess,sys,time
@@ -31,13 +33,15 @@ nowdt=datetime.datetime.now(UTC)
 def ts(x): return datetime.datetime.fromisoformat(x.replace('Z','+00:00'))
 # Inputs that refresh.sh does not read itself must be fresh, or the page
 # shows old answers as current (2026-11-12 UX review, C6 and C7).
+if not os.path.exists('threads.json'):
+  sys.exit("STOP: inputs/threads.json does not exist yet. Make it from list_threads as dashboard/README.md, Refresh step 1, says and run again.")
 age=(nowdt.timestamp()-os.path.getmtime('threads.json'))/3600
 if age>1:
   sys.exit(f"STOP: inputs/threads.json is {age:.1f} hours old. Bring it up to date from list_threads as dashboard/README.md, Refresh step 1, says and run again.")
-newest=max(x['last_activity_at'] for x in json.load(open('threads.json')))
+newest=max((x['last_activity_at'] for x in json.load(open('threads.json')) if x.get('last_activity_at')),default=None)
 try: through=json.load(open('owner_messages_read.json'))['read_through']
 except (OSError,KeyError,ValueError): through='1970-01-01T00:00:00Z'
-if (ts(newest)-ts(through)).total_seconds()>24*3600:
+if newest and (ts(newest)-ts(through)).total_seconds()>24*3600:
   sys.exit(f"STOP: the owner-message ledger was read through {through}, but threads were active until {newest}. Read the project chat and every thread active since {through} (list_threads since), pass the owner's messages to dashboard/refresh/append_owner_messages.py --read-through <time you started reading>, and run again.")
 # A scheduled fire that never arrives leaves no trace of its own; say so here.
 # Workers write the start time with or without seconds (2026-11-27: a seconds
@@ -136,10 +140,23 @@ S=${REFRESH_WORK:-/tmp/dashboard-refresh}; ER=$S/er_now; DS=$S/ds_now; rm -rf "$
 git archive origin/persistent/eval-results | tar -x -C $ER
 python3 dashboard/build.py --results $ER --inputs "$DASHBOARD_HOME/inputs/" --config "$DASHBOARD_HOME/config/" --out $DS --workflows-root "$WORKFLOWS_ROOT" >/dev/null
 for f in waiting threads routines setup cost_benefit_weeks refresh; do [ -s $DS/$f.json ] || { echo "STOP: build.py did not write $f.json this run"; exit 1; }; done
-# explorer_private goes to the private artifact only, never to ds/ here.
+# explorer_private goes to the private artifact only, never to ds/ here. It is optional: nothing in
+# the kit writes explorer/private.json, so a registry without one is skipped, and one that cannot
+# be read still stops the refresh.
 if grep -q explorer_private dashboard/page/datasets.json 2>/dev/null; then
   P=${AGENTSKILLS_PRIVATE:-$(dirname "$SE")/acsi-agentskills-private}
-  ( cd "$P" && git fetch -q origin +persistent/eval-results:refs/remotes/origin/persistent/eval-results && git show origin/persistent/eval-results:explorer/private.json ) > $DS/explorer_private.json 2>/dev/null || { rm -f $DS/explorer_private.json; echo "STOP: cannot read explorer/private.json from acsi-agentskills-private at $P; attach that repo (add_repo) and run again."; exit 1; }
+  rc=0; refs=$(git -C "$P" ls-remote --heads origin 2>/dev/null) || rc=$?
+  if [ "$rc" != 0 ]; then echo "STOP: cannot read acsi-agentskills-private at $P; attach that repo (add_repo) and run again."; exit 1; fi
+  if ! grep -q 'refs/heads/persistent/eval-results$' <<<"$refs"; then
+    echo "SKIP: acsi-agentskills-private has no persistent/eval-results branch, so the page shows no private skill results"
+  else
+    git -C "$P" fetch -q origin +persistent/eval-results:refs/remotes/origin/persistent/eval-results || { echo "STOP: cannot fetch persistent/eval-results of acsi-agentskills-private at $P; run again."; exit 1; }
+    if ! git -C "$P" cat-file -e origin/persistent/eval-results:explorer/private.json 2>/dev/null; then
+      echo "SKIP: acsi-agentskills-private has no explorer/private.json, so the page shows no private skill results"
+    else
+      git -C "$P" show origin/persistent/eval-results:explorer/private.json > "$DS/explorer_private.json"
+    fi
+  fi
 fi
 # The big datasets are uploaded compressed: every upload stays in the artifact's file store (skills-evals#1617).
 python3 -I dashboard/refresh/pack_datasets.py "$DS"
@@ -148,5 +165,5 @@ python3 -I dashboard/refresh/pack_datasets.py "$DS"
 B=$DASHBOARD_HOME/ds
 for f in "$DS"/*.json; do b=$(basename "$f"); [ "$b" = explorer_private.json ] && { [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cat "$DASHBOARD_HOME/watch/private_published.sha256" 2>/dev/null)" ] || echo changed "$b"; continue; }; cmp -s "$f" "$B/$b" || echo changed "$b"; done
 [ "$(sha256sum dashboard/page/index.html | cut -d' ' -f1)" = "$(cat "$DASHBOARD_HOME/watch/page_published.sha256" 2>/dev/null)" ] && echo page-same || echo PAGE-CHANGED
-diff <(python3 -m json.tool "$B/eval_allowance.json") <(python3 -m json.tool "$DS/eval_allowance.json") | grep '^[<>]' | grep -v 'week_elapsed\|computed_at' || true
+[ ! -f "$B/eval_allowance.json" ] || diff <(python3 -m json.tool "$B/eval_allowance.json") <(python3 -m json.tool "$DS/eval_allowance.json") | grep '^[<>]' | grep -v 'week_elapsed\|computed_at' || true
 echo "built into $DS from skills-evals $(git rev-parse --short HEAD)"

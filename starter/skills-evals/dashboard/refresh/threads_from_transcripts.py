@@ -112,6 +112,8 @@ def write(rows: dict[str, dict]) -> None:
 
 def stored() -> dict[str, dict]:
     """threads.json as the last refresh left it, by thread id."""
+    if not os.path.exists(OUT):
+        return {}  # the first refresh: every thread counts as changed
     try:
         with open(OUT) as f:
             rows = {r["thread_id"]: r for r in json.load(f)}
@@ -124,6 +126,8 @@ def stored() -> dict[str, dict]:
 
 
 def window(rows: dict[str, dict]) -> str:
+    if not rows:
+        return "2020-01-01T00:00:00Z"
     newest = max(ts(r["last_activity_at"]) for r in rows.values() if r.get("last_activity_at"))
     return (newest - OVERLAP).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
