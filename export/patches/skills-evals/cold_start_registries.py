@@ -5,7 +5,8 @@ Two findings from running the exported system against an empty account:
 1. The coverage census refused the kit's empty private registry ("yields no
    skills ... a wrong path or a wrong layout, not a zero") and failed every
    day. A `harness/registries.yml` entry may now declare `may_be_empty: true`;
-   the census resolves that registry with 0 skills. Every registry without
+   the census resolves that registry with 0 skills, and the job that publishes
+   the count accepts it (2027-01-02). Every registry without
    the key keeps the source's refusal. The kit sets it for the private
    registry only.
 
@@ -133,6 +134,11 @@ def apply(root: Path, ctx) -> None:
          "directory, a layout that matches no skill, one skill name in two bundles of one\n",
          "directory, a layout that matches no skill (unless the registry's entry in\n"
          "`harness/registries.yml` says `may_be_empty: true`), one skill name in two bundles of one\n")
+
+    # --- scripts/scaffold_skill_gaps.py: its publishing half checks the counts again
+    _sub(root, "scripts/scaffold_skill_gaps.py",
+         '                or counts["total"] == 0):\n',
+         '                or (counts["total"] == 0 and policy.get("may_be_empty") is not True)):\n')
 
     # --- workflows: no checkout, flag or comment about the example sites
     wf = ".github/workflows/"

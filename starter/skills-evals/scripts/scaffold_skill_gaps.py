@@ -126,7 +126,7 @@ def public_gaps(doc: dict) -> list[tuple[dict, dict]]:
         if (not isinstance(counts, dict) or set(counts) != set(totals)
                 or any(type(value) is not int or value < 0 for value in counts.values())
                 or sum(counts[status] for status in eval_coverage.STATUSES) != counts["total"]
-                or counts["total"] == 0):
+                or (counts["total"] == 0 and policy.get("may_be_empty") is not True)):
             raise GapError("coverage artifact has invalid counts")
         for key in totals:
             totals[key] += counts[key]

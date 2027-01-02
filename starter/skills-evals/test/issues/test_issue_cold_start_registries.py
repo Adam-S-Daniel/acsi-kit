@@ -6,7 +6,7 @@
   refusal ("yields no skills").
 - The kit ships exactly two registries, and only the private one may be empty.
 - The coverage script exits 0 given only those two registries, the private
-  one empty.
+  one empty, and the job that publishes the count accepts the result.
 
 Invented data only. Deterministic: no network, clock or sleeps.
 """
@@ -25,6 +25,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO / "harness"))
 import eval_coverage  # noqa: E402
 import run_eval  # noqa: E402
+import scaffold_skill_gaps as gaps  # noqa: E402
 
 REGISTRIES_YML = REPO / "harness" / "registries.yml"
 SCRIPT = REPO / "scripts" / "eval_coverage.py"
@@ -125,6 +126,19 @@ class CensusScript(unittest.TestCase):
         proc = self.run_census(public_skill=False)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertIn("yields no skills", proc.stderr)
+
+    def test_the_published_count_may_be_zero_only_where_declared(self):
+        doc = json.loads(self.run_census(public_skill=True).stdout)
+        for reg in doc["registries"]:
+            if not reg["private"]:
+                reg["url"] = gaps.REGISTRY_POLICY[reg["name"]]["url"]
+        gaps.public_gaps(doc)
+        for reg in doc["registries"]:
+            if not reg["private"]:
+                reg["counts"], reg["skills"] = dict.fromkeys(reg["counts"], 0), []
+        doc["totals"] = dict.fromkeys(doc["totals"], 0)
+        with self.assertRaisesRegex(gaps.GapError, "invalid counts"):
+            gaps.public_gaps(doc)
 
 
 if __name__ == "__main__":

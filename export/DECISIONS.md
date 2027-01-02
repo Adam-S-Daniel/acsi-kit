@@ -4119,3 +4119,13 @@ Next in the same walk. The refresh was written for a dashboard that already has 
 - **The README gives the command for the `persistent/usage-events` branch.** The refresh reads the cost of each scheduled run from it, and nothing made it.
 
 Reverse: revert this change and re-run the export.
+
+## A first day, run end to end (2027-01-02)
+
+Each fix above uncovered the next stop, because every test started from a system that already had history. The next one: the job that publishes the skill count refused the empty private registry that every new user has.
+
+- **`export/tests/test_day_one.py` runs the whole first day** in the kit's CI: the count, its publishing, the explorer build, its publishing and alert jobs, then the first dashboard refresh. It runs the shipped workflows' own steps on what setup leaves behind, with a stand-in for GitHub. `skill-coverage.yml`'s `retirement` job and the other scheduled workflows are not in it.
+- **A count of zero is published only where `may_be_empty: true` is declared,** which is the private registry. A public one with no skill is still refused as a wrong path, and a private one that can't be read still fails at its checkout.
+- **Two false alarms are gone.** The first build would have opened an issue about a front page story the kit does not ship, and one about three skills "older than shown". The cross-check now waits for `explorer/tour.yml` to exist, and `evals/agent-made-origins.yml` starts empty: its rows were the source owner's own history.
+
+Reverse: revert this change and re-run the export.
