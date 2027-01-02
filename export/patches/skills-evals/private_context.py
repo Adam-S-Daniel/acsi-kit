@@ -75,7 +75,7 @@ def apply(root: Path, ctx) -> None:
     for repo, out in REPOS:
         edits.append((f"      - name: Check out {repo}\n{idle}",
                       f"      - name: Check out {repo}\n"
-                      f"        if: steps.switch.outputs.idle == 'false' && steps.public.outputs.{out} == 'true'\n", 1))
+                      f"        if: steps.switch.outputs.idle == 'false' && (steps.public.outputs.{out} == 'true')\n", 1))
     edits.append(('            args+=(--context-repo "example-adopter/${repo}=ctx/${repo}")\n',
                   '            [ -d "ctx/${repo}/.git" ] || continue  # not public: skipped above\n'
                   '            args+=(--context-repo "example-adopter/${repo}=ctx/${repo}")\n', 2))

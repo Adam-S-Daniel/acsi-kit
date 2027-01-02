@@ -166,7 +166,7 @@ jobs:
             fi
           done
       - name: Check out wsl-automation
-        if: steps.switch.outputs.idle == 'false' && steps.public.outputs.wsl_automation == 'true'
+        if: steps.switch.outputs.idle == 'false' && (steps.public.outputs.wsl_automation == 'true')
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/wsl-automation
@@ -174,7 +174,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check out repo-settings
-        if: steps.switch.outputs.idle == 'false' && steps.public.outputs.repo_settings == 'true'
+        if: steps.switch.outputs.idle == 'false' && (steps.public.outputs.repo_settings == 'true')
         uses: actions/checkout@v7.0.1
         with:
           repository: example-adopter/repo-settings
