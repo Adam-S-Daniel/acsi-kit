@@ -4054,10 +4054,23 @@ The same walk on a Free test account found places where a command's words sent t
 
 - **A refused push** now prints what git said before it names gh's sign-in. A repo's own hook may be what refused it.
 - **After `CLAUDE_PLAN` changes,** `status.sh` names one command after "Next" and its failed lines name another. It now says that the first runs the second.
-- **`update-kit.sh`** names `copy-starter.sh --missing-only` in its "Do this now" block.
+- **`update-kit.sh`** names the `copy-starter.sh` command in its "Do this now" block.
 - **`copy-starter.sh`** counted files that an earlier run's `starter/` branch already holds as new. It now says how many, and how many the commit has.
 - **`add-evals.sh --dry-run`** no longer points at install links it did not print.
 - **The routine steps** no longer name Pro's model to someone on another plan, and step 34 no longer asks a `PLAN=free` setup for the `settings-admin` App, which it does not have.
 - **`credit-lane.yml` waits for the federation.** It is an optional step, and without it each dispatch failed. Now the run ends with a notice and dispatches nothing.
 
 Reverse: revert this change.
+
+## An older copy of the kit can be updated (2027-01-02)
+
+The owner chose "Build all of it". Until now `--missing-only` was the only way to update a repo in use. It adds new files and leaves the old files they depend on, and 4 of 5 repos of a real older setup failed after it.
+
+- **`copy-starter.sh --update`** compares what the kit gave the repo, what the repo holds and what the kit ships now (`bootstrap/lib/three_way.py`; the table is in `docs/kit-updates.md`). A copy nobody changed ends up equal to a new one. Measured with the kit of 2026-11-26 in all six repos: no file needed a person.
+- **The first version comes from the repo's own history,** where the setup pull request's commit holds the kit's files with the adopter's names. Each update adds a commit with the kit's whole starter as a second parent, because its own result also holds the adopter's changes.
+- **A file with one clash is left alone as a whole** and listed. No conflict marks are written, so a workflow or script never breaks on one.
+- **Optional content is never taken out.** The update refuses when the kit's copy lacks content the repo holds. `kit-update.sh` puts it into a scratch copy of the kit first.
+- **No draft pull requests.** GitHub Free has none for private repos, so the title says how many files need the owner.
+- **`--missing-only` stays** for a repo whose history was squashed, when no `--from` is given.
+
+Reverse: remove `--update` and `three_way.py`, and have `kit-update.sh` and `update-kit.sh` use `--missing-only` again.

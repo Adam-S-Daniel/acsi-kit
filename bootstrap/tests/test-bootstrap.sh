@@ -1618,7 +1618,7 @@ assert "it keeps add-content's per-tree counts" grep -qE '^  starter/[a-z-]+: ad
 assert "it ends with a Do this now block" grep -qx 'Do this now:' "$OUT"
 assert "its first item is the TIME_ZONE this fleet.env lacks" grep -qE "^  1\. Set TIME_ZONE in $UK/fleet\.env \(your IANA time zone name, such as Europe/Berlin" "$OUT"
 assert "it names the existing repos that need a pull request for the content" grep -qE '^  [0-9]+\. Open a pull request on acme-example/[a-z_-]+ \(never a push' "$OUT"
-assert "the registry's line names the repo, the tree, the log and the next task, exactly" has "$OUT" ". Open a pull request on acme-example/acsi-agentskills (never a push to its default branch) that adds the starter/agent-skills files listed in $ULOG, with your names as copy-starter.sh writes them. bash bootstrap/copy-starter.sh --config $UK/fleet.env --missing-only starter/agent-skills acme-example/acsi-agentskills opens it with the files that repo lacks; merge each file it lists as DIFFERS into that branch by hand. When it merges, run bash bootstrap/regenerate.sh --config $UK/fleet.env skills-locks."
+assert "the registry's line names the repo, the tree, the log and the next task, exactly" has "$OUT" ". Open a pull request on acme-example/acsi-agentskills (never a push to its default branch) that adds the starter/agent-skills files listed in $ULOG, with your names as copy-starter.sh writes them. bash bootstrap/copy-starter.sh --config $UK/fleet.env --update starter/agent-skills acme-example/acsi-agentskills opens it: it brings in everything newer and keeps your changes; settle each file it lists as LISTED by hand. When it merges, run bash bootstrap/regenerate.sh --config $UK/fleet.env skills-locks."
 assert_not "add-content's own advice, which points at lines above, is left out" has "$OUT" "files listed above"
 assert "the block comes after add-content's output" bash -c '[ "$(grep -n "^Do this now:$" "$1" | cut -d: -f1)" -gt "$(grep -n "file(s) added or changed in starter/" "$1" | cut -d: -f1)" ]' _ "$OUT"
 assert_eq "Next: is still the last line" "$(tail -n1 "$OUT")" "Next: bash bootstrap/status.sh --config $UK/fleet.env"
@@ -3020,32 +3020,40 @@ assert_eq "a rerun pushes nothing new" "$(kg _agent-guidance for-each-ref refs/h
 assert_eq "a rerun opens no second pull request" "$(jq -c '.prs' "$KU/gh.json")" "$prs"
 assert_eq "a rerun leaves one issue" "$(jq '.repos["kuowner/_agent-guidance"].issues | length' "$KU/gh.json")" 1
 
-# A repo that took the starter, then changed a fleet-owned file (README.md,
-# skills.lock), changed a file of its own (.gitignore), and lacks one starter
-# file (NOTICE): the starter pull request holds only NOTICE, and the issue
-# lists .gitignore to merge by hand and only counts the owned files.
+# A repo that took an older starter, then edited two files the newer kit
+# changed too: the update pull request has the kit's changes, and the issue
+# lists the one file where both changed the same lines. The older starter is a
+# commit titled as copy-starter.sh titles them (tests/test-update.sh covers the
+# rest of --update).
 merge_ku() { git --git-dir="$T/remotes/$KO/$1.git" update-ref refs/heads/main "refs/heads/$2"; }
 merge_ku repo-settings starter/repo-settings
 kg repo-settings update-ref -d refs/heads/starter/repo-settings   # GitHub deletes a merged pull request's branch
 w="$T/tmp/ku-edit"; git clone -q "$BOOTSTRAP_GIT_BASE/$KO/repo-settings.git" "$w"
-printf 'edited by hand\n' > "$w/README.md"; printf 'edited by hand\n' > "$w/skills.lock"; printf 'edited by hand\n' > "$w/.gitignore"
-printf '{}\n' > "$w/.githooks/dated-phrasing/package-lock.json"   # a nested lockfile is the kit's, not the fleet's
-git -C "$w" rm -q NOTICE
-git -C "$w" commit -qam "my files" && git -C "$w" push -q origin HEAD:main; rm -rf "$w"
+printf 'old\n' > "$w/NOTICE"; printf 'old\n' > "$w/.gitignore"
+git -C "$w" commit -qam "Add the repo-settings starter files"
+printf 'edited by hand\n' > "$w/.gitignore"; printf 'edited by hand\n' > "$w/README.md"
+git -C "$w" commit -qam "my files" && git -C "$w" push -q origin HEAD:main; rm -rf "${w:?}"
 kuo --ref v1.3.0 --recorded v1.2.0; rc=$?
-assert_eq "kit-update with differing files still exits 0" "$rc" 0
+assert_eq "kit-update of a repo with edits exits 0" "$rc" 0
 ku_issue_body > "$KU/issue.md"
-assert_eq "the starter branch adds to main only the missing file" "$(kg repo-settings diff --name-only main...starter/repo-settings)" NOTICE
-assert_eq "the starter branch adds the missing file" "$(kg repo-settings diff --name-status main...starter/repo-settings | cut -f1)" A
-assert "the issue links the starter pull request" has "$KU/issue.md" "\`repo-settings\`: starter pull request: https://github.com/$KO/repo-settings/pull/"
-assert "the issue lists the differing files of the repo's own" has "$KU/issue.md" '2 file(s) differ from the starter and are never overwritten'
-assert "the issue names the differing .gitignore" has "$KU/issue.md" '`.gitignore`'
-assert "the issue names the nested lockfile, which the kit maintains" has "$KU/issue.md" '`.githooks/dated-phrasing/package-lock.json`'
-assert_not "the issue does not list the owned README.md" has "$KU/issue.md" '`README.md`'
-assert_not "the issue does not list the owned skills.lock" has "$KU/issue.md" '`skills.lock`'
-assert "the issue counts the owned files it left out" has "$KU/issue.md" '2 file(s) the fleet owns or regenerates differ as expected and are not listed'
-assert_eq "the differing file is untouched on main" "$(kg repo-settings show main:.gitignore)" "edited by hand"
-assert_eq "the owned README.md is untouched on main" "$(kg repo-settings show main:README.md)" "edited by hand"
+assert_eq "the update branch changes only the file the repo never edited" "$(kg repo-settings diff --name-only main...kit-update/repo-settings)" NOTICE
+assert "the issue links the update pull request" has "$KU/issue.md" "\`repo-settings\`: update pull request: https://github.com/$KO/repo-settings/pull/"
+assert "the issue counts the files that need the owner" has "$KU/issue.md" '1 file(s) need you and were left alone'
+assert "the issue names the file and why" has "$KU/issue.md" '  - `.gitignore`: you and the kit changed the same lines'
+assert_not "a file only the repo changed is not listed" has "$KU/issue.md" '`README.md`'
+assert_eq "the edited file is untouched" "$(kg repo-settings show kit-update/repo-settings:.gitignore)" "edited by hand"
+
+# A repo with starter files but no setup commit in its history gets only the
+# files it lacks, and the issue says why.
+w="$T/tmp/ku-squash"; git clone -q "$BOOTSTRAP_GIT_BASE/$KO/_agent-guidance.git" "$w"
+git -C "$w" merge -q --squash origin/starter/agent-guidance >/dev/null && git -C "$w" rm -q --cached NOTICE && printf 'mine\n' > "$w/.gitignore" && rm "$w/NOTICE"
+git -C "$w" commit -qam "Setup (#1)" && git -C "$w" push -q origin HEAD:main; rm -rf "${w:?}"
+kg _agent-guidance update-ref -d refs/heads/starter/agent-guidance
+kuo --ref v1.3.0 --recorded v1.2.0; rc=$?
+assert_eq "kit-update of a squashed repo exits 0" "$rc" 0
+ku_issue_body > "$KU/issue.md"
+assert_eq "the starter branch adds only the missing file" "$(kg _agent-guidance diff --name-status main...starter/agent-guidance | tr '\t' ' ')" "A NOTICE"
+assert "the issue says why, and names --from" has "$KU/issue.md" "--update --from <kit commit> starter/agent-guidance $KO/_agent-guidance"
 assert "the issue links what changed in the kit" has "$KU/issue.md" 'compare/v1.2.0...v1.3.0'
 assert "the issue is refreshed to the newer version" has "$KU/gh.json" 'Kit update available: v1.3.0'
 assert_eq "the refreshed issue is still the only one" "$(jq '.repos["kuowner/_agent-guidance"].issues | length' "$KU/gh.json")" 1

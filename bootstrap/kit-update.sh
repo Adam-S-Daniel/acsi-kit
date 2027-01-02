@@ -10,14 +10,16 @@
 #      --recorded (the ref .github/kit-version holds on _agent-guidance's
 #      default branch: the kit version the adopter last took up);
 #   2. for each fleet repo that exists (kit_tree names its starter folder),
-#      runs this folder's copy-starter.sh --missing-only: it opens or
-#      refreshes one pull request on starter/<folder> holding only the files
-#      the repo lacks, and never changes a file the repo has edited (a
-#      README.md still byte for byte the one create-repos.sh wrote is
-#      refreshed, as copy-starter.sh documents). Each file that
-#      differs from the starter is listed in the issue to merge by hand,
-#      except the ones the fleet owns or regenerates (owned_path), which
-#      always differ and are only counted;
+#      runs this folder's copy-starter.sh --update: one pull request on
+#      kit-update/<folder> that replaces the files the repo never changed,
+#      merges the kit's changes into the ones it did, and leaves alone and
+#      lists the ones that need a person. Optional content a repo holds
+#      (add-content.sh) is put into a scratch copy of the kit first, so an
+#      update never takes it away. A repo whose history holds no setup commit
+#      to compare with gets --missing-only instead: one pull request on
+#      starter/<folder> with only the files it lacks, and each file that
+#      differs is listed to merge by hand, except the ones the fleet owns or
+#      regenerates (owned_path), which always differ and are only counted;
 #   3. opens or refreshes one pull request on kit-update/record that writes
 #      --ref to .github/kit-version in _agent-guidance. Merging it is the
 #      adopter's "I have taken this version up": the next run is then a no-op;
@@ -108,8 +110,16 @@ owned_path() {
   return 1
 }
 LINES=()
-copy_args=(--config "$CONFIG" --missing-only)
-[ "$DRY_RUN" = 0 ] || copy_args+=(--dry-run)
+# run_copy <mode>: copy-starter.sh for $repo from $SRC_KIT; sets rc and url.
+run_copy() {
+  local args=(--config "$CONFIG" "$1")
+  [ "$DRY_RUN" = 0 ] || args+=(--dry-run)
+  rc=0
+  bash "$SRC_KIT/bootstrap/copy-starter.sh" "${args[@]}" "$SRC_KIT/starter/$tree" "$CFG_OWNER/$repo" >"$BOOT_WORK/copy.out" 2>"$BOOT_WORK/copy.err" || rc=$?
+  url=$(grep -oE 'https://[^[:space:]]+/pull/[0-9]+' "$BOOT_WORK/copy.out" | tail -n 1 || true)
+}
+# Which repos exist, and the optional content they hold.
+EXISTING=() HELD=()
 for repo in "${FLEET_REPOS[@]}"; do
   tree=$(kit_tree "$repo") || continue
   if ! gh_read "repos/$CFG_OWNER/$repo"; then
@@ -117,9 +127,36 @@ for repo in "${FLEET_REPOS[@]}"; do
     LINES+=("- \`$repo\`: not created yet, so nothing to update")
     continue
   fi
-  rc=0
-  bash "$HERE/copy-starter.sh" "${copy_args[@]}" "$KIT/starter/$tree" "$CFG_OWNER/$repo" >"$BOOT_WORK/copy.out" 2>"$BOOT_WORK/copy.err" || rc=$?
-  url=$(grep -oE 'https://[^[:space:]]+/pull/[0-9]+' "$BOOT_WORK/copy.out" | tail -n 1 || true)
+  EXISTING+=("$repo")
+  clone_repo "$CFG_OWNER/$repo" "$BOOT_WORK/held/$repo" --depth 1
+  ids=$(python3 -I -B "$HERE/lib/content.py" present --kit "$KIT" --tree "$tree" --repo "$BOOT_WORK/held/$repo") \
+    || die "could not read which optional content $repo holds (see above)"
+  while IFS= read -r p; do [ -z "$p" ] || HELD+=("$p"); done <<<"$ids"
+done
+SRC_KIT=$KIT
+if [ ${#HELD[@]} -gt 0 ]; then
+  ids=$(printf '%s\n' "${HELD[@]}" | LC_ALL=C sort -u | paste -sd, -)
+  SRC_KIT=$BOOT_WORK/kit
+  mkdir -p "$SRC_KIT"
+  cp -a "$KIT/bootstrap" "$KIT/starter" "$KIT/library" "$SRC_KIT/"
+  python3 -I -B "$SRC_KIT/bootstrap/lib/content.py" install --kit "$SRC_KIT" --items "$ids" --record "$BOOT_WORK/content-choices.json" > "$BOOT_WORK/content.out" \
+    || die "could not put the optional content your repos hold ($ids) into the kit's copy (see above)"
+  log "put the optional content your repos hold into the kit's copy: $ids"
+fi
+for repo in "${EXISTING[@]}"; do
+  tree=$(kit_tree "$repo")
+  run_copy --update
+  if [ "$rc" = 0 ]; then
+    line="- \`$repo\`: "
+    if [ -n "$url" ]; then line+="update pull request: $url"; else line+="nothing to update"; fi
+    listed=$(sed -n 's/^LISTED: //p' "$BOOT_WORK/copy.err")
+    if [ -n "$listed" ]; then
+      line+=". $(wc -l <<<"$listed" | tr -d ' ') file(s) need you and were left alone:"$'\n'"$(head -n 50 <<<"$listed" | sed 's/`/'"'"'/g; s/^\(.*\): \([^:]*\)$/  - `\1`: \2/')"
+    fi
+    LINES+=("$line"); continue
+  fi
+  # 3: no setup commit in the repo's history to compare with.
+  [ "$rc" != 3 ] || run_copy --missing-only
   if [ "$rc" != 0 ]; then
     LINES+=("- \`$repo\`: the updater stopped: $(grep -m1 '^ERROR: ' "$BOOT_WORK/copy.err" | sed 's/^ERROR: //' || echo "see this run's log")")
     warn "$repo: copy-starter.sh exited $rc"
@@ -134,7 +171,7 @@ for repo in "${FLEET_REPOS[@]}"; do
   line="- \`$repo\`: "
   if [ -n "$url" ]; then line+="starter pull request: $url"; else line+="nothing new to copy"; fi
   if [ ${#listed[@]} -gt 0 ]; then
-    line+=". ${#listed[@]} file(s) differ from the starter and are never overwritten; compare each with \`$KIT_REPO\`'s \`starter/$tree\` and merge by hand: $(printf '`%s`\n' "${listed[@]:0:50}" | paste -sd, - | sed 's/,/, /g')"
+    line+=". Its history holds no setup commit, so your changes can't be told from the kit's, and only missing files were added. ${#listed[@]} file(s) differ from the starter and were left alone; name the kit commit you set the repo up with to have them updated too (\`bash bootstrap/copy-starter.sh --update --from <kit commit> starter/$tree $CFG_OWNER/$repo\`), or merge by hand: $(printf '`%s`\n' "${listed[@]:0:50}" | paste -sd, - | sed 's/,/, /g')"
   fi
   if [ "$owned" -gt 0 ]; then
     line+=". $owned file(s) the fleet owns or regenerates differ as expected and are not listed"
@@ -178,7 +215,7 @@ Run these from your kit clone, in order. Each is safe to repeat.
 3. GitHub Apps: compare each App's permissions on its settings page with the kit's [Apps table](https://github.com/$KIT_REPO/blob/$REF/docs/settings-and-apps.md); no script can read them. \`bash bootstrap/verify.sh --only installs\` names an installation that is missing a repo. A workflow cannot read or change either; edit them on each App's settings page and accept new permissions on its installation.
 4. New secrets or variables the newer kit needs: \`bash bootstrap/set-secrets.sh\` and \`bash bootstrap/create-environments.sh\` name what is missing.
 5. claude.ai routines and local scheduled tasks: the kit's [routines guide](https://github.com/$KIT_REPO/blob/$REF/docs/routines.md) and \`bash bootstrap/install-machine.sh\`.
-6. Any file listed above as differing from the starter: merge it by hand.
+6. Review and merge each pull request above with a merge commit, and settle the files listed above as needing you.
 7. Merge the record pull request.
 
 <sub>Filed by the kit-update workflow (docs/kit-updates.md in the kit). It refreshes this issue each week while a newer kit exists and closes it once the record pull request is merged.</sub>

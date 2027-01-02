@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# copy-starter.sh [--config fleet.env] [--dry-run] [--force | --missing-only] [--no-pr | --pr-only] <starter-subdir> <owner/repo>
+# copy-starter.sh [--config fleet.env] [--dry-run] [--force | --missing-only | --update] [--from <kit commit>] [--no-pr | --pr-only] <starter-subdir> <owner/repo>
 #
 # Copies one exported starter tree (for example starter/agent-guidance, the
 # export of _agent-guidance) into your repo through a pull request:
@@ -51,7 +51,21 @@
 #      --missing-only it does not refuse: it copies only the files the repo
 #      lacks (and that README.md), lists each differing file on stderr as
 #      `DIFFERS: <path> exists on <branch> and differs from the starter`, and
-#      exits 0. kit-update.sh uses it, since a repo's own files differ by design;
+#      exits 0;
+#   3b. --update brings a repo filled from an older kit up to this one. For
+#      each file it compares what the kit gave the repo, what the repo holds
+#      now and what the kit ships today (lib/three_way.py): files you never
+#      changed get the new version, files both changed are merged line by
+#      line, and the ones that need you are left alone and listed as
+#      `LISTED: <path>: <why>` and in the pull request. It reads the first of
+#      the three from the repo's history. When the setup pull request was
+#      squashed that is gone: --from <kit commit> rebuilds it from the kit's
+#      own history, at the commit you set the repo up with. It refuses (exit
+#      1) when the repo holds optional content this kit copy does not have
+#      yet, naming the add-content.sh command, and exits 3 when it finds no
+#      base. Its branch is kit-update/<folder name>; an open pull request
+#      there is left as it is, since you may have worked on it. kit-update.sh
+#      uses it;
 #   4. commits on branch starter/<folder name>, pushes it without force
 #      (never the default branch), checks the commit is on the remote branch
 #      with git merge-base --is-ancestor, and opens a pull request with gh.
@@ -76,7 +90,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib/run_health.sh
 . "$HERE/lib/run_health.sh"
 
-FORCE=0 MISSING_ONLY=0 NO_PR=0 PR_ONLY=0
+FORCE=0 MISSING_ONLY=0 UPDATE=0 FROM="" NO_PR=0 PR_ONLY=0
 parse_common_args "$@"
 set -- "${REST_ARGS[@]}"
 POS=()
@@ -84,6 +98,8 @@ while [ $# -gt 0 ]; do
   case $1 in
     --force) FORCE=1; shift ;;
     --missing-only) MISSING_ONLY=1; shift ;;
+    --update) UPDATE=1; shift ;;
+    --from) [ $# -ge 2 ] || die "--from needs a commit of the kit"; FROM=$2; shift 2 ;;
     --no-pr) NO_PR=1; shift ;;
     --pr-only) PR_ONLY=1; shift ;;
     -*) die "unknown option: $1" ;;
@@ -91,6 +107,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ "$FORCE$MISSING_ONLY" != 11 ] || die "--missing-only and --force cannot be combined"
+[ "$UPDATE" = 0 ] || [ "$FORCE$MISSING_ONLY$NO_PR$PR_ONLY" = 0000 ] || die "--update cannot be combined with --force, --missing-only, --no-pr or --pr-only"
+[ -z "$FROM" ] || [ "$UPDATE" = 1 ] || die "--from goes with --update"
+[[ -z $FROM || $FROM =~ ^[0-9a-f]{7,40}$ ]] || die "--from must be a commit sha of the kit (7 to 40 hex digits)"
 [ "$PR_ONLY" = 0 ] || [ "$FORCE$MISSING_ONLY$NO_PR" = 000 ] || die "--pr-only takes no other option"
 [ ${#POS[@]} = 2 ] || { usage; die "give a starter folder and an owner/repo"; }
 SRC=${POS[0]} REPO=${POS[1]}
@@ -138,6 +157,94 @@ if [ "$PR_ONLY" = 1 ]; then
   open_pr "$W/repo" "$REPO" "$DEFAULT" "$BRANCH" "Add the $NAME starter files" "$(starter_body "$n")"
   finish; exit 0
 fi
+
+# old_stage: $W/old, the starter as the kit commit $FROM staged it, for a repo
+# whose history no longer holds the setup commit.
+old_stage() {
+  git -C "$KIT" cat-file -e "$FROM^{commit}" 2>/dev/null || die "--from $FROM is not a commit of this kit clone ($KIT); git -C $KIT fetch origin may bring it"
+  git -C "$KIT" cat-file -e "$FROM:starter/$NAME" 2>/dev/null || die "the kit at $FROM has no starter/$NAME"
+  mkdir -p "$W/old"
+  git -C "$KIT" archive "$FROM" "starter/$NAME" | tar -x -C "$W/old" --strip-components=2
+  { python3 -I "$HERE/lib/substitute.py" "$W/old" --owner "$CFG_OWNER" "${two[@]}" \
+      --name "$CFG_OWNER_NAME" --loop-bot "$CFG_APP_NAME_PREFIX-${LOOP_APP}[bot]" "${noreply[@]}" \
+    && python3 -I "$HERE/lib/plan_sizing.py" "$W/old" --plan "$CFG_CLAUDE_PLAN" \
+    && python3 -I "$HERE/lib/time_zone.py" "$W/old" --zone "$CFG_TIME_ZONE" \
+    && python3 -I "$HERE/lib/staged_generated.py" "$W/old" --repo-name "${REPO#*/}" \
+    && python3 -I "$HERE/lib/repin.py" "$W/old"; } > /dev/null || die "could not rebuild the starter of kit $FROM (see above)"
+}
+# update_body: the update pull request's description, from $W/update.json.
+update_body() {
+  python3 -I - "$W/update.json" "$NAME" <<'PY'
+import json
+import sys
+
+r = json.load(open(sys.argv[1], encoding="utf-8"))
+n = {k: len(r[k]) for k in ("added", "replaced", "merged", "removed", "listed")}
+
+
+def shown(paths, limit=100):
+    more = len(paths) - limit
+    return "\n".join(f"- {p}" for p in paths[:limit]) + (f"\n- and {more} more" if more > 0 else "")
+
+
+code = lambda p: "`" + p.replace("`", "'") + "`"  # noqa: E731
+print(f"Brings this repo up to a newer adoption kit ({sys.argv[2]}): {n['added']} file(s) added, {n['replaced']} replaced "
+      f"that you never changed, {n['merged']} with your changes and the kit's both kept, and {n['removed']} removed "
+      f"that the kit no longer ships. {n['listed']} file(s) need you.")
+if r["listed"]:
+    print("\n## Files that need you\n\nThese were left as they are. Compare each with the kit's copy, on this branch or after the merge:\n")
+    print(shown([f"{code(x['path'])}: {x['why']}" for x in r["listed"]]))
+if r["merged"]:
+    print("\n## Files with both changes\n\n" + shown([code(p) for p in r["merged"]]))
+if r["removed"]:
+    print("\n## Removed\n\n" + shown([code(p) for p in r["removed"]]))
+print("\nReview every file, above all anything under .github/workflows/, before merging. Merge it with a merge commit, "
+      "not a squash or a rebase: the next update reads this branch's history to tell your changes from the kit's.")
+PY
+}
+# update_repo: --update, on the staged starter and the fresh clone.
+update_repo() {
+  local G=(git -C "$W/repo") default branch="kit-update/$NAME" rc=0 missing url gh_list base=() k n
+  default=$(default_branch_of "$W/repo")
+  # An update must not take away content you chose: this kit copy has to hold it.
+  missing=$(comm -23 \
+    <(python3 -I -B "$HERE/lib/content.py" present --kit "$KIT" --tree "$NAME" --repo "$W/repo" | LC_ALL=C sort) \
+    <(python3 -I -B "$HERE/lib/content.py" present --kit "$KIT" --tree "$NAME" --repo "$W/stage" | LC_ALL=C sort) | paste -sd, -)
+  [ -z "$missing" ] || die "$REPO holds optional content that this kit copy does not: $missing. Put it in first, or the update would take it out: bash bootstrap/add-content.sh$(config_arg) --items $missing"
+  if "${G[@]}" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null \
+      && ! "${G[@]}" merge-base --is-ancestor "origin/$branch" "origin/$default"; then
+    gh_list=$("$GH" pr list --repo "$REPO" --head "$branch" --state open --json url 2>"$BOOT_WORK/err") \
+      || die "could not list pull requests of $REPO (HTTP $(_status_from "$BOOT_WORK/err"))"
+    url=$(jq -r '.[0].url // empty' <<<"$gh_list")
+    [ -n "$url" ] || die "$REPO has a branch $branch that was never merged and has no open pull request; delete it to get a new update (gh api -X DELETE repos/$REPO/git/refs/heads/$branch), then run this again"
+    skip "pull request already open: $url. Merge it, or close it and delete its branch, before the next update"
+    return 0
+  fi
+  if [ -n "$FROM" ]; then old_stage; base=(--base "$W/old"); fi
+  kit_git_identity
+  GIT_AUTHOR_NAME=$KIT_GIT_NAME GIT_AUTHOR_EMAIL=$KIT_GIT_EMAIL GIT_COMMITTER_NAME=$KIT_GIT_NAME GIT_COMMITTER_EMAIL=$KIT_GIT_EMAIL \
+    python3 -I "$HERE/lib/three_way.py" --repo "$W/repo" --ref "origin/$default" --stage "$W/stage" --name "$NAME" "${base[@]}" > "$W/update.json" || rc=$?
+  if [ "$rc" = 3 ]; then
+    printf 'ERROR: %s\n' "$REPO's history has no commit titled \"Add the $NAME starter files\", so it can't tell your changes from the kit's. If that pull request was squashed, name the kit commit you set the repo up with: --update --from <kit commit>" >&2
+    exit 3
+  fi
+  [ "$rc" = 0 ] || die "could not compare the three versions (see above)"
+  for k in added replaced merged removed; do
+    jq -r --arg k "$k" '.[$k][] | "\($k): \(.)"' "$W/update.json"
+  done
+  jq -r '.listed[] | "LISTED: \(.path): \(.why)"' "$W/update.json" >&2
+  log "$(jq -r '"\(.added | length) added, \(.replaced | length) replaced, \(.merged | length) merged, \(.removed | length) removed, \(.listed | length) need you"' "$W/update.json")"
+  "${G[@]}" checkout --quiet -B "$branch" "origin/$default"
+  if [ "$(jq -r .tree "$W/update.json")" = "$("${G[@]}" rev-parse 'HEAD^{tree}')" ]; then
+    skip "$REPO: nothing to update"; return 0
+  fi
+  "${G[@]}" read-tree --reset -u "$(jq -r .tree "$W/update.json")"
+  # The commit gets the kit's whole starter as a second parent: the next
+  # update's base. Git reads the second parent of a commit from MERGE_HEAD.
+  jq -r .kit "$W/update.json" > "$W/repo/.git/MERGE_HEAD"
+  n=$(jq '.listed | length' "$W/update.json")
+  open_pr "$W/repo" "$REPO" "$default" "$branch" "Update the $NAME files to a newer kit$([ "$n" = 0 ] || printf ' (%s need you)' "$n")" "$(update_body)"
+}
 
 # ---- stage: copy and give it your names, outside the clone
 cp -a "$SRC" "$W/stage"
@@ -207,6 +314,10 @@ python3 -I "$HERE/lib/repin.py" "$W/stage" \
 
 # ---- clone and compare with the default branch
 clone_repo "$REPO" "$W/repo"
+if [ "$UPDATE" = 1 ]; then
+  update_repo
+  finish; exit 0
+fi
 G=(git -C "$W/repo")
 DEFAULT=$(default_branch_of "$W/repo")
 NEW=() SAME=() CONFLICT=() GENERATED=()

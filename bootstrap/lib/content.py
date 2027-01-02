@@ -3,6 +3,7 @@
 
     content.py install --kit <kit> --items <spec> --record <file> [--dry-run]
     content.py probes  --kit <kit> --record <file>
+    content.py present --kit <kit> --tree <starter folder> --repo <dir>
 
 `install` resolves <spec> (comma-separated item ids from
 bootstrap/content-catalog.json, `recommended` for every recommended item, or
@@ -29,6 +30,9 @@ found by parsing the file (ast), never by a text search.
 `probes` prints, for each recorded item, one line `<id>\\t<tree>\\t<path>\\t<text>`:
 a file on that repo's default branch that holds the item once its starter
 pull request is merged, and a line it contains (empty for "the file exists").
+
+`present` prints the id of each optional item that <dir>, a checkout of the
+repo <starter folder> fills, already holds, one per line.
 
 Exit 0 on success, 1 on any refusal, with a one-line reason. Standard
 library only; needs bash and git for the generated files.
@@ -692,15 +696,50 @@ def probes(kit: Path, record: Path) -> int:
     return 0
 
 
+def has_line(path: Path, want: str) -> bool:
+    return path.is_file() and any(x.strip() == want for x in read(path).splitlines())
+
+
+def present(kit: Path, tree: str, repo: Path) -> list:
+    """Optional ids whose content is in <repo>, by a file or line only it adds."""
+    found = []
+    for item_id, item in sorted(load_catalog(kit).items()):
+        if item["tier"] not in OPTIONAL_TIERS:
+            continue
+        d = item_dir(kit, {item_id: item}, item_id) / tree
+        files = d / "files"
+        if item["kind"] == "git-hook":
+            held = has_line(repo / ".githooks" / "agent-checks", f"note_ran {item_id}")
+        elif item["kind"] == "guidance" and tree == AG:
+            op = next(o for o in load_ops(d) if o["op"] == "insert-section")
+            held = has_line(repo / op["file"], op["heading"])
+        else:
+            named = sorted(files.rglob("SKILL.md" if tree == REGISTRY else "fixture.yaml")) if files.is_dir() else []
+            held = any((repo / p.relative_to(files)).is_file() for p in named)
+        if held:
+            found.append(item_id)
+    return found
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    ap.add_argument("action", choices=["install", "probes"])
+    ap.add_argument("action", choices=["install", "probes", "present"])
     ap.add_argument("--kit", required=True, type=Path)
-    ap.add_argument("--record", required=True, type=Path)
+    ap.add_argument("--record", type=Path)
+    ap.add_argument("--tree")
+    ap.add_argument("--repo", type=Path)
     ap.add_argument("--items")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     try:
+        if a.action == "present":
+            if not a.tree or a.repo is None:
+                raise Refused("present needs --tree and --repo")
+            for item_id in present(a.kit.resolve(), a.tree, a.repo):
+                print(item_id)
+            return 0
+        if a.record is None:
+            raise Refused("--record is required")
         if a.action == "probes":
             return probes(a.kit.resolve(), a.record)
         if a.items is None:

@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""three_way.py: bring a repo filled from an older kit up to a newer starter.
+
+    three_way.py --repo <clone> --ref <origin/main> --stage <dir> --name <starter folder> [--base <dir>]
+
+For each file it compares three versions: what the kit gave the repo (the
+base), what the repo's default branch holds now (ours), and the staged new
+starter (theirs). copy-starter.sh --update runs it and turns the result into
+a pull request.
+
+The base comes from the repo's own history, which copy-starter.sh's pull
+requests leave there when they are merged with a merge commit: commits titled
+"Add the <name> starter files" hold the files that run copied, and commits
+titled "Kit files of <name>" hold a whole starter (an earlier update records
+one). The newest commit that says something about a path wins. --base gives a
+folder instead, for a repo whose history was squashed.
+
+  repo's copy    kit's copy          result
+  unchanged      changed             the new version
+  unchanged      gone                removed
+  changed        unchanged           left alone
+  changed        changed elsewhere   both changes, merged line by line
+  changed        changed there too   left alone, listed
+  changed        gone                left alone, listed
+  deleted        changed             stays deleted, listed
+  not the kit's  there, different    left alone, listed
+
+Two cases have a rule of their own. A plugin.json whose version both sides
+raised gets the higher version plus one patch step, because plugin content
+then changed again. A skills.lock the repo rebuilt is listed: it holds hashes,
+so lines from two versions never fit together.
+
+It writes git objects to the clone and changes no branch, index or working
+tree. It prints one JSON object: `tree` (the result), `kit` (a commit holding
+the whole new starter, to be merged in as the next run's base; its author is
+git's own environment), the lists `added`, `replaced`, `merged`, `removed`,
+and `listed` ({path, why}). Exit 3 means no base was found, 1 any other
+refusal. Python 3 standard library and git only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+NO_BASE = 3
+LINK = "120000"
+VERSION = re.compile(r'("version"\s*:\s*")(\d+)\.(\d+)\.(\d+)(")')
+
+
+class Refused(Exception):
+    pass
+
+
+class Git:
+    def __init__(self, repo: Path) -> None:
+        self.repo = repo
+
+    def run(self, *args: str, data: bytes | None = None, env: dict | None = None) -> bytes:
+        p = subprocess.run(["git", "-C", str(self.repo), *args], input=data, capture_output=True,
+                           env={**os.environ, **(env or {})}, check=False)
+        if p.returncode != 0:
+            raise Refused(f"git {args[0]} failed: {p.stderr.decode(errors='replace').strip()}")
+        return p.stdout
+
+    def tree(self, commit: str) -> dict:
+        """{path: (mode, blob)} of a commit, without submodules."""
+        out = {}
+        for rec in self.run("ls-tree", "-r", "-z", commit).split(b"\0"):
+            if rec:
+                meta, path = rec.split(b"\t", 1)
+                mode, kind, sha = meta.decode().split()
+                if kind == "blob":
+                    out[os.fsdecode(path)] = (mode, sha)
+        return out
+
+    def store(self, root: Path) -> dict:
+        """{path: (mode, blob)} of a folder, its bytes written as blobs unfiltered."""
+        out, files = {}, []
+        for d, dirs, names in os.walk(root):
+            dirs.sort()
+            for n in sorted(names) + [x for x in dirs if (Path(d) / x).is_symlink()]:
+                p = Path(d) / n
+                rel = str(p.relative_to(root))
+                if p.is_symlink():
+                    out[rel] = (LINK, self.blob(os.fsencode(os.readlink(p))))
+                elif "\n" in rel:
+                    raise Refused(f"a file name holds a line break: {rel!r}")
+                else:
+                    files.append((rel, "100755" if p.stat().st_mode & 0o100 else "100644"))
+        listing = "".join(f"{(root / rel).absolute()}\n" for rel, _ in files)
+        shas = self.run("hash-object", "-w", "--no-filters", "--stdin-paths", data=os.fsencode(listing)).split()
+        for (rel, mode), sha in zip(files, shas, strict=True):
+            out[rel] = (mode, sha.decode())
+        return out
+
+    def blob(self, data: bytes) -> str:
+        return self.run("hash-object", "-w", "--no-filters", "--stdin", data=data).decode().strip()
+
+    def read(self, sha: str) -> bytes:
+        return self.run("cat-file", "blob", sha)
+
+    def write_tree(self, files: dict, start: str | None = None, gone: list | None = None) -> str:
+        """A tree of `files`, on top of the commit `start` when given."""
+        with tempfile.TemporaryDirectory() as d:
+            env = {"GIT_INDEX_FILE": str(Path(d) / "index")}
+            self.run("read-tree", *([start] if start else ["--empty"]), env=env)
+            recs = [f"0 {'0' * 40}\t".encode() + os.fsencode(p) for p in gone or []]
+            recs += [f"{m} {s}\t".encode() + os.fsencode(p) for p, (m, s) in files.items()]
+            self.run("update-index", "-z", "--index-info", data=b"".join(r + b"\0" for r in recs), env=env)
+            return self.run("write-tree", env=env).decode().strip()
+
+
+def history_base(git: Git, ref: str, name: str) -> tuple[dict, str | None]:
+    """({path: entry}, the newest kit commit) from the repo's history."""
+    add, whole = f"Add the {name} starter files", f"Kit files of {name}"
+    base: dict = {}
+    newest = None
+    log = git.run("log", "--topo-order", "--format=%H%x00%P%x00%s", ref).decode("utf-8", "replace")
+    for line in log.splitlines():
+        sha, parents, subject = line.split("\0", 2)
+        if subject == whole:
+            for path, entry in git.tree(sha).items():
+                base.setdefault(path, entry)
+            newest = newest or sha
+            break
+        if subject != add or len(parents.split()) > 1:
+            continue
+        newest = newest or sha
+        recs = git.run("diff-tree", "-r", "-z", "--root", "--no-commit-id", "--no-renames", sha).split(b"\0")
+        for meta, path in zip(recs[0::2], recs[1::2]):
+            _, mode, _, blob, status = meta.decode().split()
+            base.setdefault(os.fsdecode(path), None if status == "D" else (mode, blob))
+    return {p: e for p, e in base.items() if e is not None}, newest
+
+
+def level_versions(texts: list) -> list:
+    """plugin.json's three texts with one version, when both sides raised it."""
+    found = [VERSION.findall(t) for t in texts]
+    if any(len(f) != 1 for f in found):
+        return texts
+    b, o, t = (tuple(int(x) for x in f[0][1:4]) for f in found)
+    if o == b or t == b:
+        return texts
+    top = max(o, t)
+    v = f"{top[0]}.{top[1]}.{top[2] + 1}"
+    return [VERSION.sub(lambda m: m[1] + v + m[5], x) for x in texts]
+
+
+def merge(git: Git, path: str, b: tuple, o: tuple, t: tuple) -> tuple | None:
+    """The merged entry, or None when it needs a person."""
+    if LINK in (b[0], o[0], t[0]):
+        return None
+    texts = [git.read(e[1]) for e in (b, o, t)]
+    if path.rsplit("/", 1)[-1] == "plugin.json":
+        try:
+            texts = [x.encode() for x in level_versions([x.decode() for x in texts])]
+        except UnicodeDecodeError:
+            return None
+    with tempfile.TemporaryDirectory() as d:
+        names = []
+        for n, x in zip(("base", "ours", "theirs"), texts):
+            (Path(d) / n).write_bytes(x)
+            names.append(str(Path(d) / n))
+        p = subprocess.run(["git", "merge-file", "-p", "-q", names[1], names[0], names[2]],
+                           capture_output=True, check=False)
+    if p.returncode != 0:
+        return None
+    return (t[0] if o[0] == b[0] else o[0], git.blob(p.stdout))
+
+
+def update(git: Git, ref: str, name: str, stage: Path, base_dir: Path | None) -> dict:
+    ours, theirs = git.tree(ref), git.store(stage)
+    base, last = history_base(git, ref, name)
+    if base_dir is not None:
+        base = git.store(base_dir)
+    if not base:
+        raise LookupError
+    res: dict = {"added": [], "replaced": [], "merged": [], "removed": [], "listed": []}
+    new: dict = {}
+
+    def listed(path: str, why: str) -> None:
+        res["listed"].append({"path": path, "why": why})
+
+    for path in sorted(set(base) | set(theirs)):
+        b, o, t = base.get(path), ours.get(path), theirs.get(path)
+        if o == t:
+            continue
+        if t is None:
+            if o == b:
+                res["removed"].append(path)
+            else:
+                listed(path, "you changed it and the kit removed it")
+        elif b is None and o is None:
+            res["added"].append(path)
+            new[path] = t
+        elif b is None:
+            listed(path, "it is not from the kit's setup, and the kit now ships a file there")
+        elif o is None:
+            if t != b:
+                listed(path, "you deleted it and the kit changed it; it stays deleted")
+        elif o == b:
+            res["replaced"].append(path)
+            new[path] = t
+        elif t == b:
+            continue
+        elif path.rsplit("/", 1)[-1] == "skills.lock":
+            listed(path, "both changed it; rebuild it with bootstrap/regenerate.sh skills-locks")
+        else:
+            m = merge(git, path, b, o, t)
+            if m is None:
+                listed(path, "you and the kit changed the same lines" if LINK not in (b[0], o[0], t[0])
+                       else "you and the kit changed the same link")
+            elif m != o:
+                res["merged"].append(path)
+                new[path] = m
+    # A new file can't sit where the repo has a folder, or under one of its files.
+    kept = (set(ours) - set(res["removed"])) | set(new)
+    for path in res["added"]:
+        parents = {str(p) for p in Path(path).parents}
+        if parents & kept or any(k.startswith(path + "/") for k in kept):
+            raise Refused(f"{path} is a file in the kit and a folder in the repo, or the reverse: move yours first")
+    res["tree"] = git.write_tree(new, ref, res["removed"])
+    parent = ["-p", last] if last else []
+    res["kit"] = git.run("commit-tree", *parent, "-m", f"Kit files of {name}", "-m",
+                         "The kit's files with your names, before they are merged with yours. The next "
+                         "update reads them to tell your changes from the kit's.",
+                         git.write_tree(theirs)).decode().strip()
+    return res
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    ap.add_argument("--repo", required=True, type=Path)
+    ap.add_argument("--ref", required=True)
+    ap.add_argument("--stage", required=True, type=Path)
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--base", type=Path)
+    a = ap.parse_args()
+    try:
+        print(json.dumps(update(Git(a.repo), a.ref, a.name, a.stage.resolve(), a.base)))
+    except LookupError:
+        return NO_BASE
+    except Refused as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
