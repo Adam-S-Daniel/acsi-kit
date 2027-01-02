@@ -1359,6 +1359,8 @@ def build(results, inputs, config, now, raw=None, tb=None):
         load_jsonl(os.path.join(inputs, "session_costs.jsonl")),
         load_jsonl(os.path.join(inputs, "owner_messages.jsonl")), inp("loop_prs.json", []), explorer, now,
         raw=raw, sched=sched, fire_sessions=sched["sessions"] if sched else ())
+    # The bar_* rows are two goals the source owner set for Dec 15, 2026, and their verdict.
+    out["cost_benefit_summary"] = [r for r in out["cost_benefit_summary"] if not r["key"].startswith("bar_")]
     out["half_built_issues"], out["half_built_summary"] = half_built(inp("half_built_issues.json", {}), now)
     return out
 

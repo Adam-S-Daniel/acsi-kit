@@ -859,7 +859,7 @@ if __name__ == "__main__":
         skill = ROOT / "test" / "fixtures" / "evals" / "writing-adrs" / "bootstrap"
 @@@ end
 === test/issues/test_issue_559_empty_fires.py
-# why: the planner tests read a checkout's committed fixtures and schedule (writing-adrs/bootstrap and anything-you-name-gets-its-link/handoff, which the kit ships only in the library): they read the example checkout, as test_issue_scheduled_fixtures.py does, and the outage tests' six skill fixtures, which the kit does not ship, become six it does, one per skill as the source's are (acsi-kit#72).
+# why: the planner tests read a checkout's committed fixtures and schedule (writing-adrs/bootstrap and anything-you-name-gets-its-link/handoff, which the kit ships only in the library): they read the example checkout, as test_issue_scheduled_fixtures.py does, and the outage tests' six skill fixtures, which the kit does not ship, become four it does and two of the example checkout's, one per skill as the source's are (acsi-kit#72).
 @@@ old
 #: Over RETRY_AFTER past EMPTY_FIRES_SINCE, so only the rule under test excludes a fire.
 @@@ new
@@ -880,8 +880,8 @@ ROOT = example_evals.checkout()
 @@@ new
     FIXTURES = ["evals/workflow-path-audit/required-check-routing",
                 "evals/vendor-release-impact-issues/closed-duplicate",
-                "evals/skills-doctor/bucketed-account-store", "evals/fan-out-triage/single-file",
-                "evals/tool-powershell/silent-exit-one", "evals/github-actions-repo-settings/onboarding"]
+                "evals/skills-doctor/bucketed-account-store", "evals/acsi-writing-style/recruiter-reply",
+                "evals/writing-adrs/supersede", "evals/github-actions-repo-settings/onboarding"]
 @@@ end
 @@@ old
         # Every cell settled: the eval bands are empty, improve and bare are not.
@@ -900,7 +900,7 @@ ROOT = example_evals.checkout()
         listed = plan_week.schedule.scheduled_fixtures
         patcher = mock.patch.object(plan_week.schedule, "scheduled_fixtures",
                                     lambda path, committed: listed(path, committed)
-                                    + ["evals/fan-out-triage/three-files"])
+                                    + ["evals/github-actions-repo-settings/scratch-repo-partial-manage"])
         patcher.start()
         self.addCleanup(patcher.stop)
         fires = self.outage()
@@ -1254,8 +1254,8 @@ class ValidateFireTests(unittest.TestCase):
 @@@ old
     UNSCHEDULED_LEG = {"FIXTURE": "evals/browser-testing", "EVAL_KEY": "browser-testing"}
 @@@ new
-    UNSCHEDULED_LEG = {"FIXTURE": "evals/tool-powershell/whatever-works-pressure",
-                       "EVAL_KEY": "tool-powershell/whatever-works-pressure"}
+    UNSCHEDULED_LEG = {"FIXTURE": "evals/workflow-path-audit/moved-test-dir",
+                       "EVAL_KEY": "workflow-path-audit/moved-test-dir"}
 @@@ end
 # why: plan_week reads its default checkout (REPO_ROOT, validate_fire's default root) from the copy it was imported from, which is this repository when another module imported it first; the dispatch and plan-command tests pin both to the example checkout they mean (acsi-kit#72).
 @@@ old
@@ -1303,4 +1303,52 @@ class DispatchLegTests(unittest.TestCase):
 @@@ old
 import test_issue_88_fixture as golang  # noqa: E402
 @@@ new
+@@@ end
+=== test/issues/test_issue_reset_window_fixtures.py
+# why: every class here tests a fixture the kit leaves out or ships only in the library, which needs this module to put two of them back. The runner's own check refuses a module with no test, so the shared helper they use is tested here.
+@@@ old
+if __name__ == "__main__":
+@@@ new
+class PlayedHelper(unittest.TestCase):
+    """The helper above tells a passing check from a failing one."""
+
+    def test_only_the_failing_check_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            played = Played()
+            played.ws = Path(folder)
+            (played.ws / "a.txt").write_text("old", encoding="utf-8")
+            look = "import sys; sys.exit(open('a.txt').read() != 'new')"
+            played.fixture = {"objective_checks": [
+                {"id": "fine", "type": "command_succeeds", "argv": [sys.executable, "-c", "pass"]},
+                {"id": "edited", "type": "command_succeeds", "argv": [sys.executable, "-c", look]}]}
+            self.assertEqual(played.failed(), {"edited"})
+            played.edit("a.txt", "old", "new")
+            self.assertEqual(played.failed(), set())
+
+
+if __name__ == "__main__":
+@@@ end
+=== test/issues/test_issue_fair_checks_ci_and_tasks.py
+# why: as for test_issue_reset_window_fixtures.py above: without a content choice no class is left here, and the library puts one back.
+@@@ old
+if __name__ == "__main__":
+@@@ new
+class ScoredHelper(unittest.TestCase):
+    """The helper above scores the one check it is asked for, on a copy of the seed."""
+
+    def test_the_files_laid_over_the_seed_decide_the_named_check(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            scored = Scored()
+            scored.fixture_dir = Path(folder)
+            (scored.fixture_dir / "seed").mkdir()
+            (scored.fixture_dir / "seed" / "a.txt").write_text("old", encoding="utf-8")
+            fixture = {"objective_checks": [
+                {"id": "other", "type": "file_matches", "paths": ["b.txt"], "must_match": ["x"]},
+                {"id": "edited", "type": "file_matches", "paths": ["a.txt"], "must_match": ["new"]}]}
+            with mock.patch.object(run_eval, "load_fixture", lambda _: dict(fixture)):
+                scored.expect("edited", right={"edited": {"a.txt": "new"}}, wrong={"the seed": {}})
+            scored.doCleanups()
+
+
+if __name__ == "__main__":
 @@@ end

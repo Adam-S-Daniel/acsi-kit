@@ -31,7 +31,8 @@ sys.path.insert(0, str(ROOT / "harness"))
 import context  # noqa: E402
 
 REPO = "example-adopter/skills-evals"
-PARENT = 62
+#: The open issue draft evals for uncovered skills are filed under. Unset: the census is still published, and no draft is proposed.
+PARENT = int(os.environ.get("SKILL_GAP_PARENT_ISSUE") or 0)
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*\Z")
 RUN_ID = re.compile(r"[0-9]+\Z")
@@ -442,6 +443,8 @@ def automate(api: GitHub, coverage: dict, sources: dict, run_id: str,
                  "color": "green" if totals["gap"] == 0 else "orange"}
         _put_coverage(api, "badges/coverage.json",
                       (json.dumps(badge, sort_keys=True) + "\n").encode())
+    if not PARENT:
+        return []
     parent = api.request("GET", f"/repos/{REPO}/issues/{PARENT}")
     if parent.get("state") != "open" or held(parent):
         return []

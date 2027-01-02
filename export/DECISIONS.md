@@ -4097,3 +4097,25 @@ The same walk got further: the evals setup merged, and the first explorer build 
 - **`verify.sh` says what it leaves out.** Without `--only` it does not check whether the settings are applied, and it ended with "0 failed". It now names `status.sh`, which does.
 
 Reverse: remove `private_context.py` and its manifest entry, revert the text changes, and re-run the export.
+
+## The first explorer data (2027-01-02)
+
+With the private repo skipped (above), the first explorer build still had no data. These stood in the way, one after the other.
+
+- **Six evals without their skills are left out:** `audit-by-tracing`, `fan-out-triage`, `launch-top-level-claude-session`, the red-CI one for an example site, `scheduled-task-setup` and `tool-powershell`. The kit does not ship those skills. The skill count refuses an eval whose skill is in no registry, so it never published a count, and the explorer build stops without one. Their tests and one helper script go too. `export/tests/test_starter_census.py` runs the real count over what the kit ships.
+- **The count failed after it was published.** It looked up the source's tracking issue by number. An adopter has no such issue, or has another one with that number. It now proposes draft evals only when the variable `SKILL_GAP_PARENT_ISSUE` names an issue.
+- **Step 32 says how to make the first results file.** `skill-coverage.yml` run by hand is a dry run unless told otherwise, and nothing said that `explorer-data.yml` needs it first.
+
+Reverse: revert this change and re-run the export.
+
+## The first dashboard refresh (2027-01-02)
+
+Next in the same walk. The refresh was written for a dashboard that already has a history, so a new one stopped or crashed on each missing piece. Its page then showed the example's rows and the source owner's own goals as the user's.
+
+- **`dashboard/refresh/new_folder.py` makes the private folder** (new, in the overlay). The README said to copy `config.example/`, whose invented rows showed up as things waiting on the user. The helper writes the same four files from the user's names, with one real scheduled workflow, because the page reads an empty list as a failed load. `config.example/` stays: it shows each file's shape, and many tests use it.
+- **A missing piece is a first run, not an error.** `refresh.sh` makes its own folders and run log, and names the README step when the thread list is missing. A private registry with no `explorer/private.json` is skipped, since nothing in the kit writes one. It still stops when that repo can't be read, as before.
+- **The thread list can start from nothing.** `threads_from_transcripts.py` takes a missing list as "no thread read yet". An empty one still stops.
+- **Two goals are out of the cost-benefit table.** The source owner set them for Dec 15, 2026, and the page showed them as missed.
+- **The README gives the command for the `persistent/usage-events` branch.** The refresh reads the cost of each scheduled run from it, and nothing made it.
+
+Reverse: revert this change and re-run the export.

@@ -371,8 +371,8 @@ class OutageFixture:
 
     FIXTURES = ["evals/workflow-path-audit/required-check-routing",
                 "evals/vendor-release-impact-issues/closed-duplicate",
-                "evals/skills-doctor/bucketed-account-store", "evals/fan-out-triage/single-file",
-                "evals/tool-powershell/silent-exit-one", "evals/github-actions-repo-settings/onboarding"]
+                "evals/skills-doctor/bucketed-account-store", "evals/acsi-writing-style/recruiter-reply",
+                "evals/writing-adrs/supersede", "evals/github-actions-repo-settings/onboarding"]
     DAY = plan_week.EMPTY_FIRES_SINCE + timedelta(days=2)  # 2026-11-05
     LATER = DAY + timedelta(days=3)  # inside RETRY_AFTER, past FIRE_RESULT_WINDOW
     # The 2026-11-01 burst's clock times, shifted past EMPTY_FIRES_SINCE.
@@ -797,7 +797,7 @@ class BreakerTests(OutageFixture, unittest.TestCase):
         listed = plan_week.schedule.scheduled_fixtures
         patcher = mock.patch.object(plan_week.schedule, "scheduled_fixtures",
                                     lambda path, committed: listed(path, committed)
-                                    + ["evals/fan-out-triage/three-files"])
+                                    + ["evals/github-actions-repo-settings/scratch-repo-partial-manage"])
         patcher.start()
         self.addCleanup(patcher.stop)
         fires = self.outage()

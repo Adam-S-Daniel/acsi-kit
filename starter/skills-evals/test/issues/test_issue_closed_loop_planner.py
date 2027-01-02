@@ -1953,8 +1953,8 @@ class DispatchLegTests(unittest.TestCase):
                 "EVAL_KEY": "writing-adrs/bootstrap", "MODEL": seated("opus"),
                 "SKILL": "", "HOLDOUT": ""}
     # Committed under evals/ but listed in evals/unscheduled.yml.
-    UNSCHEDULED_LEG = {"FIXTURE": "evals/tool-powershell/whatever-works-pressure",
-                       "EVAL_KEY": "tool-powershell/whatever-works-pressure"}
+    UNSCHEDULED_LEG = {"FIXTURE": "evals/workflow-path-audit/moved-test-dir",
+                       "EVAL_KEY": "workflow-path-audit/moved-test-dir"}
 
     def run_validate_fire(self, leg):
         """main(["validate-fire"]) under `leg`'s env: (exit code, GITHUB_OUTPUT, stdout)."""

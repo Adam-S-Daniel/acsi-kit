@@ -357,7 +357,12 @@ and both start private. An artifact's content security policy allows only
 `'self'`, so neither page can fetch from GitHub. The data travels with the
 artifact, and a refresh republishes it.
 
-1. **Your explorer.** Publish `explorer/dist/artifact/index.html` as a
+1. **The first results file.** `explorer/latest.json` needs the skill count
+   first. Both run daily, in this order. To have them now, run each and wait
+   for it to finish:
+   `gh workflow run skill-coverage.yml -R <you>/skills-evals -f dry_run=false`,
+   then `gh workflow run explorer-data.yml -R <you>/skills-evals`.
+2. **Your explorer.** Publish `explorer/dist/artifact/index.html` as a
    claude.ai artifact, with your `persistent/eval-results` branch's
    `explorer/latest.json` beside it as a file named `latest.json`. In Claude
    Code, use the Artifact tool's `publish` with
@@ -365,15 +370,15 @@ artifact, and a refresh republishes it.
    until you turn on a public link from the artifact's Share menu; nothing in
    the kit does that for you. Keep its address for the next step. If you
    already show the explorer on your own website, use that address instead.
-2. **The dashboard.** Follow `skills-evals`'
+3. **The dashboard.** Follow `skills-evals`'
    [`dashboard/README.md`](../starter/skills-evals/dashboard/README.md),
-   "Adopting it". Put the explorer's address in `config/site.json` as
-   `explorer_url`, or `null` to have no links to results; the build stops
-   while that key is missing. Then create a
+   "Adopting it". Its `new_folder.py` command makes the private folder the
+   dashboard is built from. Give it the explorer's address as
+   `--explorer-url`, or leave that out to have no links to results. Then create a
    Dashboard artifact with `dashboard/page/index.html` as its page and every
    entry of `dashboard/page/datasets.json` as a dataset. Use your owner and
    repo names in the live queries.
-3. **One refresh for both.** A scheduled task in the dashboard's project
+4. **One refresh for both.** A scheduled task in the dashboard's project
    runs `dashboard/tasks/refresh.md`, weekly on Max 5x (for example `29 7 * * 1`)
    and daily on Ultra (`29 7 * * *`). It updates the dashboard, and when
    `explorer_url` is a claude.ai address it also republishes your explorer
