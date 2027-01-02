@@ -3187,6 +3187,8 @@ await test('split, Today: what Claude did on its own stays short, and its "All N
   ok(t.includes('step 5') && !t.includes('step 6'), 'six rows');
   const all = findAll(node, (n) => n.tag === 'a' && textOf(n).trim() === P.syAll(8))[0];
   eq(all.attrs.href, '#/activity');
+  const none = words(page('#/needs', { standing_yes: okData([{ id: 'missing', date: null, thread: null, what: 'Nothing logged yet', links: [] }]) }));
+  ok(none.includes('Nothing logged yet') && !none.includes(P.syAll(1)), 'a row that says there is none is not counted');
 });
 await test('split, Activity: the standing-yes panel, tasks with their cost, check-ins, the run console, PRs and issues, saved eval runs and threads', () => {
   const t = words(page('#/activity', ACTIVITY_TABLES()));

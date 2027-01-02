@@ -387,7 +387,7 @@ function needsView(dash, ctx, nowMs) {
     h('p', null, P.todayLead, outLink(base, hashFor('changes'), P.todayChanges), '.'),
     guard(P.syH, () => panel(P.syShort, own.length ? [h('ul', { class: 'feed' }, own.slice(0, 6).map((r) => h('li', null, h('span', null, clean(r.what)), h('span', { class: 't' }, clean(r.date)),
       h('span', { class: 'w' }, listCell(r.links).map((l) => plink(l && l.url, clean(l && l.label))))))),
-    h('p', { class: 'more' }, link(hashFor('activity'), P.syAll(own.length)))] : null)));
+    own.some((r) => r.date) ? h('p', { class: 'more' }, link(hashFor('activity'), P.syAll(own.length))) : null] : null)));
 }
 
 /* One row's uses. A skill's are sessions, not calls: one session's subagents

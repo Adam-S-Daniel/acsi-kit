@@ -118,6 +118,15 @@ if REMOTES:
     urllib.request.urlopen = answer
 '''
 
+# The front page as text, from the page's own source and the data file.
+FRONT_PAGE = r'''
+import { readFileSync } from "node:fs";
+const [src, doc] = process.argv.slice(2);
+const { summaryView } = await import(`${src}/src/views/front.js`);
+const { textOf } = await import(`${src}/src/core/h.js`);
+console.log(textOf(summaryView(JSON.parse(readFileSync(doc, "utf-8")), { route: { name: "summary", id: null }, url: null })));
+'''
+
 
 class DayOne(unittest.TestCase):
     """One fixture, one test: each step needs what the one before it published."""
@@ -238,7 +247,10 @@ class DayOne(unittest.TestCase):
 
         self.run_job("explorer-data.yml", "build")
         self.run_job("explorer-data.yml", "publish")
-        self.assertEqual(self.published("explorer/latest.json")["schema_version"], 1)
+        explorer = self.published("explorer/latest.json")
+        self.assertEqual(explorer["schema_version"], 1)
+        self.assertEqual((explorer["removed_skills"], explorer["guidance"]["removed"]), ([], []), "nothing was ever removed here")
+        self.assertIn("None evaluated yet.", self.front_page())
         for job in ("queue-alerts", "copy-alerts", "cross-checks", "trace-triggers"):
             self.run_job("explorer-data.yml", job)
         filed = [args for line in (self.tmp / "gh.log").read_text().splitlines()
@@ -246,6 +258,17 @@ class DayOne(unittest.TestCase):
         self.assertEqual(filed, [], "a new system has nothing to report")
 
         self.refresh()
+
+    def front_page(self) -> str:
+        """The explorer's front page as text."""
+        doc = self.tmp / "latest.json"
+        doc.write_text(json.dumps(self.published("explorer/latest.json")), encoding="utf-8")
+        script = self.tmp / "front.mjs"
+        script.write_text(FRONT_PAGE, encoding="utf-8")
+        done = subprocess.run(["node", str(script), str(self.work / "seed-skills-evals/explorer"), str(doc)],
+                              env=self.env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
 
     def refresh(self) -> None:
         """dashboard/README.md, "Adopting it" and "Refresh", with nothing of its own in the folder yet."""
@@ -259,10 +282,9 @@ class DayOne(unittest.TestCase):
         tools = side / "skills-evals" / "dashboard" / "refresh"
         env = {**self.env, "DASHBOARD_HOME": str(home), "ROUTINE_FIRES_LEDGER": str(ledger),
                "WORKFLOWS_ROOT": str(side), "REFRESH_WORK": str(side / "built")}
-        made = subprocess.run([sys.executable, str(tools / "new_folder.py"), str(home), "--owner", OWNER, "--project", "chan_a",
+        made = subprocess.run([sys.executable, str(tools / "new_folder.py"), str(home), "--owner", OWNER, "--no-project",
                                "--eval-runner", "trig_A1"], env=env, capture_output=True, text=True)
         self.assertEqual(made.returncode, 0, made.stderr)
-        (home / "inputs" / "threads.json").write_text("[]", encoding="utf-8")
         live = {"trig_A1": {"enabled": True, "cron_expression": "", "next_run_at": None, "last_run": None,
                             "created_at": "2027-01-01T00:00:00Z"}}
         done = subprocess.run(["bash", str(tools / "refresh.sh"), json.dumps(live), "{}"], env=env, capture_output=True, text=True)

@@ -374,17 +374,18 @@ artifact, and a refresh republishes it.
    [`dashboard/README.md`](../starter/skills-evals/dashboard/README.md),
    "Adopting it". Its `new_folder.py` command makes the private folder the
    dashboard is built from. Give it the explorer's address as
-   `--explorer-url`, or leave that out to have no links to results. Then create a
-   Dashboard artifact with `dashboard/page/index.html` as its page and every
-   entry of `dashboard/page/datasets.json` as a dataset. Use your owner and
-   repo names in the live queries.
+   `--explorer-url`, or leave that out to have no links to results. With no
+   claude.ai project, give it `--no-project`. Then
+   run one refresh by hand and create the dashboard from claude.ai's Dashboard
+   artifact type, as that section says.
 4. **One refresh for both.** A scheduled task in the dashboard's project
    runs `dashboard/tasks/refresh.md`, weekly on Max 5x (for example `29 7 * * 1`)
    and daily on Ultra (`29 7 * * *`). It updates the dashboard, and when
    `explorer_url` is a claude.ai address it also republishes your explorer
    with the newest results. A website updates itself. Without the dashboard
    there is no refresh: republish the explorer's `latest.json` yourself when
-   you want newer results.
+   you want newer results. Without a claude.ai project there is no scheduled
+   refresh either: run it by hand from your computer.
 
 The public document leaves out your spend, because the kit ships
 `evals/public-export.yml` with `include_spend: false`. To publish your

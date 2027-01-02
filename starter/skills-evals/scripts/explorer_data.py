@@ -504,6 +504,19 @@ REMOVED_SKILL_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2}) — ([a-z0-9-]+)/([a-z0-
                               re.MULTILINE)
 
 
+def _skills_ever_held(root: Path) -> set | None:
+    """Every skill name a registry checkout's history ever had. None when git cannot
+    say (no repository, or a shallow clone), and then every entry counts."""
+    def git(*args: str) -> str | None:
+        done = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-C", str(root), *args],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        return done.stdout if done.returncode == 0 else None
+    if (git("rev-parse", "--is-shallow-repository") or "").strip() != "false":
+        return None
+    paths = git("log", "--format=", "--name-only", "--no-renames", "--", "*/SKILL.md")
+    return None if paths is None else {Path(p).parent.name for p in paths.splitlines() if p}
+
+
 def removed_skills(registries: dict | None) -> list:
     """The skills removed so far from the public registries (#557: the owner,
     2026-11-02, every removal tracked and reversible; 2026-11-13: every
@@ -513,7 +526,8 @@ def removed_skills(registries: dict | None) -> list:
     removal pull request the entry names, else a search for a
     `retire-skill/<name>` branch in that registry's repository, whose Revert
     button restores it. A registry without a checkout or that file adds
-    nothing."""
+    nothing. Nor does an entry for a skill this registry never held: the log
+    came with the kit's own history."""
     out = []
     for registry, repo in sorted(public_registry_repos().items()):
         entry = (registries or {}).get(registry)
@@ -525,13 +539,14 @@ def removed_skills(registries: dict | None) -> list:
             text = (Path(root) / "docs" / "skill-impact.md").read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        held = _skills_ever_held(Path(root))
         name_of_repo = repo["repo"].split("/", 1)[-1]
         out += [{"name": m.group(3), "registry": registry, "plugin": m.group(2),
                  "date": m.group(1),
                  "reverse_url": (_removal_pr_url(text, m.end(), name_of_repo)
                                  or f"https://github.com/example-adopter/{name_of_repo}/pulls"
                                     f"?q=is%3Apr+head%3Aretire-skill%2F{m.group(3)}")}
-                for m in REMOVED_SKILL_RE.finditer(text)]
+                for m in REMOVED_SKILL_RE.finditer(text) if held is None or m.group(3) in held]
     return sorted(out, key=lambda r: (r["date"], r["name"], r["registry"]), reverse=True)
 
 
