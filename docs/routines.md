@@ -317,12 +317,19 @@ does not, which is what waits on you, what is running, and private use and
 cost. Set up the explorer first, because the dashboard links to it. To see
 results alone, set up only the explorer.
 
-The dashboard's refresh also measures what the loop's own tasks use, and that
-figure replaces the estimate setup wrote. Once you start the refresh, keep it
-running: the allowance guard refuses every eval while the measured figure is more than 3
-days old ([the budget](evals-and-loop.md#the-budget)). A run costs about
+Run the refresh **weekly on Max 5x** and **daily on Ultra**. A run costs about
 $4.85 ([what the shares rest
-on](before-you-start.md#what-the-shares-rest-on)). One source tree in
+on](before-you-start.md#what-the-shares-rest-on)), so a daily one would take 3
+to 5 points of a Max 5x week. `copy-starter.sh` writes your plan's interval
+into `skills-evals`, so the page and the daily checks know when a figure is
+late. To change it later, open a pull request there that changes
+`REFRESH_INTERVAL_HOURS` in `dashboard/build.py` and `days` under
+`spend-weekly-fresh` in `evals/cross-checks.yml`. The tests name the other
+places that state it.
+
+The refresh also measures what the loop's own tasks use. The allowance guard
+uses that figure instead of setup's estimate for 3 days, and the larger of the
+two after that ([the budget](evals-and-loop.md#the-budget)). One source tree in
 `skills-evals`, [`explorer/src`](../starter/skills-evals/explorer/src),
 builds three pages. Run `npm run build` in `explorer/` to build them.
 `npm run check` fails if a committed page differs from a fresh build.
@@ -371,8 +378,9 @@ artifact, and a refresh republishes it.
    Dashboard artifact with `dashboard/page/index.html` as its page and every
    entry of `dashboard/page/datasets.json` as a dataset. Use your owner and
    repo names in the live queries.
-4. **One daily refresh for both.** A scheduled task in the dashboard's project
-   runs `dashboard/tasks/refresh.md`. It updates the dashboard, and when
+4. **One refresh for both.** A scheduled task in the dashboard's project
+   runs `dashboard/tasks/refresh.md`, weekly on Max 5x (for example `29 7 * * 1`)
+   and daily on Ultra (`29 7 * * *`). It updates the dashboard, and when
    `explorer_url` is a claude.ai address it also republishes your explorer
    with the newest results. A website updates itself. Without the dashboard
    there is no refresh: republish the explorer's `latest.json` yourself when

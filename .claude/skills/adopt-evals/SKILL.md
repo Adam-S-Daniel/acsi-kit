@@ -123,11 +123,11 @@ run `bash bootstrap/verify.sh` for the whole setup and show its result.
      that key. The page is `dashboard/page/index.html`; the datasets are every
      entry of `dashboard/page/datasets.json`, with the user's owner and repo
      names in the live queries. Then run one refresh by hand and schedule
-     `dashboard/tasks/refresh.md` daily: it updates both pages. When the
+     `dashboard/tasks/refresh.md`, weekly on Max 5x and daily on Ultra: it
+     updates both pages. When the
      explorer is an artifact, the stored prompt's list of allowed writes must
      name it, as that file says. Say first that evals run without the
-     dashboard, and that once it has run, the guard refuses every eval when
-     its figure is over 3 days old.
+     dashboard.
   4. Say what stays off: `evals/public-export.yml` ships
      `include_spend: false`, and `SITE_REPO` is required with no default:
      `create-environments.sh` set it from `fleet.env`, where `none` means no

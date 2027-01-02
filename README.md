@@ -178,6 +178,11 @@ that already ran them:
   with an older kit, take its newer starter (`copy-starter.sh`, below): the
   spend guard there reads `loop_jobs_estimate`, which the script adds to
   `evals/budget.yml`. Evals now need Claude Max 5x or Ultra.
+- On Max 5x, the changelog watcher (step 29) and the optional dashboard
+  refresh (step 32) are now weekly, which saves about 4 to 6 points of your
+  week. Change both schedules on claude.ai. If you run the refresh, first take
+  `skills-evals`' newer starter (`copy-starter.sh`, below): with the older one,
+  the spend guard refuses every eval from the fourth day after a refresh.
 - Step 32 (your explorer and the dashboard): the dashboard no longer repeats
   results. They are only on your explorer, which the dashboard links to. If you
   set up only the dashboard, publish your explorer as a private claude.ai page
