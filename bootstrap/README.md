@@ -123,6 +123,13 @@ without them.
   route App's private key. Set it with
   `gh secret set SELF_ALERT_APP_PRIVATE_KEY --repo <you>/<repo> < <key file>`.
 
+The skill count (`skills-evals`' `skill-coverage.yml`) can also draft evals for
+skills that have none. It is off unless you name an issue for the drafts:
+
+- `SKILL_GAP_PARENT_ISSUE`: a repository variable on `<you>/skills-evals`, the
+  number of an open issue there that the drafts hang under. Set it with
+  `gh variable set SKILL_GAP_PARENT_ISSUE --repo <you>/skills-evals --body <number>`.
+
 The prompt-audit sweep's fire values live on `_agent-guidance`, where
 `prompt-audit-fire.yml` fires the sweep for each trigger issue the changelog
 watcher files ([routines](../docs/routines.md#prompt-audit-sweep)). If they
