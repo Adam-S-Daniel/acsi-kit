@@ -95,6 +95,9 @@ jobs:
       - name: add-evals tests
         run: bash bootstrap/tests/test-add-evals.sh
 
+      - name: Test the update of an older copy
+        run: bash bootstrap/tests/test-update.sh
+
       - name: setup-base tests
         run: bash bootstrap/tests/test-setup-base.sh
 
@@ -256,6 +259,21 @@ jobs:
           rc=$?
           echo "run-all-tests.sh exited $rc"
           exit "$rc"
+
+      # wsl-automation's own Pester suite, as its test-linux job runs it. The
+      # export rewrites its PowerShell, and no other run here starts any.
+      - name: Run the wsl-automation Pester suite
+        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' && matrix.form == 'invented' }}
+        run: |
+          set -euo pipefail
+          cp -R starter/wsl-automation "$RUNNER_TEMP/wsl"
+          cd "$RUNNER_TEMP/wsl"
+          git init -q -b main
+          git add -A
+          git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m export
+          pwsh -NoProfile -NonInteractive -Command "Install-Module -Name powershell-yaml -RequiredVersion 0.4.12 -Repository PSGallery -Scope CurrentUser -Force -ErrorAction Stop"
+          pwsh -NoProfile -NonInteractive -File ./.github/scripts/ci-lint.ps1
+          unshare --user --map-current-user --pid --fork --mount-proc -- pwsh -NoProfile -NonInteractive -File ./.github/scripts/ci-pester.ps1 -CiPesterTestPath ./tests
 
   # The required context. It runs whatever the legs did (`if: always()`, so a
   # failed or cancelled leg cannot leave it skipped, which would read as

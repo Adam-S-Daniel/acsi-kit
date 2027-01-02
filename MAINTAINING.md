@@ -21,7 +21,7 @@ Before you merge that pull request:
   the page-to-source map in `export/doc-sources.yml`). Update each listed
   page, or say in the pull request why it needs no change.
 
-The kit's CI runs no Windows Pester. When a re-pin changes a shipped
+The kit's CI runs the exported Pester suite on Linux, never on Windows. When a re-pin changes a shipped
 `.ps1` file or a Pester test, run them by hand on Windows: copy
 `starter/wsl-automation` to a Windows folder, run `git init` there (the
 line-endings test reads `git ls-files`), then run

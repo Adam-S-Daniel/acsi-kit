@@ -4065,13 +4065,31 @@ The same walk on a Free test account found places where a command's words sent t
 
 - **A refused push** now prints what git said before it names gh's sign-in. A repo's own hook may be what refused it.
 - **After `CLAUDE_PLAN` changes,** `status.sh` names one command after "Next" and its failed lines name another. It now says that the first runs the second.
-- **`update-kit.sh`** names `copy-starter.sh --missing-only` in its "Do this now" block.
+- **`update-kit.sh`** names the `copy-starter.sh` command in its "Do this now" block.
 - **`copy-starter.sh`** counted files that an earlier run's `starter/` branch already holds as new. It now says how many, and how many the commit has.
 - **`add-evals.sh --dry-run`** no longer points at install links it did not print.
 - **The routine steps** no longer name Pro's model to someone on another plan, and step 34 no longer asks a `PLAN=free` setup for the `settings-admin` App, which it does not have.
 - **`credit-lane.yml` waits for the federation.** It is an optional step, and without it each dispatch failed. Now the run ends with a notice and dispatches nothing.
 
 Reverse: revert this change.
+
+## An older copy of the kit can be updated (2027-01-02)
+
+The owner chose "Build all of it". Until now `--missing-only` was the only way to update a repo in use. It adds new files and leaves the old files they depend on, and 4 of 5 repos of a real older setup failed after it.
+
+- **`copy-starter.sh --update`** compares what the kit gave the repo, what the repo holds and what the kit ships now (`bootstrap/lib/three_way.py`; the table is in `docs/kit-updates.md`). A copy nobody changed ends up equal to a new one. Measured with the kit of 2026-11-26 in all six repos: no file needed a person.
+- **The first version comes from the repo's own history,** where the setup pull request's commit holds the kit's files with the adopter's names. Each update adds a commit with the kit's whole starter as a second parent, because its own result also holds the adopter's changes.
+- **A file with one clash is left alone as a whole** and listed. No conflict marks are written, so a workflow or script never breaks on one.
+- **What the kit's own setup wrote is kept** (2027-01-02, found by the dry run on a real account). `regenerate.sh` writes commits of the adopter's own repos, their checksums and the daily schedule into files the kit also changes, so every adopter would have had the same clashes. `three_way.py` puts those values into the other two versions before it merges. A commit and its checksum stay together: keeping only one would switch the guidance hook off. The jobs that move these values later are the same as before.
+- **The setup's own list edits are made again, not merged** (2027-01-02, found by the trial pull requests on a real account). `regenerate.sh example-repos` and `evals-fleet` change `fleet.yml`, `repos.yml` and the fleet worker's repo list. The kit changes the same places, so `fleet.yml` clashed for everyone, and the worker's list came back with the example repos. `three_way.py` now makes the same edits on the other two versions first, with the setup's own code.
+- **The update rebuilds what its own checks read** (`bootstrap/lib/update_pins.sh`, same trial: one of five pull requests was green). `actions.lock` missed the new workflows, `repos.yml` and `cloud-env-setup.sh` held the digest of a file the update had replaced, and the registry's own push hook refused its stale `skills.lock`. A pin to another repo's file moves only to a commit that holds the new file. Where neither repo is updated yet, the old pin stays and is listed, because a wrong one would stop cloud sessions from getting the guidance.
+- **A clash is settled when one side holds all of the other's changes** (found by the second trial, where three of five pull requests were green). Dependabot raises the same lines the kit raises, so every adopter would have had these. Of two releases the higher stays, never below what the setup gave. A moved line, a commit sha, or a change only one side has still needs a person.
+- **Two kit defects the same trial found.** `register-tasks.ps1` declared three memory map settings and never passed them on, so its lint failed in every new copy; the export now refuses a declared setting that is not used. The drift check ran the base branch's older engine with an option it did not have; it now asks first. The second trial found a third: the export cut the memory map task out of `Set-WslAutomationScheduledTasks.ps1` and left its summary line, so registering the tasks failed in every copy. The kit's CI now runs the exported Pester suite on Linux.
+- **Optional content is never taken out.** The update refuses when the kit's copy lacks content the repo holds. `kit-update.sh` puts it into a scratch copy of the kit first.
+- **No draft pull requests.** GitHub Free has none for private repos, so the title says how many files need the owner.
+- **`--missing-only` stays** for a repo whose history was squashed, when no `--from` is given.
+
+Reverse: remove `--update` and `three_way.py`, and have `kit-update.sh` and `update-kit.sh` use `--missing-only` again.
 
 ## Private context repos, and three messages (2027-01-02)
 

@@ -236,6 +236,8 @@ try {
         -CodexCloudEnvironmentSyncTaskName $CodexCloudEnvironmentSyncTaskName -EnableCodexTasks:$EnableCodexTasks `
         -UsageCensusTaskName $UsageCensusTaskName -UsageCensusTime $UsageCensusTime `
         -SessionMinerTaskName $SessionMinerTaskName -SessionMinerTime $SessionMinerTime `
+        -MemoryMapRefreshTaskName $MemoryMapRefreshTaskName -MemoryMapRefreshDay $MemoryMapRefreshDay `
+        -MemoryMapRefreshTime $MemoryMapRefreshTime `
         -MemoryCurationTaskName $MemoryCurationTaskName -MemoryCurationTime $MemoryCurationTime `
         -WaitingFeedTaskName $WaitingFeedTaskName `
         -DockerWatchdogTaskName $DockerWatchdogTaskName -DockerWatchdogIntervalMinutes $DockerWatchdogIntervalMinutes `

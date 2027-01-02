@@ -292,24 +292,7 @@ print(b.get("ref", ""), b.get("sha256", ""))
 PY
 }
 hook_sha_at() { git -C "$REG_DIR" show "$1:$HOOK" 2>/dev/null | sha256_stdin; }
-edit_hook_pin() {
-  python3 -I - "$1/repos.yml" "$NEW_REF" <<'PY'
-import re, sys, yaml
-path, ref = sys.argv[1:3]
-lines = open(path, encoding="utf-8").read().split("\n")
-start = lines.index("skills_bootstrap:")
-for i in range(start + 1, len(lines)):
-    if lines[i] and not lines[i].startswith((" ", "#")):
-        sys.exit("repos.yml: skills_bootstrap has no ref line")
-    if re.fullmatch(r"  ref: [0-9a-f]{40}", lines[i]):
-        lines[i] = f"  ref: {ref}"
-        break
-open(path, "w", encoding="utf-8").write("\n".join(lines))
-got = (yaml.safe_load(open(path, encoding="utf-8")) or {})["skills_bootstrap"]["ref"]
-if got != ref:
-    sys.exit("repos.yml: the rewrite did not take")
-PY
-}
+edit_hook_pin() { python3 -I "$HERE/lib/hook_pin.py" "$1/repos.yml" "$NEW_REF"; }
 task_hook_pin() {
   local ref sum head
   need acsi-agentskills "$HOOK"; REG_DIR=$CLONE

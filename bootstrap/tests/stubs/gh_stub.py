@@ -229,6 +229,12 @@ def api(args):
         if method == "PATCH":
             r.update(body)
             return out(repo_view(r))
+    one = re.fullmatch(r"/pulls/(\d+)", rest)
+    if one and method in ("GET", "PATCH"):
+        p = st["prs"][full][int(one.group(1)) - 1]
+        if method == "PATCH":
+            p.update(body)
+        return out({k: p.get(k) for k in ("title", "body")})
     # A branch's pull requests, newest first. An entry with "after" turns into
     # "then" (merged or closed) once that many reads have passed; merging adds
     # its "adds" paths to the repo's files, as the default branch would.
@@ -495,8 +501,8 @@ def pr(args):
         head = opt(args, "--head")
         return out([{"url": p["url"]} for p in prs if p["head"] == head and p["state"] == "open"])
     if sub == "create":
-        sys.stdin.read()
-        p = {"head": opt(args, "--head"), "base": opt(args, "--base"), "state": "open",
+        text = sys.stdin.read()
+        p = {"title": opt(args, "--title"), "body": text, "head": opt(args, "--head"), "base": opt(args, "--base"), "state": "open",
              "url": f"https://github.com/{repo}/pull/{len(prs) + 1}"}
         if os.environ.get("GH_STUB_MERGE"):
             p.update({"after": 2, "then": "merged", "how": os.environ["GH_STUB_MERGE"]})

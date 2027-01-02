@@ -19,10 +19,14 @@
 #       committed under another email than the kit's (an older kit's commit
 #       under git's own identity, say): reusing it would publish that
 #       identity. GitHub's own committer address, noreply@github.com (the
-#       "Update branch" button), is allowed. With NO_PR=1 it stops after the
+#       "Update branch" button), is allowed, and OTHERS_OK=1 allows any (a
+#       pull request its owner has worked on). With NO_PR=1 it stops after the
 #       push: copy-starter.sh --no-pr and regenerate.sh --starters build a
 #       starter branch in several commits, and copy-starter.sh --pr-only opens
 #       its pull request once it is whole. With no <path> it stages nothing.
+#       AFTER_COMMIT names a function to run on <clone dir> between the commit
+#       and the push, which may add commits of its own (copy-starter.sh
+#       --update: a lock that pins the commit just made).
 
 start_branch() {
   local dir=$1 default=$2 branch=$3 G=(git -C "$1")
@@ -42,7 +46,7 @@ open_pr() {
   kit_git_identity
   ids=$("${G[@]}" log --format='%ae%n%ce' "origin/$default..HEAD") || die "could not read the commits on $branch"
   others=$(grep -vxF -e "$KIT_GIT_EMAIL" -e noreply@github.com <<<"$ids" || true)
-  [ -z "$others" ] || die "$repo's branch $branch holds a commit made under another identity than the kit's ($KIT_GIT_NAME and your noreply address), likely by an older kit under git's own user.name and user.email; merging it would publish that for good. Close its pull request if one is open, delete the branch (gh api -X DELETE repos/$repo/git/refs/heads/$branch), then run this again"
+  [ -z "$others" ] || [ "${OTHERS_OK:-0}" = 1 ] || die "$repo's branch $branch holds a commit made under another identity than the kit's ($KIT_GIT_NAME and your noreply address), likely by an older kit under git's own user.name and user.email; merging it would publish that for good. Close its pull request if one is open, delete the branch (gh api -X DELETE repos/$repo/git/refs/heads/$branch), then run this again"
   [ $# = 0 ] || "${G[@]}" add -A -- "$@"
   if "${G[@]}" diff --cached --quiet; then
     if [ -z "$("${G[@]}" rev-list "origin/$default..HEAD" 2>/dev/null)" ]; then
@@ -62,6 +66,7 @@ open_pr() {
     sha=$("${G[@]}" rev-parse HEAD)
     [ "$sha" != "$base" ] || die "no commit was made"
     [ "$("${G[@]}" rev-parse --abbrev-ref HEAD)" = "$branch" ] || die "not on $branch"
+    if [ -n "${AFTER_COMMIT:-}" ]; then "$AFTER_COMMIT" "$dir"; sha=$("${G[@]}" rev-parse HEAD); fi
     WRITES=$((WRITES + 1))
     GIT_TERMINAL_PROMPT=0 "${G[@]}" push --quiet origin "HEAD:refs/heads/$branch" 2>"$BOOT_WORK/err" \
       || die "the push to $branch failed. git said:

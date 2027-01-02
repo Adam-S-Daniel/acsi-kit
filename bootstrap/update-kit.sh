@@ -209,7 +209,7 @@ content_report() {
       if [ "$DRY_RUN" = 1 ]; then
         TODO+=("Open a pull request on ${BASH_REMATCH[1]} (never a push to its default branch) with the starter/${BASH_REMATCH[2]} files the run without --dry-run adds or changes, with your names as copy-starter.sh writes them.")
       else
-        TODO+=("Open a pull request on ${BASH_REMATCH[1]} (never a push to its default branch) that adds the starter/${BASH_REMATCH[2]} files listed in $CONTENT_LOG, with your names as copy-starter.sh writes them. bash bootstrap/copy-starter.sh$(config_arg) --missing-only starter/${BASH_REMATCH[2]} ${BASH_REMATCH[1]} opens it with the files that repo lacks; merge each file it lists as DIFFERS into that branch by hand.")
+        TODO+=("Open a pull request on ${BASH_REMATCH[1]} (never a push to its default branch) that adds the starter/${BASH_REMATCH[2]} files listed in $CONTENT_LOG, with your names as copy-starter.sh writes them. bash bootstrap/copy-starter.sh$(config_arg) --update starter/${BASH_REMATCH[2]} ${BASH_REMATCH[1]} opens it: it brings in everything newer and keeps your changes; settle each file it lists as LISTED by hand.")
       fi
       [ "${BASH_REMATCH[2]}" != agent-skills ] || TODO[${#TODO[@]}-1]+=" When it merges, run bash bootstrap/regenerate.sh$(config_arg) skills-locks."
       continue
@@ -403,10 +403,9 @@ rest() {
   if [ "$CFG_OK" = 1 ]; then
     log ""
     log "Repos you already filled from an older starter are NOT updated by this script."
-    log "bash bootstrap/copy-starter.sh${CONFIG_ARG} --dry-run <starter-subdir> <owner/repo> shows what the newer"
-    log "starter would change there and lists files that differ on the default branch as REFUSED;"
-    log "read those before any --force. With --missing-only in place of --dry-run it opens a pull request with"
-    log "only the files the repo lacks, and lists the differing ones as DIFFERS for you to merge by hand."
+    log "For each one, bash bootstrap/copy-starter.sh${CONFIG_ARG} --dry-run --update <starter-subdir> <owner/repo>"
+    log "shows what the newer starter would change there, and keeps what you changed; the same command without"
+    log "--dry-run opens the pull request. Files it lists as LISTED need you (docs/kit-updates.md)."
   fi
   log ""
   if [ ${#TODO[@]} -gt 0 ]; then
