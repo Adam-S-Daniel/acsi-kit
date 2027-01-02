@@ -401,7 +401,8 @@ Steps 0, 4 and 6 to 12 run after them in one Sonnet subagent, which reads those 
    Build details: `build.py` needs PyYAML and imports `scripts/allowance_guard.py` and
    `scripts/eval_facts.py`. When `page/datasets.json` defines `explorer_private`, `refresh.sh`
    copies `explorer/private.json` from acsi-agentskills-private's `persistent/eval-results`
-   branch on every run and stops if it cannot be read, since an unstamped copy ages the header.
+   branch on every run, and stops if that repo cannot be read. Nothing in the kit writes that file,
+   so a repo without it is skipped and the page shows no private skill results.
    `build.py` copies `explorer/latest.json` unchanged into the `explorer` dataset and refuses to
    build without it. `refresh.sh` then runs `pack_datasets.py`, which compresses the four big
    datasets in `ds_now` (13 MB a day became about 1 MB); the page's loader unpacks them. Upload them
@@ -699,8 +700,15 @@ source holds them:
 1. Create the explorer first. Publish your own `explorer/dist/artifact/index.html` as a
    private claude.ai artifact, with `latest.json` from your results branch beside it. (If
    your explorer is already a website, skip this.)
-2. Copy `config.example/` somewhere private and fill it in. Put the explorer's address in
-   `config/site.json` as `explorer_url`, or leave `null` if you have none yet.
+2. Make the private dashboard folder, with no example rows in it:
+   `python3 -I dashboard/refresh/new_folder.py <folder> --owner <you> --project <your claude.ai project id> --explorer-url <address>`.
+   Leave `--explorer-url` out if you have no explorer yet. Add `--eval-runner <trig_ id>` and
+   `--fleet-worker <trig_ id>` for the scheduled tasks you have. Every other task you want in the
+   table is a row you add to `config/routines.json`; `config.example/` shows each file filled in, with
+   invented data.
+   Then make the branch that keeps what each scheduled run cost, unless it exists, in a clone of
+   your `acsi-agentskills-private`:
+   `git switch --orphan persistent/usage-events && mkdir -p spend && touch spend/routine-fires.jsonl && git add spend && git commit -m "Start the fire cost ledger" && git push -u origin HEAD`.
 3. Create a Dashboard artifact. Write `page/index.html` to `files/index.html`,
    and each entry of `page/datasets.json` to `datasets/<id>`, with your owner and
    repo names in the live queries.

@@ -231,7 +231,10 @@ class RefreshHelpers(unittest.TestCase):
                 f.write_text(json.dumps(r))
             return run("--changed", *map(str, copies), "--listed", str(listed), "--total", str(total), *flags)
 
-        self.assertIn("STOP: inputs/threads.json is missing", run("--window").stderr)
+        self.assertEqual(run("--window").stdout, "2020-01-01T00:00:00Z\n")  # the first refresh reads every thread
+        path.write_text("[]")
+        self.assertIn("STOP: inputs/threads.json is missing or empty", run("--window").stderr)
+        path.unlink()
         before = [row("cmsg_a", "working", "2026-01-05T10:00:00Z"), row("cmsg_b", "review_ready", "2026-01-04T10:00:00Z"),
                   row("cmsg_c", "done", "2026-01-03T10:00:00Z", True)]
         path.write_text(json.dumps(before))
