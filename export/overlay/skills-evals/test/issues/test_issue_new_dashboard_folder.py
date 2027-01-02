@@ -17,12 +17,13 @@ REFRESH = REPO / "dashboard" / "refresh"
 sys.path.insert(0, str(REPO / "dashboard"))
 import build  # noqa: E402
 
-ARGS = ["--owner", "someone", "--project", "chan_abc"]
+OWNER = ["--owner", "someone"]
+PROJECT = ["--project", "chan_abc"]
 
 
-def make(folder: Path, *more: str) -> subprocess.CompletedProcess:
+def make(folder: Path, *more: str, project: list[str] = PROJECT) -> subprocess.CompletedProcess:
     """Through bash, which execs python3 on that one file, so no argv here can name the suite."""
-    return subprocess.run(["bash", "-c", 'exec python3 -I "$0" "$@"', str(REFRESH / "new_folder.py"), str(folder), *ARGS, *more],
+    return subprocess.run(["bash", "-c", 'exec python3 -I "$0" "$@"', str(REFRESH / "new_folder.py"), str(folder), *OWNER, *project, *more],
                           capture_output=True, text=True, timeout=60)
 
 
@@ -46,6 +47,8 @@ class NewFolder(unittest.TestCase):
                         "--now", "2027-01-02T12:00:00+00:00"])
         waiting = json.loads((self.tmp / "ds" / "waiting.json").read_text())
         self.assertEqual([r.get("id") for r in waiting], [build.PLACEHOLDER_ID])
+        logged = json.loads((self.tmp / "ds" / "standing_yes.json").read_text())
+        self.assertEqual([r["what"] for r in logged], ["Nothing logged yet"])
         names = [r["name"] for r in json.loads((self.tmp / "ds" / "routines.json").read_text())]
         self.assertEqual(names, ["Explorer data", "Eval runner"])
         for path in (self.home / "config").iterdir():
@@ -60,6 +63,8 @@ class NewFolder(unittest.TestCase):
         self.assertEqual(list((self.home / "config").iterdir()), [])
         for bad in (["--explorer-url", "http://example.com/"], ["--eval-runner", "https://example.com"]):
             self.assertEqual(make(self.tmp / "other", *bad).returncode, 2, bad)
+        for project in ([], [*PROJECT, "--no-project"]):
+            self.assertEqual(make(self.tmp / "other", project=project).returncode, 2, "one of the two, never a guess")
         self.assertFalse((self.tmp / "other").exists())
 
 
@@ -78,6 +83,18 @@ class FirstRefresh(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("STOP: inputs/threads.json does not exist yet.", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
+
+    def test_with_no_project_there_is_no_thread_list_to_make(self):
+        home = self.home.parent / "alone"
+        self.assertEqual(make(home, project=["--no-project"]).returncode, 0)
+        # "{}" has no live read for the eval runner added here, so it stops right after the thread check.
+        rows = json.loads((home / "config" / "routines.json").read_text())
+        rows.append({"name": "Eval runner", "source": {"kind": "trigger", "id": "trig_A1", "cron": ""}})
+        (home / "config" / "routines.json").write_text(json.dumps(rows))
+        done = subprocess.run(["bash", str(REFRESH / "refresh.sh"), "{}", "{}"], env={**self.env, "DASHBOARD_HOME": str(home)},
+                              capture_output=True, text=True, timeout=60)
+        self.assertIn("STOP: arg 1 lacks a live read for trig_A1", done.stderr)
+        self.assertEqual(json.loads((home / "inputs" / "threads.json").read_text()), [])
 
     def helper(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(["bash", "-c", 'exec python3 -I "$0" "$@"', str(REFRESH / "threads_from_transcripts.py"), *args],

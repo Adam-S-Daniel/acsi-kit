@@ -1350,6 +1350,8 @@ def build(results, inputs, config, now, raw=None, tb=None):
                              store_space.problem(load_jsonl(os.path.join(inputs, "store_usage.jsonl")), now))
     log = os.path.join(inputs, "standing_yes.md")
     out["standing_yes"] = standing_yes(Path(log).read_text(encoding="utf-8", errors="replace") if os.path.isfile(log) else None, now)
+    if not site.get("standing_yes_log") and not os.path.isfile(log):
+        out["standing_yes"][0]["what"] = "Nothing logged yet"  # none was ever named, so none is lost
     explorer = load(os.path.join(results, "explorer", "latest.json"), {})
     if not isinstance(explorer, dict) or not isinstance(explorer.get("schema_version"), int):
         sys.exit("explorer: results/explorer/latest.json is missing or not an explorer document")

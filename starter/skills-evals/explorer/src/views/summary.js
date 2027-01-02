@@ -112,11 +112,12 @@ export function figures(doc, kinds) {
   const refMs = parseTime(doc.generated_at);
   const tip = srcTip(STRINGS.srcDoc, refMs);
   const tested = skillItems(doc).filter((s) => s.raw.status === 'covered' || s.pooled.all.n > 0);
+  const evaluated = tested.filter((s) => s.pooled.all.n > 0 || s.raw.verdict);
   const all = Array.isArray(doc.skills) ? doc.skills.filter(Boolean).length : tested.length;
   return h('div', { class: 'tiles' }, hooksTile(doc, tip, refMs, lead('check')),
     tile({ label: STRINGS.tileSkills, lead: lead('skill'), href: hashFor('skills'), tip,
-      value: fmtCount(tested.filter((s) => s.chip === 'helps').length),
-      note: [h('span', { class: 'lede' }, STRINGS.skillsHelpLine(tested.length)),
+      value: evaluated.length ? fmtCount(evaluated.filter((s) => s.chip === 'helps').length) : STRINGS.noValue,
+      note: [h('span', { class: 'lede' }, evaluated.length ? STRINGS.skillsHelpLine(evaluated.length) : STRINGS.skillsNone),
         stateBar(skillStateCounts(doc, tested), STRINGS.skillsBarAria(all)) || STRINGS.skillStatesAll,
         h('span', { class: 'fine' }, STRINGS.skillsOf(all))] }),
     guidanceTile(doc, tip, lead('guidance')));

@@ -440,6 +440,7 @@ function buildStrings(you) {
   hooksBarsAria: (list) => 'Commits and pushes blocked by week: ' + list + '.',
   tileSkills: 'Skills',
   skillsHelpLine: (n) => 'help, of ' + n + ' evaluated.',
+  skillsNone: 'None evaluated yet.',
   skillsOf: (n) => n + ' skills in all.',
   skillsBarAria: (n) => 'States of all ' + n + ' skills.',
   skillStateExtra: { skipped: 'Left out on purpose', gap: 'Not yet evaluated' },

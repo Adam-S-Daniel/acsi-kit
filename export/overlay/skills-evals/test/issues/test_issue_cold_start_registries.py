@@ -7,6 +7,7 @@
 - The kit ships exactly two registries, and only the private one may be empty.
 - The coverage script exits 0 given only those two registries, the private
   one empty, and the job that publishes the count accepts the result.
+- The explorer lists a removed skill only when the registry's own history held it.
 
 Invented data only. Deterministic: no network, clock or sleeps.
 """
@@ -24,6 +25,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO / "harness"))
 import eval_coverage  # noqa: E402
+import explorer_data  # noqa: E402
 import run_eval  # noqa: E402
 import scaffold_skill_gaps as gaps  # noqa: E402
 
@@ -139,6 +141,32 @@ class CensusScript(unittest.TestCase):
         doc["totals"] = dict.fromkeys(doc["totals"], 0)
         with self.assertRaisesRegex(gaps.GapError, "invalid counts"):
             gaps.public_gaps(doc)
+
+
+class RemovedSkills(unittest.TestCase):
+    def test_only_a_skill_this_registry_once_had_counts_as_removed(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name) / "registry"
+        ours = root / "plugins" / "plug-a" / "skills" / "ours"
+        ours.mkdir(parents=True)
+        (ours / "SKILL.md").write_text("---\nname: ours\n---\n", encoding="utf-8")
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                           cwd=root, check=True, capture_output=True)
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-qm", "Add a skill")
+        (ours / "SKILL.md").unlink()
+        (root / "docs").mkdir()
+        (root / "docs" / "skill-impact.md").write_text(
+            "# Log\n\n## 2027-01-03 — plug-a/ours — remove\n\n- m\n\n## 2026-11-12 — plug-a/theirs — remove\n\n- m\n",
+            encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-qm", "Remove it")
+        names = [r["name"] for r in explorer_data.removed_skills({"acsi-agentskills": {"path": root}})]
+        self.assertEqual(names, ["ours"])
 
 
 if __name__ == "__main__":
