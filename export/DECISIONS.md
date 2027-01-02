@@ -4018,3 +4018,13 @@ The owner chose "No monthly reading, one cost question" (https://github.com/Adam
 | skills-evals | `606791024667` | `1bf8de541389` |
 
 Reverse: revert this round's commit and re-run the export.
+
+## Max 5x runs the changelog watcher weekly (2027-01-01)
+
+The owner said yes to lighter defaults on Max 5x. Daily, the watcher used about 1 to 1.7 points of a Max 5x week, so the new cost question (round 51) would have asked every Max 5x adopter about it, with an answer we already know.
+
+- **Step 29, `docs/routines.md` and the plan table** now say weekly (`3 1 * * 1`) on Pro and Max 5x, daily on Ultra. It is a schedule the adopter types on claude.ai, so nothing changes for one who already has the task.
+- **`export/plan_shares.py`** counts one watcher run a week on Max 5x. The base routines there go from about $66 to $58 a week.
+- **`loop_jobs_estimate`** for Max 5x goes from 0.067 to 0.053, by the same rule as before (the model, rounded up). An adopter who keeps the watcher daily on a new setup should set it to 0.067.
+
+Reverse: revert this change.

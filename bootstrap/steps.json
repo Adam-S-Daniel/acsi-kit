@@ -241,7 +241,7 @@
     {
       "id": "29",
       "title": "Create the agent changelog watcher routine",
-      "run": "At https://claude.ai/code/routines: daily at 01:03 UTC (on Pro, weekly: `3 1 * * 1`), in an environment of its own with no variables. Pick the model its table in docs/routines.md names (Sonnet on Pro) instead of leaving the selector on Default, which follows the account default (Opus on Pro, by Anthropic's model page); remove the connectors it does not need",
+      "run": "At https://claude.ai/code/routines: weekly, Mondays at 01:03 UTC (`3 1 * * 1`; on Ultra, daily: `3 1 * * *`), in an environment of its own with no variables. Pick the model its table in docs/routines.md names (Sonnet on Pro) instead of leaving the selector on Default, which follows the account default (Opus on Pro, by Anthropic's model page); remove the connectors it does not need",
       "kind": "browser",
       "part": "routines",
       "track": "base",

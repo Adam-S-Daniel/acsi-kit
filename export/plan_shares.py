@@ -76,11 +76,11 @@ USD_PER_FIRE = {
 USD_PER_EVAL_FIRE = 0.92 + 0.25
 
 #: Fires a week that do not come from the kit's code. The changelog watcher's
-#: schedule is set by hand (docs/routines.md: weekly on Pro); both memory
+#: schedule is set by hand (docs/routines.md: daily on Ultra only); both memory
 #: curation tasks (one machine), memory promotion and the dashboard refresh run
 #: daily; the sweep fires when the changelog watcher asks, taken as weekly (the
 #: owner's record holds 9 fires in the 7 weeks to 2026-12-28).
-CHANGELOG_PER_WEEK = {"pro": 1, "max5x": 7, "max20x": 7}
+CHANGELOG_PER_WEEK = {"pro": 1, "max5x": 1, "max20x": 7}
 DAILY = 7
 SWEEP_PER_WEEK = 1
 

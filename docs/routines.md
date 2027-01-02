@@ -193,7 +193,7 @@ the sweep for it, which keeps the bearer out of every routine's environment.
 
 | Setting | Value |
 |---|---|
-| Schedule | daily at 01:03 UTC (`3 1 * * *`); on Pro, weekly (`3 1 * * 1`) ([which plan](before-you-start.md#which-plan)) |
+| Schedule | weekly, Mondays at 01:03 UTC (`3 1 * * 1`); on Ultra, daily (`3 1 * * *`) ([which plan](before-you-start.md#which-plan)) |
 | Connector | the GitHub connector |
 | Environment | its own (for example, `Changelog watcher`): the allowlist plus `api.anthropic.com`, with no variables. Every session in an environment can read its variables, so the sweep's fire bearer is an Actions secret instead. |
 | Repos | the spec's "Repos considered" plus `_agent-guidance`, and no others. Every attached repo's `skills.lock` feeds the session's skills install, and a stale lock from one extra repo once kept nine skills from installing. It reads `openai/codex` and `anthropics/claude-code` from github.com without attaching them |
