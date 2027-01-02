@@ -57,8 +57,8 @@ function cronsOf(doc) {
 }
 
 """, ""),
-    ("function checkWorkflow(file, doc, lock, required, baseCrons, keepsCron) {",
-     "function checkWorkflow(file, doc, lock, required) {"),
+    ("function checkWorkflow(file, doc, lock, produced, baseCrons, keepsCron) {",
+     "function checkWorkflow(file, doc, lock, produced) {"),
     ("""  // schedule
   if (!keepsCron) {
     const added = cronsOf(doc).filter((c) => !baseCrons.has(c));
@@ -77,8 +77,8 @@ function cronsOf(doc) {
         baseCrons = new Set();
       }
     }
-    checkWorkflow(file, doc, lock, required, baseCrons, keepsCron);
-""", "    checkWorkflow(file, doc, lock, required);\n"),
+    checkWorkflow(file, doc, lock, produced, baseCrons, keepsCron);
+""", "    checkWorkflow(file, doc, lock, produced);\n"),
 ]
 
 SWEEP = [
