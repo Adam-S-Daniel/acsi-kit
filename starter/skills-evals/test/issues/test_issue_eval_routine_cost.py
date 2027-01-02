@@ -28,6 +28,7 @@ import explorer_public  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
 import loop_status  # noqa: E402
 import test_issue_usage_weights as weights  # noqa: E402
+from ultra_plan import hold_ultra_plan  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("dashboard_build_routine", ROOT / "dashboard" / "build.py")
 build = importlib.util.module_from_spec(spec)
@@ -91,6 +92,7 @@ class ProducerTests(unittest.TestCase):
         return build.eval_routine(self.inputs, self.config, str(self.workflows), NOW, str(self.ledger))
 
     def test_the_block_is_the_median_eval_runner_fire_of_the_last_14_days(self):
+        hold_ultra_plan(self)
         self.ledger_rows(fire(RUNNER, 1, 0.30), fire(RUNNER, 3, 0.40), fire(RUNNER, 13, 0.90),
                          fire(RUNNER, 15, 9.0),  # outside the window
                          fire(OTHER, 1, 5.0))    # another task

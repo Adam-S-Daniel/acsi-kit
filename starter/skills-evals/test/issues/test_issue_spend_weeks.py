@@ -226,7 +226,8 @@ class ExplorerSpendTests(unittest.TestCase):
         rows, _ = dash.eval_rows(str(self.t.tree), "")
         starts = self.starts
         _p, _u, token_usd, token_points = dash.eval_run_points(str(self.t.tree), rows, starts,
-                                                               dash.legacy_usd_per_point())
+                                                               dash.legacy_usd_per_point(),
+                                                               dash.budget_allowance_scale())
         self.assertGreater(token_points, 0)
         self.assertAlmostEqual(spend["rates"]["eval_usd_per_point"], token_usd / token_points)
         self.assertEqual(spend["rates"]["eval_usd_per_point"], self.file["rates"]["eval_usd_per_point"])

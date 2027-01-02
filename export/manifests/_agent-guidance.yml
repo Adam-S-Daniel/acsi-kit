@@ -53,6 +53,13 @@ substitutions:
   - {name: privacy fixture user, literal: exampleuser, to: fixtureuser}
 
 edits:
+  - path: agents-md/descriptions.yml
+    old: "  git-practices: "
+    new: "  working-habits: Do only what was asked, test every change, and say what was run.\n  git-habits: Write small commits that say why, and never rewrite work that is already shared.\n  git-practices: "
+    why: >-
+      The kit splits these two optional sections out of the source's, so the
+      source has no description for them, and the tree's own check wants one for
+      every section in its manifest.
   # ---- Evals only when needed (2026-12-29): skills-evals ships no diagnose job
   - path: docs/reference/agent-issue-worker.md
     stage: output

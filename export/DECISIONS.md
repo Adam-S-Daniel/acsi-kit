@@ -4027,11 +4027,14 @@ The first real evals setup, on one GitHub Free account, opened a `skills-evals` 
 - **A paused fixture had no row.** `add-content.sh` copied an item's rows from `evals/scheduled.yml` and `evals/unscheduled.yml`, but a guidance fixture that the source paused is only in `evals/scope-auto.yml`. `library_fixtures.py` now carries that row too (`paused-rows.yml`). `export/tests/test_content_evals.py` fails for a library fixture with no row.
 - **The list of guidance sections was the source's.** `tool/test/guidance-ids.json` must equal the manifest in the adopter's `_agent-guidance`. The new `bootstrap/lib/guidance_ids.py` writes it from the kit's manifest at export, again when `add-content.sh` changes the choices, and from the adopter's own repo when `copy-starter.sh` copies `skills-evals`. A section the adopter wrote gets a sentence made from its heading in `explorer/glosses.yml`.
 - **CI runs `skills-evals` in all three owner forms.** Form `one` also installs the recommended content, in every tree. Both adopter forms put `_agent-guidance` and the registry beside `skills-evals`, as its own CI does, because some tests compare the repos only then. The legs run side by side, so the wait is about the same.
+- **Two optional sections had no description.** `working-habits` and `git-habits` are the kit's own split of a source section, so `_agent-guidance`'s check of `agents-md/descriptions.yml` failed for an adopter who chose them. The kit now adds both sentences.
+- **The delivery canary named an optional section.** `evals/guidance/_delivery` used `security`, which an adopter may not have chosen. It now names `pr-tldr`, which the kit always ships.
+- **Tests that assumed the source's Ultra plan** now set it themselves (https://github.com/Adam-S-Daniel/skills-evals/pull/1636), so they pass in a copy sized for Max 5x.
 - **The allowance guard's weekly refresh of the loop's estimated use** (https://github.com/Adam-S-Daniel/skills-evals/pull/1634) ships with no edit.
 
 | Source | Before | After |
 |---|---|---|
-| skills-evals | `1bf8de541389` | `b42d434f3d17` |
+| skills-evals | `1bf8de541389` | `ad05da3e96fe` |
 
 Reverse: revert this round's commit and re-run the export.
 

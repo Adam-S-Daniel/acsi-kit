@@ -370,7 +370,7 @@ class MultiRootTests(unittest.TestCase):
             self.assertEqual(census.main(), 2)
 
 
-PUBLIC = frozenset({"example-adopter/skills-evals", "example-owner/public-widgets"})
+PUBLIC = frozenset({"another-owner/skills-evals", "example-owner/public-widgets"})
 
 
 def hook_line(ts="2026-09-03T10:00:00Z", event="pre-commit",
@@ -404,10 +404,10 @@ class HookTests(unittest.TestCase):
             hook_line(),
             hook_line(failed=["lint-b"]),
             hook_line(ts="2026-09-03T11:00:00Z", event="pre-push",
-                      repo="example-adopter/skills-evals", checks=["lint-a"])))
+                      repo="another-owner/skills-evals", checks=["lint-a"])))
         self.assertEqual(rows, [
             ("2026-08-31", "all", None, 3, 1),
-            ("2026-08-31", "lint-a", "example-adopter/skills-evals", 1, 0),
+            ("2026-08-31", "lint-a", "another-owner/skills-evals", 1, 0),
             ("2026-08-31", "lint-a", "example-owner/public-widgets", 2, 0),
             ("2026-08-31", "lint-b", "example-owner/public-widgets", 2, 1)])
         for row in self.doc["rows"]:

@@ -84,3 +84,16 @@ def test_a_manifest_that_lists_nothing_is_refused(tmp_path, manifest):
     p = _run(tree, path)
     assert p.returncode == 1 and p.stderr.startswith("guidance_ids: ")
     assert (tree / "tool/test/guidance-ids.json").read_bytes() == (EVALS / "tool/test/guidance-ids.json").read_bytes()
+
+
+def test_every_optional_section_has_a_description():
+    import yaml
+    described = yaml.safe_load((MANIFEST.parent / "descriptions.yml").read_text(encoding="utf-8"))["sections"]
+    optional = {p.name for p in (KIT / "library" / "guidance").iterdir() if p.is_dir()}
+    assert optional and optional - set(described) == set()
+
+
+def test_the_delivery_canary_names_a_section_the_kit_always_ships():
+    import yaml
+    fixture = yaml.safe_load((EVALS / "evals/guidance/_delivery/fixture.yaml").read_text(encoding="utf-8"))
+    assert fixture["section"] in {r["id"] for r in yaml.safe_load(MANIFEST.read_text(encoding="utf-8"))}
