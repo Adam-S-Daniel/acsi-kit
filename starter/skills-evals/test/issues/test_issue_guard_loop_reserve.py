@@ -23,6 +23,7 @@ import allowance_guard as guard  # noqa: E402
 import budget  # noqa: E402
 import explorer_public  # noqa: E402
 import ingest_routine_results as ingest  # noqa: E402
+from ultra_plan import hold_ultra_plan  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("dashboard_build_reserve", ROOT / "dashboard" / "build.py")
 build = importlib.util.module_from_spec(spec)
@@ -69,6 +70,7 @@ class ProducerTests(unittest.TestCase):
         self.ledger.write_text(json.dumps(row) + "\n", encoding="utf-8")
 
     def test_loop_jobs_is_the_measured_meter_use_in_points(self):
+        hold_ultra_plan(self)
         got = build.loop_jobs(self.inputs, self.config, str(self.workflows), NOW, str(self.ledger))
         # One daily fire at $2 is $14 a week; at $12.35 a point that is 14 / 12.35 points.
         self.assertEqual(got["as_of"], iso(NOW))
@@ -84,6 +86,7 @@ class ProducerTests(unittest.TestCase):
         self.assertAlmostEqual(got["points_per_week"], 2 * 14.0 / 12.35)
 
     def test_big_parts_names_each_part_over_the_line_and_no_figure(self):
+        hold_ultra_plan(self)
         # t1 is 14 / 12.35 points a week (just over 1) and t2 half that, in another part; t3 has no fire yet and is
         # priced like the dearest one, so its part passes the line too.
         write_json(self.inputs / "triggers.json",

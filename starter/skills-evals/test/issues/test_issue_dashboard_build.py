@@ -750,7 +750,9 @@ class DashboardBuildTests(unittest.TestCase):
         sys.path.insert(0, str(REPO / "harness"))
         import allowance_points
         from one_table import hold_one_table
+        from ultra_plan import hold_ultra_plan
         hold_one_table(self)
+        hold_ultra_plan(self)
         er = self.tmp / "res"
         models = {"claude-sonnet-5-5": {"input_tokens": 1000, "output_tokens": 200000,
                                         "cache_read_input_tokens": 5000000,
@@ -797,7 +799,11 @@ class DashboardBuildTests(unittest.TestCase):
         self.assertAlmostEqual(two[1], 2 * one[1])
 
     def test_budget_allowance_scale_reads_the_committed_plan(self):
-        self.assertEqual(build.budget_allowance_scale(), 1)
+        sys.path.insert(0, str(REPO / "harness"))
+        import budget
+        import yaml
+        plan = yaml.safe_load(build.BUDGET_CONFIG.read_text(encoding="utf-8"))["claude_plan"]
+        self.assertEqual(build.budget_allowance_scale(), budget.ALLOWANCE_SCALE[plan])
 
     def test_loop_changes_parse_each_prefix_and_ignore_unmerged_prs(self):
         def pr(n, ref, merged="2026-10-27T10:00:00Z"):
@@ -859,7 +865,9 @@ class DashboardBuildTests(unittest.TestCase):
     def test_build_cost_points_api_dollars_and_verdicts_reach_the_week_rows(self):
         sys.path.insert(0, str(REPO / "harness"))
         from one_table import hold_one_table
+        from ultra_plan import hold_ultra_plan
         hold_one_table(self)
+        hold_ultra_plan(self)
         write(self.tmp / "res" / "results" / "run" / "with_skill" / "summary.json",
               summary("with_skill", 9, 10, usage={"started_at": "2026-10-21T10:00:00Z",
                                                   "reasons": {"meter": build.API_BILLED}}))

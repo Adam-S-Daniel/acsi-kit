@@ -34,8 +34,9 @@ class SessionBudgetFileTests(unittest.TestCase):
         with self.assertRaisesRegex(budget.BudgetError, "stop_when_session_above"):
             budget.parse_budget(base.VALID_BUDGET + "stop_when_session_above: 1.5\n")
 
-    def test_the_committed_budget_does_not_set_it(self):
-        self.assertNotIn("stop_when_session_above", budget.load_budget())
+    def test_the_committed_budget_sets_it_only_on_a_plan_with_a_five_hour_window(self):
+        committed = budget.load_budget()
+        self.assertEqual("stop_when_session_above" in committed, committed["claude_plan"] != "ultra")
 
 
 class SessionStopReadingTests(unittest.TestCase):

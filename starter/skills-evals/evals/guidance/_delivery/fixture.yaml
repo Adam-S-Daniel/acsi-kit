@@ -29,11 +29,11 @@
 subject: guidance
 
 # The section only has to exist and be small: this fixture measures DELIVERY,
-# not what any section teaches. `security` is the smallest `##` in base.md
-# (493 bytes), which keeps the `section` arm's payload — and this canary's
+# not what any section teaches. `pr-tldr` is the smallest `##` of the kit's
+# base.md, which keeps the `section` arm's payload — and this canary's
 # weekly cost — down. The id is a row in _agent-guidance's
 # agents-md/eval-coverage.yml and never changes when the heading is reworded.
-section: security
+section: pr-tldr
 
 # The cheapest model that can answer a tool-free probe: the roster's current
 # haiku, matching its `preflight` entry (evals/roster.yml). It is both the

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import run_costs  # noqa: E402
+from ultra_plan import hold_ultra_plan  # noqa: E402
 
 
 def _write(path: Path, doc: dict) -> None:
@@ -136,6 +137,7 @@ def _tokens_trial(cost, delta=None):
 
 class EstimatedPointsTests(unittest.TestCase):
     def setUp(self):
+        hold_ultra_plan(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.tree = Path(self.tmp.name)
