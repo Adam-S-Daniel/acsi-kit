@@ -268,7 +268,7 @@ edits:
       proposed only when a repository variable names a tracking issue.
   - path: test/issues/test_issue_60.py
     old: "import scaffold_skill_gaps as gaps  # noqa: E402\n"
-    new: "with mock.patch.dict(\"os.environ\", {\"SKILL_GAP_PARENT_ISSUE\": \"62\"}):\n    import scaffold_skill_gaps as gaps  # noqa: E402\n"
+    new: "import scaffold_skill_gaps as gaps  # noqa: E402\n\ngaps.PARENT = 62  # the tracking issue these tests use, whichever module imported it first\n"
     why: >-
       First data, 2027-01-02. The source's tracking issue, number 62, is not in
       an adopter's repo: the census was published and then the run failed with
@@ -1329,6 +1329,11 @@ patches:
       Cold start. The kit makes repo-settings private, and wsl-automation may
       be, so explorer-data.yml, routine-fixture-supply.yml and eval.yml check
       each out only when it is public; before, the checkout failed the job.
+  - file: day_one.py
+    why: >-
+      First day, 2027-01-02. The first explorer build would have opened two
+      issues on a new account about things that are not wrong: a front page
+      story the kit does not ship, and the source owner's own skill history.
   - file: retirement_exempt.py
     why: >-
       Content tiers. The automatic retirement skips the core items:

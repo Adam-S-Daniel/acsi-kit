@@ -404,6 +404,8 @@ checks:
       ref: scripts/explorer_tour.py
       date: 2027-01-01
     since: 2027-01-01
+    # Left out of a run until this file exists.
+    needs_file: explorer/tour.yml
     relation: subset
     left:
       # With no story left the document has no `tour` at all.

@@ -394,8 +394,7 @@ class AgentMadeTests(unittest.TestCase):
                                                  public=frozenset({"example/older-registry"})), sub)
 
     def test_the_repositorys_traced_origins_file_is_well_formed(self):
-        rows = agent_made.load_traced()
-        self.assertTrue(rows)
+        rows = agent_made.load_traced()  # empty until you trace one
         for (reg, skill), r in rows.items():
             with self.subTest(skill=skill):
                 self.assertRegex(str(r["floor"]), r"^[0-9a-f]{12}$")
