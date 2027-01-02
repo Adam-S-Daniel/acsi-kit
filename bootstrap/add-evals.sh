@@ -110,7 +110,7 @@ log "At $page, add $EVALS_REPO to the repositories of:"
 log "  $CFG_APP_NAME_PREFIX-guidance-sync"
 [ "$CFG_PLAN" = free ] || log "  $CFG_APP_NAME_PREFIX-settings-admin"
 log "  $CFG_APP_NAME_PREFIX-settings-read"
-log "Also open the install links printed above for the new Apps. status.sh step 34 confirms this."
+log "Also install the two Apps of stage 4, if you have not yet: create-apps.sh prints each one's install link when it creates it. status.sh step 34 confirms this."
 
 # ------------------------------------------------------------------ 6
 stage 6 "Connect the Loop worker routine"
@@ -147,7 +147,7 @@ else
   for k in "${FED[@]}"; do
     v=CFG_$k
     if [ -z "${!v}" ]; then
-      log "Skipped. credit-lane.yml ships on, and its dispatches fail until the four ids are set (docs/evals-and-loop.md#workload-identity-federation)."
+      log "Skipped. credit-lane.yml ships on, and each run ends with a notice until the four ids are set (docs/evals-and-loop.md#workload-identity-federation)."
       break
     fi
   done

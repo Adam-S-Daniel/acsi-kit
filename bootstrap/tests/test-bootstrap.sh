@@ -1449,6 +1449,7 @@ head_before=$(git --git-dir="$T/remotes/$O/acsi-agentskills-private.git" rev-par
 run bash "$B/copy-starter.sh" --config "$CFGP" starter/agent-skills-private "$O/acsi-agentskills-private"; rc=$?
 assert_eq "copy-starter second run exits 0" "$rc" 0
 assert_eq "copy-starter second run makes no commit" "$(git --git-dir="$T/remotes/$O/acsi-agentskills-private.git" rev-parse starter/agent-skills-private)" "$head_before"
+assert "copy-starter second run says the new files are already on the branch" grep -qE "^.*[1-9][0-9]* of these are already on the branch starter/agent-skills-private, so the commit has 0 file" "$OUT"
 assert_eq "copy-starter second run opens no second pull request" "$(since "$n")" 0
 for r in "${FLEET[@]}"; do merge "$r" "starter/$(tree_of "$r")"; done
 # A file on main that differs from the starter is refused without --force.
@@ -1638,7 +1639,7 @@ assert "it keeps add-content's per-tree counts" grep -qE '^  starter/[a-z-]+: ad
 assert "it ends with a Do this now block" grep -qx 'Do this now:' "$OUT"
 assert "its first item is the TIME_ZONE this fleet.env lacks" grep -qE "^  1\. Set TIME_ZONE in $UK/fleet\.env \(your IANA time zone name, such as Europe/Berlin" "$OUT"
 assert "it names the existing repos that need a pull request for the content" grep -qE '^  [0-9]+\. Open a pull request on acme-example/[a-z_-]+ \(never a push' "$OUT"
-assert "the registry's line names the repo, the tree, the log and the next task, exactly" has "$OUT" ". Open a pull request on acme-example/acsi-agentskills (never a push to its default branch) that adds the starter/agent-skills files listed in $ULOG, with your names as copy-starter.sh writes them. When it merges, run bash bootstrap/regenerate.sh --config $UK/fleet.env skills-locks."
+assert "the registry's line names the repo, the tree, the log and the next task, exactly" has "$OUT" ". Open a pull request on acme-example/acsi-agentskills (never a push to its default branch) that adds the starter/agent-skills files listed in $ULOG, with your names as copy-starter.sh writes them. bash bootstrap/copy-starter.sh --config $UK/fleet.env --missing-only starter/agent-skills acme-example/acsi-agentskills opens it with the files that repo lacks; merge each file it lists as DIFFERS into that branch by hand. When it merges, run bash bootstrap/regenerate.sh --config $UK/fleet.env skills-locks."
 assert_not "add-content's own advice, which points at lines above, is left out" has "$OUT" "files listed above"
 assert "the block comes after add-content's output" bash -c '[ "$(grep -n "^Do this now:$" "$1" | cut -d: -f1)" -gt "$(grep -n "file(s) added or changed in starter/" "$1" | cut -d: -f1)" ]' _ "$OUT"
 assert_eq "Next: is still the last line" "$(tail -n1 "$OUT")" "Next: bash bootstrap/status.sh --config $UK/fleet.env"
@@ -2511,6 +2512,13 @@ assert "the Run: line carries --config" has "$OUT" "  Run: bootstrap/setup-base.
 mkdir -p "$T/my cfg" "$T/cwd-cfg"; cp "$CFGP" "$T/my cfg/fleet.env"; cp "$CFGP" "$T/cwd-cfg/fleet.env"
 run bash "$B/status.sh" --config "$T/my cfg/fleet.env"
 assert "a path with a space is shell-quoted" has "$OUT" "  Run: bootstrap/setup-base.sh --config $(printf '%q' "$T/my cfg/fleet.env"), again"
+# A plan changed after the setup: the failed line names create-environments.sh
+# and the step's command is setup-base.sh, so status.sh says either one does it.
+sed 's/^CLAUDE_PLAN=.*/CLAUDE_PLAN=max5x/' "$CFGP" > "$T/my cfg/plan.env"
+assert_not "the changed plan is a change" cmp -s "$CFGP" "$T/my cfg/plan.env"
+run bash "$B/status.sh" --config "$T/my cfg/plan.env"
+assert "after a plan change the failed line names create-environments.sh" has "$OUT" "differs from fleet.env (run create-environments.sh)"
+assert "and status.sh says the Run: command runs it too" has "$OUT" 'The command after "Run:" runs create-environments.sh too'
 run bash -c 'cd "$1" && bash "$2/status.sh"' _ "$T/cwd-cfg" "$B"
 assert "with ./fleet.env the Run: line has no --config" has "$OUT" "  Run: bootstrap/setup-base.sh, again"
 assert_not "nor any other line" grep -q -- '--config' "$OUT"

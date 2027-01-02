@@ -352,6 +352,12 @@ class Workflow(unittest.TestCase):
         self.assertIn("gh workflow run eval.yml", dispatch["run"])
         self.assertEqual(set(dispatch["env"]) >= {"FIXTURES", "MODEL", "TRIALS"}, True)
 
+    def test_nothing_is_planned_without_the_federation(self):
+        steps = {s.get("name"): s for s in self.job["steps"]}
+        self.assertEqual(steps["Plan"]["if"], "vars.ANTHROPIC_FEDERATION_RULE_ID != ''")
+        for name in ("Read the trials from the policy", "Dispatch eval.yml"):
+            self.assertIn("steps.plan.outputs.dispatch == 'true'", steps[name]["if"])
+
     def test_the_workflow_is_tabled_and_locked(self):
         table = (ROOT / "docs" / "workflows.md").read_text(encoding="utf-8")
         self.assertIn("| `credit-lane.yml` |", table)

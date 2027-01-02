@@ -4058,3 +4058,17 @@ The owner said yes to a weekly refresh on Max 5x, and then chose "Weekly, with a
 - **An adopter who added evals before this** keeps the daily interval until they take the newer starter, which `copy-starter.sh` sizes again. The README's update notes say to do that before changing the schedule.
 
 Reverse: revert this change.
+
+## Clearer messages from the setup commands (2027-01-02)
+
+The same walk on a Free test account found places where a command's words sent the reader the wrong way, and one scheduled job that failed by design.
+
+- **A refused push** now prints what git said before it names gh's sign-in. A repo's own hook may be what refused it.
+- **After `CLAUDE_PLAN` changes,** `status.sh` names one command after "Next" and its failed lines name another. It now says that the first runs the second.
+- **`update-kit.sh`** names `copy-starter.sh --missing-only` in its "Do this now" block.
+- **`copy-starter.sh`** counted files that an earlier run's `starter/` branch already holds as new. It now says how many, and how many the commit has.
+- **`add-evals.sh --dry-run`** no longer points at install links it did not print.
+- **The routine steps** no longer name Pro's model to someone on another plan, and step 34 no longer asks a `PLAN=free` setup for the `settings-admin` App, which it does not have.
+- **`credit-lane.yml` waits for the federation.** It is an optional step, and without it each dispatch failed. Now the run ends with a notice and dispatches nothing.
+
+Reverse: revert this change.

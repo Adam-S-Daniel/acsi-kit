@@ -92,8 +92,16 @@ jobs:
           python3 -c 'import json, sys; json.dump([r for page in json.load(open(sys.argv[1])) for r in page["workflow_runs"]], sys.stdout)' \
             "$RUNNER_TEMP/pages.json" > "$RUNNER_TEMP/runs.json"
 
+      # eval.yml needs the workload identity federation, which is optional:
+      # without it every dispatch would fail, so plan nothing. With no plan
+      # the later steps are skipped too.
+      - name: Say that the federation is not set up
+        if: vars.ANTHROPIC_FEDERATION_RULE_ID == ''
+        run: echo "::notice::Nothing dispatched. The API credit needs workload identity federation (docs/evals-and-loop.md in the kit), and the repository variable ANTHROPIC_FEDERATION_RULE_ID is unset"
+
       - name: Plan
         id: plan
+        if: vars.ANTHROPIC_FEDERATION_RULE_ID != ''
         working-directory: skills-evals
         run: |
           set -euo pipefail

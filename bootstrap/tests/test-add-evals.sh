@@ -397,5 +397,14 @@ assert_eq "without the reusable workflow copy-starter still exits 0" "$rc" 0
 assert "it warns" has "$ERR" "keeps its placeholder"
 assert "and leaves the placeholder" grep -qE 'reusable\.yml@0{40}' <<<"$(pinned_file)"
 
+# A push the remote refuses: git's own reason comes first, then the sign-in help.
+remote skills-evals README.md "$README"
+printf '#!/bin/sh\necho "the hook says no" >&2\nexit 1\n' > "$T/remotes/$O/skills-evals.git/hooks/pre-receive"
+chmod +x "$T/remotes/$O/skills-evals.git/hooks/pre-receive"
+bash "$B/copy-starter.sh" --config "$CFG" "$MINI" "$O/skills-evals" >"$OUT" 2>"$ERR"; rc=$?
+assert_eq "a refused push stops copy-starter" "$rc" 1
+assert "it prints git's own reason" has "$ERR" "the hook says no"
+assert "and keeps the sign-in help" has "$ERR" "gh auth setup-git"
+
 printf '%d assertions passed, %d failed\n' "$PASSES" "$FAILS"
 [ "$FAILS" = 0 ]
